@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "values": [
+    {
+      "name": "folder tree row height",
+      "group": "tree_view",
+      "value": 22,
+      "unit": "px",
+      "source": "function 0x00762540 (fallback 0x16) and runtime/constants.ui:5"
+    },
+    {
+      "name": "folder tree indent",
+      "group": "tree_view",
+      "value": 17,
+      "unit": "px",
+      "source": "function 0x00763201 (fallback 0x10) and runtime/constants.ui:8"
+    },
+    {
+      "name": "folder tree font size",
+      "group": "tree_view",
+      "value": 14,
+      "unit": "px",
+      "source": "runtime/constants.ui:7 (alist_fontsize_win)"
+    },
+    {
+      "name": "folder tree background color",
+      "group": "colors",
+      "value": "#F3F3F3",
+      "source": "runtime/constants.ui:9 (alist_bgcolor)"
+    },
+    {
+      "name": "folder tree selected row color",
+      "group": "colors",
+      "value": "#25648B",
+      "source": "runtime/constants.ui:13 (alist_selcolor_win)"
+    },
+    {
+      "name": "folder tree hover highlight color",
+      "group": "colors",
+      "value": "#83A7BD",
+      "source": "runtime/constants.ui:11 (alist_hicolor_win)"
+    },
+    {
+      "name": "folder tree category header color",
+      "group": "colors",
+      "value": "#EDEAE4",
+      "source": "runtime/constants.ui:20 (alist_catcolor)"
+    },
+    {
+      "name": "folder header bar background",
+      "group": "library_grid",
+      "value": "#E2E2E2",
+      "source": "runtime/constants.ui:29 (alabel_fldrcol)"
+    },
+    {
+      "name": "library outer gutter",
+      "group": "library_grid",
+      "value": 24,
+      "unit": "px",
+      "source": "function 0x0072EA30 and runtime/constants.ui:48"
+    },
+    {
+      "name": "thumbnail horizontal gutter",
+      "group": "library_grid",
+      "value": 12,
+      "unit": "px",
+      "source": "function 0x0072EA30 and runtime/constants.ui:49"
+    },
+    {
+      "name": "thumbnail vertical gutter",
+      "group": "library_grid",
+      "value": 22,
+      "unit": "px",
+      "source": "function 0x0072EA30 and runtime/constants.ui:50"
+    },
+    {
+      "name": "folder title color",
+      "group": "library_grid",
+      "value": "#634B45",
+      "source": "runtime/constants.ui:53 (alayout_titleColor)"
+    },
+    {
+      "name": "selected thumbnail outer border",
+      "group": "library_grid",
+      "value": "#009EFF",
+      "source": "function 0x007224F0 and runtime/constants.ui:62"
+    },
+    {
+      "name": "selected thumbnail inner border",
+      "group": "library_grid",
+      "value": "#FFFFFF",
+      "source": "function 0x007224F0 and runtime/constants.ui:63"
+    },
+    {
+      "name": "thumbnail scale dynamic range",
+      "group": "library_grid",
+      "value": 4.0,
+      "unit": "x",
+      "source": "function 0x005D1E20 (pow(2.0, 2.0 * s) * 256.0)"
+    },
+    {
+      "name": "thumbnail scale fixed-point base",
+      "group": "library_grid",
+      "value": 256,
+      "source": "function 0x005D1E20 (0x00CF39D8 = 256.0) and 0x005D1CD0 (0x00CF3D40 = 1/256)"
+    },
+    {
+      "name": "viewer zoom 1:1 slider detent",
+      "group": "photo_viewer",
+      "value": 0.5,
+      "source": "function 0x005D1C70 (0x00C7DAFC = 0.5f, editpanel/1to1)"
+    },
+    {
+      "name": "viewer max zoom",
+      "group": "photo_viewer",
+      "value": 4.0,
+      "unit": "x",
+      "source": "function 0x00A601BC (0x00A601FB: pow(2.0, (s - 0.5) * 4.0))"
+    },
+    {
+      "name": "viewer zoom percentage multiplier",
+      "group": "photo_viewer",
+      "value": 100.0,
+      "unit": "%",
+      "source": "function 0x00A615C0 (0x00CF3A08 = 100.0, Zoomed to %3.0f%%)"
+    },
+    {
+      "name": "viewer zoom overlay fade duration",
+      "group": "photo_viewer",
+      "value": 0.3,
+      "unit": "s",
+      "source": "function 0x005D1520 (0x005D1681, 0x00C7DCC8 = 0.3f)"
+    },
+    {
+      "name": "watched folders line buffer",
+      "group": "watch_list",
+      "value": 512,
+      "unit": "bytes",
+      "source": "function 0x004F5A30 (0x004F5B0D: push 200h)"
+    },
+    {
+      "name": "excluded system folders",
+      "group": "watch_list",
+      "value": "windows, winnt, temp, Program Files, Originals",
+      "source": "function 0x004FBB90 and runtime/filters.txt:1-7"
+    },
+    {
+      "name": "supported raster image formats",
+      "group": "watch_list",
+      "value": "jpg, jpeg, png, bmp, gif, webp, tif, tiff, tga",
+      "source": "runtime/options.fen:85-95 (File Types tab)"
+    },
+    {
+      "name": "thumbnail base width at slider 0",
+      "group": "library_grid",
+      "value": 72,
+      "unit": "px",
+      "estimated": true
+    },
+    {
+      "name": "sidebar default width",
+      "group": "tree_view",
+      "value": 250,
+      "unit": "px",
+      "estimated": true
+    },
+    {
+      "name": "watch rescan debounce",
+      "group": "watch_list",
+      "value": 500,
+      "unit": "ms",
+      "estimated": true
+    },
+    {
+      "name": "viewer filmstrip height",
+      "group": "photo_viewer",
+      "value": 84,
+      "unit": "px",
+      "estimated": true
+    }
+  ]
+}

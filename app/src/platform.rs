@@ -1,0 +1,467 @@
+use std::path::Path;
+
+/// Target operating system family used to select native file-manager terminology
+/// and supported OS actions.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlatformKind {
+    Windows,
+    MacOs,
+    Linux,
+}
+
+impl PlatformKind {
+    pub const fn current() -> Self {
+        #[cfg(target_os = "windows")]
+        {
+            Self::Windows
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Self::MacOs
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        {
+            Self::Linux
+        }
+    }
+
+    #[allow(dead_code)]
+    pub const fn file_manager_name(self) -> &'static str {
+        match self {
+            Self::Windows => "File Explorer",
+            Self::MacOs => "Finder",
+            Self::Linux => "File Manager",
+        }
+    }
+
+    pub const fn open_folder_label(self) -> &'static str {
+        match self {
+            Self::Windows => "Open in File Explorer",
+            Self::MacOs => "Open in Finder",
+            Self::Linux => "Open in File Manager",
+        }
+    }
+
+    pub const fn reveal_file_label(self) -> &'static str {
+        match self {
+            Self::Windows => "Show in File Explorer",
+            Self::MacOs => "Reveal in Finder",
+            Self::Linux => "Show in File Manager",
+        }
+    }
+
+    /// Native OS file/folder properties menu label (`None` when the OS has no
+    /// uniform standalone properties dialog).
+    pub const fn os_properties_label(self) -> Option<&'static str> {
+        match self {
+            Self::Windows => Some("Properties (File Explorer)..."),
+            Self::MacOs => Some("Get Info in Finder"),
+            Self::Linux => None,
+        }
+    }
+
+    pub const fn open_terminal_label(self) -> &'static str {
+        "Open in Terminal"
+    }
+
+    pub const fn open_default_app_label(self) -> &'static str {
+        "Open with Default App"
+    }
+}
+
+pub fn open_folder_label() -> &'static str {
+    PlatformKind::current().open_folder_label()
+}
+
+pub fn reveal_file_label() -> &'static str {
+    PlatformKind::current().reveal_file_label()
+}
+
+pub fn os_properties_label() -> Option<&'static str> {
+    PlatformKind::current().os_properties_label()
+}
+
+pub fn open_terminal_label() -> &'static str {
+    PlatformKind::current().open_terminal_label()
+}
+
+pub fn open_default_app_label() -> &'static str {
+    PlatformKind::current().open_default_app_label()
+}
+
+/// Opens a folder directly in the operating system's native file manager.
+pub fn open_folder_in_file_manager(folder: &Path) -> Result<(), String> {
+    if !folder.exists() {
+        return Err(format!("Folder does not exist: {}", folder.display()));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let canonical = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
+        let win_path = normalize_windows_shell_path(&canonical);
+        std::process::Command::new("explorer.exe")
+            .arg(win_path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open File Explorer: {}", e))
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(folder)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open Finder: {}", e))
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(folder)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open File Manager: {}", e))
+    }
+}
+
+/// Normalizes a path for Windows Shell APIs (`SHOpenFolderAndSelectItems` and `explorer.exe`),
+/// converting forward slashes to backslashes and stripping `\\?\` extended-path prefixes that
+/// Windows File Explorer does not accept in `/select` or `ILCreateFromPathW`.
+pub fn normalize_windows_shell_path(path: &Path) -> String {
+    let raw = path.to_string_lossy().replace('/', "\\");
+    if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{}", unc)
+    } else if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        stripped.to_string()
+    } else {
+        raw
+    }
+}
+
+/// Opens the containing folder in the native file manager and highlights/selects `file`
+/// where supported by the OS (Windows Shell `SHOpenFolderAndSelectItems`, macOS Finder `open -R`).
+pub fn reveal_file_in_file_manager(file: &Path) -> Result<(), String> {
+    if !file.exists() {
+        if let Some(parent) = file.parent() {
+            if parent.exists() {
+                return open_folder_in_file_manager(parent);
+            }
+        }
+        return Err(format!("File does not exist: {}", file.display()));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::{c_void, OsStr};
+        use std::os::windows::ffi::OsStrExt;
+        use std::os::windows::process::CommandExt;
+
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ILCreateFromPathW(psz_path: *const u16) -> *mut c_void;
+            fn SHOpenFolderAndSelectItems(
+                pidl_folder: *const c_void,
+                cidl: u32,
+                apidl: *const *const c_void,
+                dw_flags: u32,
+            ) -> i32;
+            fn ILFree(pidl: *mut c_void);
+        }
+
+        let canonical = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+        let win_path = normalize_windows_shell_path(&canonical);
+        let wide: Vec<u16> = OsStr::new(&win_path)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let shell_ok = unsafe {
+            let pidl = ILCreateFromPathW(wide.as_ptr());
+            if !pidl.is_null() {
+                let hr = SHOpenFolderAndSelectItems(pidl, 0, std::ptr::null(), 0);
+                ILFree(pidl);
+                hr >= 0
+            } else {
+                false
+            }
+        };
+        if shell_ok {
+            return Ok(());
+        }
+
+        let escaped = win_path.replace('"', "");
+        std::process::Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{}\"", escaped))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not show file in File Explorer: {}", e))
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(file)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not reveal file in Finder: {}", e))
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let target = file.parent().unwrap_or(file);
+        std::process::Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open File Manager: {}", e))
+    }
+}
+
+/// Opens the operating system's native Properties / Get Info dialog for a file or folder.
+pub fn open_os_properties(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("Path does not exist: {}", path.display()));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+
+        const SHOP_FILEPATH: u32 = 0x0000_0002;
+        #[link(name = "shell32")]
+        extern "system" {
+            fn SHObjectProperties(
+                hwnd: *mut std::ffi::c_void,
+                shop_object_type: u32,
+                psz_object_name: *const u16,
+                psz_property_page: *const u16,
+            ) -> i32;
+        }
+
+        let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let win_path = normalize_windows_shell_path(&canonical);
+        let wide: Vec<u16> = OsStr::new(&win_path)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let ok = unsafe {
+            SHObjectProperties(
+                std::ptr::null_mut(),
+                SHOP_FILEPATH,
+                wide.as_ptr(),
+                std::ptr::null(),
+            )
+        };
+        if ok != 0 {
+            Ok(())
+        } else {
+            Err("Windows could not open the Properties dialog for this item.".to_string())
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let escaped = path
+            .to_string_lossy()
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
+        let script = format!(
+            "tell application \"Finder\"\nopen information window of (POSIX file \"{}\" as alias)\nactivate\nend tell",
+            escaped
+        );
+        std::process::Command::new("osascript")
+            .arg("-e")
+            .arg(script)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open Finder Get Info: {}", e))
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        Err("Native OS Properties dialog is not available on this platform.".to_string())
+    }
+}
+
+/// Opens a file with the user's OS-configured default application.
+pub fn open_with_default_app(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("File does not exist: {}", path.display()));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+
+        const SW_SHOWNORMAL: i32 = 1;
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ShellExecuteW(
+                hwnd: *mut std::ffi::c_void,
+                lp_operation: *const u16,
+                lp_file: *const u16,
+                lp_parameters: *const u16,
+                lp_directory: *const u16,
+                n_show_cmd: i32,
+            ) -> isize;
+        }
+
+        let verb: Vec<u16> = OsStr::new("open")
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let wide_path: Vec<u16> = OsStr::new(path)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let res = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                wide_path.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if res > 32 {
+            Ok(())
+        } else {
+            Err("Windows could not open this file with its default application.".to_string())
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open file: {}", e))
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open file: {}", e))
+    }
+}
+
+/// Opens an OS terminal window at `folder`.
+pub fn open_in_terminal(folder: &Path) -> Result<(), String> {
+    if !folder.exists() {
+        return Err(format!("Folder does not exist: {}", folder.display()));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        if std::process::Command::new("wt.exe")
+            .arg("-d")
+            .arg(folder)
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+        std::process::Command::new("cmd.exe")
+            .args(["/C", "start", "", "/D"])
+            .arg(folder)
+            .arg("cmd.exe")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open Terminal: {}", e))
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .args(["-a", "Terminal"])
+            .arg(folder)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open Terminal: {}", e))
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        for term in [
+            "x-terminal-emulator",
+            "gnome-terminal",
+            "konsole",
+            "xfce4-terminal",
+            "xterm",
+        ] {
+            if std::process::Command::new(term)
+                .current_dir(folder)
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        Err("Could not find a supported terminal emulator.".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn platform_labels_use_correct_os_terminology() {
+        assert_eq!(PlatformKind::Windows.file_manager_name(), "File Explorer");
+        assert_eq!(PlatformKind::Windows.open_folder_label(), "Open in File Explorer");
+        assert_eq!(PlatformKind::Windows.reveal_file_label(), "Show in File Explorer");
+        assert_eq!(
+            PlatformKind::Windows.os_properties_label(),
+            Some("Properties (File Explorer)...")
+        );
+
+        assert_eq!(PlatformKind::MacOs.file_manager_name(), "Finder");
+        assert_eq!(PlatformKind::MacOs.open_folder_label(), "Open in Finder");
+        assert_eq!(PlatformKind::MacOs.reveal_file_label(), "Reveal in Finder");
+        assert_eq!(
+            PlatformKind::MacOs.os_properties_label(),
+            Some("Get Info in Finder")
+        );
+
+        assert_eq!(PlatformKind::Linux.file_manager_name(), "File Manager");
+        assert_eq!(PlatformKind::Linux.open_folder_label(), "Open in File Manager");
+        assert_eq!(PlatformKind::Linux.reveal_file_label(), "Show in File Manager");
+        assert_eq!(PlatformKind::Linux.os_properties_label(), None);
+    }
+
+    #[test]
+    fn missing_paths_return_clear_errors_without_panicking() {
+        let bogus = Path::new("Z:\\__piccraft_nonexistent_path_test_12345__");
+        assert!(open_folder_in_file_manager(bogus).is_err());
+        assert!(reveal_file_in_file_manager(bogus).is_err());
+        assert!(open_os_properties(bogus).is_err());
+        assert!(open_with_default_app(bogus).is_err());
+        assert!(open_in_terminal(bogus).is_err());
+    }
+
+    #[test]
+    fn windows_shell_path_normalizes_slashes_and_extended_prefixes() {
+        assert_eq!(
+            normalize_windows_shell_path(Path::new("D:/Pictures/1973xx Scanned/img, 01.jpg")),
+            r"D:\Pictures\1973xx Scanned\img, 01.jpg"
+        );
+        assert_eq!(
+            normalize_windows_shell_path(Path::new(r"\\?\D:\Pictures\Trips\photo.jpg")),
+            r"D:\Pictures\Trips\photo.jpg"
+        );
+        assert_eq!(
+            normalize_windows_shell_path(Path::new(r"\\?\UNC\nas\photos\img.jpg")),
+            r"\\nas\photos\img.jpg"
+        );
+    }
+}

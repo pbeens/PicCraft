@@ -1,0 +1,112 @@
+# ArtCraft Shared Libraries (`craft-libs`) Compatibility & Architecture Audit
+
+**Audited repository**: `https://github.com/storytold/craft-libs` (`main` commit `e51481986e`, inspected 2026-12-09)  
+**Released crates checked**: crates.io `1.4.7` suite (`2026-10-24`, published from `aphrody-labs/craft-libs`)  
+**PicCraft baseline**: `app/Cargo.toml` — Rust `1.99.1` (edition `2021`), `eframe 0.29` / `egui 0.29`, `image 0.25`, `rfd 0.15`, `notify 6.1`, `serde 1.0`, `serde_json 1.0`, `walkdir 2.5`, `directories 5.0`.
+
+---
+
+## 1. Release & Crate Availability Verification
+
+Before proposing any dependency, we verified both GitHub releases/tags on `storytold/craft-libs` and published versions on crates.io:
+
+- `storytold/craft-libs` currently has **no GitHub Releases and no Git tags** (`version = "0.1.0"` workspace on `main`, `edition = "2024"`, `resolver = "3"`, `rust-version = "1.95"`).
+- **crates.io** hosts a released, pinned **`1.4.7`** version (`edition = "2024"`, `rust-version = "1.97"`) for **four** of the six evaluated crates; the other two exist **only** on `storytold/craft-libs` `main`:
+
+| Crate | crates.io Release (`1.4.7`) | `storytold/craft-libs` `main` | Key Dependencies | Recommendation |
+|---|---|---|---|---|
+| **`craft-atomic`** | **Published (`1.4.7`)** | `crates/atomic` (`0.1.0`) | `rustix` (Unix only); `winapi-util` (Windows on `main`) | **Near-term adoption** (wrap lightly) |
+| **`craft-browse`** | **Not published (`404`)** | `crates/browse` (`0.1.0`) | Core: `craft-docpath`, `craft-host`, `craft-i18n`, `craft-platform`, `craft-settings`, `craft-theme`, `serde`; `ui` feature: `craft-ui`, forked `egui 0.37`, `kurbo` | **Audit & defer** (study now; consider non-UI core only after release) |
+| **`craft-settings`** | **Published (`1.4.7`)** | `crates/settings` (`0.1.0`) | `craft-atomic`, `dirs 7`, `serde`, `toml_edit 0.25` (TOML-centric `config.toml`) | **Audit & defer** (evaluate only for future user preferences, not caches/sidecars) |
+| **`craft-cms`** | **Published (`1.4.7`)** | `crates/cms` (`0.1.0`) | `rayon` (`md5` + optional `serde` on `main`) | **Postpone** (P1/P2 color management milestone) |
+| **`craft-crs`** | **Not published (`404`)** | `crates/crs` (`0.1.0`) | `craft-metadata`, `craft-xml`, `thiserror` | **Postpone** (P2 RAW / XMP milestone) |
+| **`craft-ui`** | **Published (`1.4.7`)** | `crates/ui` (`0.1.0`) | `1.4.7`: `egui ^0.36.2` + `aphrody-*`; `main`: **forked `egui 0.37` + forked `winit` + `wgpu 30`** | **Postpone** (standalone P3 UI migration milestone) |
+
+---
+
+## 2. Codebase Compatibility Matrix
+
+### 2.1 Rust Toolchain & Edition
+- **Host compiler**: `rustc 1.99.1` / `cargo 1.99.1`.
+- **MSRV compatibility**: Satisfies both `craft-atomic 1.4.7` (`rust-version = "1.97"`, `edition = "2024"`) and `storytold/craft-libs` `main` (`rust-version = "1.95"`, `edition = "2024"`). Cargo natively allows PicCraft (`edition = "2021"`) to depend on `edition = "2024"` crates without forcing an immediate edition jump in PicCraft.
+
+### 2.2 `egui` / `eframe` / `winit` Incompatibility (Primary Risk)
+- **PicCraft**: Upstream `egui = "0.29"` and `eframe = "0.29"` (linking `winit 0.30.13`, `wgpu 22.1.0`).
+- **`craft-ui 1.4.7`**: Depends on `egui ^0.36.2` plus `aphrody-identity`, `aphrody-m3`, and `aphrody-m3-tokens`.
+- **`storytold/craft-libs` `main`** (`craft-ui` and `craft-browse` with `features = ["ui"]`): Pins `egui = "0.37"` and patches `egui`, `eframe`, `ecolor`, `emath`, `epaint`, `egui-winit`, `egui-wgpu`, `egui_glow`, and `winit` to **custom Storytold Git forks** (`storytold/egui.git` + `storytold/winit.git`) alongside `wgpu 30`.
+- **Consequence**: Any crate pulling in `egui` from `craft-libs` cannot coexist cleanly with `egui 0.29`. Adopting `craft-ui` is **not** a small dependency bump—it is a full UI framework migration across 8 major `egui` versions plus custom fork patches.
+
+### 2.3 Estimated `craft-ui` Migration Scope (For Future Reference)
+- **Manifest & patches**: `app/Cargo.toml` (`egui`/`eframe` upgrade, `[patch.crates-io]` fork entries if targeting `storytold/craft-libs`, `edition = "2024"` / `resolver = "3"`).
+- **Entrypoint & screenshot capture**: `app/src/main.rs` and `app/src/app.rs` (`ViewportCommand::Screenshot(UserData)` API changes in egui 0.30+, `NativeOptions`, shell lifecycle).
+- **Theme & painting**: `app/src/theme.rs`, `app/src/ui/tree_panel.rs`, `app/src/ui/library_view.rs`, `app/src/ui/photo_viewer.rs`, `app/src/ui/folder_manager.rs` (`Rounding` -> `CornerRadius`, `Frame` constructors, `Margin` integer types, custom painted tree rows/filmstrip/canvas).
+- **Estimated effort**: Dedicated multi-session milestone after P0/P1 browsing and editing features stabilize.
+
+---
+
+## 3. Per-Library Evaluation
+
+### 1. `craft-atomic` — **Near-Term Adoption (Recommended First Step)**
+- **Availability**: Released on crates.io (`1.4.7`), zero `egui` dependency, tiny platform footprint.
+- **What it replaces / improves in PicCraft**:
+  - `app/src/disk_cache.rs`: `save_jpeg_atomic()` and `save_disk_index()` currently hand-roll `.tmp` write + `remove_file` + `rename` without `sync_all`/`F_FULLFSYNC`, without Windows antivirus/indexer rename retries (`RenameRetry`), and without orphaned `.tmp` cleanup on startup (`sweep_temp_files`).
+  - `app/src/model.rs`: `AppConfig::save()` currently uses plain `std::fs::write()` (truncates `watchedfolders.json` in place, risking config loss on crash).
+  - Future P0/P1 writers (`albums.json`, `.piccraft.json`) will also need crash-safe replacement.
+- **Integration style**: **Wrap behind a thin PicCraft helper** (`app/src/atomic_io.rs`) exposing `write_bytes_atomic`, `write_with_atomic`, and `sweep_stale_temps` so PicCraft controls error mapping and can swap or test filesystem behavior cleanly.
+
+### 2. `craft-browse` — **Audit & Defer (Study for Design Guidance Now)**
+- **Availability**: **Not released on crates.io** (`main`-only `0.1.0`).
+- **Core vs. UI separation**:
+  - **Non-UI core** (`default-features = false`, zero `egui`):
+    - `places`: `Place`, `Places`, `Directories` trait, `SystemDirectories`, `FolderCache` (lazy directory listings + standard folders/volumes).
+    - `links`: `LinkMonitor`, `LinkChange` (uses `craft-platform::watch::FileWatch` + `craft-host::queue::JobQueue`).
+    - `thumbs`: `FileThumbKey`, `ThumbDecoder`, `DecodeRequest`, `ThumbStore`, `StoreKey` (pure traits/types for app-supplied decoding & caching).
+  - **UI layer** (`features = ["ui"]`): `FileThumbSource`, tile grid, media bin, places tree, compare tile, relink — **coupled to `craft-ui` and forked `egui 0.37`**.
+- **Why defer instead of adopting now**:
+  - Not yet published in a pinned release.
+  - Even without `ui`, it transitively pulls in 6 internal ArtCraft runtime crates (`craft-host`, `craft-platform`, `craft-settings`, `craft-theme`, `craft-i18n`, `craft-docpath`), requiring PicCraft to adopt `craft-host`'s job runner/wake loop.
+  - PicCraft already has working, unit-tested shared-parent `build_folder_tree()`, `FolderWatchService`, and browsing-first `DiskCache` + `PriorityWorkQueue`.
+- **Integration style**: **Study for design guidance now** (e.g., separating `ThumbStore` / `ThumbDecoder` traits and `Directories` testability); if adopted after a pinned release, **wrap non-UI core only** (`default-features = false`) behind a PicCraft adapter—never adopt the `ui` feature until/unless `craft-ui` is adopted.
+
+### 3. `craft-cms` — **Postpone Until Color Management Milestone (P1/P2)**
+- **Availability**: Released on crates.io (`1.4.7`), pure Rust ICC v2/v4 (`Profile`, `Transform`, `Builtin` sRGB/Display P3/Adobe RGB/ProPhoto, `Lut3d`, `proof`, `GamutCheck`), depends only on `rayon` (zero `egui`).
+- **Prerequisite**: P0 EXIF/metadata reader + ICC profile extraction from JPEG/PNG/TIFF/WebP headers + color-managed preview/viewer rendering pipeline.
+- **Integration style**: **Wrap behind a PicCraft color-management adapter** so preview generation (`disk_cache.rs`) and Photo Viewer rendering convert source ICC -> display space cleanly without leaking ICC internals across UI code.
+
+### 4. `craft-crs` — **Postpone Until RAW & XMP Adjustment Milestone (P2)**
+- **Availability**: **Not published on crates.io** (`main`-only `0.1.0`; depends on `craft-metadata`, `craft-xml`, `thiserror`).
+- **Scope**: Reads/writes Adobe Camera Raw `crs:` XMP packets/sidecars (`Settings::parse`, `Settings::to_xmp`, crop, tone curves, numeric adjustments).
+- **Prerequisite**: P1 non-destructive edit pipeline (`.piccraft.json`), P2 RAW decoding, and a pinned/published release of `craft-crs` + `craft-metadata`.
+- **Integration style**: **Wrap behind a PicCraft edit-interop translator** (mapping `crs:` XMP values to/from PicCraft's native `.piccraft.json` edit model rather than tying PicCraft's document schema to Adobe's namespace).
+
+### 5. `craft-ui` — **Postpone Until Deliberate UI Migration Milestone (P3)**
+- **Availability**: `1.4.7` on crates.io (`egui ^0.36.2`) and `0.1.0` on `main` (forked `egui 0.37` + forked `winit`).
+- **Prerequisite**: Intentional decision to upgrade PicCraft from upstream `egui 0.29` and adopt ArtCraft's design system/shell conventions.
+- **Integration style**: **Study for design guidance only** until a dedicated migration milestone is approved.
+
+### 6. `craft-settings` — **Audit & Defer (User Preferences Only)**
+- **Availability**: Released on crates.io (`1.4.7`), depends on `craft-atomic`, `dirs 7`, `serde`, `toml_edit 0.25`.
+- **Why defer & scope boundary**:
+  - `craft-settings` is opinionated around **hand-editable `config.toml`** (`toml_edit::DocumentMut` preserving comments, backups, recovery, and migrations).
+  - PicCraft's existing configuration is `watchedfolders.json` (which must remain unchanged without an explicit migration decision), and `STORAGE_DESIGN.md` intentionally uses versioned JSON for `library-index.json`, `albums.json`, and per-folder `.piccraft.json`.
+  - **Rule**: Never use `craft-settings` for the Thumbnail cache, generated library indexes, or per-folder `.piccraft.json` sidecars. Evaluate it separately ONLY if PicCraft later adds a dedicated user-editable preferences file (e.g., `config.toml` for shortcuts, appearance, and export presets).
+- **Integration style**: **Wrap behind PicCraft's preferences store** if adopted later (P1/P2), keeping `watchedfolders.json` separate or migrating only with an explicit user decision.
+
+---
+
+## 4. Concrete PicCraft Files & APIs Affected by Near-Term Integration
+
+### Smallest Safe First Integration Step: `craft-atomic = "1.4.7"`
+
+| PicCraft File | Current Code / API | Proposed Change |
+|---|---|---|
+| `app/Cargo.toml` | No atomic-write crate | Add `craft-atomic = "1.4.7"` (pinned crates.io release). |
+| `app/src/atomic_io.rs` *(new, ~40 lines)* | N/A | Thin wrapper exposing `write_bytes(path, bytes)`, `write_with(path, f)`, and `sweep_temp_files(dir, max_age)` delegating to `craft_atomic`. |
+| `app/src/disk_cache.rs` | `save_jpeg_atomic()` (lines ~424–449), `save_disk_index()` (lines ~463–474), `DiskCache::new()` | Replace manual `.tmp` + `remove_file` + `rename` with `atomic_io::write_with` / `atomic_io::write_bytes`; sweep stale temp files in `cache_dir`, `thumbs/`, and `previews/` on startup. |
+| `app/src/model.rs` | `AppConfig::save()` (lines ~199–208, plain `fs::write`) | Replace `fs::write` with `atomic_io::write_bytes` so `watchedfolders.json` is crash-safe while keeping its exact path, filename, and `"version": 1` JSON schema unchanged. |
+| Unit tests (`disk_cache.rs`, `model.rs`) | Existing 16 tests | Add crash-safety / temp-sweep tests verifying existing files survive failed writes and orphaned temp files are cleaned on startup. |
+
+**Why this is the ideal first step**:
+- Uses an **officially released, pinned crates.io version (`1.4.7`)**—no unstable git branch dependency.
+- **Zero `egui` impact**, zero UI churn, and zero coupling to ArtCraft's document/shell architecture.
+- Immediately hardens every current and future persistent file (`watchedfolders.json`, `library-index.json`, the persistent Thumbnail cache, and upcoming `albums.json` / `.piccraft.json`).

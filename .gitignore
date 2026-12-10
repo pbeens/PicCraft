@@ -1,0 +1,33 @@
+# Rust / Cargo build output
+target/
+**/target/
+
+# Rust compiler and editor backup files
+*.rs.bk
+*.swp
+*.swo
+
+# IDE and editor metadata
+.idea/
+.vscode/
+*.code-workspace
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local logs and temporary files
+*.log
+*.tmp
+*.temp
+
+# Application-generated local data/cache (keep source fixtures and docs tracked)
+app/data_local/
+app/cache/
+app/.piccraft/

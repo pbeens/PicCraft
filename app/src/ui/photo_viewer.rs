@@ -1,0 +1,863 @@
+use crate::disk_cache::ImageTier;
+use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
+use crate::model::{PhotoItem, PhotoSource};
+use crate::platform;
+use crate::tags::{AutocompleteSuggestion, SelectionTagState, TagRecommendation};
+use crate::theme::palette;
+use crate::ui::library_view::fit_rect_inside;
+use crate::ui::tag_editor::{show_tag_editor_section, TagEditAction, TagEditorUiState};
+use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
+
+pub struct ViewerState {
+    /// Picasa 3 normalized zoom slider in `[0.0, 1.0]` (`0x005C5ED0`, `0x00A601BC`):
+    /// - `0.0` = Fit to Window (`editpanel/fit`)
+    /// - `0.0..0.5` = exponential blend from Fit to 1:1 (`2^(2s) - 1`)
+    /// - `0.5` = 1:1 / 100% (`editpanel/1to1`)
+    /// - `0.5..=1.0` = `2^((s - 0.5) * 4.0)` up to 400% (`4.0x`)
+    pub zoom_slider: f32,
+    pub pan_offset: Vec2,
+    pub rotation_steps: u8,
+    pub show_properties: bool,
+    pub show_filmstrip: bool,
+    /// When false (default browsing mode), Photo Viewer strictly renders the medium-resolution
+    /// cached `Preview` tier and never loads the full-resolution original.
+    /// Set to true only when the user explicitly clicks "Inspect Original".
+    pub inspect_original: bool,
+    /// Tracks the last photo index auto-scrolled into view in the horizontal filmstrip so
+    /// keyboard/Prev/Next navigation centers the active photo without fighting manual scrolling.
+    pub last_auto_scrolled_idx: Option<usize>,
+}
+
+impl Default for ViewerState {
+    fn default() -> Self {
+        Self {
+            zoom_slider: 0.0,
+            pan_offset: Vec2::ZERO,
+            rotation_steps: 0,
+            show_properties: true,
+            show_filmstrip: true,
+            inspect_original: false,
+            last_auto_scrolled_idx: None,
+        }
+    }
+}
+
+impl ViewerState {
+    pub fn reset_view(&mut self) {
+        self.zoom_slider = 0.0;
+        self.pan_offset = Vec2::ZERO;
+        self.rotation_steps = 0;
+        self.inspect_original = false;
+        self.last_auto_scrolled_idx = None;
+    }
+
+    /// Returns the active image tier for the Photo Viewer.
+    /// Ordinary browsing always returns `ImageTier::Preview`.
+    pub fn active_tier(&self) -> ImageTier {
+        if self.inspect_original {
+            ImageTier::Original
+        } else {
+            ImageTier::Preview
+        }
+    }
+
+    pub fn is_fit(&self) -> bool {
+        self.zoom_slider <= 0.001
+    }
+
+    pub fn set_fit(&mut self) {
+        self.zoom_slider = 0.0;
+        self.pan_offset = Vec2::ZERO;
+    }
+
+    pub fn set_1to1(&mut self) {
+        self.zoom_slider = 0.5;
+        self.pan_offset = Vec2::ZERO;
+    }
+
+    pub fn step_zoom(&mut self, delta_slider: f32) {
+        self.zoom_slider = (self.zoom_slider + delta_slider).clamp(0.0, 1.0);
+        if self.is_fit() {
+            self.pan_offset = Vec2::ZERO;
+        }
+    }
+
+    /// Computes actual pixel scale ratio from `zoom_slider` using the exact
+    /// piecewise exponential formula from Picasa 3 (`0x00A601BC`..`0x00A60225`).
+    pub fn effective_scale(&self, fit_scale: f32) -> f32 {
+        let s = self.zoom_slider.clamp(0.0, 1.0);
+        if s <= 0.0 {
+            fit_scale
+        } else if s < 0.5 {
+            let t = 2.0_f32.powf(2.0 * s) - 1.0; // 0.0 at s=0, 1.0 at s=0.5
+            let inv_fit = if fit_scale > 0.0001 {
+                1.0 / fit_scale
+            } else {
+                1.0
+            };
+            let rel_to_fit = 1.0 + (inv_fit - 1.0) * t;
+            fit_scale * rel_to_fit
+        } else {
+            2.0_f32.powf((s - 0.5) * 4.0)
+        }
+    }
+}
+
+pub enum ViewerAction {
+    BackToLibrary,
+    SelectIndex(usize),
+    Prev,
+    Next,
+    TagEdit(TagEditAction),
+    ShowInFileManager(String),
+    OpenWithDefaultApp(String),
+    OpenOsProperties(String),
+    CopyFilePath(String),
+    RefreshThumbnail(String),
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn show_photo_viewer(
+    ui: &mut Ui,
+    photos: &[&PhotoItem],
+    current_idx: usize,
+    viewer: &mut ViewerState,
+    cache: &mut ImageCache,
+    current_tags: &[SelectionTagState],
+    autocomplete_suggestions: &[AutocompleteSuggestion],
+    recommendations: &[TagRecommendation],
+    tag_ui_state: &mut TagEditorUiState,
+) -> Option<ViewerAction> {
+    let mut action: Option<ViewerAction> = None;
+
+    if photos.is_empty() {
+        ui.vertical_centered(|ui| {
+            ui.add_space(60.0);
+            ui.label("No photo selected.");
+            if ui.button("< Back to Library").clicked() {
+                action = Some(ViewerAction::BackToLibrary);
+            }
+        });
+        return action;
+    }
+
+    let idx = current_idx.min(photos.len() - 1);
+    let photo = photos[idx];
+
+    // Top Viewer Control Bar
+    egui::Frame::none()
+        .fill(palette::VIEWER_BAR_BG)
+        .inner_margin(egui::Margin::symmetric(12.0, 7.0))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let back_btn = egui::Button::new(
+                    egui::RichText::new("< Back to Library")
+                        .size(12.5)
+                        .color(Color32::WHITE),
+                )
+                .fill(palette::ALIST_SELECTED)
+                .rounding(Rounding::same(4.0));
+                if ui.add(back_btn).clicked() {
+                    action = Some(ViewerAction::BackToLibrary);
+                }
+
+                ui.add_space(10.0);
+
+                // Prev / Counter / Next
+                let prev_enabled = idx > 0;
+                if ui
+                    .add_enabled(
+                        prev_enabled,
+                        egui::Button::new(egui::RichText::new("Prev").color(Color32::WHITE).size(12.0))
+                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
+                    )
+                    .on_hover_text("Previous photo (Left Arrow)")
+                    .clicked()
+                {
+                    action = Some(ViewerAction::Prev);
+                }
+
+                ui.label(
+                    egui::RichText::new(format!("{} / {}", idx + 1, photos.len()))
+                        .size(12.5)
+                        .color(Color32::from_rgb(0xD5, 0xD8, 0xDC)),
+                );
+
+                let next_enabled = idx + 1 < photos.len();
+                if ui
+                    .add_enabled(
+                        next_enabled,
+                        egui::Button::new(egui::RichText::new("Next").color(Color32::WHITE).size(12.0))
+                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
+                    )
+                    .on_hover_text("Next photo (Right Arrow)")
+                    .clicked()
+                {
+                    action = Some(ViewerAction::Next);
+                }
+
+                ui.add_space(10.0);
+                ui.label(
+                    egui::RichText::new(&photo.filename)
+                        .size(13.0)
+                        .strong()
+                        .color(Color32::WHITE),
+                );
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Explicit Full-Resolution Original toggle (never enabled during ordinary browsing)
+                    let orig_lbl = if viewer.inspect_original {
+                        "Original (Full)"
+                    } else {
+                        "Inspect Original"
+                    };
+                    let orig_btn = egui::Button::new(
+                        egui::RichText::new(orig_lbl)
+                            .color(Color32::WHITE)
+                            .size(12.0),
+                    )
+                    .fill(if viewer.inspect_original {
+                        palette::BADGE_WATCH_ACTIVE
+                    } else {
+                        Color32::from_rgb(0x3B, 0x3F, 0x46)
+                    });
+                    if ui
+                        .add(orig_btn)
+                        .on_hover_text(
+                            "Ordinary viewing uses cached medium previews. Click to explicitly load the full-resolution original.",
+                        )
+                        .clicked()
+                    {
+                        viewer.inspect_original = !viewer.inspect_original;
+                    }
+
+                    ui.add_space(6.0);
+
+                    // Properties toggle
+                    let info_btn = egui::Button::new(
+                        egui::RichText::new("Info").color(Color32::WHITE).size(12.0),
+                    )
+                    .fill(if viewer.show_properties {
+                        palette::ALIST_SELECTED
+                    } else {
+                        Color32::from_rgb(0x3B, 0x3F, 0x46)
+                    });
+                    if ui.add(info_btn).clicked() {
+                        viewer.show_properties = !viewer.show_properties;
+                    }
+
+                    // Filmstrip toggle
+                    let strip_btn = egui::Button::new(
+                        egui::RichText::new("Filmstrip")
+                            .color(Color32::WHITE)
+                            .size(12.0),
+                    )
+                    .fill(if viewer.show_filmstrip {
+                        palette::ALIST_SELECTED
+                    } else {
+                        Color32::from_rgb(0x3B, 0x3F, 0x46)
+                    });
+                    if ui.add(strip_btn).clicked() {
+                        viewer.show_filmstrip = !viewer.show_filmstrip;
+                    }
+
+                    ui.add_space(8.0);
+
+                    // Rotate CW / CCW (non-destructive preview)
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new("Rot R").color(Color32::WHITE).size(12.0),
+                            )
+                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
+                        )
+                        .on_hover_text("Rotate preview 90° clockwise")
+                        .clicked()
+                    {
+                        viewer.rotation_steps = (viewer.rotation_steps + 1) % 4;
+                    }
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new("Rot L").color(Color32::WHITE).size(12.0),
+                            )
+                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
+                        )
+                        .on_hover_text("Rotate preview 90° counterclockwise")
+                        .clicked()
+                    {
+                        viewer.rotation_steps = (viewer.rotation_steps + 3) % 4;
+                    }
+
+                    ui.add_space(8.0);
+
+                    // Zoom controls matching Picasa 3 (`0x005D1C70` & `0x00A601BC`: Fit / 1:1 / 400%)
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new("+").color(Color32::WHITE))
+                                .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
+                        )
+                        .on_hover_text("Zoom in (+)")
+                        .clicked()
+                    {
+                        viewer.step_zoom(0.125);
+                    }
+
+                    ui.add(
+                        egui::Slider::new(&mut viewer.zoom_slider, 0.0..=1.0)
+                            .show_value(false)
+                            .fixed_decimals(2),
+                    )
+                    .on_hover_text("Zoom slider: Fit (left) -> 1:1 (center) -> 400% (right)");
+
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new("-").color(Color32::WHITE))
+                                .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
+                        )
+                        .on_hover_text("Zoom out (-)")
+                        .clicked()
+                    {
+                        viewer.step_zoom(-0.125);
+                    }
+
+                    let zoom_lbl = if viewer.is_fit() {
+                        "Fit".to_string()
+                    } else if (viewer.zoom_slider - 0.5).abs() < 0.01 {
+                        "1:1 (100%)".to_string()
+                    } else {
+                        let pct = if viewer.zoom_slider >= 0.5 {
+                            2.0_f32.powf((viewer.zoom_slider - 0.5) * 4.0) * 100.0
+                        } else {
+                            // Approximate display while between Fit and 1:1
+                            (viewer.zoom_slider * 2.0) * 100.0
+                        };
+                        format!("{:.0}%", pct)
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(zoom_lbl)
+                                    .color(Color32::WHITE)
+                                    .size(12.0),
+                            )
+                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46))
+                            .min_size(Vec2::new(66.0, 22.0)),
+                        )
+                        .on_hover_text("Toggle Fit / 1:1 (100%)")
+                        .clicked()
+                    {
+                        if viewer.is_fit() {
+                            viewer.set_1to1();
+                        } else {
+                            viewer.set_fit();
+                        }
+                    }
+                });
+            });
+        });
+
+    let filmstrip_h = if viewer.show_filmstrip { 84.0 } else { 0.0 };
+    let props_w = if viewer.show_properties { 286.0 } else { 0.0 };
+
+    let total_rect = ui.available_rect_before_wrap();
+    let canvas_rect = Rect::from_min_max(
+        total_rect.min,
+        Pos2::new(
+            (total_rect.right() - props_w).max(total_rect.left() + 120.0),
+            (total_rect.bottom() - filmstrip_h).max(total_rect.top() + 120.0),
+        ),
+    );
+
+    // Main Photo Canvas
+    let canvas_resp = ui.allocate_rect(canvas_rect, Sense::click_and_drag());
+    {
+        let is_disk = matches!(photo.source, PhotoSource::Disk(_));
+        let cur_key = photo.key.clone();
+        canvas_resp.context_menu(|ui| {
+            ui.set_min_width(210.0);
+            if ui.button("Back to Library").clicked() {
+                action = Some(ViewerAction::BackToLibrary);
+                ui.close_menu();
+            }
+            if ui
+                .button(if viewer.show_properties {
+                    "Hide Photo Properties & Tags"
+                } else {
+                    "Show Photo Properties & Tags"
+                })
+                .clicked()
+            {
+                viewer.show_properties = !viewer.show_properties;
+                ui.close_menu();
+            }
+
+            ui.separator();
+
+            if is_disk {
+                if ui.button(platform::reveal_file_label()).clicked() {
+                    action = Some(ViewerAction::ShowInFileManager(cur_key.clone()));
+                    ui.close_menu();
+                }
+                if ui.button(platform::open_default_app_label()).clicked() {
+                    action = Some(ViewerAction::OpenWithDefaultApp(cur_key.clone()));
+                    ui.close_menu();
+                }
+                if ui.button("Copy File Path").clicked() {
+                    action = Some(ViewerAction::CopyFilePath(cur_key.clone()));
+                    ui.close_menu();
+                }
+                if let Some(props_lbl) = platform::os_properties_label() {
+                    if ui.button(props_lbl).clicked() {
+                        action = Some(ViewerAction::OpenOsProperties(cur_key.clone()));
+                        ui.close_menu();
+                    }
+                }
+            } else {
+                ui.label(
+                    egui::RichText::new("Built-in Sample Gallery image")
+                        .size(11.0)
+                        .color(palette::TEXT_MUTED),
+                );
+            }
+
+            ui.separator();
+
+            if ui
+                .button(if viewer.inspect_original {
+                    "Switch to Cached Preview"
+                } else {
+                    "Inspect Full-Resolution Original"
+                })
+                .clicked()
+            {
+                viewer.inspect_original = !viewer.inspect_original;
+                ui.close_menu();
+            }
+            if ui.button("Refresh Thumbnail & Preview").clicked() {
+                action = Some(ViewerAction::RefreshThumbnail(cur_key.clone()));
+                ui.close_menu();
+            }
+        });
+    }
+    {
+        let painter = ui.painter().with_clip_rect(canvas_rect);
+        painter.rect_filled(canvas_rect, Rounding::ZERO, palette::VIEWER_CANVAS_BG);
+
+        // Mouse wheel zoom when pointer hovers canvas
+        if canvas_resp.hovered() {
+            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            if scroll.abs() > 0.5 {
+                let delta = if scroll > 0.0 { 0.08 } else { -0.08 };
+                viewer.step_zoom(delta);
+            }
+        }
+
+        // Click-drag pan
+        if canvas_resp.dragged() {
+            viewer.pan_offset += canvas_resp.drag_delta();
+        }
+        if canvas_resp.double_clicked() {
+            if viewer.is_fit() {
+                viewer.set_1to1();
+            } else {
+                viewer.set_fit();
+            }
+        }
+
+        let active_tier = viewer.active_tier();
+        match cache.request_photo(
+            photo,
+            active_tier,
+            viewer.rotation_steps,
+            LoadPriority::Visible,
+        ) {
+            TextureLookup::Ready(tex) => {
+                let tex_size = tex.size_vec2();
+                let fit_bounds = canvas_rect.shrink(20.0);
+                let fit_scale = (fit_bounds.width() / tex_size.x.max(1.0))
+                    .min(fit_bounds.height() / tex_size.y.max(1.0));
+                let scale = viewer.effective_scale(fit_scale);
+                let draw_rect = if viewer.is_fit() {
+                    fit_rect_inside(fit_bounds, tex_size).translate(viewer.pan_offset)
+                } else {
+                    Rect::from_center_size(canvas_rect.center() + viewer.pan_offset, tex_size * scale)
+                };
+
+                painter.rect_filled(
+                    draw_rect.translate(Vec2::new(3.0, 4.0)),
+                    Rounding::ZERO,
+                    Color32::from_black_alpha(90),
+                );
+                painter.image(
+                    tex.id(),
+                    draw_rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+            TextureLookup::Loading => {
+                // Progressive instant display: if a cached Thumbnail (or Preview when inspecting
+                // Original) is already in GPU memory, draw it immediately while the sharper image
+                // finishes loading on the interactive fast-lane worker.
+                let fallback_tex = if viewer.inspect_original {
+                    cache
+                        .peek_cached_texture(photo, ImageTier::Preview, viewer.rotation_steps)
+                        .or_else(|| {
+                            cache.peek_cached_texture(
+                                photo,
+                                ImageTier::Thumbnail,
+                                viewer.rotation_steps,
+                            )
+                        })
+                } else {
+                    cache.peek_cached_texture(photo, ImageTier::Thumbnail, viewer.rotation_steps)
+                };
+
+                let msg = if viewer.inspect_original {
+                    "Loading full-resolution original..."
+                } else {
+                    "Preparing viewer preview..."
+                };
+
+                if let Some(tex) = fallback_tex {
+                    let tex_size = tex.size_vec2();
+                    let fit_bounds = canvas_rect.shrink(20.0);
+                    let fit_scale = (fit_bounds.width() / tex_size.x.max(1.0))
+                        .min(fit_bounds.height() / tex_size.y.max(1.0));
+                    let scale = viewer.effective_scale(fit_scale);
+                    let draw_rect = if viewer.is_fit() {
+                        fit_rect_inside(fit_bounds, tex_size).translate(viewer.pan_offset)
+                    } else {
+                        Rect::from_center_size(
+                            canvas_rect.center() + viewer.pan_offset,
+                            tex_size * scale,
+                        )
+                    };
+                    painter.rect_filled(
+                        draw_rect.translate(Vec2::new(3.0, 4.0)),
+                        Rounding::ZERO,
+                        Color32::from_black_alpha(90),
+                    );
+                    painter.image(
+                        tex.id(),
+                        draw_rect,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+
+                    // Subtle status badge in the bottom-right corner while sharpening
+                    let badge_txt = if viewer.inspect_original {
+                        "Loading full-resolution original..."
+                    } else {
+                        "Sharpening preview..."
+                    };
+                    let galley = painter.layout_no_wrap(
+                        badge_txt.to_string(),
+                        egui::FontId::proportional(11.5),
+                        Color32::from_rgb(0xEC, 0xEF, 0xF4),
+                    );
+                    let badge_size = galley.size() + Vec2::new(16.0, 8.0);
+                    let badge_rect = Rect::from_min_size(
+                        Pos2::new(
+                            canvas_rect.right() - badge_size.x - 12.0,
+                            canvas_rect.bottom() - badge_size.y - 10.0,
+                        ),
+                        badge_size,
+                    );
+                    painter.rect_filled(
+                        badge_rect,
+                        Rounding::same(4.0),
+                        Color32::from_rgba_unmultiplied(0x18, 0x1A, 0x1E, 210),
+                    );
+                    painter.galley(
+                        badge_rect.min + Vec2::new(8.0, 4.0),
+                        galley,
+                        Color32::WHITE,
+                    );
+                } else {
+                    painter.text(
+                        canvas_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        msg,
+                        egui::FontId::proportional(14.0),
+                        Color32::from_rgb(0xC0, 0xC4, 0xCA),
+                    );
+                }
+            }
+            TextureLookup::Failed(reason) => {
+                painter.text(
+                    canvas_rect.center() - Vec2::new(0.0, 10.0),
+                    egui::Align2::CENTER_CENTER,
+                    "Unable to display this image",
+                    egui::FontId::proportional(15.0),
+                    Color32::from_rgb(0xE8, 0x9C, 0x95),
+                );
+                painter.text(
+                    canvas_rect.center() + Vec2::new(0.0, 12.0),
+                    egui::Align2::CENTER_CENTER,
+                    reason,
+                    egui::FontId::proportional(12.0),
+                    Color32::from_rgb(0xB8, 0xBC, 0xC4),
+                );
+            }
+        }
+    }
+
+    // Prefetch adjacent photos' medium-resolution Previews (never Originals) at `Nearby` priority.
+    if idx > 0 {
+        cache.prefetch_photo(photos[idx - 1], ImageTier::Preview, LoadPriority::Nearby);
+    }
+    if idx + 1 < photos.len() {
+        cache.prefetch_photo(photos[idx + 1], ImageTier::Preview, LoadPriority::Nearby);
+    }
+
+    // Optional Right Properties Panel (`properties.xml` / `imageproperties.fen` fields)
+    if viewer.show_properties {
+        let props_rect = Rect::from_min_max(
+            Pos2::new(canvas_rect.right(), total_rect.top()),
+            Pos2::new(total_rect.right(), canvas_rect.bottom()),
+        );
+        ui.painter()
+            .rect_filled(props_rect, Rounding::ZERO, Color32::from_rgb(0xF3, 0xF3, 0xF3));
+        ui.painter().line_segment(
+            [props_rect.left_top(), props_rect.left_bottom()],
+            Stroke::new(1.0_f32, palette::BORDER_LIGHT),
+        );
+
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(props_rect.shrink(10.0)), |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("viewer_properties_scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new("Photo Properties")
+                            .size(14.5)
+                            .strong()
+                            .color(palette::ALAYOUT_TITLE_TEXT),
+                    );
+                    ui.separator();
+
+                    let dims = cache
+                        .discovered_dims
+                        .get(&photo.key)
+                        .copied()
+                        .or(photo.dimensions)
+                        .map(|(w, h)| format!("{} × {} px", w, h))
+                        .unwrap_or_else(|| "Unknown".to_string());
+
+                    let location = match &photo.source {
+                        PhotoSource::Disk(p) => p
+                            .parent()
+                            .map(|par| par.display().to_string())
+                            .unwrap_or_default(),
+                        PhotoSource::Sample { virtual_folder, .. } => {
+                            format!("Sample Gallery / {}", virtual_folder)
+                        }
+                    };
+
+                    let date_taken = cache.date_taken_for_photo(photo).map(|s| s.to_string());
+
+                    egui::Grid::new("photo_props_grid")
+                        .num_columns(2)
+                        .spacing([8.0, 6.0])
+                        .show(ui, |ui| {
+                            prop_row(ui, "Filename", &photo.filename);
+                            prop_row(ui, "Format", &photo.format_label);
+                            prop_row(ui, "Dimensions", &dims);
+                            prop_row(
+                                ui,
+                                "Display Tier",
+                                &if viewer.inspect_original {
+                                    "Original (Full Resolution)".to_string()
+                                } else {
+                                    format!("Cached Preview (<= {} px)", cache.preview_max_edge())
+                                },
+                            );
+                            prop_row(ui, "File Size", &photo.display_size());
+                            if let Some(dt) = &date_taken {
+                                prop_row(ui, "Date Taken", dt);
+                            }
+                            prop_row(ui, "Modified", &photo.display_date());
+                            prop_row(ui, "Folder", &photo.folder_name);
+                            prop_row(ui, "Location", &location);
+                        });
+
+                    ui.add_space(6.0);
+                    ui.separator();
+                    if let Some(tag_act) = show_tag_editor_section(
+                        ui,
+                        "viewer_props",
+                        1,
+                        current_tags,
+                        autocomplete_suggestions,
+                        recommendations,
+                        tag_ui_state,
+                    ) {
+                        action = Some(ViewerAction::TagEdit(tag_act));
+                    }
+                });
+        });
+    }
+
+    // Bottom Virtualized Filmstrip: only renders and requests thumbnails visible in the
+    // horizontal viewport (plus a small nearby buffer) so large folders never thrash the GPU cache.
+    if viewer.show_filmstrip {
+        const THUMB_W: f32 = 88.0;
+        const THUMB_H: f32 = 62.0;
+        const GAP_X: f32 = 8.0;
+        const STEP_W: f32 = THUMB_W + GAP_X;
+
+        let strip_rect = Rect::from_min_max(
+            Pos2::new(total_rect.left(), canvas_rect.bottom()),
+            total_rect.max,
+        );
+        ui.painter()
+            .rect_filled(strip_rect, Rounding::ZERO, palette::FILMSTRIP_BG);
+        ui.painter().line_segment(
+            [strip_rect.left_top(), strip_rect.right_top()],
+            Stroke::new(1.0_f32, Color32::from_rgb(0x40, 0x44, 0x4B)),
+        );
+
+        let total_w = (photos.len() as f32 * STEP_W - GAP_X).max(THUMB_W);
+        let needs_scroll_to_active = viewer.last_auto_scrolled_idx != Some(idx);
+
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(strip_rect.shrink(6.0)), |ui| {
+            egui::ScrollArea::horizontal()
+                .id_salt("viewer_filmstrip_scroll")
+                .show_viewport(ui, |ui, viewport| {
+                    let (full_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(total_w, THUMB_H), Sense::hover());
+
+                    if needs_scroll_to_active {
+                        let active_x = full_rect.left() + idx as f32 * STEP_W;
+                        let active_rect = Rect::from_min_size(
+                            Pos2::new(active_x, full_rect.top()),
+                            Vec2::new(THUMB_W, THUMB_H),
+                        );
+                        ui.scroll_to_rect(active_rect, Some(egui::Align::Center));
+                        viewer.last_auto_scrolled_idx = Some(idx);
+                    }
+
+                    let vis_range =
+                        filmstrip_visible_range(viewport.min.x, viewport.max.x, photos.len(), STEP_W);
+
+                    for i in vis_range.clone() {
+                        let item = photos[i];
+                        let is_cur = i == idx;
+                        let x = full_rect.left() + i as f32 * STEP_W;
+                        let thumb_rect = Rect::from_min_size(
+                            Pos2::new(x, full_rect.top()),
+                            Vec2::new(THUMB_W, THUMB_H),
+                        );
+                        let resp = ui.interact(
+                            thumb_rect,
+                            egui::Id::new(("filmstrip_thumb", i)),
+                            Sense::click(),
+                        );
+
+                        let p = ui.painter();
+                        p.rect_filled(
+                            thumb_rect,
+                            Rounding::same(2.0),
+                            Color32::from_rgb(0x34, 0x37, 0x3D),
+                        );
+                        if let TextureLookup::Ready(tex) =
+                            cache.request_photo(item, ImageTier::Thumbnail, 0, LoadPriority::Visible)
+                        {
+                            let fit = fit_rect_inside(thumb_rect.shrink(2.0), tex.size_vec2());
+                            p.image(
+                                tex.id(),
+                                fit,
+                                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                Color32::WHITE,
+                            );
+                        }
+                        if is_cur {
+                            p.rect_stroke(
+                                thumb_rect,
+                                Rounding::same(2.0),
+                                Stroke::new(2.5_f32, palette::THUMB_SEL_OUTER),
+                            );
+                        } else if resp.hovered() {
+                            p.rect_stroke(
+                                thumb_rect,
+                                Rounding::same(2.0),
+                                Stroke::new(1.5_f32, palette::ALIST_HOVER),
+                            );
+                        }
+                        if resp.clicked() {
+                            action = Some(ViewerAction::SelectIndex(i));
+                        }
+                    }
+
+                    // Gently prefetch a few thumbnails just outside the visible filmstrip edges
+                    // without ever flooding the GPU LRU cache.
+                    const NEARBY_MARGIN: usize = 4;
+                    let pre_start = vis_range.start.saturating_sub(NEARBY_MARGIN);
+                    for i in pre_start..vis_range.start {
+                        cache.prefetch_photo(photos[i], ImageTier::Thumbnail, LoadPriority::Nearby);
+                    }
+                    let post_end = (vis_range.end + NEARBY_MARGIN).min(photos.len());
+                    for i in vis_range.end..post_end {
+                        cache.prefetch_photo(photos[i], ImageTier::Thumbnail, LoadPriority::Nearby);
+                    }
+                });
+        });
+    }
+
+    action
+}
+
+/// Computes the exact range of filmstrip thumbnail indices overlapping the horizontal viewport.
+fn filmstrip_visible_range(
+    viewport_min_x: f32,
+    viewport_max_x: f32,
+    total_photos: usize,
+    step_w: f32,
+) -> std::ops::Range<usize> {
+    if total_photos == 0 || step_w <= 0.0 || viewport_max_x <= viewport_min_x {
+        return 0..0;
+    }
+    let start = ((viewport_min_x / step_w).floor().max(0.0) as usize).min(total_photos);
+    let end = (((viewport_max_x / step_w).ceil().max(0.0) as usize) + 1).min(total_photos);
+    start..end
+}
+
+fn prop_row(ui: &mut Ui, label: &str, value: &str) {
+    ui.label(
+        egui::RichText::new(label)
+            .size(12.0)
+            .color(palette::TEXT_MUTED),
+    );
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(value)
+                .size(12.0)
+                .color(palette::TEXT_PRIMARY),
+        )
+        .wrap(),
+    );
+    ui.end_row();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filmstrip_visible_range_virtualizes_large_libraries_cleanly() {
+        // With 50,000 photos and a 1,000px wide strip, only ~11-12 thumbnails should be queried.
+        let r0 = filmstrip_visible_range(0.0, 1000.0, 50_000, 96.0);
+        assert_eq!(r0, 0..12);
+
+        let r_mid = filmstrip_visible_range(96_000.0, 97_000.0, 50_000, 96.0);
+        assert_eq!(r_mid, 1000..1012);
+
+        let r_end = filmstrip_visible_range(4_799_500.0, 4_800_500.0, 50_000, 96.0);
+        assert_eq!(r_end.end, 50_000);
+        assert!(r_end.len() <= 12);
+
+        assert_eq!(filmstrip_visible_range(0.0, 500.0, 0, 96.0), 0..0);
+    }
+}

@@ -1,0 +1,385 @@
+# PicCraft Prompt Log
+
+Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
+
+## 2026-12-10T09:42:15-05:00 — Show Date Taken in Tags & Info and clarify Simple view
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Extract and display EXIF/XMP Date Taken in the Tags & Info and Photo Properties panels, and clearly explain what the Simple folder tab does.
+
+Prompt summary: Reported that Tags & Info was not displaying the date a photo was taken even on images with embedded capture dates, and asked again what the Simple folder view does.
+
+## 2026-12-10T09:26:26-05:00 — Clarify Simple tab, speed up viewer preview, and fix disappearing filmstrip thumbnails
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Clarify the sidebar `Simple` view mode, eliminate slow viewer preview loading, and fix filmstrip thumbnails repeatedly disappearing and reappearing in large libraries.
+
+Prompt summary: Asked what the `Simple` tab does, reported that preparing viewer previews takes a long time, and noted that filmstrip thumbnails repeatedly appear and disappear while viewing a photo.
+
+## 2026-12-10T09:19:50-05:00 — Log sluggish search typing task and fix remaining sideways images
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Track sluggish search typing in `app/tasks.md` for later optimization and fix remaining cases where sideways photos were not automatically rotated upright.
+
+Prompt summary: Reported that typing in the search field feels sluggish and asked to add that to the task list for now, and noted that some sideways images were still not being rotated automatically.
+
+## 2026-12-10T09:09:08-05:00 — Filter sidebar Tags list to active search results
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Update the sidebar Tags list during an active search so it displays only tags associated with the matching search results and their match counts.
+
+Prompt summary: Requested updating the sidebar tags list alongside folder counts during a search so only tags present on the matching search results appear.
+
+## 2026-12-10T09:07:16-05:00 — Hide zero-match folders during active search
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Suppress folders with zero matching results in the sidebar during an active search so only folders containing matches are shown.
+
+Prompt summary: Confirmed that updating sidebar folder counts during search worked well and requested hiding folders with a count of zero so only matching folders appear while searching.
+
+## 2026-12-10T04:24:42-05:00 — Show per-folder search result counts in the sidebar
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Display live search match counts beside every folder in the sidebar while keeping thumbnail results scoped to the selected folder.
+
+Prompt summary: Liked that search results stay scoped to the selected folder and requested updating each sidebar folder's count to show the number of matching search results in that folder.
+
+## 2026-12-10T04:16:11-05:00 — Always show search results in thumbnail view
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Keep search results in the Library thumbnail grid even when searching from Photo Viewer, pressing Enter in the search box, or matching only a single photo.
+
+Prompt summary: Requested that searching always displays search results in thumbnail view, even when there is only one matching result.
+
+## 2026-12-10T03:55:43-05:00 — Faster startup, wrapping unified tags, and compact recommended tags
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Eliminate sluggish startup on large libraries, wrap tag chips cleanly inside the panel, unify tags without separating "PicCraft Tags", and list recommended tags cleanly in priority order without repetitive explanations.
+
+Prompt summary: Reported that opening PicCraft felt sluggish, shared a screenshot showing tag chips overflowing horizontally without wrapping, asked why tags were differentiated under "PicCraft Tags", and asked to remove the per-item "often used with" text from recommended tags and simply list them in priority order.
+
+## 2026-12-10 — AlbumCraft review and separate PicCraft roadmap
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Review AlbumCraft for reusable features and keep PicCraft-level tasks separate from the Craft Anything application task file.
+
+Prompt summary: Asked whether the more mature AlbumCraft source was worth reviewing, requested task notes, clarified that the PicCraft tasks file belongs at the root, and then clarified that `app/tasks.md` should remain as a separate Craft Anything roadmap. Created root `tasks.md` and retained `app/tasks.md`.
+
+## 2026-12-10T03:41:19-05:00 — Remember last position and large-library caching/switching performance
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Persist window and library position across restarts and eliminate slowdowns when caching or switching folders across tens of thousands of photos.
+
+Prompt summary: Requested that PicCraft remember its last position and reported that after adding tens of thousands of photos, both thumbnail caching and switching folders became very slow.
+
+## 2026-12-09T16:00:55-05:00 — Clarify tags vs. embedded keywords and add footer throughput/ETA
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Clarify the UI distinction between PicCraft tags and embedded file tags, and make ongoing thumbnail generation prominent in the footer with processing speed and estimated time remaining.
+
+Prompt summary: Asked whether embedded keywords and PicCraft tags are different since the panel showed "no tags yet" above embedded keywords, and requested a more prominent footer activity indicator during thumbnail updates showing estimated time left and images per second.
+
+## 2026-12-09T15:46:24-05:00 — Fix folder view showing empty after tag click
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Ensure clicking a folder in the sidebar always shows its photos and clicking a sidebar tag never lands on an empty grid when the tag's photos are in another folder.
+
+Prompt summary: Reported that clicking a folder showing 12 images displayed "No photos found in this view" after previously clicking a tag; fixed folder clicks to clear stale tag filters, made tag clicks switch to All Photos when the selected folder has no matches, and added explicit Clear Tag Filter and Clear Search actions to the empty view.
+
+## 2026-12-09T15:45:02-05:00 — Question on sidebar tag clicking during scanning
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Clarify how sidebar tag filtering interacts with an active folder selection and ongoing thumbnail scanning.
+
+Prompt summary: Asked whether clicking a tag in the left panel should display matching thumbnails immediately or if scanning newly added folders was delaying it.
+
+## 2026-12-09T15:39:12-05:00 — Minimize buttons for sidebar sections
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Allow flattening the sidebar Folders, Tags, and Watch List sections with a single click using a minimize icon.
+
+Prompt summary: Requested a minimize icon (such as an underscore) beside the item count on the left-sidebar Folders, Tags, and Watch List headers so any list (such as Watch List) can be flattened completely without dragging it closed.
+
+## 2026-12-09T15:34:28-05:00 — Extract embedded photo tags during thumbnail generation
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Pull existing embedded XMP, IPTC, and EXIF keywords into PicCraft's tag list live as thumbnails are created without modifying original files.
+
+Prompt summary: Observed from the tag list that PicCraft was not pulling in embedded photo tags while generating thumbnails.
+
+## 2026-12-09T15:31:46-05:00 — Automatic EXIF rotation support
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Respect EXIF orientation metadata so portrait and rotated photos display upright automatically.
+
+Prompt summary: Reported that PicCraft was not applying EXIF rotation data to orient rotated photos upright.
+
+## 2026-12-09T15:27:27-05:00 — Vertically resizable sidebar Tags and Watch List sections
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Allow resizing the sidebar Tags and Watch List sections vertically by dragging.
+
+Prompt summary: Reported that the sidebar Tags and Watch List sections could not be resized and requested being able to resize them up and down.
+
+## 2026-12-09T15:22:56-05:00 — Persistent tag list and auto-completion
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Persist the master list of keyword tags and provide live auto-completion as the user types tags.
+
+Prompt summary: Requested storing a persistent list of all keyword tags so PicCraft offers auto-completion as the user begins entering tags.
+
+## 2026-12-09T15:13:52-05:00 — Select photo when revealing in File Explorer
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Ensure right-clicking an image and choosing Show in File Explorer highlights the exact photo inside File Explorer.
+
+Prompt summary: Reported that right-clicking an image to open it in File Explorer should select the specific photo file rather than only opening the folder.
+
+## 2026-12-09T15:07:46-05:00 — Cross-platform folder and image right-click menus
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Add OS-aware right-click context menus to both folders and images with native file manager, properties, thumbnail refresh, and watch-list actions.
+
+Prompt summary: Requested right-click context menus for folders and images using OS-appropriate file manager terminology (Windows File Explorer, macOS Finder, etc.), including opening folders or revealing images in the file manager, opening native OS file properties, refreshing thumbnails, removing folders from the watch list, and other suitable common actions.
+
+## 2026-12-09T11:34:28-05:00 — End-to-end tagging system and tag recommendations
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Implement PicCraft's user-managed tagging system, portable JSON persistence, multi-photo editing, filtering/search, and an algorithmic co-occurrence tag recommendation engine.
+
+Prompt summary: Implement end-to-end keyword tagging stored in versioned crash-safe JSON sidecars (separate from future EXIF/IPTC/XMP metadata and never modifying original files), supporting add/edit/remove/rename, single- and multi-photo tagging, sidebar tag browsing, folder/search/tag filtering, case/whitespace normalization, schema migrations, comprehensive tests, and an extensible weighted co-occurrence tag recommendation engine that accounts for relationship strength beyond global popularity and selected-folder context.
+
+## 2026-12-09T10:52:43-05:00 — Faster folder counts and search box focus fix
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Speed up initial photo counts when adding folders and fix the toolbar search box losing focus after typing the first letter.
+
+Prompt summary: Asked to speed up initial image counts beside newly added folder names (especially when adding multiple folders at once) and reported that typing the first letter in the top-right search box caused it to jump out of focus so additional characters could not be typed.
+
+## 2026-12-09T10:41:36-05:00 — Fix footer ready-count mismatch
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Make the footer `ready` count match the actual number of unique cached photos instead of exceeding the total photo count.
+
+Prompt summary: Pointed out that the folder tree showed 1,812 total photos while the footer reported 2,357 ready, highlighting a math mismatch in the footer status counters.
+
+## 2026-12-09T10:33:08-05:00 — Cached thumbnail loading performance
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Make already-cached folders load thumbnails quickly even while background thumbnail generation is running.
+
+Prompt summary: Reported that loading thumbnails in a folder whose thumbnails were already cached felt slow, asked whether concurrent thumbnail generation was causing it, and asked whether performance could be improved.
+
+## 2026-12-09T10:33:00-05:00 — Opt-in AI-friendly interface
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Keep PicCraft’s default interface Picasa-like while making agentic tools discoverable on demand.
+
+Prompt summary: Add an opt-in `AI-friendly` menu setting that reveals agent, skill, and automation actions while keeping those options hidden by default. Persist the preference, show its active state, and leave normal filesystem actions available in either mode.
+
+## 2026-12-09T10:30:00-05:00 — Footer unselected state and monotonic remaining counter
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Hide filenames in the footer when no photo is picked and show a steady remaining uncached photo count instead of the bouncing worker batch.
+
+Prompt summary: Requested that the footer not display a filename when no photo is selected and that the footer track total remaining uncached photos instead of the small worker batch counter.
+
+## 2026-12-09T10:29:00-05:00 — Folder context menu and skills
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Define a modern folder right-click menu and an extensible agentic skill system.
+
+Prompt summary: Add cross-platform actions such as opening a folder in Explorer/Finder, refreshing thumbnails, and opening the folder in configured VS Code or Antigravity installations. Consider automatic application detection, configuration, agentic workflows, and user-created skills, while recording the design and priorities in `app/tasks.md`.
+
+Technical context: Prefer a safe external-skill host initially, with versioned JSON manifests and support for Python, shell, or executable skills; require permissions and confirmation for destructive or file-transmitting actions, and reserve a native Rust skill API for a later extension point.
+
+## 2026-12-09T10:27:00-05:00 — Queue counter consistency question
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Understand why the footer queue counter repeatedly dropped and then rose again during caching.
+
+Prompt summary: Asked why the footer queue counter went down and then back up again instead of counting down consistently.
+
+## 2026-12-09T10:26:00-05:00 — README agent wording
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Clarify the agents named in the README.
+
+Prompt summary: Replace the broader “dedicated VS Code workflow” wording with the explicit list “Codex, Claude Code, or Antigravity.”
+
+## 2026-12-09T10:24:00-05:00 — MIT license file
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Make PicCraft’s MIT licensing decision explicit in the repository.
+
+Prompt summary: Add the actual MIT `LICENSE` file rather than merely describing MIT as a future intention in the README, and update the README and project history accordingly.
+
+## 2026-12-09T10:20:00-05:00 — Root README
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Complete the required root project documentation from the AgenticProjectInitializer setup.
+
+Prompt summary: Add a root `README.md` following the initializer’s project-structure guidance, covering PicCraft’s purpose, current status, build/test commands, repository map, independent-project disclaimer, MIT licensing intent, and deferred Quarto/GitHub Pages website.
+
+## 2026-12-09T10:19:40-05:00 — Fix selected-folder loading priority bug
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Fix the live bug where selecting a folder did not immediately prioritize loading its images.
+
+Prompt summary: Reported that the program was not prioritizing the currently selected folder when loading images.
+
+## 2026-12-09T10:12:00-05:00 — Website design standard and future site
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Establish the design reference for PicCraft’s future public website without creating the website yet.
+
+Prompt summary: Copy the supplied Peter Beens website `DESIGN.md` standard into the project, plan to use Quarto hosted on GitHub Pages, and defer website creation until the desktop application is ready.
+
+Technical context: The standard defines a warm-paper, charcoal, and clay visual system, accessible light/dark themes, responsive layouts, Quarto integration, and a software/product site profile.
+
+## 2026-12-09T10:08:22-05:00 — Selected-folder Thumbnail cache prioritization
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Prioritize caching images inside the currently selected folder and its descendants ahead of unrelated library background warming.
+
+Prompt summary: Add a `SelectedFolder` scheduling tier ordered as `Visible` -> `SelectedFolder` (exact normalized path-boundary match including descendants) -> `Nearby` -> `Background`, immediately promote/demote queued jobs on folder selection changes without disrupting in-flight work or cached files, keep queues bounded for large folders, add tests, and update `app/tasks.md`, `CHANGELOG.md`, and `prompts.md`.
+
+## 2026-12-09T10:05:39-05:00 — Footer cache-size status
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Show persistent thumbnail-cache size in the footer.
+
+Prompt summary: Add a live, human-readable `Thumbnail cache` size to the footer, counting only PicCraft-owned cache files and related index data while keeping disk-cache size separate from in-memory/GPU usage.
+
+## 2026-12-09T10:01:19-05:00 — Agent workflow and documentation location
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Apply the AgenticProjectInitializer conventions and place traceability files at the project root.
+
+Prompt summary: Read the supplied master prompt, run through its setup guidance, and correct the location and format of the changelog and prompt log. The prompt log must keep the agent and device on one line.
+
+Technical context: Existing application roadmap is `app/tasks.md`; preserve that established location unless separately authorized to move it.
+
+## 2026-12-09T09:56:14-05:00 — ArtCraft shared-library audit
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Decide which ArtCraft libraries PicCraft should adopt and when.
+
+Prompt summary: Audit `craft-libs`, prioritize `craft-atomic`, defer `craft-browse`, `craft-cms`, `craft-crs`, and `craft-ui` until their prerequisites exist, and record the priorities and reasons in the roadmap.
+
+## 2026-12-09 — Documentation workflow
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Begin maintaining project history and prompt traceability.
+
+Prompt summary: Start maintaining a changelog and `prompts.md`, with the agent and device merged onto one line in prompt entries.
+
+## 2026-12-09 — Reusable ArtCraft libraries
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Determine whether ArtCraft provides reusable core libraries for PicCraft.
+
+Prompt summary: Investigate the ArtCraft open-source ecosystem after its shared-library revision and identify libraries that other programs can access.
+
+## 2026-12-09 — Viewer-resolution policy
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Keep large-library browsing and viewing responsive.
+
+Prompt summary: Assess whether the viewer should load original-resolution images and define a browsing-preview versus editing-original image pipeline, including lazy prioritized caching for large libraries.
+
+## 2026-12-09T09:48:45-05:00 — Thumbnail cache implementation
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Add persistent, efficient thumbnails and previews.
+
+Prompt summary: Implement a disk-backed thumbnail and medium-resolution preview cache, prioritize visible images, bound concurrency and memory, invalidate stale entries, and reserve original images for explicit inspection, editing, or export.
+
+## 2026-12-09 — Current thumbnail behavior review
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Understand the existing image-loading and caching strategy.
+
+Prompt summary: Inspect whether PicCraft saves thumbnail equivalents, determine their dimensions and format, and evaluate the efficiency of the current in-memory GPU texture approach.
+
+## 2026-12-09T09:43:42-05:00 — Track ad-hoc requests in roadmap
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Keep all follow-up feature requests recorded in the roadmap for future documentation and website notes.
+
+Prompt summary: Requested that any user-given tasks outside the initially planned roadmap items be added to `tasks.md` so everything stays documented.
+
+## 2026-12-09T09:39:59-05:00 — Multi-folder watch list selection
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Let the user add several photo folders to the watch list in a single dialog action.
+
+Prompt summary: Requested the ability to select multiple folders at once when adding photos to the watch list.
+
+## 2026-12-09T09:33:01-05:00 — Shared-parent Tree View
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Group separately watched sibling folders beneath their actual filesystem parent.
+
+Prompt summary: Refactor Tree View around normalized, case-insensitive filesystem paths while preserving watched status, Flat View behavior, subtree selection, expansion state, and tests.
+
+## 2026-12-09T09:23:06-05:00 — Persistence format review
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Replace the planned INI direction with portable PicCraft-managed persistence.
+
+Prompt summary: Review the planned `.piccraft.ini` usage, distinguish configuration from metadata and cache state, and document a versioned JSON strategy without inventing a migration for files that do not yet exist.
+
+## 2026-12-09T09:08:20-05:00 — Initial Rust desktop app and roadmap
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Start an incremental Rust photo organizer inspired by Picasa with core browsing, viewing, watch-list controls, and a prioritized roadmap.
+
+Prompt summary: Start a Rust version of the target photo organizer focusing first on the basic interface, folder tree view, photo viewer, adding folders to the watch list, and creating a prioritized `tasks.md` for future features.

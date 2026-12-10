@@ -1,0 +1,2057 @@
+use crate::model::{canonical_folder_key, canonical_key_is_within, PhotoItem, PhotoSource};
+use egui::ColorImage;
+use image::codecs::jpeg::JpegEncoder;
+use image::imageops::FilterType;
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageReader, Limits, Rgba, RgbaImage};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io::{BufWriter, Cursor};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Precomputed per-photo lookup record so switching folders across 50,000+ photos
+/// recomputes exact ready/remaining counts in <1 ms with zero heap allocations.
+pub struct IndexedPhotoFast {
+    pub photo_key: String,
+    pub canon_folder_key: String,
+    pub thumb_hash: String,
+}
+
+pub const DEFAULT_THUMB_MAX_EDGE: u32 = 320;
+pub const DEFAULT_PREVIEW_MAX_EDGE: u32 = 2048;
+pub const PREVIEW_EDGE_PRESETS: &[u32] = &[1600, 2048, 3072];
+
+/// Safe upper bounds for decoding untrusted/very large images without exhausting memory.
+pub const MAX_SAFE_IMAGE_PIXELS: u64 = 120_000_000; // 120 MP
+pub const MAX_SAFE_DECODE_BYTES: u64 = 512 * 1024 * 1024; // 512 MiB
+pub const MAX_SAFE_EDGE_DIMENSION: u32 = 32_768;
+
+/// Image resolution tier requested from the pipeline.
+///
+/// Ordinary library browsing uses `Thumbnail`, ordinary Photo Viewer browsing uses `Preview`,
+/// and `Original` is strictly reserved for explicit full-resolution inspection, editing, or export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ImageTier {
+    /// Small grid/filmstrip thumbnail (default <= 320 px long edge), cached on disk.
+    Thumbnail,
+    /// Medium-resolution viewer preview (configurable long edge, e.g. 2048 or 3072 px), cached on disk.
+    Preview,
+    /// Full-resolution source image, loaded ONLY on explicit user inspection, editing, or export.
+    Original,
+}
+
+impl ImageTier {
+    pub fn as_tag(self) -> &'static str {
+        match self {
+            ImageTier::Thumbnail => "thumb",
+            ImageTier::Preview => "preview",
+            ImageTier::Original => "original",
+        }
+    }
+}
+
+/// Lightweight immutable snapshot of a photo needed by worker threads.
+#[derive(Debug, Clone)]
+pub struct PhotoDescriptor {
+    #[allow(dead_code)]
+    pub key: String,
+    pub folder_key: String,
+    pub source: PhotoSource,
+    pub file_size: u64,
+    pub modified_secs: i64,
+}
+
+impl PhotoDescriptor {
+    pub fn from_item(item: &PhotoItem) -> Self {
+        Self {
+            key: item.key.clone(),
+            folder_key: item.folder_key.clone(),
+            source: item.source.clone(),
+            file_size: item.file_size,
+            modified_secs: item.modified_secs,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiskCacheEntry {
+    pub source_id: String,
+    pub file_size: u64,
+    pub modified_secs: i64,
+    pub tier: String,
+    pub max_edge: u32,
+    pub rel_path: String,
+    pub original_dims: Option<(u32, u32)>,
+    pub cached_dims: (u32, u32),
+    /// Read-only embedded XMP/IPTC/EXIF keywords extracted during thumbnail/preview generation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub embedded_keywords: Vec<String>,
+    #[serde(default)]
+    pub embedded_scanned: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct DiskCacheIndex {
+    #[serde(default = "default_index_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub entries: HashMap<String, DiskCacheEntry>,
+}
+
+pub const CURRENT_CACHE_INDEX_VERSION: u32 = 3;
+
+fn default_index_version() -> u32 {
+    CURRENT_CACHE_INDEX_VERSION
+}
+
+impl Default for DiskCacheIndex {
+    fn default() -> Self {
+        Self {
+            version: default_index_version(),
+            entries: HashMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct CacheConfig {
+    /// Root cache directory (e.g. OS cache dir from `ProjectDirs::cache_dir()`).
+    /// `None` disables disk persistence (used in headless screenshot checks).
+    pub cache_dir: Option<PathBuf>,
+    pub thumb_max_edge: u32,
+    pub preview_max_edge: u32,
+    pub max_source_pixels: u64,
+    pub max_decode_bytes: u64,
+}
+
+impl CacheConfig {
+    pub fn default_os_cache(preview_max_edge: u32) -> Self {
+        let cache_dir = directories::ProjectDirs::from("com", "PicCraft", "PicCraft")
+            .map(|dirs| dirs.cache_dir().to_path_buf());
+        Self {
+            cache_dir,
+            thumb_max_edge: DEFAULT_THUMB_MAX_EDGE,
+            preview_max_edge: preview_max_edge.clamp(640, 4096),
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        }
+    }
+
+    pub fn in_memory_only(preview_max_edge: u32) -> Self {
+        Self {
+            cache_dir: None,
+            thumb_max_edge: DEFAULT_THUMB_MAX_EDGE,
+            preview_max_edge: preview_max_edge.clamp(640, 4096),
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        }
+    }
+
+    pub fn max_edge_for_tier(&self, tier: ImageTier) -> Option<u32> {
+        match tier {
+            ImageTier::Thumbnail => Some(self.thumb_max_edge),
+            ImageTier::Preview => Some(self.preview_max_edge),
+            ImageTier::Original => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DecodeError {
+    UnsupportedOrCorrupt(String),
+    TooLarge(String),
+    Io(String),
+}
+
+impl DecodeError {
+    pub fn message(&self) -> &str {
+        match self {
+            DecodeError::UnsupportedOrCorrupt(s)
+            | DecodeError::TooLarge(s)
+            | DecodeError::Io(s) => s,
+        }
+    }
+}
+
+pub struct DecodedArtifact {
+    pub image: Option<ColorImage>,
+    pub original_dims: Option<(u32, u32)>,
+    #[allow(dead_code)]
+    pub output_dims: (u32, u32),
+    #[allow(dead_code)]
+    pub was_disk_hit: bool,
+    /// True only when a `Thumbnail` artifact was newly written to the persistent disk cache
+    /// (not previously present on disk), enabling exact monotonic remaining-count tracking.
+    pub newly_cached_thumb: bool,
+    /// Read-only embedded keywords discovered from XMP/IPTC/EXIF metadata (or cached index).
+    pub embedded_keywords: Option<Vec<String>>,
+}
+
+/// Deterministic, restart-stable 128-bit hex hash (dual FNV-1a with distinct seeds)
+/// encoding source identity, file size, modified timestamp, tier, and target long-edge.
+pub fn compute_cache_key(
+    photo: &PhotoDescriptor,
+    tier: ImageTier,
+    max_edge: u32,
+) -> String {
+    let source_id = match &photo.source {
+        PhotoSource::Disk(p) => canonical_folder_key(&p.to_string_lossy()),
+        PhotoSource::Sample { id, .. } => format!("sample:{}", id),
+    };
+    let payload = format!(
+        "v3|{}|{}|{}|{}|{}",
+        source_id,
+        photo.file_size,
+        photo.modified_secs,
+        tier.as_tag(),
+        max_edge
+    );
+    let h1 = fnv1a_64(payload.as_bytes(), 0xcbf29ce484222325);
+    let h2 = fnv1a_64(payload.as_bytes(), 0x84222325cbf29ce4 ^ 0x9e3779b97f4a7c15);
+    format!("{:016x}{:016x}", h1, h2)
+}
+
+fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
+    let mut hash = seed;
+    for &b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+/// Thread-safe persistent disk cache storing thumbnails and medium-resolution previews
+/// strictly separated from original photo sources.
+pub struct DiskCache {
+    config: Mutex<CacheConfig>,
+    index: Mutex<DiskCacheIndex>,
+    /// In-memory set of thumbnail cache-key hashes currently on disk (`thumbs/<hash>.jpg`),
+    /// populated once at startup and kept in sync on writes/removals/clears for O(1) remaining counts.
+    cached_thumb_hashes: Mutex<HashSet<String>>,
+    /// Cached read-only Picasa `.picasa.ini` / `Picasa.ini` rotations per folder so a folder
+    /// with thousands of photos parses `.picasa.ini` at most once.
+    picasa_rotations: Mutex<HashMap<PathBuf, Arc<HashMap<String, u8>>>>,
+    dirty_writes: AtomicUsize,
+    last_index_flush: Mutex<Instant>,
+    /// Persistent on-disk byte total of PicCraft-owned files inside `cache_dir`
+    /// (`thumbs/*.jpg`, `previews/*.jpg`, and `library-index.json`), maintained incrementally
+    /// on writes/removals/clears without scanning the directory every UI frame.
+    /// Completely separate from in-memory / GPU texture memory.
+    disk_bytes: AtomicU64,
+    pub disk_hits: AtomicUsize,
+    pub source_decodes: AtomicUsize,
+    pub original_tier_loads: AtomicUsize,
+}
+
+impl DiskCache {
+    pub fn new(config: CacheConfig) -> Self {
+        let index = config
+            .cache_dir
+            .as_deref()
+            .map(load_or_reset_disk_index)
+            .unwrap_or_default();
+        let (initial_bytes, thumb_hashes) = config
+            .cache_dir
+            .as_deref()
+            .map(scan_owned_disk_cache)
+            .unwrap_or_else(|| (0, HashSet::new()));
+
+        Self {
+            config: Mutex::new(config),
+            index: Mutex::new(index),
+            cached_thumb_hashes: Mutex::new(thumb_hashes),
+            picasa_rotations: Mutex::new(HashMap::new()),
+            dirty_writes: AtomicUsize::new(0),
+            last_index_flush: Mutex::new(Instant::now()),
+            disk_bytes: AtomicU64::new(initial_bytes),
+            disk_hits: AtomicUsize::new(0),
+            source_decodes: AtomicUsize::new(0),
+            original_tier_loads: AtomicUsize::new(0),
+        }
+    }
+
+    /// Returns any read-only Picasa `.picasa.ini` 90° CW rotation steps (0..=3) for `source_path`.
+    fn picasa_rotation_steps_for(&self, source_path: &Path) -> u8 {
+        let Some(parent) = source_path.parent() else {
+            return 0;
+        };
+        let Some(fname) = source_path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+        else {
+            return 0;
+        };
+        if let Ok(guard) = self.picasa_rotations.lock() {
+            if let Some(map) = guard.get(parent) {
+                return map.get(&fname).copied().unwrap_or(0);
+            }
+        }
+        let loaded = Arc::new(crate::embedded_keywords::load_picasa_ini_rotations(parent));
+        let steps = loaded.get(&fname).copied().unwrap_or(0);
+        if let Ok(mut guard) = self.picasa_rotations.lock() {
+            guard.insert(parent.to_path_buf(), loaded);
+        }
+        steps
+    }
+
+    /// Returns already-indexed read-only embedded keywords for `photos` from `library-index.json`
+    /// in pure memory (zero file opens) so previously indexed libraries populate tags on startup.
+    pub fn indexed_embedded_keywords(&self, photos: &[PhotoItem]) -> Vec<(String, Vec<String>)> {
+        let thumb_edge = self
+            .config
+            .lock()
+            .map(|c| c.thumb_max_edge)
+            .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let Ok(idx) = self.index.lock() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for photo in photos {
+            if matches!(photo.source, PhotoSource::Sample { .. }) {
+                continue;
+            }
+            let desc = PhotoDescriptor::from_item(photo);
+            let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
+            if let Some(entry) = idx.entries.get(&hash) {
+                if !entry.embedded_keywords.is_empty() {
+                    out.push((photo.key.clone(), entry.embedded_keywords.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// Precomputes canonical folder keys and thumbnail cache hashes once per library scan
+    /// so subsequent folder clicks compute exact counts across 50,000+ photos in <1 ms.
+    pub fn build_fast_photo_index(&self, photos: &[PhotoItem]) -> Vec<IndexedPhotoFast> {
+        let thumb_edge = self
+            .config
+            .lock()
+            .map(|c| c.thumb_max_edge)
+            .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let mut out = Vec::with_capacity(photos.len());
+        for photo in photos {
+            if matches!(photo.source, PhotoSource::Sample { .. }) {
+                continue;
+            }
+            let desc = PhotoDescriptor::from_item(photo);
+            out.push(IndexedPhotoFast {
+                photo_key: photo.key.clone(),
+                canon_folder_key: canonical_folder_key(&photo.folder_key),
+                thumb_hash: compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge),
+            });
+        }
+        out
+    }
+
+    /// Zero-allocation remaining/ready count over a precomputed `IndexedPhotoFast` slice.
+    pub fn count_thumb_cache_totals_fast(
+        &self,
+        indexed: &[IndexedPhotoFast],
+        selected_folder: Option<&str>,
+        failed_photo_keys: &HashSet<String>,
+    ) -> (usize, usize, usize) {
+        if self.cache_dir().is_none() {
+            return (0, 0, 0);
+        }
+        let hashes = match self.cached_thumb_hashes.lock() {
+            Ok(g) => g,
+            Err(_) => return (0, 0, 0),
+        };
+        let sel_canon = selected_folder.map(canonical_folder_key);
+
+        let mut ready_total = 0usize;
+        let mut rem_selected = 0usize;
+        let mut rem_total = 0usize;
+        for entry in indexed {
+            if failed_photo_keys.contains(&entry.photo_key) {
+                continue;
+            }
+            if hashes.contains(&entry.thumb_hash) {
+                ready_total += 1;
+            } else {
+                rem_total += 1;
+                if let Some(sel) = sel_canon.as_deref() {
+                    if canonical_key_is_within(&entry.canon_folder_key, sel) {
+                        rem_selected += 1;
+                    }
+                }
+            }
+        }
+        (ready_total, rem_selected, rem_total)
+    }
+
+    /// Counts unique library thumbnail readiness across `photos` (excluding built-in samples)
+    /// against `cached_thumb_hashes`, returning `(ready_total, remaining_in_selected, remaining_total)`.
+    /// Pure in-memory lookup — zero filesystem syscalls.
+    /// Invariant: `ready_total + remaining_total + failed_in_library == total_disk_photos`.
+    #[allow(dead_code)]
+    pub fn count_thumb_cache_totals(
+        &self,
+        photos: &[PhotoItem],
+        selected_folder: Option<&str>,
+        failed_photo_keys: &HashSet<String>,
+    ) -> (usize, usize, usize) {
+        if self.cache_dir().is_none() {
+            return (0, 0, 0);
+        }
+        let thumb_edge = self
+            .config
+            .lock()
+            .map(|c| c.thumb_max_edge)
+            .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let hashes = match self.cached_thumb_hashes.lock() {
+            Ok(g) => g,
+            Err(_) => return (0, 0, 0),
+        };
+
+        let mut ready_total = 0usize;
+        let mut rem_selected = 0usize;
+        let mut rem_total = 0usize;
+        for photo in photos {
+            if matches!(photo.source, PhotoSource::Sample { .. }) {
+                continue;
+            }
+            if failed_photo_keys.contains(&photo.key) {
+                continue;
+            }
+            let desc = PhotoDescriptor::from_item(photo);
+            let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
+            if hashes.contains(&hash) {
+                ready_total += 1;
+            } else {
+                rem_total += 1;
+                if let Some(sel) = selected_folder {
+                    if crate::model::folder_key_is_within(&photo.folder_key, sel) {
+                        rem_selected += 1;
+                    }
+                }
+            }
+        }
+        (ready_total, rem_selected, rem_total)
+    }
+
+    /// Returns the total bytes of PicCraft-owned files in the persistent disk cache,
+    /// or `None` when persistent disk caching is disabled (never returns a fabricated value).
+    pub fn persistent_disk_bytes(&self) -> Option<u64> {
+        self.cache_dir()?;
+        Some(self.disk_bytes.load(Ordering::Relaxed))
+    }
+
+    /// Recomputes owned disk-cache size from disk (intended only for explicit/debounced
+    /// reconciliation, never per UI frame).
+    #[allow(dead_code)]
+    pub fn refresh_disk_bytes(&self) -> Option<u64> {
+        let dir = self.cache_dir()?;
+        let measured = measure_owned_disk_cache_bytes(&dir);
+        self.disk_bytes.store(measured, Ordering::Relaxed);
+        Some(measured)
+    }
+
+    fn apply_disk_byte_delta(&self, old_bytes: u64, new_bytes: u64) {
+        if new_bytes == old_bytes {
+            return;
+        }
+        let mut cur = self.disk_bytes.load(Ordering::Relaxed);
+        loop {
+            let updated = if new_bytes >= old_bytes {
+                cur.saturating_add(new_bytes - old_bytes)
+            } else {
+                cur.saturating_sub(old_bytes - new_bytes)
+            };
+            match self.disk_bytes.compare_exchange_weak(
+                cur,
+                updated,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => break,
+                Err(actual) => cur = actual,
+            }
+        }
+    }
+
+    pub fn set_preview_max_edge(&self, edge: u32) {
+        if let Ok(mut cfg) = self.config.lock() {
+            cfg.preview_max_edge = edge.clamp(640, 4096);
+        }
+    }
+
+    pub fn preview_max_edge(&self) -> u32 {
+        self.config
+            .lock()
+            .map(|c| c.preview_max_edge)
+            .unwrap_or(DEFAULT_PREVIEW_MAX_EDGE)
+    }
+
+    pub fn cache_dir(&self) -> Option<PathBuf> {
+        self.config.lock().ok().and_then(|c| c.cache_dir.clone())
+    }
+
+    /// Returns the expected disk path for a cached thumbnail or preview artifact.
+    pub fn artifact_path_for(
+        &self,
+        photo: &PhotoDescriptor,
+        tier: ImageTier,
+    ) -> Option<(String, PathBuf, u32)> {
+        let cfg = self.config.lock().ok()?.clone();
+        let max_edge = cfg.max_edge_for_tier(tier)?;
+        let root = cfg.cache_dir?;
+        let hash = compute_cache_key(photo, tier, max_edge);
+        let subdir = match tier {
+            ImageTier::Thumbnail => "thumbs",
+            ImageTier::Preview => "previews",
+            ImageTier::Original => return None,
+        };
+        Some((hash.clone(), root.join(subdir).join(format!("{}.jpg", hash)), max_edge))
+    }
+
+    /// Fast O(1) in-memory check whether a thumbnail is already known to exist in the
+    /// persistent disk cache (zero filesystem syscalls). Used to route cached thumbnail
+    /// loads to the dedicated fast-lane cache-hit workers so they never wait behind slow
+    /// background thumbnail generation of large originals.
+    pub fn is_likely_disk_hit(&self, photo: &PhotoDescriptor, tier: ImageTier) -> bool {
+        if matches!(photo.source, PhotoSource::Sample { .. }) || tier == ImageTier::Original {
+            return false;
+        }
+        let Ok(cfg) = self.config.lock() else {
+            return false;
+        };
+        if cfg.cache_dir.is_none() {
+            return false;
+        }
+        let Some(max_edge) = cfg.max_edge_for_tier(tier) else {
+            return false;
+        };
+        let hash = compute_cache_key(photo, tier, max_edge);
+        drop(cfg);
+
+        match tier {
+            ImageTier::Thumbnail => self
+                .cached_thumb_hashes
+                .lock()
+                .map(|h| h.contains(&hash))
+                .unwrap_or(false),
+            ImageTier::Preview => self
+                .index
+                .lock()
+                .map(|idx| idx.entries.contains_key(&hash))
+                .unwrap_or(false),
+            ImageTier::Original => false,
+        }
+    }
+
+    /// Fast non-decoding check whether a valid cached artifact already exists on disk.
+    pub fn has_cached_artifact(&self, photo: &PhotoDescriptor, tier: ImageTier) -> bool {
+        if matches!(photo.source, PhotoSource::Sample { .. }) || tier == ImageTier::Original {
+            return false;
+        }
+        if tier == ImageTier::Thumbnail && self.is_likely_disk_hit(photo, tier) {
+            return true;
+        }
+        self.artifact_path_for(photo, tier)
+            .map(|(_, path, _)| path.is_file())
+            .unwrap_or(false)
+    }
+
+    /// Loads a thumbnail, medium preview, or (explicitly requested) original image.
+    ///
+    /// - For `Thumbnail` and `Preview`, always checks the persistent disk cache first.
+    ///   On a cache hit, reads ONLY the cached artifact and never opens the original source.
+    /// - When `need_pixels` is `false` (background warming), skips converting/returning a
+    ///   `ColorImage` if the disk artifact already exists or once it has been written to disk.
+    pub fn load_or_generate(
+        &self,
+        photo: &PhotoDescriptor,
+        tier: ImageTier,
+        rotation_steps: u8,
+        need_pixels: bool,
+    ) -> Result<DecodedArtifact, DecodeError> {
+        let cfg = self
+            .config
+            .lock()
+            .map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?
+            .clone();
+
+        // 1. Built-in procedural sample gallery (in-memory only, never touches disk cache)
+        if let PhotoSource::Sample { id, .. } = &photo.source {
+            let (w, h) = match tier {
+                ImageTier::Thumbnail => (320, 215),
+                ImageTier::Preview => (960, 645),
+                ImageTier::Original => {
+                    self.original_tier_loads.fetch_add(1, Ordering::Relaxed);
+                    (1280, 860)
+                }
+            };
+            let mut img = DynamicImage::ImageRgba8(render_sample_image(*id, w, h));
+            img = apply_rotation(img, rotation_steps);
+            let out_dims = (img.width(), img.height());
+            let color_img = if need_pixels {
+                Some(dynamic_to_color_image(img))
+            } else {
+                None
+            };
+            return Ok(DecodedArtifact {
+                image: color_img,
+                original_dims: Some((1280, 860)),
+                output_dims: out_dims,
+                was_disk_hit: false,
+                newly_cached_thumb: false,
+                embedded_keywords: None,
+            });
+        }
+
+        let PhotoSource::Disk(source_path) = &photo.source else {
+            unreachable!();
+        };
+
+        // 2. Explicit Original tier — NEVER cached in preview dirs, strictly counted separately.
+        if tier == ImageTier::Original {
+            self.original_tier_loads.fetch_add(1, Ordering::Relaxed);
+            self.source_decodes.fetch_add(1, Ordering::Relaxed);
+            let picasa_steps = self.picasa_rotation_steps_for(source_path);
+            let (mut img, orig_dims) = decode_source_safely(source_path, &cfg, picasa_steps)?;
+            img = apply_rotation(img, rotation_steps);
+            let out_dims = (img.width(), img.height());
+            let color_img = if need_pixels {
+                Some(dynamic_to_color_image(img))
+            } else {
+                None
+            };
+            return Ok(DecodedArtifact {
+                image: color_img,
+                original_dims: Some(orig_dims),
+                output_dims: out_dims,
+                was_disk_hit: false,
+                newly_cached_thumb: false,
+                embedded_keywords: None,
+            });
+        }
+
+        // 3. Browsing tiers (Thumbnail / Preview): try persistent disk cache FIRST!
+        let max_edge = cfg.max_edge_for_tier(tier).unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let cache_lookup = cfg.cache_dir.as_ref().map(|root| {
+            let hash = compute_cache_key(photo, tier, max_edge);
+            let subdir = if tier == ImageTier::Thumbnail {
+                "thumbs"
+            } else {
+                "previews"
+            };
+            (hash.clone(), root.join(subdir).join(format!("{}.jpg", hash)), max_edge)
+        });
+
+        if let Some((hash, cache_path, _)) = &cache_lookup {
+            if cache_path.is_file() {
+                if !need_pixels {
+                    self.disk_hits.fetch_add(1, Ordering::Relaxed);
+                    let (indexed_orig_dims, cached_dims, cached_kw) = self
+                        .index
+                        .lock()
+                        .ok()
+                        .and_then(|idx| {
+                            idx.entries.get(hash).map(|e| {
+                                (
+                                    e.original_dims,
+                                    e.cached_dims,
+                                    if e.embedded_scanned {
+                                        Some(e.embedded_keywords.clone())
+                                    } else {
+                                        None
+                                    },
+                                )
+                            })
+                        })
+                        .unwrap_or((None, (max_edge, max_edge), None));
+                    return Ok(DecodedArtifact {
+                        image: None,
+                        original_dims: indexed_orig_dims,
+                        output_dims: cached_dims,
+                        was_disk_hit: true,
+                        newly_cached_thumb: false,
+                        embedded_keywords: cached_kw,
+                    });
+                }
+
+                // Decode the small cached JPEG directly without holding any mutex!
+                if let Ok(cached_img) = decode_cached_file(cache_path, &cfg) {
+                    self.disk_hits.fetch_add(1, Ordering::Relaxed);
+                    let rotated = apply_rotation(cached_img, rotation_steps);
+                    let out_dims = (rotated.width(), rotated.height());
+                    let (indexed_orig_dims, mut cached_kw) = self
+                        .index
+                        .try_lock()
+                        .ok()
+                        .and_then(|idx| {
+                            idx.entries.get(hash).map(|e| {
+                                (
+                                    e.original_dims,
+                                    if e.embedded_scanned {
+                                        Some(e.embedded_keywords.clone())
+                                    } else {
+                                        None
+                                    },
+                                )
+                            })
+                        })
+                        .unwrap_or((None, None));
+                    // One-time lightweight header backfill if this cached artifact was created
+                    // before embedded keyword extraction existed (never decodes image pixels).
+                    if cached_kw.is_none() && source_path.is_file() {
+                        let kw = crate::embedded_keywords::extract_embedded_keywords(source_path);
+                        if let Ok(mut idx) = self.index.try_lock() {
+                            if let Some(entry) = idx.entries.get_mut(hash) {
+                                entry.embedded_keywords = kw.clone();
+                                entry.embedded_scanned = true;
+                            }
+                        }
+                        cached_kw = Some(kw);
+                    }
+                    return Ok(DecodedArtifact {
+                        image: Some(dynamic_to_color_image(rotated)),
+                        original_dims: indexed_orig_dims,
+                        output_dims: out_dims,
+                        was_disk_hit: true,
+                        newly_cached_thumb: false,
+                        embedded_keywords: cached_kw,
+                    });
+                }
+                // Corrupt cached artifact: remove it, deduct its size, and regenerate safely.
+                let removed_len = fs::metadata(cache_path).map(|m| m.len()).unwrap_or(0);
+                if fs::remove_file(cache_path).is_ok() {
+                    self.apply_disk_byte_delta(removed_len, 0);
+                    if tier == ImageTier::Thumbnail {
+                        if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
+                            hashes.remove(hash);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Cache miss: read the source file ONCE, extract read-only embedded keywords + EXIF/XMP
+        //    orientation (+ read-only .picasa.ini rotation), downscale immediately, and persist.
+        self.source_decodes.fetch_add(1, Ordering::Relaxed);
+        let picasa_steps = self.picasa_rotation_steps_for(source_path);
+        let (decoded, orig_dims, embedded_keywords) =
+            decode_source_with_keywords(source_path, &cfg, picasa_steps)?;
+        let resized = if decoded.width() > max_edge || decoded.height() > max_edge {
+            if tier == ImageTier::Thumbnail {
+                // Fast, crisp area-averaging downscaler built specifically for thumbnails (~3-5x faster).
+                decoded.thumbnail(max_edge, max_edge)
+            } else {
+                decoded.resize(max_edge, max_edge, FilterType::Triangle)
+            }
+        } else {
+            decoded
+        };
+        let cached_dims = (resized.width(), resized.height());
+
+        let mut newly_cached_thumb = false;
+        if let Some((hash, cache_path, _)) = cache_lookup {
+            let quality = match tier {
+                ImageTier::Thumbnail => 84,
+                ImageTier::Preview => 90,
+                ImageTier::Original => 95,
+            };
+            if let Ok((old_len, new_len)) = save_jpeg_atomic(&resized, &cache_path, quality) {
+                self.apply_disk_byte_delta(old_len, new_len);
+                if tier == ImageTier::Thumbnail {
+                    if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
+                        newly_cached_thumb = hashes.insert(hash.clone());
+                    }
+                }
+                if let Some(root) = &cfg.cache_dir {
+                    let rel_path = format!(
+                        "{}/{}.jpg",
+                        if tier == ImageTier::Thumbnail {
+                            "thumbs"
+                        } else {
+                            "previews"
+                        },
+                        hash
+                    );
+                    let entry = DiskCacheEntry {
+                        source_id: canonical_folder_key(&source_path.to_string_lossy()),
+                        file_size: photo.file_size,
+                        modified_secs: photo.modified_secs,
+                        tier: tier.as_tag().to_string(),
+                        max_edge,
+                        rel_path,
+                        original_dims: Some(orig_dims),
+                        cached_dims,
+                        embedded_keywords: embedded_keywords.clone(),
+                        embedded_scanned: true,
+                    };
+                    // Time-debounced compact JSON flush (at most once every 15s during bulk caching,
+                    // plus first 2 writes and always on Drop) so 30,000+ photos never rewrite megabytes
+                    // of pretty JSON every few thumbnails.
+                    let writes = self.dirty_writes.fetch_add(1, Ordering::Relaxed) + 1;
+                    let should_flush = if writes <= 2 {
+                        true
+                    } else if let Ok(mut last) = self.last_index_flush.try_lock() {
+                        if last.elapsed() >= Duration::from_secs(15) {
+                            *last = Instant::now();
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    let snapshot_to_flush = if let Ok(mut idx) = self.index.lock() {
+                        idx.entries.insert(hash, entry);
+                        if should_flush {
+                            serde_json::to_string(&*idx).ok()
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(json) = snapshot_to_flush {
+                        if let Ok((old_idx_len, new_idx_len)) = write_index_json_atomic(root, &json)
+                        {
+                            self.apply_disk_byte_delta(old_idx_len, new_idx_len);
+                        }
+                    }
+                }
+            }
+        }
+
+        if !need_pixels {
+            return Ok(DecodedArtifact {
+                image: None,
+                original_dims: Some(orig_dims),
+                output_dims: cached_dims,
+                was_disk_hit: false,
+                newly_cached_thumb,
+                embedded_keywords: Some(embedded_keywords),
+            });
+        }
+
+        let rotated = apply_rotation(resized, rotation_steps);
+        let out_dims = (rotated.width(), rotated.height());
+        Ok(DecodedArtifact {
+            image: Some(dynamic_to_color_image(rotated)),
+            original_dims: Some(orig_dims),
+            output_dims: out_dims,
+            was_disk_hit: false,
+            newly_cached_thumb,
+            embedded_keywords: Some(embedded_keywords),
+        })
+    }
+
+    pub fn flush_index(&self) {
+        if let Some(root) = self.cache_dir() {
+            let json = self
+                .index
+                .lock()
+                .ok()
+                .and_then(|idx| serde_json::to_string(&*idx).ok());
+            if let Some(json) = json {
+                if let Ok((old_len, new_len)) = write_index_json_atomic(&root, &json) {
+                    self.apply_disk_byte_delta(old_len, new_len);
+                }
+            }
+        }
+    }
+
+    /// Removes persisted thumbnail and preview files ONLY for `photos`, updating owned disk
+    /// byte totals, the in-memory thumbnail hash set, and `library-index.json` cleanly without
+    /// touching unrelated cached folders. Returns the number of cached files removed.
+    pub fn invalidate_photos(&self, photos: &[&PhotoItem]) -> usize {
+        if photos.is_empty() {
+            return 0;
+        }
+        let cfg = match self.config.lock() {
+            Ok(g) => g.clone(),
+            Err(_) => return 0,
+        };
+        let Some(root) = cfg.cache_dir.as_ref() else {
+            return 0;
+        };
+
+        let mut removed_files = 0usize;
+        let mut removed_thumb_hashes: Vec<String> = Vec::new();
+        let mut removed_index_keys: Vec<String> = Vec::new();
+
+        for photo in photos {
+            if matches!(photo.source, PhotoSource::Sample { .. }) {
+                continue;
+            }
+            let desc = PhotoDescriptor::from_item(photo);
+            for (tier, subdir, edge) in [
+                (ImageTier::Thumbnail, "thumbs", cfg.thumb_max_edge),
+                (ImageTier::Preview, "previews", cfg.preview_max_edge),
+            ] {
+                let hash = compute_cache_key(&desc, tier, edge);
+                let path = root.join(subdir).join(format!("{}.jpg", hash));
+                if path.is_file() {
+                    let old_len = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                    if fs::remove_file(&path).is_ok() {
+                        self.apply_disk_byte_delta(old_len, 0);
+                        removed_files += 1;
+                    }
+                }
+                if tier == ImageTier::Thumbnail {
+                    removed_thumb_hashes.push(hash.clone());
+                }
+                removed_index_keys.push(hash);
+            }
+        }
+
+        if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
+            for h in &removed_thumb_hashes {
+                hashes.remove(h);
+            }
+        }
+        if let Ok(mut rots) = self.picasa_rotations.lock() {
+            rots.clear();
+        }
+        let mut index_changed = false;
+        if let Ok(mut idx) = self.index.lock() {
+            for k in &removed_index_keys {
+                if idx.entries.remove(k).is_some() {
+                    index_changed = true;
+                }
+            }
+        }
+        if index_changed {
+            self.flush_index();
+        }
+        removed_files
+    }
+
+    pub fn clear_disk_cache(&self) {
+        if let Some(root) = self.cache_dir() {
+            let _ = fs::remove_dir_all(root.join("thumbs"));
+            let _ = fs::remove_dir_all(root.join("previews"));
+            let _ = fs::remove_file(root.join("library-index.json"));
+            let _ = fs::remove_file(root.join("library-index.json.tmp"));
+            self.disk_bytes.store(0, Ordering::Relaxed);
+        }
+        if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
+            hashes.clear();
+        }
+        if let Ok(mut rots) = self.picasa_rotations.lock() {
+            rots.clear();
+        }
+        if let Ok(mut idx) = self.index.lock() {
+            idx.entries.clear();
+        }
+    }
+}
+
+/// Scans PicCraft-owned persistent cache files inside `cache_dir` ONCE at startup,
+/// returning `(owned_bytes, cached_thumb_hashes)`.
+fn scan_owned_disk_cache(cache_dir: &Path) -> (u64, HashSet<String>) {
+    let mut total: u64 = 0;
+    let mut thumb_hashes = HashSet::new();
+
+    if let Ok(meta) = fs::metadata(cache_dir.join("library-index.json")) {
+        if meta.is_file() {
+            total = total.saturating_add(meta.len());
+        }
+    }
+
+    for subdir in ["thumbs", "previews"] {
+        let dir_path = cache_dir.join(subdir);
+        if let Ok(entries) = fs::read_dir(dir_path) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let is_owned_jpg = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|ext| ext.eq_ignore_ascii_case("jpg"))
+                    .unwrap_or(false);
+                if is_owned_jpg {
+                    if let Ok(meta) = entry.metadata() {
+                        if meta.is_file() {
+                            total = total.saturating_add(meta.len());
+                            if subdir == "thumbs" {
+                                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                                    thumb_hashes.insert(stem.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    (total, thumb_hashes)
+}
+
+/// Counts total bytes of PicCraft-owned persistent cache files inside `cache_dir` ONLY:
+/// - `thumbs/*.jpg`
+/// - `previews/*.jpg`
+/// - `library-index.json`
+/// Unrelated files or subdirectories placed in `cache_dir` are ignored.
+pub fn measure_owned_disk_cache_bytes(cache_dir: &Path) -> u64 {
+    scan_owned_disk_cache(cache_dir).0
+}
+
+fn decode_limits(cfg: &CacheConfig) -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_SAFE_EDGE_DIMENSION);
+    limits.max_image_height = Some(MAX_SAFE_EDGE_DIMENSION);
+    limits.max_alloc = Some(cfg.max_decode_bytes);
+    limits
+}
+
+/// Resolves the best orientation from our tolerant EXIF/XMP header parser plus the image
+/// decoder's own orientation fallback.
+fn resolve_orientation(
+    meta: &crate::embedded_keywords::EmbeddedPhotoMetadata,
+    decoder_orientation: Option<Orientation>,
+) -> Orientation {
+    if let Some(code) = meta.effective_orientation_code() {
+        if let Some(orient) = Orientation::from_exif(code) {
+            return orient;
+        }
+    }
+    decoder_orientation.unwrap_or(Orientation::NoTransforms)
+}
+
+/// Reads a source photo ONCE into memory (for files <= 64 MiB), extracting read-only embedded
+/// keywords & EXIF/XMP orientation, checking decompression-bomb dimension limits, and decoding
+/// with full orientation (+ optional read-only `.picasa.ini` rotation) from the same byte buffer.
+fn decode_source_with_keywords(
+    path: &Path,
+    cfg: &CacheConfig,
+    picasa_steps: u8,
+) -> Result<(DynamicImage, (u32, u32), Vec<String>), DecodeError> {
+    const SINGLE_READ_MAX_BYTES: u64 = 64 * 1024 * 1024;
+    let file_len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    if file_len > 0 && file_len <= SINGLE_READ_MAX_BYTES {
+        let bytes =
+            fs::read(path).map_err(|e| DecodeError::Io(format!("Unable to read file: {}", e)))?;
+        let meta = crate::embedded_keywords::extract_embedded_metadata_from_bytes(&bytes);
+
+        let dim_reader = ImageReader::new(Cursor::new(&bytes))
+            .with_guessed_format()
+            .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
+        let (w, h) = dim_reader.into_dimensions().map_err(|e| {
+            DecodeError::UnsupportedOrCorrupt(format!("Unsupported or corrupt image: {}", e))
+        })?;
+        validate_dimensions(w, h, cfg)?;
+
+        let mut reader = ImageReader::new(Cursor::new(&bytes))
+            .with_guessed_format()
+            .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
+        reader.limits(decode_limits(cfg));
+
+        let mut decoder = reader.into_decoder().map_err(|e| {
+            DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", e))
+        })?;
+        let orientation = resolve_orientation(&meta, decoder.orientation().ok());
+        let mut img = DynamicImage::from_decoder(decoder).map_err(|e| {
+            DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", e))
+        })?;
+        img.apply_orientation(orientation);
+        if picasa_steps % 4 != 0 {
+            img = apply_rotation(img, picasa_steps);
+        }
+        let oriented_dims = (img.width(), img.height());
+        return Ok((img, oriented_dims, meta.keywords));
+    }
+
+    let meta = crate::embedded_keywords::extract_embedded_metadata(path);
+    let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
+    Ok((img, dims, meta.keywords))
+}
+
+fn validate_dimensions(w: u32, h: u32, cfg: &CacheConfig) -> Result<(), DecodeError> {
+    let pixels = (w as u64).saturating_mul(h as u64);
+    if w == 0 || h == 0 {
+        return Err(DecodeError::UnsupportedOrCorrupt(
+            "Image has zero dimensions".into(),
+        ));
+    }
+    if w > MAX_SAFE_EDGE_DIMENSION || h > MAX_SAFE_EDGE_DIMENSION || pixels > cfg.max_source_pixels
+    {
+        return Err(DecodeError::TooLarge(format!(
+            "Image too large to decode safely ({}x{}, {:.1} MP)",
+            w,
+            h,
+            pixels as f64 / 1_000_000.0
+        )));
+    }
+    Ok(())
+}
+
+/// Safely reads image dimensions from header first to guard against decompression bombs,
+/// then decodes within bounded memory limits and applies EXIF/XMP + read-only `.picasa.ini` orientation.
+fn decode_source_safely(
+    path: &Path,
+    cfg: &CacheConfig,
+    picasa_steps: u8,
+) -> Result<(DynamicImage, (u32, u32)), DecodeError> {
+    let meta = crate::embedded_keywords::extract_embedded_metadata(path);
+    let reader = ImageReader::open(path)
+        .map_err(|e| DecodeError::Io(format!("Unable to open file: {}", e)))?
+        .with_guessed_format()
+        .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
+
+    let (w, h) = reader.into_dimensions().map_err(|e| {
+        DecodeError::UnsupportedOrCorrupt(format!("Unsupported or corrupt image: {}", e))
+    })?;
+    validate_dimensions(w, h, cfg)?;
+
+    let mut reader = ImageReader::open(path)
+        .map_err(|e| DecodeError::Io(format!("Unable to reopen file: {}", e)))?
+        .with_guessed_format()
+        .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
+    reader.limits(decode_limits(cfg));
+
+    let mut decoder = reader.into_decoder().map_err(|e| {
+        DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", e))
+    })?;
+    let orientation = resolve_orientation(&meta, decoder.orientation().ok());
+
+    let mut img = DynamicImage::from_decoder(decoder).map_err(|e| {
+        DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", e))
+    })?;
+    img.apply_orientation(orientation);
+    if picasa_steps % 4 != 0 {
+        img = apply_rotation(img, picasa_steps);
+    }
+    let oriented_dims = (img.width(), img.height());
+
+    Ok((img, oriented_dims))
+}
+
+fn decode_cached_file(path: &Path, cfg: &CacheConfig) -> Result<DynamicImage, DecodeError> {
+    let mut decoder = ImageReader::open(path)
+        .map_err(|e| DecodeError::Io(e.to_string()))?
+        .with_guessed_format()
+        .map_err(|e| DecodeError::UnsupportedOrCorrupt(e.to_string()))?;
+    decoder.limits(decode_limits(cfg));
+    decoder
+        .decode()
+        .map_err(|e| DecodeError::UnsupportedOrCorrupt(e.to_string()))
+}
+
+fn save_jpeg_atomic(
+    img: &DynamicImage,
+    target_path: &Path,
+    quality: u8,
+) -> std::io::Result<(u64, u64)> {
+    if let Some(parent) = target_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let old_len = fs::metadata(target_path).map(|m| m.len()).unwrap_or(0);
+    let tmp_path = target_path.with_extension("jpg.tmp");
+    {
+        let file = fs::File::create(&tmp_path)?;
+        let writer = BufWriter::new(file);
+        let rgb = img.to_rgb8();
+        let mut encoder = JpegEncoder::new_with_quality(writer, quality);
+        encoder
+            .encode(
+                rgb.as_raw(),
+                rgb.width(),
+                rgb.height(),
+                image::ExtendedColorType::Rgb8,
+            )
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+    }
+    let new_len = fs::metadata(&tmp_path).map(|m| m.len()).unwrap_or(0);
+    // Atomic replacement (on Windows rename fails if destination already exists; remove first safely).
+    if target_path.exists() {
+        let _ = fs::remove_file(target_path);
+    }
+    match fs::rename(&tmp_path, target_path) {
+        Ok(()) => Ok((old_len, new_len)),
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_path);
+            Err(e)
+        }
+    }
+}
+
+/// Loads `library-index.json` in a single read & typed parse. If an older cache schema
+/// (e.g. v1 before EXIF auto-orientation) is detected, cleanly wipes the regenerable cache
+/// directories once so stale sideways thumbnails do not linger.
+fn load_or_reset_disk_index(cache_dir: &Path) -> DiskCacheIndex {
+    let idx_path = cache_dir.join("library-index.json");
+    let Ok(raw) = fs::read_to_string(&idx_path) else {
+        return DiskCacheIndex::default();
+    };
+    match serde_json::from_str::<DiskCacheIndex>(&raw) {
+        Ok(idx) if idx.version >= CURRENT_CACHE_INDEX_VERSION => idx,
+        Ok(_) => {
+            wipe_stale_cache_dir(cache_dir, &idx_path);
+            DiskCacheIndex::default()
+        }
+        Err(_) => {
+            // Fallback for older/incompatible JSON formats: inspect only `"version"`.
+            let version = serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()
+                .and_then(|v| v.get("version").and_then(|n| n.as_u64()))
+                .unwrap_or(0) as u32;
+            if version < CURRENT_CACHE_INDEX_VERSION {
+                wipe_stale_cache_dir(cache_dir, &idx_path);
+            }
+            DiskCacheIndex::default()
+        }
+    }
+}
+
+fn wipe_stale_cache_dir(cache_dir: &Path, idx_path: &Path) {
+    let _ = fs::remove_dir_all(cache_dir.join("thumbs"));
+    let _ = fs::remove_dir_all(cache_dir.join("previews"));
+    let _ = fs::remove_file(idx_path);
+    let _ = fs::remove_file(cache_dir.join("library-index.json.tmp"));
+}
+
+fn write_index_json_atomic(cache_dir: &Path, json: &str) -> std::io::Result<(u64, u64)> {
+    fs::create_dir_all(cache_dir)?;
+    let target = cache_dir.join("library-index.json");
+    let old_len = fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+    let tmp = cache_dir.join("library-index.json.tmp");
+    let new_len = json.len() as u64;
+    fs::write(&tmp, json)?;
+    if target.exists() {
+        let _ = fs::remove_file(&target);
+    }
+    match fs::rename(&tmp, &target) {
+        Ok(()) => Ok((old_len, new_len)),
+        Err(e) => {
+            let _ = fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
+fn apply_rotation(img: DynamicImage, rotation_steps: u8) -> DynamicImage {
+    match rotation_steps % 4 {
+        1 => img.rotate90(),
+        2 => img.rotate180(),
+        3 => img.rotate270(),
+        _ => img,
+    }
+}
+
+fn dynamic_to_color_image(img: DynamicImage) -> ColorImage {
+    let rgba = img.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    ColorImage::from_rgba_unmultiplied(size, &rgba.into_raw())
+}
+
+/// Generates clean, original procedural landscapes and geometric studies for the
+/// built-in Sample Gallery (no external assets or copied photography).
+pub fn render_sample_image(id: usize, width: u32, height: u32) -> RgbaImage {
+    let mut img = RgbaImage::new(width, height);
+    let wf = width.max(1) as f32;
+    let hf = height.max(1) as f32;
+
+    for y in 0..height {
+        let ny = y as f32 / hf;
+        for x in 0..width {
+            let nx = x as f32 / wf;
+            let (r, g, b) = match id % 8 {
+                0 => sample_alpine_sunrise(nx, ny),
+                1 => sample_coastal_horizon(nx, ny),
+                2 => sample_desert_dunes(nx, ny),
+                3 => sample_evening_fjord(nx, ny),
+                4 => sample_atrium_geometry(nx, ny),
+                5 => sample_glass_pavilion(nx, ny),
+                6 => sample_warm_spectrum(nx, ny),
+                _ => sample_nordic_palette(nx, ny),
+            };
+            img.put_pixel(
+                x,
+                y,
+                Rgba([
+                    (r.clamp(0.0, 1.0) * 255.0) as u8,
+                    (g.clamp(0.0, 1.0) * 255.0) as u8,
+                    (b.clamp(0.0, 1.0) * 255.0) as u8,
+                    255,
+                ]),
+            );
+        }
+    }
+    img
+}
+
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t.clamp(0.0, 1.0)
+}
+
+fn lerp_rgb(a: (f32, f32, f32), b: (f32, f32, f32), t: f32) -> (f32, f32, f32) {
+    (lerp(a.0, b.0, t), lerp(a.1, b.1, t), lerp(a.2, b.2, t))
+}
+
+fn sample_alpine_sunrise(nx: f32, ny: f32) -> (f32, f32, f32) {
+    let sky = lerp_rgb((0.18, 0.28, 0.48), (0.96, 0.66, 0.44), (ny * 1.45).min(1.0));
+    let sun_dist = ((nx - 0.68).powi(2) * 1.8 + (ny - 0.34).powi(2)).sqrt();
+    let sun_glow = (1.0 - sun_dist * 3.8).max(0.0).powi(2);
+    let mut col = lerp_rgb(sky, (1.0, 0.94, 0.78), sun_glow * 0.9);
+
+    let ridge1 = 0.56 - 0.14 * (nx * 4.2).sin().abs() - 0.06 * (nx * 11.0 + 0.8).sin();
+    let ridge2 = 0.68 - 0.11 * (nx * 3.1 + 1.2).cos().abs() - 0.04 * (nx * 9.0).sin();
+    let ridge3 = 0.80 - 0.07 * (nx * 5.0 + 2.0).sin();
+
+    if ny > ridge3 {
+        col = lerp_rgb((0.12, 0.18, 0.24), (0.08, 0.12, 0.16), (ny - ridge3) * 4.0);
+    } else if ny > ridge2 {
+        col = lerp_rgb((0.23, 0.31, 0.42), (0.16, 0.22, 0.31), (ny - ridge2) * 3.5);
+    } else if ny > ridge1 {
+        col = lerp_rgb((0.46, 0.48, 0.58), (0.31, 0.36, 0.47), (ny - ridge1) * 3.0);
+    }
+    col
+}
+
+fn sample_coastal_horizon(nx: f32, ny: f32) -> (f32, f32, f32) {
+    let horizon = 0.54;
+    if ny < horizon {
+        let t = ny / horizon;
+        let sky = lerp_rgb((0.24, 0.55, 0.78), (0.82, 0.91, 0.95), t);
+        let cloud = ((nx * 9.0).sin() * (ny * 14.0).cos()).max(0.0);
+        lerp_rgb(sky, (0.97, 0.98, 1.0), cloud * 0.22 * (1.0 - t * 0.5))
+    } else {
+        let t = (ny - horizon) / (1.0 - horizon);
+        let sea = lerp_rgb((0.12, 0.42, 0.56), (0.07, 0.24, 0.36), t);
+        let ripple = ((nx * 28.0 + ny * 60.0).sin() * 0.5 + 0.5).powi(4);
+        if ny > 0.84 + 0.03 * (nx * 7.0).sin() {
+            lerp_rgb((0.84, 0.77, 0.64), (0.72, 0.64, 0.50), (ny - 0.84) * 6.0)
+        } else {
+            lerp_rgb(sea, (0.65, 0.86, 0.92), ripple * 0.18 * (1.0 - t * 0.5))
+        }
+    }
+}
+
+fn sample_desert_dunes(nx: f32, ny: f32) -> (f32, f32, f32) {
+    let sky = lerp_rgb((0.22, 0.45, 0.72), (0.92, 0.79, 0.62), (ny * 1.7).min(1.0));
+    let d1 = 0.52 + 0.08 * (nx * 3.5 + 0.5).sin();
+    let d2 = 0.66 + 0.07 * (nx * 4.8 + 2.3).sin();
+    let d3 = 0.80 + 0.06 * (nx * 6.0 + 4.1).sin();
+    if ny > d3 {
+        let shade = 0.5 + 0.5 * (nx * 6.0 + 4.1).cos();
+        lerp_rgb((0.68, 0.38, 0.19), (0.86, 0.56, 0.30), shade)
+    } else if ny > d2 {
+        let shade = 0.5 + 0.5 * (nx * 4.8 + 2.3).cos();
+        lerp_rgb((0.76, 0.48, 0.26), (0.91, 0.66, 0.39), shade)
+    } else if ny > d1 {
+        lerp_rgb((0.84, 0.61, 0.39), (0.75, 0.51, 0.31), (ny - d1) * 4.0)
+    } else {
+        sky
+    }
+}
+
+fn sample_evening_fjord(nx: f32, ny: f32) -> (f32, f32, f32) {
+    let horizon = 0.56;
+    let mut col = if ny < horizon {
+        let t = ny / horizon;
+        let base = lerp_rgb((0.08, 0.14, 0.24), (0.28, 0.46, 0.58), t);
+        let aurora = ((nx * 5.0 + ny * 3.0).sin() * 0.5 + 0.5).powi(3) * (1.0 - t);
+        lerp_rgb(base, (0.32, 0.85, 0.66), aurora * 0.45)
+    } else {
+        let t = (ny - horizon) / (1.0 - horizon);
+        let water = lerp_rgb((0.18, 0.31, 0.42), (0.06, 0.11, 0.18), t);
+        let glint = ((nx * 24.0).sin() * (ny * 80.0).cos()).abs();
+        lerp_rgb(water, (0.35, 0.72, 0.64), glint * 0.14 * (1.0 - t))
+    };
+
+    let left_cliff = 0.32 + 0.42 * nx + 0.04 * (nx * 18.0).sin();
+    let right_cliff = 0.36 + 0.46 * (1.0 - nx) + 0.03 * (nx * 15.0).cos();
+    if ny < horizon && (ny > left_cliff || ny > right_cliff) {
+        col = (0.09, 0.13, 0.19);
+    }
+    col
+}
+
+fn sample_atrium_geometry(nx: f32, ny: f32) -> (f32, f32, f32) {
+    let base = lerp_rgb((0.91, 0.90, 0.88), (0.75, 0.78, 0.82), ny);
+    let gx = (nx * 8.0).fract();
+    let gy = (ny * 5.0).fract();
+    if gx < 0.045 || gy < 0.055 {
+        return (0.20, 0.24, 0.29);
+    }
+    let diag = ((nx * 1.15 - ny * 0.85) + 0.4).clamp(0.0, 1.0);
+    if (nx - 0.5).abs() < 0.24 && (ny - 0.5).abs() < 0.28 {
+        lerp_rgb((0.15, 0.39, 0.55), (0.38, 0.65, 0.78), diag)
+    } else {
+        lerp_rgb(base, (0.98, 0.95, 0.90), diag * 0.35)
+    }
+}
+
+fn sample_glass_pavilion(nx: f32, ny: f32) -> (f32, f32, f32) {
+    let bg = lerp_rgb((0.16, 0.22, 0.28), (0.86, 0.89, 0.92), 1.0 - ny);
+    let pane_x = (nx * 6.0).floor() as i32;
+    let pane_y = (ny * 4.0).floor() as i32;
+    let fx = (nx * 6.0).fract();
+    let fy = (ny * 4.0).fract();
+    if fx < 0.03 || fy < 0.04 {
+        return (0.14, 0.16, 0.18);
+    }
+    let checker = ((pane_x + pane_y) % 2) as f32;
+    let glass = lerp_rgb(
+        (0.28, 0.52, 0.66),
+        (0.58, 0.76, 0.84),
+        checker * 0.5 + fx * 0.35,
+    );
+    lerp_rgb(bg, glass, 0.65)
+}
+
+fn sample_warm_spectrum(nx: f32, ny: f32) -> (f32, f32, f32) {
+    let band = (nx * 5.0).floor() as i32;
+    let palette = [
+        (0.76, 0.28, 0.23),
+        (0.88, 0.49, 0.25),
+        (0.93, 0.73, 0.34),
+        (0.87, 0.82, 0.68),
+        (0.39, 0.29, 0.26),
+    ];
+    let c = palette[(band.clamp(0, 4)) as usize];
+    let vignette = 1.0 - ((ny - 0.5).powi(2) * 0.55);
+    (c.0 * vignette, c.1 * vignette, c.2 * vignette)
+}
+
+fn sample_nordic_palette(nx: f32, ny: f32) -> (f32, f32, f32) {
+    let cx = nx - 0.5;
+    let cy = ny - 0.5;
+    let r = (cx * cx + cy * cy).sqrt();
+    let bg = lerp_rgb((0.92, 0.91, 0.88), (0.82, 0.84, 0.86), ny);
+    if r < 0.22 {
+        (0.15, 0.39, 0.55)
+    } else if r < 0.34 {
+        (0.51, 0.65, 0.74)
+    } else if r < 0.42 {
+        (0.84, 0.78, 0.69)
+    } else {
+        bg
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::photo_viewer::ViewerState;
+    use std::sync::atomic::AtomicU64;
+
+    static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    fn temp_test_dir(tag: &str) -> PathBuf {
+        let id = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "piccraft_cache_test_{}_{}_{}",
+            tag,
+            std::process::id(),
+            id
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_test_png(path: &Path, w: u32, h: u32, color: [u8; 4]) -> PhotoDescriptor {
+        let img = RgbaImage::from_pixel(w, h, Rgba(color));
+        img.save(path).unwrap();
+        let meta = fs::metadata(path).unwrap();
+        PhotoDescriptor {
+            key: path.to_string_lossy().to_string(),
+            folder_key: path
+                .parent()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            source: PhotoSource::Disk(path.to_path_buf()),
+            file_size: meta.len(),
+            modified_secs: 1_733_000_000,
+        }
+    }
+
+    #[test]
+    fn disk_cache_hit_serves_persisted_preview_without_redecoding_original() {
+        let root = temp_test_dir("hit");
+        let src_dir = root.join("originals");
+        let cache_dir = root.join("cache");
+        fs::create_dir_all(&src_dir).unwrap();
+
+        let src_path = src_dir.join("photo.png");
+        let desc = write_test_png(&src_path, 1600, 1000, [40, 120, 200, 255]);
+
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+
+        let cache1 = DiskCache::new(cfg.clone());
+        let first = cache1
+            .load_or_generate(&desc, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert!(!first.was_disk_hit);
+        assert_eq!(first.output_dims, (1024, 640));
+        assert_eq!(cache1.source_decodes.load(Ordering::Relaxed), 1);
+        assert_eq!(cache1.disk_hits.load(Ordering::Relaxed), 0);
+        cache1.flush_index();
+
+        // Confirm preview is persisted strictly inside cache_dir, separate from source_dir.
+        let (_, cached_file, _) = cache1.artifact_path_for(&desc, ImageTier::Preview).unwrap();
+        assert!(cached_file.starts_with(&cache_dir));
+        assert!(!cached_file.starts_with(&src_dir));
+        assert!(cached_file.is_file());
+        assert!(cache_dir.join("library-index.json").is_file());
+
+        // New DiskCache instance simulates app restart: must hit disk without decoding original.
+        let cache2 = DiskCache::new(cfg);
+        let second = cache2
+            .load_or_generate(&desc, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert!(second.was_disk_hit);
+        assert_eq!(second.output_dims, (1024, 640));
+        assert_eq!(cache2.disk_hits.load(Ordering::Relaxed), 1);
+        assert_eq!(cache2.source_decodes.load(Ordering::Relaxed), 0);
+        assert_eq!(cache2.original_tier_loads.load(Ordering::Relaxed), 0);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cache_invalidates_on_file_change_and_preview_limit_change() {
+        let root = temp_test_dir("invalidate");
+        let src_path = root.join("scene.png");
+        let cache_dir = root.join("cache");
+
+        let desc_v1 = write_test_png(&src_path, 3200, 2000, [20, 80, 140, 255]);
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+        let cache = DiskCache::new(cfg);
+
+        let r1 = cache
+            .load_or_generate(&desc_v1, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert!(!r1.was_disk_hit);
+        assert_eq!(r1.output_dims, (2048, 1280));
+        let key_v1 = compute_cache_key(&desc_v1, ImageTier::Preview, 2048);
+
+        // Simulate modified file (new modified_secs / size) -> must invalidate old cache key.
+        let mut desc_v2 = write_test_png(&src_path, 3200, 2000, [220, 90, 30, 255]);
+        desc_v2.modified_secs = desc_v1.modified_secs + 60;
+        let key_v2 = compute_cache_key(&desc_v2, ImageTier::Preview, 2048);
+        assert_ne!(key_v1, key_v2);
+
+        let r2 = cache
+            .load_or_generate(&desc_v2, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert!(!r2.was_disk_hit, "changed file must miss old cached preview");
+
+        // Changing configurable preview long-edge limit from 2048 -> 3072 invalidates old preview.
+        cache.set_preview_max_edge(3072);
+        let key_3072 = compute_cache_key(&desc_v2, ImageTier::Preview, 3072);
+        assert_ne!(key_v2, key_3072);
+
+        let r3 = cache
+            .load_or_generate(&desc_v2, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert!(!r3.was_disk_hit);
+        assert_eq!(r3.output_dims, (3072, 1920));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn large_image_downscales_safely_and_enforces_pixel_limit() {
+        let root = temp_test_dir("large");
+        let src_path = root.join("panorama.png");
+        let cache_dir = root.join("cache");
+
+        // 3600x2400 (8.64 MP) image
+        let desc = write_test_png(&src_path, 3600, 2400, [90, 140, 110, 255]);
+
+        let cache = DiskCache::new(CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        });
+
+        let thumb = cache
+            .load_or_generate(&desc, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        assert_eq!(thumb.original_dims, Some((3600, 2400)));
+        assert!(thumb.output_dims.0 <= 320 && thumb.output_dims.1 <= 320);
+
+        let preview = cache
+            .load_or_generate(&desc, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert_eq!(preview.original_dims, Some((3600, 2400)));
+        assert_eq!(preview.output_dims, (2048, 1365));
+
+        // Strict memory/pixel guard rejects images exceeding max_source_pixels before full decode.
+        let strict_cache = DiskCache::new(CacheConfig {
+            cache_dir: None,
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: 1_000_000, // 1 MP guard
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        });
+        let err = strict_cache
+            .load_or_generate(&desc, ImageTier::Thumbnail, 0, true)
+            .err()
+            .expect("oversized image should be safely rejected by pixel limit");
+        assert!(matches!(err, DecodeError::TooLarge(_)));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn handles_unsupported_and_corrupt_files_gracefully() {
+        let root = temp_test_dir("corrupt");
+        let cache_dir = root.join("cache");
+
+        let corrupt_jpg = root.join("broken.jpg");
+        fs::write(&corrupt_jpg, b"\xFF\xD8\xFFnot-a-valid-jpeg-payload").unwrap();
+        let corrupt_desc = PhotoDescriptor {
+            key: corrupt_jpg.to_string_lossy().to_string(),
+            folder_key: root.to_string_lossy().to_string(),
+            source: PhotoSource::Disk(corrupt_jpg.clone()),
+            file_size: 27,
+            modified_secs: 1_733_000_001,
+        };
+
+        let unsupported_file = root.join("notes.xyz");
+        fs::write(&unsupported_file, b"plain text, not an image").unwrap();
+        let unsup_desc = PhotoDescriptor {
+            key: unsupported_file.to_string_lossy().to_string(),
+            folder_key: root.to_string_lossy().to_string(),
+            source: PhotoSource::Disk(unsupported_file.clone()),
+            file_size: 24,
+            modified_secs: 1_733_000_002,
+        };
+
+        let cache = DiskCache::new(CacheConfig {
+            cache_dir: Some(cache_dir),
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        });
+
+        let r1 = cache.load_or_generate(&corrupt_desc, ImageTier::Thumbnail, 0, true);
+        assert!(matches!(r1, Err(DecodeError::UnsupportedOrCorrupt(_))));
+
+        let r2 = cache.load_or_generate(&unsup_desc, ImageTier::Preview, 0, true);
+        assert!(matches!(r2, Err(DecodeError::UnsupportedOrCorrupt(_))));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn normal_viewer_uses_cached_preview_and_never_loads_original() {
+        let root = temp_test_dir("viewer_no_orig");
+        let src_path = root.join("hi_res.png");
+        let cache_dir = root.join("cache");
+
+        let desc = write_test_png(&src_path, 3200, 2400, [180, 120, 60, 255]);
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir),
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+
+        // Warm the preview cache (e.g. first visit or background preview generation).
+        let warm = DiskCache::new(cfg.clone());
+        let warmed = warm
+            .load_or_generate(&desc, ImageTier::Preview, 0, false)
+            .unwrap();
+        assert_eq!(warmed.output_dims, (2048, 1536));
+        assert_eq!(warm.original_tier_loads.load(Ordering::Relaxed), 0);
+
+        // Remove the original file to PROVE ordinary viewer browsing never needs the original!
+        fs::remove_file(&src_path).unwrap();
+
+        let mut viewer = ViewerState::default();
+        assert_eq!(viewer.active_tier(), ImageTier::Preview);
+
+        let browse_cache = DiskCache::new(cfg);
+        let viewed = browse_cache
+            .load_or_generate(&desc, viewer.active_tier(), viewer.rotation_steps, true)
+            .expect("normal viewer browsing must succeed purely from cached preview");
+        assert!(viewed.was_disk_hit);
+        assert_eq!(viewed.output_dims, (2048, 1536));
+        assert_eq!(browse_cache.original_tier_loads.load(Ordering::Relaxed), 0);
+        assert_eq!(browse_cache.source_decodes.load(Ordering::Relaxed), 0);
+
+        // Switching photos resets inspect_original back to false (Preview tier).
+        viewer.inspect_original = true;
+        assert_eq!(viewer.active_tier(), ImageTier::Original);
+        viewer.reset_view();
+        assert_eq!(viewer.active_tier(), ImageTier::Preview);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn persistent_disk_bytes_tracks_owned_files_only_and_updates_on_write_and_clear() {
+        let root = temp_test_dir("disk_bytes");
+        let src_path = root.join("sample.png");
+        let cache_dir = root.join("cache");
+        fs::create_dir_all(&cache_dir).unwrap();
+
+        // Place an unrelated file in cache_dir; it must NOT be counted as PicCraft's Thumbnail cache.
+        let foreign_file = cache_dir.join("unrelated_notes.bin");
+        fs::write(&foreign_file, vec![0xAAu8; 12_345]).unwrap();
+
+        let desc = write_test_png(&src_path, 1600, 1200, [70, 130, 180, 255]);
+        let cache = DiskCache::new(CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        });
+
+        assert_eq!(
+            cache.persistent_disk_bytes(),
+            Some(0),
+            "unrelated files in cache_dir must not be counted"
+        );
+
+        // Generate thumbnail + preview -> tracked bytes must match exact on-disk owned bytes.
+        cache
+            .load_or_generate(&desc, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        cache
+            .load_or_generate(&desc, ImageTier::Preview, 0, true)
+            .unwrap();
+        cache.flush_index();
+
+        let measured = measure_owned_disk_cache_bytes(&cache_dir);
+        assert!(measured > 0);
+        assert_eq!(cache.persistent_disk_bytes(), Some(measured));
+
+        // Corrupt a cached file and regenerate -> incremental delta must stay exact.
+        let (_, thumb_path, _) = cache.artifact_path_for(&desc, ImageTier::Thumbnail).unwrap();
+        let old_thumb_len = fs::metadata(&thumb_path).unwrap().len();
+        fs::write(&thumb_path, b"corrupt").unwrap();
+        cache.apply_disk_byte_delta(old_thumb_len, 7);
+        cache
+            .load_or_generate(&desc, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        assert_eq!(
+            cache.persistent_disk_bytes(),
+            Some(measure_owned_disk_cache_bytes(&cache_dir))
+        );
+
+        // Clearing the cache resets owned size to 0 while leaving unrelated files alone.
+        cache.clear_disk_cache();
+        assert_eq!(cache.persistent_disk_bytes(), Some(0));
+        assert_eq!(measure_owned_disk_cache_bytes(&cache_dir), 0);
+        assert!(foreign_file.is_file());
+
+        // In-memory-only cache (no persistent disk dir) must return None (never fabricate a size).
+        let mem_only = DiskCache::new(CacheConfig::in_memory_only(2048));
+        assert_eq!(mem_only.persistent_disk_bytes(), None);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn remaining_uncached_count_is_exact_and_ignores_disk_hits() {
+        let root = temp_test_dir("remaining_count");
+        let dir_a = root.join("FolderA");
+        let dir_b = root.join("FolderB");
+        let cache_dir = root.join("cache");
+        fs::create_dir_all(&dir_a).unwrap();
+        fs::create_dir_all(&dir_b).unwrap();
+
+        let p1 = dir_a.join("a1.png");
+        let p2 = dir_a.join("a2.png");
+        let p3 = dir_b.join("b1.png");
+        let d1 = write_test_png(&p1, 400, 300, [10, 20, 30, 255]);
+        let d2 = write_test_png(&p2, 400, 300, [40, 50, 60, 255]);
+        let d3 = write_test_png(&p3, 400, 300, [70, 80, 90, 255]);
+
+        let to_item = |d: &PhotoDescriptor, name: &str| PhotoItem {
+            key: d.key.clone(),
+            source: d.source.clone(),
+            filename: name.to_string(),
+            folder_key: d.folder_key.clone(),
+            folder_name: "Folder".to_string(),
+            file_size: d.file_size,
+            modified_secs: d.modified_secs,
+            format_label: "PNG".to_string(),
+            dimensions: Some((400, 300)),
+        };
+        let items = vec![
+            to_item(&d1, "a1.png"),
+            to_item(&d2, "a2.png"),
+            to_item(&d3, "b1.png"),
+        ];
+
+        let cache = DiskCache::new(CacheConfig {
+            cache_dir: Some(cache_dir),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        });
+        let failed = HashSet::new();
+
+        assert_eq!(
+            cache.count_thumb_cache_totals(&items, Some(&dir_a.to_string_lossy()), &failed),
+            (0, 2, 3)
+        );
+
+        // First generation of d1 -> newly_cached_thumb == true -> ready=1, remaining=(1, 2), sum=3.
+        let gen1 = cache
+            .load_or_generate(&d1, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        assert!(gen1.newly_cached_thumb);
+        assert_eq!(
+            cache.count_thumb_cache_totals(&items, Some(&dir_a.to_string_lossy()), &failed),
+            (1, 1, 2)
+        );
+
+        // Disk cache hit for d1 -> newly_cached_thumb == false -> ready stays 1, never inflated!
+        let hit1 = cache
+            .load_or_generate(&d1, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        assert!(hit1.was_disk_hit);
+        assert!(!hit1.newly_cached_thumb);
+        assert_eq!(
+            cache.count_thumb_cache_totals(&items, Some(&dir_a.to_string_lossy()), &failed),
+            (1, 1, 2)
+        );
+
+        // Generating a viewer Preview for d1 must also never inflate the unique thumbnail ready count!
+        let prev1 = cache
+            .load_or_generate(&d1, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert!(!prev1.newly_cached_thumb);
+        assert_eq!(
+            cache.count_thumb_cache_totals(&items, Some(&dir_a.to_string_lossy()), &failed),
+            (1, 1, 2)
+        );
+
+        // Clearing cache restores ready=0 and full remaining count (2, 3).
+        cache.clear_disk_cache();
+        assert_eq!(
+            cache.count_thumb_cache_totals(&items, Some(&dir_a.to_string_lossy()), &failed),
+            (0, 2, 3)
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn targeted_invalidation_removes_only_selected_photos_and_updates_bytes_and_totals() {
+        let root = temp_test_dir("targeted_inv");
+        let dir_a = root.join("FolderA");
+        let dir_b = root.join("FolderB");
+        let cache_dir = root.join("cache");
+        fs::create_dir_all(&dir_a).unwrap();
+        fs::create_dir_all(&dir_b).unwrap();
+
+        let d1 = write_test_png(&dir_a.join("a1.png"), 400, 300, [10, 20, 30, 255]);
+        let d2 = write_test_png(&dir_b.join("b1.png"), 400, 300, [70, 80, 90, 255]);
+        let to_item = |d: &PhotoDescriptor, name: &str| PhotoItem {
+            key: d.key.clone(),
+            source: d.source.clone(),
+            filename: name.to_string(),
+            folder_key: d.folder_key.clone(),
+            folder_name: "Folder".to_string(),
+            file_size: d.file_size,
+            modified_secs: d.modified_secs,
+            format_label: "PNG".to_string(),
+            dimensions: Some((400, 300)),
+        };
+        let i1 = to_item(&d1, "a1.png");
+        let i2 = to_item(&d2, "b1.png");
+        let items = vec![i1.clone(), i2.clone()];
+
+        let cache = DiskCache::new(CacheConfig {
+            cache_dir: Some(cache_dir),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        });
+        cache.load_or_generate(&d1, ImageTier::Thumbnail, 0, false).unwrap();
+        cache.load_or_generate(&d2, ImageTier::Thumbnail, 0, false).unwrap();
+        let bytes_both = cache.persistent_disk_bytes().unwrap();
+        assert_eq!(cache.count_thumb_cache_totals(&items, None, &HashSet::new()), (2, 0, 0));
+
+        // Invalidate ONLY i1 (FolderA): i2 (FolderB) must remain cached and disk bytes must decrease.
+        let removed = cache.invalidate_photos(&[&i1]);
+        assert_eq!(removed, 1);
+        assert!(cache.persistent_disk_bytes().unwrap() < bytes_both);
+        assert!(!cache.has_cached_artifact(&d1, ImageTier::Thumbnail));
+        assert!(cache.has_cached_artifact(&d2, ImageTier::Thumbnail));
+        assert_eq!(cache.count_thumb_cache_totals(&items, None, &HashSet::new()), (1, 0, 1));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Encodes a JPEG and injects a valid APP1 EXIF Orientation tag (1..=8) right after SOI.
+    fn write_test_jpeg_with_exif_orientation(
+        path: &Path,
+        w: u32,
+        h: u32,
+        orientation: u16,
+    ) -> PhotoDescriptor {
+        let mut rgb = image::RgbImage::new(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                // Distinct top-left red quadrant vs rest blue so 90° rotation is verifiable.
+                let px = if x < w / 2 && y < h / 2 {
+                    image::Rgb([230, 20, 20])
+                } else {
+                    image::Rgb([20, 40, 220])
+                };
+                rgb.put_pixel(x, y, px);
+            }
+        }
+        let mut raw_jpeg = Vec::new();
+        {
+            let mut enc = JpegEncoder::new_with_quality(&mut raw_jpeg, 92);
+            enc.encode(rgb.as_raw(), w, h, image::ExtendedColorType::Rgb8)
+                .unwrap();
+        }
+        assert_eq!(&raw_jpeg[0..2], &[0xFF, 0xD8]);
+
+        // Minimal valid Big-Endian TIFF/EXIF APP1 segment containing Orientation tag (0x0112).
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(b"MM"); // Big-endian
+        tiff.extend_from_slice(&42u16.to_be_bytes()); // TIFF magic
+        tiff.extend_from_slice(&8u32.to_be_bytes()); // Offset to IFD0
+        tiff.extend_from_slice(&1u16.to_be_bytes()); // 1 IFD entry
+        tiff.extend_from_slice(&0x0112u16.to_be_bytes()); // Tag: Orientation
+        tiff.extend_from_slice(&3u16.to_be_bytes()); // Type: SHORT
+        tiff.extend_from_slice(&1u32.to_be_bytes()); // Count: 1
+        tiff.extend_from_slice(&orientation.to_be_bytes()); // Value
+        tiff.extend_from_slice(&0u16.to_be_bytes()); // Padding
+        tiff.extend_from_slice(&0u32.to_be_bytes()); // Next IFD offset = 0
+
+        let mut app1_payload = Vec::new();
+        app1_payload.extend_from_slice(b"Exif\0\0");
+        app1_payload.extend_from_slice(&tiff);
+        let seg_len = (app1_payload.len() + 2) as u16;
+
+        let mut out = Vec::with_capacity(raw_jpeg.len() + app1_payload.len() + 4);
+        out.extend_from_slice(&raw_jpeg[0..2]); // SOI
+        out.extend_from_slice(&[0xFF, 0xE1]); // APP1 marker
+        out.extend_from_slice(&seg_len.to_be_bytes());
+        out.extend_from_slice(&app1_payload);
+        out.extend_from_slice(&raw_jpeg[2..]);
+
+        fs::write(path, &out).unwrap();
+        let meta = fs::metadata(path).unwrap();
+        let modified_secs = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        PhotoDescriptor {
+            key: path.to_string_lossy().to_string(),
+            folder_key: path.parent().unwrap().to_string_lossy().to_string(),
+            source: PhotoSource::Disk(path.to_path_buf()),
+            file_size: meta.len(),
+            modified_secs,
+        }
+    }
+
+    #[test]
+    fn exif_orientation_rotates_thumbnails_previews_and_originals_upright() {
+        let root = temp_test_dir("exif_orient");
+        let cache_dir = root.join("cache");
+        // Write a 400x200 landscape JPEG tagged with EXIF Orientation 6 (90° CW -> 200x400 portrait).
+        let img_path = root.join("portrait_rot90.jpg");
+        let desc = write_test_jpeg_with_exif_orientation(&img_path, 400, 200, 6);
+
+        // Also seed a stale v1 library-index.json + dummy thumb to verify automatic v2 cache reset.
+        fs::create_dir_all(cache_dir.join("thumbs")).unwrap();
+        fs::write(cache_dir.join("thumbs").join("stale_v1.jpg"), b"old").unwrap();
+        fs::write(
+            cache_dir.join("library-index.json"),
+            r#"{"version": 1, "entries": {}}"#,
+        )
+        .unwrap();
+
+        let cache = DiskCache::new(CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        });
+        assert!(
+            !cache_dir.join("thumbs").join("stale_v1.jpg").exists(),
+            "stale v1 cache without EXIF orientation must be automatically cleared on v2 upgrade"
+        );
+
+        // Thumbnail: must be portrait (height > width, 160x320) and report oriented original_dims (200x400).
+        let thumb = cache
+            .load_or_generate(&desc, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        assert_eq!(thumb.original_dims, Some((200, 400)));
+        let thumb_img = thumb.image.unwrap();
+        assert_eq!(thumb_img.size, [160, 320]);
+        // After 90° CW rotation, the red top-left quadrant moves to the top-right quadrant!
+        let top_right = thumb_img.pixels[thumb_img.size[0] - 10];
+        let bottom_left = thumb_img.pixels[(thumb_img.size[1] - 10) * thumb_img.size[0] + 10];
+        assert!(
+            top_right.r() > 150 && top_right.b() < 100,
+            "top-right pixel should be red after 90° CW EXIF rotation (got {:?})",
+            top_right
+        );
+        assert!(
+            bottom_left.b() > 150 && bottom_left.r() < 100,
+            "bottom-left pixel should be blue after 90° CW EXIF rotation (got {:?})",
+            bottom_left
+        );
+
+        // Preview: must also be portrait (200x400).
+        let prev = cache
+            .load_or_generate(&desc, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert_eq!(prev.output_dims, (200, 400));
+
+        // Original inspection: must also be portrait (200x400).
+        let orig = cache
+            .load_or_generate(&desc, ImageTier::Original, 0, true)
+            .unwrap();
+        assert_eq!(orig.output_dims, (200, 400));
+
+        // Read-only Picasa `.picasa.ini` rotation (`rotate=rotate(1)`) rotates un-tagged scans upright too!
+        let scan_dir = root.join("scanned");
+        fs::create_dir_all(&scan_dir).unwrap();
+        let scan_path = scan_dir.join("scan_sideways.jpg");
+        let scan_desc = write_test_jpeg_with_exif_orientation(&scan_path, 400, 200, 1);
+        fs::write(
+            scan_dir.join(".picasa.ini"),
+            "[scan_sideways.jpg]\nrotate=rotate(1)\n",
+        )
+        .unwrap();
+        let scan_thumb = cache
+            .load_or_generate(&scan_desc, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        assert_eq!(
+            scan_thumb.original_dims,
+            Some((200, 400)),
+            "read-only .picasa.ini rotate(1) must orient scanned photos upright"
+        );
+        assert_eq!(scan_thumb.image.unwrap().size, [160, 320]);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+}

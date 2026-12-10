@@ -1,0 +1,569 @@
+use crate::disk_cache::ImageTier;
+use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
+use crate::model::{PhotoItem, PhotoSource};
+use crate::platform;
+use crate::tags::TagStore;
+use crate::theme::{metrics, palette};
+use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
+use std::collections::HashSet;
+
+pub enum LibraryAction {
+    SelectPhoto {
+        key: String,
+        ctrl: bool,
+        shift: bool,
+    },
+    OpenPhoto(String),
+    OpenFolderManager,
+    Refresh,
+    ClearTagFilter,
+    ClearSearch,
+    ToggleTagPanel,
+    // Image right-click context menu actions
+    ShowPhotoInFileManager(String),
+    OpenPhotoWithDefaultApp(String),
+    OpenPhotoOsProperties(String),
+    CopyPhotoPath(String),
+    OpenPhotoTagsPanel(String),
+    RefreshPhotoThumbnails(Vec<String>),
+}
+
+pub struct LibraryViewParams<'a> {
+    pub folder_title: &'a str,
+    pub folder_subtitle: &'a str,
+    pub photos: &'a [&'a PhotoItem],
+    pub selected_photo_key: &'a Option<String>,
+    pub selected_photo_keys: &'a HashSet<String>,
+    pub tag_store: &'a TagStore,
+    pub active_tag_filter_display: Option<&'a str>,
+    pub has_search_query: bool,
+    pub tag_panel_open: bool,
+    pub thumb_size: f32,
+    pub show_captions: bool,
+}
+
+pub fn show_library_view(
+    ui: &mut Ui,
+    params: &LibraryViewParams<'_>,
+    cache: &mut ImageCache,
+) -> Option<LibraryAction> {
+    let mut action: Option<LibraryAction> = None;
+
+    // Folder header bar (`constants.ui`: alabel_fldrcol = #E2E2E2, alayout_titleColor = #634B45)
+    let header_rect = ui.allocate_space(Vec2::new(ui.available_width(), 54.0)).1;
+    {
+        let painter = ui.painter();
+        painter.rect_filled(header_rect, Rounding::ZERO, palette::ALABEL_FOLDER_BG);
+        painter.line_segment(
+            [header_rect.left_bottom(), header_rect.right_bottom()],
+            Stroke::new(1.0_f32, palette::BORDER_LIGHT),
+        );
+
+        painter.text(
+            Pos2::new(header_rect.left() + 18.0, header_rect.top() + 19.0),
+            egui::Align2::LEFT_CENTER,
+            params.folder_title,
+            egui::FontId::proportional(metrics::ALAYOUT_TITLE_SIZE),
+            palette::ALAYOUT_TITLE_TEXT,
+        );
+
+        let sub = format!(
+            "{}  •  {} photo{}",
+            params.folder_subtitle,
+            params.photos.len(),
+            if params.photos.len() == 1 { "" } else { "s" }
+        );
+        painter.text(
+            Pos2::new(header_rect.left() + 18.0, header_rect.top() + 40.0),
+            egui::Align2::LEFT_CENTER,
+            sub,
+            egui::FontId::proportional(12.0),
+            palette::TEXT_MUTED,
+        );
+    }
+
+    // Header right-aligned action buttons overlaid neatly
+    let btn_area = Rect::from_min_max(
+        Pos2::new(
+            (header_rect.right() - 420.0).max(header_rect.left() + 180.0),
+            header_rect.top() + 12.0,
+        ),
+        Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
+    );
+    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(btn_area), |ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let sel_n = params.selected_photo_keys.len();
+            let tags_lbl = if sel_n > 1 {
+                format!("Tags ({})", sel_n)
+            } else {
+                "Tags".to_string()
+            };
+            let tags_btn = egui::Button::new(
+                egui::RichText::new(tags_lbl).color(if params.tag_panel_open {
+                    Color32::WHITE
+                } else {
+                    palette::TEXT_PRIMARY
+                }),
+            )
+            .fill(if params.tag_panel_open {
+                palette::ALIST_SELECTED
+            } else {
+                Color32::from_rgb(0xFA, 0xF9, 0xF6)
+            });
+            if ui
+                .add(tags_btn)
+                .on_hover_text("Toggle Tags & Recommendations panel (Ctrl/Shift-click to select multiple photos)")
+                .clicked()
+            {
+                action = Some(LibraryAction::ToggleTagPanel);
+            }
+
+            if !params.photos.is_empty() {
+                if ui
+                    .button("Open Viewer")
+                    .on_hover_text("Open selected (or first) photo in Photo Viewer")
+                    .clicked()
+                {
+                    let target = params
+                        .selected_photo_key
+                        .clone()
+                        .filter(|k| params.photos.iter().any(|p| &p.key == k))
+                        .unwrap_or_else(|| params.photos[0].key.clone());
+                    action = Some(LibraryAction::OpenPhoto(target));
+                }
+            }
+            if ui.button("Refresh").clicked() {
+                action = Some(LibraryAction::Refresh);
+            }
+            if let Some(tag_name) = params.active_tag_filter_display {
+                let chip = egui::Button::new(
+                    egui::RichText::new(format!("Tag: {}  x", tag_name))
+                        .size(11.5)
+                        .color(Color32::WHITE),
+                )
+                .fill(palette::ALIST_SELECTED)
+                .rounding(Rounding::same(10.0));
+                if ui
+                    .add(chip)
+                    .on_hover_text("Clear active tag filter")
+                    .clicked()
+                {
+                    action = Some(LibraryAction::ClearTagFilter);
+                }
+            }
+        });
+    });
+
+    if params.photos.is_empty() {
+        ui.add_space(48.0);
+        ui.vertical_centered(|ui| {
+            if let Some(tag_name) = params.active_tag_filter_display {
+                ui.label(
+                    egui::RichText::new(format!("No photos with tag \"{}\" in this view", tag_name))
+                        .size(16.0)
+                        .color(palette::ALAYOUT_TITLE_TEXT),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(
+                        "Clear the active tag filter or select All Photos to see all matching photos.",
+                    )
+                    .size(13.0)
+                    .color(palette::TEXT_MUTED),
+                );
+                ui.add_space(12.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("Clear Tag Filter").color(Color32::WHITE),
+                        )
+                        .fill(palette::ALIST_SELECTED),
+                    )
+                    .clicked()
+                {
+                    action = Some(LibraryAction::ClearTagFilter);
+                }
+            } else if params.has_search_query {
+                ui.label(
+                    egui::RichText::new("No photos match your search")
+                        .size(16.0)
+                        .color(palette::ALAYOUT_TITLE_TEXT),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new("Clear the search box to show all photos in this folder.")
+                        .size(13.0)
+                        .color(palette::TEXT_MUTED),
+                );
+                ui.add_space(12.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("Clear Search").color(Color32::WHITE),
+                        )
+                        .fill(palette::ALIST_SELECTED),
+                    )
+                    .clicked()
+                {
+                    action = Some(LibraryAction::ClearSearch);
+                }
+            } else {
+                ui.label(
+                    egui::RichText::new("No photos found in this view")
+                        .size(16.0)
+                        .color(palette::ALAYOUT_TITLE_TEXT),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(
+                        "Add a folder to your Watch List to see photos here.",
+                    )
+                    .size(13.0)
+                    .color(palette::TEXT_MUTED),
+                );
+                ui.add_space(12.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("+ Add Folder to Watch List").color(Color32::WHITE),
+                        )
+                        .fill(palette::ALIST_SELECTED),
+                    )
+                    .clicked()
+                {
+                    action = Some(LibraryAction::OpenFolderManager);
+                }
+            }
+        });
+        return action;
+    }
+
+    // Virtualized thumbnail grid using `constants.ui` gutters (`alayout_thumbGutterX=12`, `alayout_thumbGutterY=22`).
+    // Only visible rows are drawn and requested at `Visible` priority; adjacent rows prefetch at `Nearby`.
+    let gutter_x = metrics::ALAYOUT_THUMB_GUTTER_X;
+    let gutter_y = metrics::ALAYOUT_THUMB_GUTTER_Y;
+    let outer_pad = metrics::ALAYOUT_GUTTER * 0.75;
+
+    let avail_w = (ui.available_width() - outer_pad * 2.0 - 14.0).max(params.thumb_size);
+    let cell_w = params.thumb_size;
+    let caption_h = if params.show_captions { 22.0 } else { 4.0 };
+    let cell_h = (params.thumb_size * 0.72).round() + caption_h;
+    let cols = (((avail_w + gutter_x) / (cell_w + gutter_x)).floor() as usize).max(1);
+    let total_rows = params.photos.len().div_ceil(cols);
+    let row_step_h = cell_h + gutter_y * 0.65;
+
+    let mut visible_row_range: Option<std::ops::Range<usize>> = None;
+
+    egui::ScrollArea::vertical()
+        .id_salt("library_grid_scroll")
+        .auto_shrink([false, false])
+        .show_rows(ui, row_step_h, total_rows, |ui, row_range| {
+            visible_row_range = Some(row_range.clone());
+            ui.spacing_mut().item_spacing.y = gutter_y * 0.65;
+
+            for row_idx in row_range {
+                let start = row_idx * cols;
+                let end = (start + cols).min(params.photos.len());
+                let row_slice = &params.photos[start..end];
+
+                ui.horizontal(|ui| {
+                    ui.add_space(outer_pad);
+                    ui.spacing_mut().item_spacing.x = gutter_x;
+
+                    for photo in row_slice {
+                        let is_selected = params.selected_photo_keys.contains(&photo.key)
+                            || params
+                                .selected_photo_key
+                                .as_deref()
+                                .map(|k| k == photo.key)
+                                .unwrap_or(false);
+                        let photo_tags = params.tag_store.all_effective_tags_for_photo(photo);
+
+                        let (cell_rect, resp) =
+                            ui.allocate_exact_size(Vec2::new(cell_w, cell_h), Sense::click());
+
+                        let img_area = Rect::from_min_size(
+                            cell_rect.min,
+                            Vec2::new(cell_w, cell_h - caption_h),
+                        );
+
+                        let painter = ui.painter();
+
+                        // Subtle neutral card matte behind image
+                        painter.rect_filled(
+                            img_area,
+                            Rounding::same(2.0),
+                            Color32::from_rgb(0xE8, 0xE8, 0xE8),
+                        );
+
+                        let mut failure_tip: Option<String> = None;
+                        match cache.request_photo(
+                            photo,
+                            ImageTier::Thumbnail,
+                            0,
+                            LoadPriority::Visible,
+                        ) {
+                            TextureLookup::Ready(tex) => {
+                                let tex_size = tex.size_vec2();
+                                let fit = fit_rect_inside(img_area.shrink(3.0), tex_size);
+                                // Soft drop shadow beneath photo
+                                painter.rect_filled(
+                                    fit.translate(Vec2::new(1.5, 2.0)),
+                                    Rounding::ZERO,
+                                    Color32::from_black_alpha(32),
+                                );
+                                painter.image(
+                                    tex.id(),
+                                    fit,
+                                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                    Color32::WHITE,
+                                );
+
+                                // Selection double border from `constants.ui`:
+                                // thumbsel_color1 = #009EFF (outside), thumbsel_color2 = #FFFFFF (inside)
+                                if is_selected {
+                                    painter.rect_stroke(
+                                        fit.expand(1.0),
+                                        Rounding::ZERO,
+                                        Stroke::new(2.0_f32, palette::THUMB_SEL_INNER),
+                                    );
+                                    painter.rect_stroke(
+                                        fit.expand(3.0),
+                                        Rounding::same(1.0),
+                                        Stroke::new(2.5_f32, palette::THUMB_SEL_OUTER),
+                                    );
+                                } else if resp.hovered() {
+                                    painter.rect_stroke(
+                                        fit.expand(2.0),
+                                        Rounding::ZERO,
+                                        Stroke::new(1.5_f32, palette::ALIST_HOVER),
+                                    );
+                                }
+                            }
+                            TextureLookup::Loading => {
+                                painter.text(
+                                    img_area.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    "Loading...",
+                                    egui::FontId::proportional(11.5),
+                                    palette::TEXT_MUTED,
+                                );
+                                if is_selected {
+                                    painter.rect_stroke(
+                                        img_area,
+                                        Rounding::same(1.0),
+                                        Stroke::new(2.5_f32, palette::THUMB_SEL_OUTER),
+                                    );
+                                }
+                            }
+                            TextureLookup::Failed(reason) => {
+                                failure_tip = Some(reason.to_string());
+                                painter.rect_filled(
+                                    img_area.shrink(4.0),
+                                    Rounding::same(2.0),
+                                    Color32::from_rgb(0xEE, 0xE6, 0xE4),
+                                );
+                                painter.text(
+                                    img_area.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    "Cannot preview",
+                                    egui::FontId::proportional(11.0),
+                                    Color32::from_rgb(0x8A, 0x42, 0x3C),
+                                );
+                                if is_selected {
+                                    painter.rect_stroke(
+                                        img_area,
+                                        Rounding::same(1.0),
+                                        Stroke::new(2.5_f32, palette::THUMB_SEL_OUTER),
+                                    );
+                                }
+                            }
+                        }
+
+                        // Subtle unobtrusive tag count badge on tagged thumbnails
+                        if !photo_tags.is_empty() {
+                            let badge_text = if photo_tags.len() == 1 {
+                                format!("#{}", photo_tags[0])
+                            } else {
+                                format!("#{} +{}", photo_tags[0], photo_tags.len() - 1)
+                            };
+                            let galley = painter.layout_no_wrap(
+                                badge_text,
+                                egui::FontId::proportional(9.5),
+                                Color32::WHITE,
+                            );
+                            let badge_w = (galley.size().x + 8.0).min(img_area.width() - 10.0);
+                            let badge_rect = Rect::from_min_size(
+                                Pos2::new(img_area.left() + 5.0, img_area.bottom() - 19.0),
+                                Vec2::new(badge_w, 15.0),
+                            );
+                            painter.rect_filled(
+                                badge_rect,
+                                Rounding::same(3.0),
+                                Color32::from_rgba_unmultiplied(0x25, 0x64, 0x8B, 210),
+                            );
+                            painter.with_clip_rect(badge_rect.shrink2(Vec2::new(3.0, 0.0))).galley(
+                                Pos2::new(
+                                    badge_rect.left() + 4.0,
+                                    badge_rect.center().y - galley.size().y * 0.5,
+                                ),
+                                galley,
+                                Color32::WHITE,
+                            );
+                        }
+
+                        if params.show_captions {
+                            let cap_rect = Rect::from_min_max(
+                                Pos2::new(cell_rect.left() + 2.0, img_area.bottom() + 2.0),
+                                Pos2::new(cell_rect.right() - 2.0, cell_rect.bottom()),
+                            );
+                            painter.with_clip_rect(cap_rect).text(
+                                Pos2::new(cap_rect.center().x, cap_rect.center().y),
+                                egui::Align2::CENTER_CENTER,
+                                &photo.filename,
+                                egui::FontId::proportional(11.5),
+                                if is_selected {
+                                    palette::ALIST_SELECTED
+                                } else {
+                                    palette::TEXT_PRIMARY
+                                },
+                            );
+                        }
+
+                        let dims_str = cache
+                            .discovered_dims
+                            .get(&photo.key)
+                            .copied()
+                            .or(photo.dimensions)
+                            .map(|(w, h)| format!("{} x {}", w, h))
+                            .unwrap_or_else(|| "Unknown size".to_string());
+                        let tags_line = if photo_tags.is_empty() {
+                            String::new()
+                        } else {
+                            format!("\nTags: {}", photo_tags.join(", "))
+                        };
+                        let hover_text = if let Some(err) = failure_tip {
+                            format!("{}\n{}{}", photo.filename, err, tags_line)
+                        } else {
+                            format!(
+                                "{}\n{} • {} • {}{}\nClick to select (Ctrl/Shift for multi-select) • Double-click to open",
+                                photo.filename,
+                                dims_str,
+                                photo.display_size(),
+                                photo.format_label,
+                                tags_line
+                            )
+                        };
+                        let resp = resp.on_hover_text(hover_text);
+
+                        if resp.double_clicked() {
+                            action = Some(LibraryAction::OpenPhoto(photo.key.clone()));
+                        } else if resp.clicked() {
+                            let mods = ui.input(|i| i.modifiers);
+                            action = Some(LibraryAction::SelectPhoto {
+                                key: photo.key.clone(),
+                                ctrl: mods.ctrl || mods.command,
+                                shift: mods.shift,
+                            });
+                        }
+
+                        // Image right-click context menu (OS-aware file manager, OS properties, tags, refresh)
+                        let is_disk = matches!(photo.source, PhotoSource::Disk(_));
+                        let multi_selected = is_selected && params.selected_photo_keys.len() > 1;
+                        let selected_count = params.selected_photo_keys.len();
+                        let photo_key = photo.key.clone();
+                        resp.context_menu(|ui| {
+                            ui.set_min_width(210.0);
+                            if ui.button("Open in Photo Viewer").clicked() {
+                                action = Some(LibraryAction::OpenPhoto(photo_key.clone()));
+                                ui.close_menu();
+                            }
+                            let tag_lbl = if multi_selected {
+                                format!("Tag {} Selected Photos...", selected_count)
+                            } else {
+                                "Photo Properties & Tags".to_string()
+                            };
+                            if ui.button(tag_lbl).clicked() {
+                                action = Some(LibraryAction::OpenPhotoTagsPanel(photo_key.clone()));
+                                ui.close_menu();
+                            }
+
+                            ui.separator();
+
+                            if is_disk {
+                                if ui.button(platform::reveal_file_label()).clicked() {
+                                    action =
+                                        Some(LibraryAction::ShowPhotoInFileManager(photo_key.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui.button(platform::open_default_app_label()).clicked() {
+                                    action =
+                                        Some(LibraryAction::OpenPhotoWithDefaultApp(photo_key.clone()));
+                                    ui.close_menu();
+                                }
+                                if ui.button("Copy File Path").clicked() {
+                                    action = Some(LibraryAction::CopyPhotoPath(photo_key.clone()));
+                                    ui.close_menu();
+                                }
+                                if let Some(props_lbl) = platform::os_properties_label() {
+                                    if ui.button(props_lbl).clicked() {
+                                        action = Some(LibraryAction::OpenPhotoOsProperties(
+                                            photo_key.clone(),
+                                        ));
+                                        ui.close_menu();
+                                    }
+                                }
+                            } else {
+                                ui.label(
+                                    egui::RichText::new("Built-in Sample Gallery image")
+                                        .size(11.0)
+                                        .color(palette::TEXT_MUTED),
+                                );
+                            }
+
+                            ui.separator();
+
+                            let refresh_lbl = if multi_selected {
+                                format!("Refresh Thumbnails ({} Selected)", selected_count)
+                            } else {
+                                "Refresh Thumbnail".to_string()
+                            };
+                            if ui.button(refresh_lbl).clicked() {
+                                let keys = if multi_selected {
+                                    params.selected_photo_keys.iter().cloned().collect()
+                                } else {
+                                    vec![photo_key.clone()]
+                                };
+                                action = Some(LibraryAction::RefreshPhotoThumbnails(keys));
+                                ui.close_menu();
+                            }
+                        });
+                    }
+                });
+            }
+        });
+
+    // Prefetch nearby rows (2 rows above and 2 rows below the visible viewport) at `Nearby` priority.
+    if let Some(vis) = visible_row_range {
+        let pre_start = vis.start.saturating_sub(2);
+        let post_end = (vis.end + 2).min(total_rows);
+        for row_idx in (pre_start..vis.start).chain(vis.end..post_end) {
+            let start = row_idx * cols;
+            let end = (start + cols).min(params.photos.len());
+            for photo in &params.photos[start..end] {
+                cache.prefetch_photo(photo, ImageTier::Thumbnail, LoadPriority::Nearby);
+            }
+        }
+    }
+
+    action
+}
+
+pub fn fit_rect_inside(bounds: Rect, content_size: Vec2) -> Rect {
+    if content_size.x <= 0.0 || content_size.y <= 0.0 {
+        return bounds;
+    }
+    let scale = (bounds.width() / content_size.x).min(bounds.height() / content_size.y);
+    let size = content_size * scale;
+    Rect::from_center_size(bounds.center(), size)
+}

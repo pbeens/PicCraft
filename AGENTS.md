@@ -1,0 +1,45 @@
+# PicCraft Agent Guide
+
+## Purpose
+
+PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa. The project is being developed incrementally with Craft Anything and other agents.
+
+## Scope and deliverables
+
+- Application source, tests, and Rust manifest: `app/`
+- PicCraft-level roadmap and cross-project notes: `tasks.md`
+- Craft Anything application implementation tracking: `app/tasks.md`
+- Architecture and storage notes: `app/*.md`
+- Future website design standard: `DESIGN.md`
+- Prompt traceability: `prompts.md`
+- User-visible and architectural history: `CHANGELOG.md`
+
+## Agent rules
+
+- Read this file before working, then read the relevant roadmap: `tasks.md` for PicCraft-level work and `app/tasks.md` for Craft Anything application work.
+- Preserve existing user changes, including uncommitted and untracked files.
+- Keep this file concise and durable; do not turn it into a session log or changelog.
+- Store PicCraft-level changing work and open questions in `tasks.md`; store Craft Anything application implementation work in `app/tasks.md`.
+- Record every program-related user prompt in the root `prompts.md` using its reverse-chronological format. Do not record unrelated administrative or meta prompts.
+- Prefer small, reviewable changes with tests or other proportional verification.
+- Ask before major structural changes, dependency migrations, or changes to persistence formats.
+- Keep generated build artifacts and machine-local files out of source documentation.
+- The future website is planned as a Quarto site deployed to GitHub Pages; do not create its structure until the user requests that phase.
+
+## Organization conventions
+
+- Use `app/src/` for Rust source and `app/tests/` only if a separate integration-test directory becomes necessary.
+- Keep reusable utilities in `scripts/` only when a concrete shared utility is needed; do not create that folder speculatively.
+- Put reusable agent workflows in `skills/` only when a recurring workflow justifies one.
+- Keep documentation beside the project area it describes, with root-level navigation documents linking to it.
+- Use versioned, portable JSON for PicCraft-generated application data, caches, indexes, albums, and per-folder metadata unless an explicit decision changes this rule.
+
+## Documentation updates
+
+- Update `tasks.md` for PicCraft-level priorities and decisions; update `app/tasks.md` for Craft Anything implementation priorities and open questions.
+- Update `CHANGELOG.md` for user-visible behavior and durable architectural decisions.
+- Update `prompts.md` for each program-related user request.
+- When adding a document or changing the project structure, update the nearest relevant index or guide in the same change.
+
+> [!NOTE]
+> This project was initialized using the agentic master prompt provided by [AgenticProjectInitializer](https://github.com/pbeens/AgenticProjectInitializer/blob/main/master-prompt.md).

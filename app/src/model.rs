@@ -1,0 +1,1388 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WatchMode {
+    /// Actively monitors the folder and its subfolders for new/changed photos.
+    ScanAlways,
+    /// Scans the folder once when added or manually refreshed.
+    ScanOnce,
+}
+
+impl WatchMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            WatchMode::ScanAlways => "Scan Always",
+            WatchMode::ScanOnce => "Scan Once",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WatchedFolder {
+    pub path: PathBuf,
+    pub mode: WatchMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TreeViewMode {
+    /// Full nested filesystem hierarchy grouping watched folders under shared
+    /// ancestor directories (Picasa: Tree View / ID_VIEW_ALL).
+    TreeView,
+    /// Flat list of individual folders containing photos or watched roots
+    /// (Picasa: Flat Folder View / ID_VIEW_FOLDERS).
+    FlatFolderView,
+    /// Compact tree rooted directly at explicitly watched folders without
+    /// synthesizing shared parent directories (Picasa: Simplified Tree View / ID_VIEW_WATCHED).
+    SimplifiedTreeView,
+}
+
+impl TreeViewMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            TreeViewMode::TreeView => "Tree View",
+            TreeViewMode::FlatFolderView => "Flat Folder View",
+            TreeViewMode::SimplifiedTreeView => "Simplified Tree",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SortField {
+    Name,
+    Date,
+    Size,
+}
+
+impl SortField {
+    pub fn label(self) -> &'static str {
+        match self {
+            SortField::Name => "Name",
+            SortField::Date => "Date",
+            SortField::Size => "Size",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewMode {
+    Library,
+    Viewer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PhotoSource {
+    Disk(PathBuf),
+    /// Built-in procedural sample gallery so first launch immediately demonstrates
+    /// the tree view, thumbnail grid, and photo viewer before adding real folders.
+    Sample {
+        id: usize,
+        title: String,
+        virtual_folder: String,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct PhotoItem {
+    /// Unique stable key (full disk path or virtual sample key).
+    pub key: String,
+    pub source: PhotoSource,
+    pub filename: String,
+    /// Canonical-ish folder key that this photo belongs to.
+    pub folder_key: String,
+    /// Display name of the immediate folder.
+    pub folder_name: String,
+    pub file_size: u64,
+    /// Unix timestamp in seconds (modified time).
+    pub modified_secs: i64,
+    pub format_label: String,
+    pub dimensions: Option<(u32, u32)>,
+}
+
+impl PhotoItem {
+    pub fn display_size(&self) -> String {
+        format_bytes(self.file_size)
+    }
+
+    pub fn display_date(&self) -> String {
+        use chrono::{DateTime, Local};
+        if let Some(dt) = DateTime::from_timestamp(self.modified_secs, 0) {
+            let local: DateTime<Local> = dt.with_timezone(&Local);
+            local.format("%Y-%m-%d %H:%M").to_string()
+        } else {
+            "Unknown".to_string()
+        }
+    }
+}
+
+pub fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = bytes as f64;
+    if b >= GB {
+        format!("{:.2} GB", b / GB)
+    } else if b >= 100.0 * MB {
+        format!("{:.0} MB", b / MB)
+    } else if b >= MB {
+        format!("{:.1} MB", b / MB)
+    } else if b >= KB {
+        format!("{:.0} KB", b / KB)
+    } else {
+        format!("{} B", bytes)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FolderNode {
+    pub key: String,
+    pub name: String,
+    pub full_path_display: String,
+    pub direct_photo_count: usize,
+    pub total_photo_count: usize,
+    pub watch_mode: Option<WatchMode>,
+    pub is_sample: bool,
+    pub children: Vec<FolderNode>,
+}
+
+#[derive(Debug, Clone)]
+pub struct FlatFolderEntry {
+    pub key: String,
+    pub name: String,
+    pub full_path_display: String,
+    pub photo_count: usize,
+    pub watch_mode: Option<WatchMode>,
+    pub is_sample: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AppConfig {
+    #[serde(default = "default_config_version")]
+    pub version: u32,
+    pub watched_folders: Vec<WatchedFolder>,
+    pub show_sample_gallery: bool,
+    #[serde(default = "default_preview_max_edge")]
+    pub preview_max_edge: u32,
+    #[serde(default = "default_sidebar_tags_height")]
+    pub sidebar_tags_height: f32,
+    #[serde(default = "default_sidebar_watch_list_height")]
+    pub sidebar_watch_list_height: f32,
+    #[serde(default = "default_true")]
+    pub sidebar_folders_expanded: bool,
+    #[serde(default = "default_true")]
+    pub sidebar_tags_expanded: bool,
+    #[serde(default = "default_true")]
+    pub sidebar_watch_list_expanded: bool,
+    // Remembered window position, size, and last library view position
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_x: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_y: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_width: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_height: Option<f32>,
+    #[serde(default)]
+    pub window_maximized: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_selected_folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_tree_mode: Option<TreeViewMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sort_field: Option<SortField>,
+    #[serde(default)]
+    pub last_sort_reverse: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_thumb_slider: Option<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub last_expanded_folders: Vec<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_config_version() -> u32 {
+    1
+}
+
+fn default_preview_max_edge() -> u32 {
+    crate::disk_cache::DEFAULT_PREVIEW_MAX_EDGE
+}
+
+pub fn default_sidebar_tags_height() -> f32 {
+    112.0
+}
+
+pub fn default_sidebar_watch_list_height() -> f32 {
+    72.0
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            version: default_config_version(),
+            watched_folders: Vec::new(),
+            show_sample_gallery: true,
+            preview_max_edge: default_preview_max_edge(),
+            sidebar_tags_height: default_sidebar_tags_height(),
+            sidebar_watch_list_height: default_sidebar_watch_list_height(),
+            sidebar_folders_expanded: true,
+            sidebar_tags_expanded: true,
+            sidebar_watch_list_expanded: true,
+            window_x: None,
+            window_y: None,
+            window_width: None,
+            window_height: None,
+            window_maximized: false,
+            last_selected_folder: None,
+            last_tree_mode: None,
+            last_sort_field: None,
+            last_sort_reverse: false,
+            last_thumb_slider: None,
+            last_expanded_folders: Vec::new(),
+        }
+    }
+}
+
+impl AppConfig {
+    /// Returns sanitized `(optional_position, inner_size, maximized)` for viewport startup,
+    /// filtering out minimized/sentinel Windows coordinates (like `-32000`).
+    pub fn sanitized_window_geometry(&self) -> (Option<[f32; 2]>, [f32; 2], bool) {
+        let w = self
+            .window_width
+            .filter(|v| v.is_finite() && *v >= 840.0 && *v <= 7680.0)
+            .unwrap_or(1240.0);
+        let h = self
+            .window_height
+            .filter(|v| v.is_finite() && *v >= 560.0 && *v <= 4320.0)
+            .unwrap_or(800.0);
+        let pos = match (self.window_x, self.window_y) {
+            (Some(x), Some(y))
+                if x.is_finite()
+                    && y.is_finite()
+                    && (-4000.0..=10000.0).contains(&x)
+                    && (-2000.0..=6000.0).contains(&y) =>
+            {
+                Some([x, y])
+            }
+            _ => None,
+        };
+        (pos, [w, h], self.window_maximized)
+    }
+
+    pub fn config_path() -> Option<PathBuf> {
+        directories::ProjectDirs::from("com", "PicCraft", "PicCraft")
+            .map(|dirs| dirs.config_dir().join("watchedfolders.json"))
+    }
+
+    pub fn load() -> Self {
+        if let Some(path) = Self::config_path() {
+            if let Ok(raw) = std::fs::read_to_string(&path) {
+                if let Ok(cfg) = serde_json::from_str::<AppConfig>(&raw) {
+                    return cfg;
+                }
+            }
+        }
+        Self::default()
+    }
+
+    pub fn save(&self) {
+        if let Some(path) = Self::config_path() {
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if let Ok(json) = serde_json::to_string_pretty(self) {
+                let _ = std::fs::write(path, json);
+            }
+        }
+    }
+}
+
+/// Parsed, separator-normalized representation of a filesystem path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ParsedPath {
+    /// Root prefix, e.g. `"D:"`, `"\\\\server\\share"`, `"/"`, or `""` for relative paths.
+    root: String,
+    /// Preferred separator for rebuilding display paths (`'\\'` for Windows/UNC, `'/'` otherwise).
+    sep: char,
+    /// Whether path segments should be compared case-insensitively.
+    case_insensitive: bool,
+    /// Non-empty path components below `root`.
+    components: Vec<String>,
+}
+
+impl ParsedPath {
+    fn parse(raw: &str) -> Self {
+        let trimmed = raw.trim();
+        let bytes = trimmed.as_bytes();
+
+        // 1. UNC path: \\server\share\... or //server/share/...
+        if trimmed.starts_with("\\\\") || trimmed.starts_with("//") {
+            let rest = trimmed.trim_start_matches(['\\', '/']);
+            let mut parts = rest.split(['\\', '/']).filter(|s| !s.is_empty());
+            let server = parts.next().unwrap_or("");
+            let share = parts.next().unwrap_or("");
+            let root = if !server.is_empty() && !share.is_empty() {
+                format!("\\\\{}\\{}", server, share)
+            } else if !server.is_empty() {
+                format!("\\\\{}", server)
+            } else {
+                "\\\\".to_string()
+            };
+            let components: Vec<String> = parts.map(|s| s.to_string()).collect();
+            return Self {
+                root,
+                sep: '\\',
+                case_insensitive: true,
+                components,
+            };
+        }
+
+        // 2. Windows drive path: C:\... or C:/... or C:
+        if bytes.len() >= 2
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes.len() == 2 || bytes[2] == b'\\' || bytes[2] == b'/')
+        {
+            let drive = (bytes[0] as char).to_ascii_uppercase();
+            let root = format!("{}:", drive);
+            let rest = &trimmed[2..];
+            let components: Vec<String> = rest
+                .split(['\\', '/'])
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string())
+                .collect();
+            return Self {
+                root,
+                sep: '\\',
+                case_insensitive: true,
+                components,
+            };
+        }
+
+        // 3. POSIX absolute path: /...
+        if trimmed.starts_with('/') || trimmed.starts_with('\\') {
+            let sep = if cfg!(windows) && trimmed.starts_with('\\') {
+                '\\'
+            } else {
+                '/'
+            };
+            let components: Vec<String> = trimmed
+                .split(['\\', '/'])
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string())
+                .collect();
+            return Self {
+                root: sep.to_string(),
+                sep,
+                case_insensitive: cfg!(windows),
+                components,
+            };
+        }
+
+        // 4. Relative path fallback
+        let sep = if cfg!(windows) || trimmed.contains('\\') {
+            '\\'
+        } else {
+            '/'
+        };
+        let components: Vec<String> = trimmed
+            .split(['\\', '/'])
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .collect();
+        Self {
+            root: String::new(),
+            sep,
+            case_insensitive: cfg!(windows),
+            components,
+        }
+    }
+
+    fn is_windows_drive(&self) -> bool {
+        let b = self.root.as_bytes();
+        b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
+    }
+
+    /// Reconstructs the normalized display/filesystem path string up to `depth` components
+    /// (`depth == 0` yields the root itself, e.g. `"D:\\"` or `"/"`).
+    fn path_at_depth(&self, depth: usize) -> String {
+        let take = depth.min(self.components.len());
+        if take == 0 {
+            if self.is_windows_drive() {
+                return format!("{}{}", self.root, self.sep);
+            }
+            return self.root.clone();
+        }
+        let joined = self.components[..take].join(&self.sep.to_string());
+        if self.root.is_empty() {
+            joined
+        } else if self.root == "/" || self.root == "\\" {
+            format!("{}{}", self.root, joined)
+        } else {
+            format!("{}{}{}", self.root, self.sep, joined)
+        }
+    }
+
+    fn full_display_path(&self) -> String {
+        self.path_at_depth(self.components.len())
+    }
+
+    fn match_token(&self, s: &str) -> String {
+        if self.case_insensitive {
+            s.to_lowercase()
+        } else {
+            s.to_string()
+        }
+    }
+
+    fn canonical_key(&self) -> String {
+        let full = self.full_display_path();
+        if self.case_insensitive {
+            full.to_lowercase()
+        } else {
+            full
+        }
+    }
+}
+
+/// Normalizes a filesystem path string for consistent folder keys (handles both `\` and `/`
+/// and strips trailing separators while preserving drive/root prefixes).
+pub fn normalize_folder_key(path: &Path) -> String {
+    normalize_folder_key_str(&path.to_string_lossy())
+}
+
+/// Normalizes a folder key string (preserving `sample://` virtual paths untouched).
+pub fn normalize_folder_key_str(raw: &str) -> String {
+    if raw.starts_with("sample://") {
+        return raw.trim_end_matches('/').to_string();
+    }
+    ParsedPath::parse(raw).full_display_path()
+}
+
+/// Returns a canonical comparison key for lookups, selection matching, and expand/collapse state.
+/// On Windows (and for Windows drive/UNC paths), comparison is case-insensitive.
+pub fn canonical_folder_key(raw: &str) -> String {
+    if raw.starts_with("sample://") {
+        return raw.trim_end_matches('/').to_lowercase();
+    }
+    ParsedPath::parse(raw).canonical_key()
+}
+
+/// Checks whether two folder keys represent the same folder after path/case normalization.
+pub fn folder_keys_equal(a: &str, b: &str) -> bool {
+    canonical_folder_key(a) == canonical_folder_key(b)
+}
+
+/// Fast, zero-allocation exact path-boundary check operating on pre-canonicalized keys
+/// produced by `canonical_folder_key(...)`.
+#[inline]
+pub fn canonical_key_is_within(cand_canon: &str, anc_canon: &str) -> bool {
+    if cand_canon == anc_canon {
+        return true;
+    }
+    if !cand_canon.starts_with(anc_canon) {
+        return false;
+    }
+    if anc_canon.ends_with('\\') || anc_canon.ends_with('/') {
+        return true;
+    }
+    matches!(
+        cand_canon.as_bytes().get(anc_canon.len()),
+        Some(b'\\') | Some(b'/')
+    )
+}
+
+/// Returns true if `candidate_folder_key` is equal to `ancestor_folder_key` or is a
+/// descendant subfolder inside it, strictly following filesystem path component boundaries.
+pub fn folder_key_is_within(candidate_folder_key: &str, ancestor_folder_key: &str) -> bool {
+    if ancestor_folder_key.starts_with("sample://") || candidate_folder_key.starts_with("sample://")
+    {
+        let cand = candidate_folder_key.trim_end_matches('/').to_lowercase();
+        let anc = ancestor_folder_key.trim_end_matches('/').to_lowercase();
+        return cand == anc || cand.starts_with(&format!("{}/", anc));
+    }
+
+    let cand = ParsedPath::parse(candidate_folder_key);
+    let anc = ParsedPath::parse(ancestor_folder_key);
+    if cand.match_token(&cand.root) != anc.match_token(&anc.root) {
+        return false;
+    }
+    if cand.components.len() < anc.components.len() {
+        return false;
+    }
+    for (c, a) in cand.components.iter().zip(anc.components.iter()) {
+        if cand.match_token(c) != anc.match_token(a) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Internal trie node used to build the shared-ancestor folder hierarchy in Tree View.
+struct PathTrieNode {
+    /// Original-cased display path for this node (e.g. `D:\Pictures` or `D:\Pictures\1973xx Scanned`).
+    display_path: String,
+    /// Single segment display label (e.g. `Pictures` or `D:\`).
+    segment_name: String,
+    direct_photo_count: usize,
+    watch_mode: Option<WatchMode>,
+    /// Children keyed by normalized comparison token (case-insensitive on Windows).
+    children: BTreeMap<String, PathTrieNode>,
+}
+
+impl PathTrieNode {
+    fn new(display_path: String, segment_name: String) -> Self {
+        Self {
+            display_path,
+            segment_name,
+            direct_photo_count: 0,
+            watch_mode: None,
+            children: BTreeMap::new(),
+        }
+    }
+
+    fn insert_path(
+        roots: &mut BTreeMap<String, PathTrieNode>,
+        parsed: &ParsedPath,
+        watch_mode: Option<WatchMode>,
+        add_direct_photos: usize,
+    ) {
+        let root_display = parsed.path_at_depth(0);
+        let root_token = parsed.match_token(&parsed.root);
+        let root_node = roots
+            .entry(root_token)
+            .or_insert_with(|| PathTrieNode::new(root_display.clone(), root_display));
+
+        let mut cur = root_node;
+        for seg in &parsed.components {
+            let seg_token = parsed.match_token(seg);
+            let node_path = if cur.display_path.is_empty() {
+                seg.clone()
+            } else if cur.display_path.ends_with(parsed.sep) {
+                format!("{}{}", cur.display_path, seg)
+            } else {
+                format!("{}{}{}", cur.display_path, parsed.sep, seg)
+            };
+            cur = cur
+                .children
+                .entry(seg_token)
+                .or_insert_with(|| PathTrieNode::new(node_path, seg.clone()));
+        }
+
+        if let Some(mode) = watch_mode {
+            cur.watch_mode = Some(mode);
+        }
+        cur.direct_photo_count += add_direct_photos;
+    }
+
+    /// Converts a top-level drive/root trie node into a `FolderNode`, collapsing any leading
+    /// chain of single-child, non-watched, photo-less ancestor directories so the tree starts
+    /// at the deepest shared ancestor (e.g. `D:\Pictures` instead of `D:\ -> Pictures`).
+    fn into_compacted_root(mut self) -> FolderNode {
+        while self.watch_mode.is_none()
+            && self.direct_photo_count == 0
+            && self.children.len() == 1
+        {
+            let (_, child) = self.children.into_iter().next().unwrap();
+            self = child;
+        }
+        let root_label = self.display_path.clone();
+        let mut node = self.into_folder_node(Some(root_label));
+        recompute_totals(&mut node);
+        node
+    }
+
+    fn into_folder_node(self, override_name: Option<String>) -> FolderNode {
+        let mut children: Vec<FolderNode> = self
+            .children
+            .into_values()
+            .map(|c| c.into_folder_node(None))
+            .collect();
+        children.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then_with(|| a.name.cmp(&b.name))
+        });
+
+        FolderNode {
+            key: self.display_path.clone(),
+            name: override_name.unwrap_or(self.segment_name),
+            full_path_display: self.display_path,
+            direct_photo_count: self.direct_photo_count,
+            total_photo_count: self.direct_photo_count,
+            watch_mode: self.watch_mode,
+            is_sample: false,
+            children,
+        }
+    }
+}
+
+/// Builds a hierarchical folder tree from watched roots and discovered photos.
+///
+/// - In **Tree View** (`simplified == false`), builds a normalized path trie across all watched
+///   folders and discovered photo folders so sibling and nested watched folders are grouped under
+///   their shared filesystem ancestors without duplicating parents or falsely marking shared
+///   ancestors as watched.
+/// - In **Simplified Tree View** (`simplified == true`), intentionally displays each explicitly
+///   watched folder directly as a top-level root (using its folder name) without synthesizing
+///   unwatched shared parent directories.
+pub fn build_folder_tree(
+    watched: &[WatchedFolder],
+    photos: &[PhotoItem],
+    simplified: bool,
+    include_samples: bool,
+) -> Vec<FolderNode> {
+    // Aggregate direct photo counts using canonical keys while retaining a representative path.
+    let mut sample_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut disk_counts: BTreeMap<String, (String, usize)> = BTreeMap::new();
+
+    for p in photos {
+        if p.folder_key.starts_with("sample://") {
+            *sample_counts.entry(p.folder_key.clone()).or_insert(0) += 1;
+        } else {
+            let norm = normalize_folder_key_str(&p.folder_key);
+            let canon = canonical_folder_key(&norm);
+            let entry = disk_counts.entry(canon).or_insert_with(|| (norm, 0));
+            entry.1 += 1;
+        }
+    }
+
+    let mut roots: Vec<FolderNode> = Vec::new();
+
+    if include_samples {
+        let landscapes_count = *sample_counts
+            .get("sample://Sample Gallery/Landscapes")
+            .unwrap_or(&0);
+        let architecture_count = *sample_counts
+            .get("sample://Sample Gallery/Architecture")
+            .unwrap_or(&0);
+        let studio_count = *sample_counts
+            .get("sample://Sample Gallery/Color Studies")
+            .unwrap_or(&0);
+        let total = landscapes_count + architecture_count + studio_count;
+        if total > 0 {
+            let children = vec![
+                FolderNode {
+                    key: "sample://Sample Gallery/Landscapes".into(),
+                    name: "Landscapes".into(),
+                    full_path_display: "Sample Gallery / Landscapes".into(),
+                    direct_photo_count: landscapes_count,
+                    total_photo_count: landscapes_count,
+                    watch_mode: None,
+                    is_sample: true,
+                    children: Vec::new(),
+                },
+                FolderNode {
+                    key: "sample://Sample Gallery/Architecture".into(),
+                    name: "Architecture".into(),
+                    full_path_display: "Sample Gallery / Architecture".into(),
+                    direct_photo_count: architecture_count,
+                    total_photo_count: architecture_count,
+                    watch_mode: None,
+                    is_sample: true,
+                    children: Vec::new(),
+                },
+                FolderNode {
+                    key: "sample://Sample Gallery/Color Studies".into(),
+                    name: "Color Studies".into(),
+                    full_path_display: "Sample Gallery / Color Studies".into(),
+                    direct_photo_count: studio_count,
+                    total_photo_count: studio_count,
+                    watch_mode: None,
+                    is_sample: true,
+                    children: Vec::new(),
+                },
+            ];
+            roots.push(FolderNode {
+                key: "sample://Sample Gallery".into(),
+                name: "Sample Gallery".into(),
+                full_path_display: "Built-in Sample Gallery (Demo)".into(),
+                direct_photo_count: 0,
+                total_photo_count: total,
+                watch_mode: None,
+                is_sample: true,
+                children,
+            });
+        }
+    }
+
+    if !simplified {
+        // Full Tree View: build a single normalized filesystem trie from all watched folders
+        // and all discovered disk photo folders.
+        let mut trie_roots: BTreeMap<String, PathTrieNode> = BTreeMap::new();
+
+        for wf in watched {
+            let parsed = ParsedPath::parse(&wf.path.to_string_lossy());
+            PathTrieNode::insert_path(&mut trie_roots, &parsed, Some(wf.mode), 0);
+        }
+
+        for (display_path, count) in disk_counts.values() {
+            let parsed = ParsedPath::parse(display_path);
+            PathTrieNode::insert_path(&mut trie_roots, &parsed, None, *count);
+        }
+
+        let mut disk_roots: Vec<FolderNode> = trie_roots
+            .into_values()
+            .map(|root| root.into_compacted_root())
+            .collect();
+        disk_roots.sort_by(|a, b| a.key.to_lowercase().cmp(&b.key.to_lowercase()));
+        roots.extend(disk_roots);
+    } else {
+        // Simplified Tree View: intentionally list each watched root directly (deduplicated
+        // by canonical path) without synthesizing unwatched shared ancestors.
+        let mut dedup_watched: Vec<(String, ParsedPath, WatchMode)> = Vec::new();
+        for wf in watched {
+            let parsed = ParsedPath::parse(&wf.path.to_string_lossy());
+            let canon = parsed.canonical_key();
+            if let Some(existing) = dedup_watched.iter_mut().find(|(c, _, _)| c == &canon) {
+                existing.2 = wf.mode;
+            } else {
+                dedup_watched.push((canon, parsed, wf.mode));
+            }
+        }
+
+        for (root_canon, root_parsed, mode) in dedup_watched {
+            let root_key = root_parsed.full_display_path();
+            let root_name = root_parsed
+                .components
+                .last()
+                .cloned()
+                .unwrap_or_else(|| root_key.clone());
+            let direct = disk_counts.get(&root_canon).map(|(_, c)| *c).unwrap_or(0);
+
+            let mut root_node = FolderNode {
+                key: root_key.clone(),
+                name: root_name,
+                full_path_display: root_key.clone(),
+                direct_photo_count: direct,
+                total_photo_count: 0,
+                watch_mode: Some(mode),
+                is_sample: false,
+                children: Vec::new(),
+            };
+
+            let mut child_folders: Vec<(&String, usize)> = disk_counts
+                .iter()
+                .filter(|(canon, (disp, _))| {
+                    **canon != root_canon && folder_key_is_within(disp, &root_key)
+                })
+                .map(|(_, (disp, count))| (disp, *count))
+                .collect();
+            child_folders.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+
+            for (folder_disp, count) in child_folders {
+                let child_parsed = ParsedPath::parse(folder_disp);
+                let rel_parts = &child_parsed.components[root_parsed.components.len()..];
+                insert_path_parts(&mut root_node, &root_parsed, rel_parts, count);
+            }
+
+            recompute_totals(&mut root_node);
+            roots.push(root_node);
+        }
+    }
+
+    roots
+}
+
+fn insert_path_parts(
+    parent: &mut FolderNode,
+    root_parsed: &ParsedPath,
+    parts: &[String],
+    count: usize,
+) {
+    if parts.is_empty() {
+        return;
+    }
+    let sep = root_parsed.sep;
+    let next_key = if parent.key.ends_with(sep) {
+        format!("{}{}", parent.key, parts[0])
+    } else {
+        format!("{}{}{}", parent.key, sep, parts[0])
+    };
+    let pos = parent
+        .children
+        .iter()
+        .position(|c| folder_keys_equal(&c.key, &next_key));
+
+    let idx = if let Some(i) = pos {
+        i
+    } else {
+        parent.children.push(FolderNode {
+            key: next_key.clone(),
+            name: parts[0].clone(),
+            full_path_display: next_key.clone(),
+            direct_photo_count: 0,
+            total_photo_count: 0,
+            watch_mode: None,
+            is_sample: false,
+            children: Vec::new(),
+        });
+        parent.children.len() - 1
+    };
+
+    if parts.len() == 1 {
+        parent.children[idx].direct_photo_count += count;
+    } else {
+        insert_path_parts(&mut parent.children[idx], root_parsed, &parts[1..], count);
+    }
+}
+
+fn recompute_totals(node: &mut FolderNode) -> usize {
+    let mut total = node.direct_photo_count;
+    for child in &mut node.children {
+        total += recompute_totals(child);
+    }
+    node.total_photo_count = total;
+    total
+}
+
+/// Builds the flat folder list (all folders that directly contain at least 1 photo,
+/// plus any watched roots even if currently empty).
+pub fn build_flat_folders(
+    watched: &[WatchedFolder],
+    photos: &[PhotoItem],
+) -> Vec<FlatFolderEntry> {
+    let mut map: BTreeMap<String, FlatFolderEntry> = BTreeMap::new();
+
+    for wf in watched {
+        let key = normalize_folder_key(&wf.path);
+        let canon = canonical_folder_key(&key);
+        let parsed = ParsedPath::parse(&key);
+        let name = parsed
+            .components
+            .last()
+            .cloned()
+            .unwrap_or_else(|| key.clone());
+        map.insert(
+            canon,
+            FlatFolderEntry {
+                key: key.clone(),
+                name,
+                full_path_display: key,
+                photo_count: 0,
+                watch_mode: Some(wf.mode),
+                is_sample: false,
+            },
+        );
+    }
+
+    for p in photos {
+        let norm_key = normalize_folder_key_str(&p.folder_key);
+        let canon = canonical_folder_key(&norm_key);
+        let entry = map.entry(canon).or_insert_with(|| {
+            let is_sample = matches!(p.source, PhotoSource::Sample { .. });
+            FlatFolderEntry {
+                key: norm_key.clone(),
+                name: p.folder_name.clone(),
+                full_path_display: if is_sample {
+                    norm_key.trim_start_matches("sample://").to_string()
+                } else {
+                    norm_key.clone()
+                },
+                photo_count: 0,
+                watch_mode: None,
+                is_sample,
+            }
+        });
+        entry.photo_count += 1;
+    }
+
+    let mut list: Vec<FlatFolderEntry> = map.into_values().collect();
+    list.sort_by(|a, b| {
+        b.is_sample
+            .cmp(&a.is_sample)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    list
+}
+
+/// Adds or updates multiple watched folders in one batch, deduplicating case-insensitively
+/// on Windows (and across slash/trailing-separator variants). Returns normalized keys for
+/// all processed folders in insertion order.
+pub fn merge_watched_folders(
+    watched: &mut Vec<WatchedFolder>,
+    paths: Vec<PathBuf>,
+    mode: WatchMode,
+) -> Vec<String> {
+    let mut processed = Vec::new();
+    let mut seen_batch = std::collections::HashSet::new();
+
+    for path in paths {
+        let norm = normalize_folder_key(&path);
+        if norm.is_empty() {
+            continue;
+        }
+        let canon = canonical_folder_key(&norm);
+        if !seen_batch.insert(canon) {
+            continue;
+        }
+        if let Some(existing) = watched
+            .iter_mut()
+            .find(|wf| folder_keys_equal(&normalize_folder_key(&wf.path), &norm))
+        {
+            existing.mode = mode;
+            processed.push(normalize_folder_key(&existing.path));
+        } else {
+            watched.push(WatchedFolder { path, mode });
+            processed.push(norm);
+        }
+    }
+
+    processed
+}
+
+/// Returns the deepest common ancestor folder key shared by `keys` (or the sole key if
+/// `keys.len() == 1`). Returns `None` if `keys` is empty or only shares a bare drive/root
+/// or spans different drives.
+pub fn common_ancestor_key(keys: &[String]) -> Option<String> {
+    if keys.is_empty() {
+        return None;
+    }
+    if keys.len() == 1 {
+        return Some(normalize_folder_key_str(&keys[0]));
+    }
+    let parsed: Vec<ParsedPath> = keys.iter().map(|k| ParsedPath::parse(k)).collect();
+    let first = &parsed[0];
+    let root_tok = first.match_token(&first.root);
+    if !parsed.iter().all(|p| p.match_token(&p.root) == root_tok) {
+        return None;
+    }
+
+    let min_len = parsed.iter().map(|p| p.components.len()).min().unwrap_or(0);
+    let mut common_depth = 0;
+    for i in 0..min_len {
+        let tok = first.match_token(&first.components[i]);
+        if parsed.iter().all(|p| p.match_token(&p.components[i]) == tok) {
+            common_depth = i + 1;
+        } else {
+            break;
+        }
+    }
+
+    if common_depth == 0 {
+        None
+    } else {
+        Some(first.path_at_depth(common_depth))
+    }
+}
+
+/// Looks up a folder node's display key in `roots` matching `target_key` (normalized/case-insensitive).
+pub fn find_matching_tree_key(roots: &[FolderNode], target_key: &str) -> Option<String> {
+    for node in roots {
+        if folder_keys_equal(&node.key, target_key) {
+            return Some(node.key.clone());
+        }
+        if let Some(found) = find_matching_tree_key(&node.children, target_key) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Updates expand/collapse and selection state after rebuilding `tree_roots`:
+/// - Existing nodes preserve the user's expand/collapse choice (`expanded_keys` stores canonical keys).
+/// - Newly discovered top-level roots and synthesized unwatched parent folders auto-expand once
+///   so watched children are immediately visible.
+/// - `selected_folder_key` is preserved (and normalized to the matching node's key if present).
+pub fn reconcile_tree_state(
+    roots: &[FolderNode],
+    expanded_keys: &mut std::collections::HashSet<String>,
+    known_keys: &mut std::collections::HashSet<String>,
+    selected_folder_key: &mut Option<String>,
+) {
+    fn visit(
+        node: &FolderNode,
+        depth: usize,
+        expanded_keys: &mut std::collections::HashSet<String>,
+        known_keys: &mut std::collections::HashSet<String>,
+    ) {
+        let canon = canonical_folder_key(&node.key);
+        let is_new = known_keys.insert(canon.clone());
+        // Auto-expand newly appearing roots or synthesized unwatched ancestors with children.
+        if is_new && !node.children.is_empty() && (depth == 0 || node.watch_mode.is_none()) {
+            expanded_keys.insert(canon);
+        }
+        for child in &node.children {
+            visit(child, depth + 1, expanded_keys, known_keys);
+        }
+    }
+
+    for root in roots {
+        visit(root, 0, expanded_keys, known_keys);
+    }
+
+    if let Some(sel) = selected_folder_key.as_deref() {
+        if let Some(matched) = find_matching_tree_key(roots, sel) {
+            *selected_folder_key = Some(matched);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn make_watched(path: &str, mode: WatchMode) -> WatchedFolder {
+        WatchedFolder {
+            path: PathBuf::from(path),
+            mode,
+        }
+    }
+
+    fn make_photo(folder: &str, filename: &str) -> PhotoItem {
+        let norm = normalize_folder_key_str(folder);
+        let folder_name = ParsedPath::parse(&norm)
+            .components
+            .last()
+            .cloned()
+            .unwrap_or_else(|| norm.clone());
+        let key = format!("{}\\{}", norm, filename);
+        PhotoItem {
+            key: key.clone(),
+            source: PhotoSource::Disk(PathBuf::from(key)),
+            filename: filename.to_string(),
+            folder_key: folder.to_string(),
+            folder_name,
+            file_size: 1024,
+            modified_secs: 1_700_000_000,
+            format_label: "JPG".to_string(),
+            dimensions: Some((800, 600)),
+        }
+    }
+
+    #[test]
+    fn groups_two_watched_sibling_folders_under_shared_parent() {
+        let watched = vec![
+            make_watched(r"D:\Pictures\1973xx Scanned", WatchMode::ScanAlways),
+            make_watched(r"D:\Pictures\1975xx Scanned", WatchMode::ScanOnce),
+        ];
+        let photos = vec![
+            make_photo(r"D:\Pictures\1973xx Scanned", "a.jpg"),
+            make_photo(r"D:\Pictures\1973xx Scanned\Roll1", "b.jpg"),
+            make_photo(r"D:\Pictures\1975xx Scanned", "c.jpg"),
+            make_photo(r"D:\Pictures\1975xx Scanned", "d.jpg"),
+        ];
+
+        let roots = build_folder_tree(&watched, &photos, false, false);
+        assert_eq!(roots.len(), 1);
+
+        let parent = &roots[0];
+        assert_eq!(parent.name, r"D:\Pictures");
+        assert_eq!(parent.key, r"D:\Pictures");
+        assert_eq!(parent.watch_mode, None, "shared parent must not appear watched");
+        assert_eq!(parent.direct_photo_count, 0);
+        assert_eq!(parent.total_photo_count, 4);
+        assert_eq!(parent.children.len(), 2);
+
+        let c1 = &parent.children[0];
+        assert_eq!(c1.name, "1973xx Scanned");
+        assert_eq!(c1.key, r"D:\Pictures\1973xx Scanned");
+        assert_eq!(c1.watch_mode, Some(WatchMode::ScanAlways));
+        assert_eq!(c1.direct_photo_count, 1);
+        assert_eq!(c1.total_photo_count, 2);
+        assert_eq!(c1.children.len(), 1);
+        assert_eq!(c1.children[0].name, "Roll1");
+        assert_eq!(c1.children[0].watch_mode, None);
+        assert_eq!(c1.children[0].direct_photo_count, 1);
+        assert_eq!(c1.children[0].total_photo_count, 1);
+
+        let c2 = &parent.children[1];
+        assert_eq!(c2.name, "1975xx Scanned");
+        assert_eq!(c2.key, r"D:\Pictures\1975xx Scanned");
+        assert_eq!(c2.watch_mode, Some(WatchMode::ScanOnce));
+        assert_eq!(c2.direct_photo_count, 2);
+        assert_eq!(c2.total_photo_count, 2);
+
+        // Selecting shared parent includes all descendant photos; selecting child filters only that subtree.
+        let parent_matches: Vec<_> = photos
+            .iter()
+            .filter(|p| folder_key_is_within(&p.folder_key, &parent.key))
+            .collect();
+        assert_eq!(parent_matches.len(), 4);
+
+        let child_matches: Vec<_> = photos
+            .iter()
+            .filter(|p| folder_key_is_within(&p.folder_key, &c1.key))
+            .collect();
+        assert_eq!(child_matches.len(), 2);
+    }
+
+    #[test]
+    fn handles_nested_watched_folders_with_unwatched_intermediate() {
+        let watched = vec![
+            make_watched(r"D:\Pictures", WatchMode::ScanAlways),
+            make_watched(r"D:\Pictures\Scanned\1973", WatchMode::ScanOnce),
+        ];
+        let photos = vec![
+            make_photo(r"D:\Pictures", "root.jpg"),
+            make_photo(r"D:\Pictures\Scanned\1973", "old.jpg"),
+        ];
+
+        let roots = build_folder_tree(&watched, &photos, false, false);
+        assert_eq!(roots.len(), 1);
+        let root = &roots[0];
+        assert_eq!(root.key, r"D:\Pictures");
+        assert_eq!(root.watch_mode, Some(WatchMode::ScanAlways));
+        assert_eq!(root.direct_photo_count, 1);
+        assert_eq!(root.total_photo_count, 2);
+        assert_eq!(root.children.len(), 1);
+
+        let mid = &root.children[0];
+        assert_eq!(mid.name, "Scanned");
+        assert_eq!(mid.watch_mode, None);
+        assert_eq!(mid.direct_photo_count, 0);
+        assert_eq!(mid.total_photo_count, 1);
+        assert_eq!(mid.children.len(), 1);
+
+        let leaf = &mid.children[0];
+        assert_eq!(leaf.name, "1973");
+        assert_eq!(leaf.watch_mode, Some(WatchMode::ScanOnce));
+        assert_eq!(leaf.direct_photo_count, 1);
+        assert_eq!(leaf.total_photo_count, 1);
+    }
+
+    #[test]
+    fn groups_paths_differing_only_by_case() {
+        let watched = vec![
+            make_watched(r"D:\Pictures\1973xx Scanned", WatchMode::ScanAlways),
+            make_watched(r"d:\pictures\1975xx scanned", WatchMode::ScanAlways),
+            make_watched(r"d:\PICTURES\1973xx scanned", WatchMode::ScanOnce),
+        ];
+        let photos = vec![
+            make_photo(r"d:\PICTURES\1973xx SCANNED", "one.jpg"),
+            make_photo(r"D:\pictures\1975xx Scanned", "two.jpg"),
+        ];
+
+        let roots = build_folder_tree(&watched, &photos, false, false);
+        assert_eq!(roots.len(), 1);
+        let parent = &roots[0];
+        assert_eq!(parent.key, r"D:\Pictures");
+        assert_eq!(parent.children.len(), 2);
+        assert_eq!(parent.total_photo_count, 2);
+        assert_eq!(parent.children[0].direct_photo_count, 1);
+        assert_eq!(parent.children[1].direct_photo_count, 1);
+        assert!(folder_key_is_within(
+            r"d:\PICTURES\1973xx SCANNED",
+            &parent.key
+        ));
+    }
+
+    #[test]
+    fn normalizes_trailing_separators_and_mixed_slashes() {
+        let watched = vec![
+            make_watched(r"D:\Pictures\1973xx Scanned\", WatchMode::ScanAlways),
+            make_watched("D:/Pictures/1975xx Scanned///", WatchMode::ScanAlways),
+        ];
+        let photos = vec![
+            make_photo("d:/pictures/1973xx scanned/", "p1.jpg"),
+            make_photo(r"D:\Pictures\1975xx Scanned\", "p2.jpg"),
+        ];
+
+        let roots = build_folder_tree(&watched, &photos, false, false);
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].key, r"D:\Pictures");
+        assert_eq!(roots[0].total_photo_count, 2);
+        assert_eq!(roots[0].children.len(), 2);
+        assert_eq!(roots[0].children[0].key, r"D:\Pictures\1973xx Scanned");
+        assert_eq!(roots[0].children[1].key, r"D:\Pictures\1975xx Scanned");
+        assert_eq!(normalize_folder_key(Path::new(r"D:\")), r"D:\");
+        assert_eq!(normalize_folder_key(Path::new("D:/")), r"D:\");
+    }
+
+    #[test]
+    fn watched_parent_plus_watched_child_keeps_both_modes_without_duplication() {
+        let watched = vec![
+            make_watched(r"D:\Pictures", WatchMode::ScanAlways),
+            make_watched(r"D:\Pictures\1973xx Scanned", WatchMode::ScanOnce),
+        ];
+        let photos = vec![
+            make_photo(r"D:\Pictures", "cover.jpg"),
+            make_photo(r"D:\Pictures\1973xx Scanned", "scan1.jpg"),
+            make_photo(r"D:\Pictures\1973xx Scanned", "scan2.jpg"),
+        ];
+
+        let roots = build_folder_tree(&watched, &photos, false, false);
+        assert_eq!(roots.len(), 1);
+        let parent = &roots[0];
+        assert_eq!(parent.key, r"D:\Pictures");
+        assert_eq!(parent.watch_mode, Some(WatchMode::ScanAlways));
+        assert_eq!(parent.direct_photo_count, 1);
+        assert_eq!(parent.total_photo_count, 3);
+        assert_eq!(parent.children.len(), 1);
+
+        let child = &parent.children[0];
+        assert_eq!(child.name, "1973xx Scanned");
+        assert_eq!(child.watch_mode, Some(WatchMode::ScanOnce));
+        assert_eq!(child.direct_photo_count, 2);
+        assert_eq!(child.total_photo_count, 2);
+    }
+
+    #[test]
+    fn does_not_merge_unrelated_folders_with_similar_names() {
+        let watched = vec![
+            make_watched(r"D:\Pictures\1973", WatchMode::ScanAlways),
+            make_watched(r"D:\Pictures_Backup\1973", WatchMode::ScanAlways),
+            make_watched(r"C:\Pictures\1973", WatchMode::ScanAlways),
+        ];
+        let photos = vec![
+            make_photo(r"D:\Pictures\1973", "a.jpg"),
+            make_photo(r"D:\Pictures_Backup\1973", "b.jpg"),
+            make_photo(r"C:\Pictures\1973", "c.jpg"),
+        ];
+
+        let roots = build_folder_tree(&watched, &photos, false, false);
+        assert_eq!(roots.len(), 2, "C: and D: must stay distinct roots");
+        assert_eq!(roots[0].key, r"C:\Pictures\1973");
+        assert_eq!(roots[1].key, r"D:\");
+        assert_eq!(roots[1].watch_mode, None);
+        assert_eq!(roots[1].children.len(), 2);
+        assert_eq!(roots[1].children[0].name, "Pictures");
+        assert_eq!(roots[1].children[1].name, "Pictures_Backup");
+
+        assert!(!folder_key_is_within(
+            r"D:\Pictures_Backup\1973",
+            r"D:\Pictures"
+        ));
+    }
+
+    #[test]
+    fn flat_and_simplified_modes_keep_expected_behavior() {
+        let watched = vec![
+            make_watched(r"D:\Pictures\1973xx Scanned", WatchMode::ScanAlways),
+            make_watched(r"D:\Pictures\1975xx Scanned", WatchMode::ScanAlways),
+        ];
+        let photos = vec![
+            make_photo(r"D:\Pictures\1973xx Scanned", "a.jpg"),
+            make_photo(r"D:\Pictures\1975xx Scanned", "b.jpg"),
+        ];
+
+        // Flat View lists individual folders without synthesizing D:\Pictures.
+        let flat = build_flat_folders(&watched, &photos);
+        assert_eq!(flat.len(), 2);
+        assert!(flat.iter().all(|f| f.key != r"D:\Pictures"));
+
+        // Simplified Tree View keeps watched roots directly without synthesizing D:\Pictures.
+        let simplified = build_folder_tree(&watched, &photos, true, false);
+        assert_eq!(simplified.len(), 2);
+        assert_eq!(simplified[0].name, "1973xx Scanned");
+        assert_eq!(simplified[1].name, "1975xx Scanned");
+    }
+
+    #[test]
+    fn preserves_expand_collapse_and_selection_across_tree_rebuilds() {
+        let watched = vec![
+            make_watched(r"D:\Pictures\1973xx Scanned", WatchMode::ScanAlways),
+            make_watched(r"D:\Pictures\1975xx Scanned", WatchMode::ScanAlways),
+        ];
+        let photos = vec![
+            make_photo(r"D:\Pictures\1973xx Scanned", "a.jpg"),
+            make_photo(r"D:\Pictures\1975xx Scanned", "b.jpg"),
+        ];
+
+        let mut expanded = HashSet::new();
+        let mut known = HashSet::new();
+        let mut selected = Some(r"d:/pictures/1973xx scanned/".to_string());
+
+        let roots1 = build_folder_tree(&watched, &photos, false, false);
+        reconcile_tree_state(&roots1, &mut expanded, &mut known, &mut selected);
+
+        let parent_canon = canonical_folder_key(r"D:\Pictures");
+        assert!(expanded.contains(&parent_canon), "new shared parent should auto-expand");
+        assert_eq!(selected.as_deref(), Some(r"D:\Pictures\1973xx Scanned"));
+
+        // User collapses the shared parent; subsequent rebuild must preserve that collapse.
+        expanded.remove(&parent_canon);
+        let roots2 = build_folder_tree(&watched, &photos, false, false);
+        reconcile_tree_state(&roots2, &mut expanded, &mut known, &mut selected);
+
+        assert!(!expanded.contains(&parent_canon), "user collapse must be preserved");
+        assert_eq!(selected.as_deref(), Some(r"D:\Pictures\1973xx Scanned"));
+    }
+
+    #[test]
+    fn merges_multiple_selected_watched_folders_and_finds_common_ancestor() {
+        let mut watched = vec![make_watched(
+            r"D:\Pictures\1973xx Scanned",
+            WatchMode::ScanOnce,
+        )];
+
+        let added = merge_watched_folders(
+            &mut watched,
+            vec![
+                PathBuf::from(r"d:/pictures/1973xx scanned/"),
+                PathBuf::from(r"D:\Pictures\1975xx Scanned"),
+                PathBuf::from(r"D:\Pictures\1975xx Scanned\"),
+                PathBuf::from(r"D:\Pictures\1978xx Scanned"),
+            ],
+            WatchMode::ScanAlways,
+        );
+
+        assert_eq!(added.len(), 3);
+        assert_eq!(watched.len(), 3, "duplicates differing by case/slash must merge");
+        assert_eq!(
+            watched[0].mode,
+            WatchMode::ScanAlways,
+            "existing watched folder should update to new mode"
+        );
+        assert_eq!(
+            common_ancestor_key(&added).as_deref(),
+            Some(r"D:\Pictures")
+        );
+
+        let cross_drive = vec![
+            r"C:\Photos\Trip".to_string(),
+            r"D:\Photos\Trip".to_string(),
+        ];
+        assert_eq!(common_ancestor_key(&cross_drive), None);
+    }
+
+    #[test]
+    fn window_geometry_sanitizes_minimized_sentinels_and_preserves_valid_position() {
+        let mut cfg = AppConfig::default();
+        cfg.window_x = Some(180.0);
+        cfg.window_y = Some(95.0);
+        cfg.window_width = Some(1440.0);
+        cfg.window_height = Some(900.0);
+        cfg.window_maximized = false;
+        assert_eq!(
+            cfg.sanitized_window_geometry(),
+            (Some([180.0, 95.0]), [1440.0, 900.0], false)
+        );
+
+        // Windows minimized sentinel coordinates (-32000, -32000) must be ignored safely.
+        cfg.window_x = Some(-32000.0);
+        cfg.window_y = Some(-32000.0);
+        cfg.window_width = Some(100.0); // below minimum
+        cfg.window_height = Some(f32::NAN);
+        assert_eq!(
+            cfg.sanitized_window_geometry(),
+            (None, [1240.0, 800.0], false)
+        );
+    }
+
+    #[test]
+    fn canonical_key_is_within_enforces_exact_path_boundaries_zero_alloc() {
+        let anc = canonical_folder_key(r"D:\Pictures\1973");
+        assert!(canonical_key_is_within(
+            &canonical_folder_key(r"d:/pictures/1973/"),
+            &anc
+        ));
+        assert!(canonical_key_is_within(
+            &canonical_folder_key(r"D:\Pictures\1973\Roll1"),
+            &anc
+        ));
+        assert!(!canonical_key_is_within(
+            &canonical_folder_key(r"D:\Pictures\19730"),
+            &anc
+        ));
+        assert!(canonical_key_is_within(
+            &canonical_folder_key(r"D:\Pictures\1973"),
+            &canonical_folder_key(r"D:\")
+        ));
+    }
+}
