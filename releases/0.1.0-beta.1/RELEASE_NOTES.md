@@ -16,9 +16,9 @@ Use these values when creating the GitHub release:
 - **Mark as pre-release:** Yes
 - **Set as latest release:** No
 - **Discussion/category:** Leave unchanged unless GitHub requests a selection.
-- **Assets to upload:** `piccraft-0.1.0-beta.1-win64.exe` (Windows) and `PicCraft-0.1.0-beta.1-macos.dmg` (macOS)
-- **Asset download URL after upload:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/piccraft-0.1.0-beta.1-win64.exe
-- **Windows asset SHA-256:** `bc1da19cfa34b6a80105bdaf07dac2cef847eac5f4def672610d26b25469d722`
+- **Assets to upload:** `PicCraft-0.1.0-beta.1-setup.exe` (Windows) and `PicCraft-0.1.0-beta.1-macos.dmg` (macOS)
+- **Windows asset download URL after upload:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-setup.exe
+- **Windows asset SHA-256:** `60f47e53fcd918e220fcd3c5bfba87ea7aac108cc374dd34cbc873a7f95745fc`
 - **macOS asset download URL after upload:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-macos.dmg
 - **macOS asset SHA-256:** `f6ded6a025e794e05497ee9ce3d8ccf6d7166d641b478882dfa7a0eb07512a25`
 
@@ -45,6 +45,7 @@ This release is intended for beta testing and feedback. It is not production-rea
 - Pause/resume background preparation and optionally finish preparation before browsing.
 - Use cache statistics, verification, backup, orphan cleanup, rebuild, and failed-file diagnostics.
 - Click a failed/unreadable file to select it in PicCraft and reveal it in File Explorer (Windows) or Finder (macOS).
+- Get platform-specific recovery guidance for failed files, including Windows Photos, macOS Preview, and the system image viewer on Linux.
 - Native macOS build: universal app for Apple Silicon and Intel Macs, with Finder integration (Reveal in Finder, Get Info) and Mac-style shortcut hints (Cmd/Option).
 
 ### Installing on macOS
@@ -71,11 +72,11 @@ https://github.com/pbeens/PicCraft/issues
 
 ## Download
 
-- **Optimized executable:** [piccraft-0.1.0-beta.1-win64.exe](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/piccraft-0.1.0-beta.1-win64.exe)
-- **SHA-256:** `bc1da19cfa34b6a80105bdaf07dac2cef847eac5f4def672610d26b25469d722`
+- **Windows installer:** [PicCraft-0.1.0-beta.1-setup.exe](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-setup.exe)
+- **Windows SHA-256:** `60f47e53fcd918e220fcd3c5bfba87ea7aac108cc374dd34cbc873a7f95745fc`
 - **macOS disk image (universal, Apple Silicon + Intel):** [PicCraft-0.1.0-beta.1-macos.dmg](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-macos.dmg)
 - **macOS SHA-256:** `f6ded6a025e794e05497ee9ce3d8ccf6d7166d641b478882dfa7a0eb07512a25`
-- **Installer:** A per-user setup definition is included as `PicCraft-0.1.0-beta.1.iss`. A compiled setup installer requires Inno Setup, which is not installed in the development environment used to create this package.
+- **Installer definition:** `PicCraft-0.1.0-beta.1.iss`
 
 The intended setup location is `%LocalAppData%\Programs\PicCraft`. PicCraft stores its cache, indexes, and managed metadata in the user's application-data locations, not beside the executable or original photos.
 
@@ -93,6 +94,7 @@ The intended setup location is `%LocalAppData%\Programs\PicCraft`. PicCraft stor
 - Use cache statistics, verification, backup, orphan cleanup, rebuild, and failed-file diagnostics.
 - Keep unchanged failed/unreadable files from being repeatedly retried, with a clickable diagnostics list and Retry All.
 - Click a failed/unreadable file to select it in PicCraft, reveal it in the operating-system file manager, and highlight it where supported.
+- Get recovery guidance in the diagnostics window for opening a failed file in the system image viewer and saving a replacement copy without modifying the original automatically.
 - Run natively on macOS 11 or later as a universal (Apple Silicon and Intel) app, installed from a drag-to-Applications disk image.
 
 ## What to test

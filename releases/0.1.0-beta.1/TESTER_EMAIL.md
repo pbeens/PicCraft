@@ -24,7 +24,7 @@ Some of the features already available include:
 
 You can download the beta here:
 
-- Windows: https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/piccraft-0.1.0-beta.1-win64.exe
+- Windows: https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-setup.exe
 - Mac (Apple Silicon and Intel, macOS 11 or later): https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-macos.dmg
 
 On a Mac, open the disk image and drag PicCraft into Applications. The beta isn't notarized by Apple yet, so the first time you open it, right-click PicCraft and choose Open (on recent macOS versions you may instead need to click Open Anyway in System Settings > Privacy & Security). The release page has step-by-step instructions.
