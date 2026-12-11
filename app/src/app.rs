@@ -3,8 +3,8 @@ use crate::cache_maintenance::{
 };
 use crate::diagnostics::{DiagnosticsCollector, FrameTimingSample};
 use crate::disk_cache::{
-    CacheConfig, CacheLayoutMigrationState, CacheMigrationStatus, IndexedPhotoFast,
-    CACHE_LAYOUT_VERSION_SHARDED, PREVIEW_EDGE_PRESETS,
+    CacheConfig, IndexedPhotoFast, UnreadableFileRecord, CACHE_LAYOUT_VERSION_SHARDED,
+    PREVIEW_EDGE_PRESETS,
 };
 use crate::file_ops::{self, CompletedPhotoMove, MoveConflictPolicy};
 use crate::image_loader::{CacheProgress, CachingActivityState, ImageCache};
@@ -38,7 +38,7 @@ use crate::ui::tree_panel::{
 };
 use egui::{Color32, Rounding, Stroke, Vec2, ViewportCommand};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
@@ -163,7 +163,7 @@ enum CacheMaintModal {
     Stats(Option<CacheStatistics>),
     Verify(Option<CacheVerifyReport>),
     Orphans(Option<CacheStatistics>),
-    Migration,
+    Unreadable(Option<Vec<UnreadableFileRecord>>),
     RebuildConfirm,
 }
 
@@ -286,10 +286,10 @@ pub struct PicCraftApp {
     had_active_prep: bool,
     prep_banner_dismissed: bool,
     prep_mode_cancelled: bool,
+    /// Once the optional blocking preparation screen has completed its initial run, later
+    /// rescans (including sidecar writes caused by tagging) must not lock browsing again.
+    prep_mode_completed: bool,
     prep_error: Option<String>,
-    migration_auto_started: bool,
-    migration_banner_had_activity: bool,
-    migration_banner_dismissed: bool,
     pending_watch_rescan: Option<Instant>,
     last_viewport_snapshot: Option<ViewportInteractionSnapshot>,
     app_icon_tex: Option<egui::TextureHandle>,
@@ -604,10 +604,8 @@ impl PicCraftApp {
             had_active_prep: defer_initial_scan,
             prep_banner_dismissed: false,
             prep_mode_cancelled: false,
+            prep_mode_completed: false,
             prep_error: None,
-            migration_auto_started: !normal_mode,
-            migration_banner_had_activity: false,
-            migration_banner_dismissed: false,
             pending_watch_rescan: None,
             last_viewport_snapshot: None,
             app_icon_tex,
@@ -2047,6 +2045,27 @@ impl PicCraftApp {
         })
     }
 
+    /// Selects a diagnostic file in the library and navigates to its folder. Failed-file
+    /// diagnostics may be opened while a search or tag filter is active, so clear those filters
+    /// first to ensure the selected photo is actually visible and highlighted.
+    fn select_diagnostic_file(&mut self, path: &Path) -> bool {
+        let path_key = canonical_folder_key(&path.to_string_lossy());
+        let Some(photo) = self.photos.iter().find(|photo| {
+            canonical_folder_key(&photo.key) == path_key
+        }) else {
+            return false;
+        };
+        let photo_key = photo.key.clone();
+        let folder_key = photo.folder_key.clone();
+        self.search_query.clear();
+        self.selected_tag_key = None;
+        self.view_mode = ViewMode::Library;
+        self.update_selected_folder(Some(folder_key));
+        self.set_single_photo_selection(Some(photo_key));
+        self.ensure_filtered_cache();
+        true
+    }
+
     fn remove_watched_folder_by_key(&mut self, folder_key: &str) {
         let before = self.config.watched_folders.len();
         self.config.watched_folders.retain(|wf| {
@@ -2828,19 +2847,6 @@ impl eframe::App for PicCraftApp {
                             if ui
                                 .add_enabled(
                                     cache_dir_opt.is_some(),
-                                    egui::Button::new("Cache Layout & Reorganization..."),
-                                )
-                                .on_hover_text(
-                                    "View hash-sharded cache layout status, start/resume or defer reorganization, verify layout, or back up cache",
-                                )
-                                .clicked()
-                            {
-                                ui.close_menu();
-                                self.cache_maint_modal = Some(CacheMaintModal::Migration);
-                            }
-                            if ui
-                                .add_enabled(
-                                    cache_dir_opt.is_some(),
                                     egui::Button::new("Back Up Cache..."),
                                 )
                                 .clicked()
@@ -2851,6 +2857,12 @@ impl eframe::App for PicCraftApp {
                             if ui.button("Show Cache Statistics").clicked() {
                                 ui.close_menu();
                                 self.start_cache_stats_scan(false);
+                            }
+                            if ui.button("Show Failed/Unreadable Files").clicked() {
+                                ui.close_menu();
+                                self.cache_maint_modal = Some(CacheMaintModal::Unreadable(Some(
+                                    self.image_cache.unreadable_files(),
+                                )));
                             }
                             if ui
                                 .add_enabled(
@@ -2974,10 +2986,19 @@ impl eframe::App for PicCraftApp {
         if prep_active_now {
             self.had_active_prep = true;
             self.prep_banner_dismissed = false;
+        } else if self.config.finish_prep_before_browsing
+            && self.had_active_prep
+            && !self.prep_mode_cancelled
+        {
+            // The blocking screen is an initial-library gate, not a general-purpose rescan
+            // modal. Once the first preparation run completes, a tag sidecar write or later
+            // watched-folder rescan must leave the normal UI available.
+            self.prep_mode_completed = true;
         }
         let blocking_prep_mode = should_show_blocking_prep_screen(
             self.config.finish_prep_before_browsing,
             self.prep_mode_cancelled,
+            self.prep_mode_completed,
             self.is_scanning || startup_initializing,
             &prep_prog,
         );
@@ -3594,145 +3615,6 @@ impl eframe::App for PicCraftApp {
                 if dismiss_banner {
                     self.prep_banner_dismissed = true;
                     ui_state_mutated = Some("banner_dismissed");
-                }
-            }
-        }
-
-        // 5d. Dedicated Cache Layout Reorganization Banner (distinct maintenance styling so
-        //     reorganizing existing flat cache files into hash-sharded directories never looks
-        //     like photo thumbnail generation).
-        if self.screenshot.is_none() && !self.migration_banner_dismissed && !blocking_prep_mode {
-            let mig = self.image_cache.migration_status();
-            if mig.state == CacheLayoutMigrationState::InProgress {
-                self.migration_banner_had_activity = true;
-            }
-            if let Some(mig_banner) =
-                build_cache_migration_banner_info(&mig, self.migration_banner_had_activity)
-            {
-                let (bg, border, fg, bar_fill) = match mig.state {
-                    CacheLayoutMigrationState::Complete => (
-                        Color32::from_rgb(0xE8, 0xF5, 0xEC),
-                        Color32::from_rgb(0x2E, 0x7D, 0x47),
-                        Color32::from_rgb(0x1E, 0x56, 0x31),
-                        Color32::from_rgb(0x2E, 0x7D, 0x47),
-                    ),
-                    _ => (
-                        Color32::from_rgb(0xED, 0xF3, 0xFA),
-                        Color32::from_rgb(0x4E, 0x77, 0xA1),
-                        Color32::from_rgb(0x1E, 0x3A, 0x56),
-                        Color32::from_rgb(0x2E, 0x62, 0x91),
-                    ),
-                };
-                let mut open_mig_modal = false;
-                let mut defer_clicked = false;
-                let mut resume_clicked = false;
-                let mut dismiss_mig = false;
-                let is_running = mig.state == CacheLayoutMigrationState::InProgress;
-                let is_complete = mig.state == CacheLayoutMigrationState::Complete;
-
-                egui::TopBottomPanel::top("cache_migration_banner")
-                    .frame(
-                        egui::Frame::none()
-                            .fill(bg)
-                            .inner_margin(egui::Margin::symmetric(12.0, 5.0))
-                            .stroke(Stroke::new(1.0_f32, border)),
-                    )
-                    .show(ctx, |ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            if !is_running {
-                                if ui.small_button("Dismiss").clicked() {
-                                    dismiss_mig = true;
-                                }
-                            }
-                            if ui
-                                .small_button("Cache Maintenance")
-                                .on_hover_text("Open Cache Layout & Reorganization controls")
-                                .clicked()
-                            {
-                                open_mig_modal = true;
-                            }
-                            if is_running {
-                                if ui
-                                    .small_button("Defer")
-                                    .on_hover_text(
-                                        "Safely pause cache reorganization and resume later without losing progress",
-                                    )
-                                    .clicked()
-                                {
-                                    defer_clicked = true;
-                                }
-                            } else if !is_complete && mig.needs_migration() {
-                                if ui
-                                    .small_button("Resume")
-                                    .on_hover_text("Resume background cache reorganization")
-                                    .clicked()
-                                {
-                                    resume_clicked = true;
-                                }
-                            }
-
-                            ui.with_layout(
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 8.0;
-                                        ui.label(
-                                            egui::RichText::new(&mig_banner.headline)
-                                                .size(11.5)
-                                                .strong()
-                                                .color(fg),
-                                        );
-                                        let (bar_rect, _) = ui.allocate_exact_size(
-                                            Vec2::new(104.0, 8.0),
-                                            egui::Sense::hover(),
-                                        );
-                                        ui.painter().rect_filled(
-                                            bar_rect,
-                                            Rounding::same(4.0),
-                                            Color32::from_black_alpha(24),
-                                        );
-                                        let frac = (mig_banner.percent as f32 / 100.0).clamp(0.0, 1.0);
-                                        let fill_w = (bar_rect.width() * frac)
-                                            .max(if frac > 0.0 { 3.0 } else { 0.0 });
-                                        if fill_w > 0.0 {
-                                            ui.painter().rect_filled(
-                                                egui::Rect::from_min_size(
-                                                    bar_rect.min,
-                                                    Vec2::new(fill_w, bar_rect.height()),
-                                                ),
-                                                Rounding::same(4.0),
-                                                bar_fill,
-                                            );
-                                        }
-                                        ui.label(
-                                            egui::RichText::new(&mig_banner.detail_line)
-                                                .size(11.0)
-                                                .color(fg),
-                                        );
-                                    });
-                                },
-                            );
-                        });
-                    });
-
-                if defer_clicked {
-                    self.image_cache.cancel_or_defer_cache_migration(true);
-                    ui_state_mutated = Some("migration_deferred");
-                }
-                if resume_clicked {
-                    self.migration_banner_had_activity = true;
-                    self.migration_banner_dismissed = false;
-                    self.image_cache.start_cache_layout_migration();
-                    ui_state_mutated = Some("migration_resumed");
-                }
-                if open_mig_modal {
-                    self.cache_maint_modal = Some(CacheMaintModal::Migration);
-                    ui_state_mutated = Some("open_migration_modal");
-                }
-                if dismiss_mig {
-                    self.migration_banner_dismissed = true;
-                    ui_state_mutated = Some("migration_banner_dismissed");
                 }
             }
         }
@@ -4999,7 +4881,6 @@ impl eframe::App for PicCraftApp {
                     let mut open = true;
                     let mut close_clicked = false;
                     let mut open_folder_clicked = false;
-                    let mut open_migration_clicked = false;
                     egui::Window::new("Cache Statistics")
                         .open(&mut open)
                         .collapsible(false)
@@ -5101,11 +4982,6 @@ impl eframe::App for PicCraftApp {
                                         close_clicked = true;
                                     }
                                     if s.cache_dir.is_some()
-                                        && ui.button("Cache Reorganization...").clicked()
-                                    {
-                                        open_migration_clicked = true;
-                                    }
-                                    if s.cache_dir.is_some()
                                         && ui.button("Open Cache Folder").clicked()
                                     {
                                         open_folder_clicked = true;
@@ -5120,10 +4996,86 @@ impl eframe::App for PicCraftApp {
                             let _ = platform::open_folder_in_file_manager(cdir);
                         }
                     }
-                    if open_migration_clicked {
-                        keep_modal = Some(CacheMaintModal::Migration);
-                    } else if open && !close_clicked {
+                    if open && !close_clicked {
                         keep_modal = Some(CacheMaintModal::Stats(stats_opt));
+                    }
+                }
+                CacheMaintModal::Unreadable(records_opt) => {
+                    let mut open = true;
+                    let mut close_clicked = false;
+                    let mut retry_all = false;
+                    egui::Window::new("Failed or Unreadable Files")
+                        .open(&mut open)
+                        .collapsible(false)
+                        .resizable(true)
+                        .default_width(720.0)
+                        .default_height(420.0)
+                        .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                        .show(ctx, |ui| {
+                            ui.label(
+                                "These files failed to open or decode. Unchanged failures are skipped on later scans; changing the file or retrying clears the record.",
+                            );
+                            ui.add_space(6.0);
+                            let records = records_opt.as_deref().unwrap_or(&[]);
+                            if records.is_empty() {
+                                ui.label("No persistent failed or unreadable files are recorded.");
+                            } else {
+                                ui.label(format!("{} file{}", records.len(), if records.len() == 1 { "" } else { "s" }));
+                                egui::ScrollArea::vertical().max_height(330.0).show(ui, |ui| {
+                                    for record in records {
+                                        ui.horizontal(|ui| {
+                                            if ui
+                                                .link(&record.path)
+                                                .on_hover_text("Open folder and select this file")
+                                                .clicked()
+                                            {
+                                                let file_path = PathBuf::from(&record.path);
+                                                let selected = self.select_diagnostic_file(&file_path);
+                                                if let Err(err) = platform::reveal_file_in_file_manager(&file_path) {
+                                                    self.status_message = err;
+                                                } else if selected {
+                                                    self.status_message = format!(
+                                                        "Selected unreadable file: {}",
+                                                        file_path.display()
+                                                    );
+                                                } else {
+                                                    self.status_message = format!(
+                                                        "Opened file location; file is not currently in the library: {}",
+                                                        file_path.display()
+                                                    );
+                                                }
+                                            }
+                                            ui.label(
+                                                egui::RichText::new(format!(
+                                                    "{} — {} attempt{}",
+                                                    record.reason,
+                                                    record.attempts,
+                                                    if record.attempts == 1 { "" } else { "s" }
+                                                ))
+                                                .size(11.0)
+                                                .color(palette::TEXT_MUTED),
+                                            );
+                                        });
+                                    }
+                                });
+                            }
+                            ui.add_space(8.0);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("Close").clicked() {
+                                    close_clicked = true;
+                                }
+                                if !records.is_empty() && ui.button("Retry All").clicked() {
+                                    retry_all = true;
+                                }
+                            });
+                        });
+                    if retry_all {
+                        self.image_cache.clear_unreadable_files();
+                        self.start_background_scan();
+                        self.status_message = "Retrying previously failed files.".into();
+                    }
+                    if open && !close_clicked && !retry_all {
+                        keep_modal = Some(CacheMaintModal::Unreadable(records_opt));
                     }
                 }
                 CacheMaintModal::Verify(rep_opt) => {
@@ -5176,6 +5128,9 @@ impl eframe::App for PicCraftApp {
                         keep_modal = Some(CacheMaintModal::Verify(rep_opt));
                     }
                 }
+                // Retained in the source history only while old cache-layout code is being
+                // retired; this maintenance utility is intentionally excluded from beta builds.
+                #[cfg(any())]
                 CacheMaintModal::Migration => {
                     let mut open = true;
                     let mut close_clicked = false;
@@ -5286,14 +5241,6 @@ impl eframe::App for PicCraftApp {
                             });
                         });
 
-                    if start_or_resume {
-                        self.migration_banner_had_activity = true;
-                        self.migration_banner_dismissed = false;
-                        self.image_cache.start_cache_layout_migration();
-                    }
-                    if defer_or_cancel {
-                        self.image_cache.cancel_or_defer_cache_migration(true);
-                    }
                     if run_verify {
                         self.start_cache_verify_scan();
                     } else if open_backup {
@@ -5689,17 +5636,6 @@ impl eframe::App for PicCraftApp {
                     );
                 }
             } else {
-                // Start low-priority flat -> hash-sharded cache reorganization strictly AFTER
-                // startup completes and the grace period elapses (never on the startup critical path).
-                if !self.migration_auto_started && !self.image_cache.is_cache_migration_running() {
-                    self.migration_auto_started = true;
-                    let ms = self.image_cache.migration_status();
-                    if ms.needs_migration() && !ms.deferred_by_user {
-                        self.migration_banner_had_activity = true;
-                        self.migration_banner_dismissed = false;
-                        self.image_cache.start_cache_layout_migration();
-                    }
-                }
                 if !self.startup_bg_prep_started {
                     self.startup_bg_prep_started = true;
                     self.diagnostics.mark_bg_prep_started();
@@ -5714,15 +5650,10 @@ impl eframe::App for PicCraftApp {
                     &mut self.selected_warm_cursor,
                     &mut self.bg_cache_cursor,
                 );
-                if more_warming
-                    || self.image_cache.is_loading()
-                    || self.image_cache.is_cache_migration_running()
-                {
+                if more_warming || self.image_cache.is_loading() {
                     let p = self.image_cache.progress();
                     let delay = if p.visible_pending > 0 || p.nearby_pending > 0 {
                         Duration::from_millis(16)
-                    } else if self.image_cache.is_cache_migration_running() {
-                        Duration::from_millis(120)
                     } else {
                         Duration::from_millis(80)
                     };
@@ -6651,26 +6582,19 @@ pub struct PrepBannerInfo {
 pub fn should_show_blocking_prep_screen(
     setting_enabled: bool,
     cancelled: bool,
+    initial_prep_completed: bool,
     is_scanning: bool,
     prog: &CacheProgress,
 ) -> bool {
-    if !setting_enabled || cancelled {
+    if !setting_enabled || cancelled || initial_prep_completed {
         return false;
     }
     is_scanning || prog.remaining_total > 0 || prog.metadata_backfill_active
 }
 
-/// Structured, unit-testable content rendered in the dedicated Cache Layout Reorganization
-/// maintenance banner (strictly separate from photo thumbnail caching).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CacheMigrationBannerInfo {
-    pub headline: String,
-    pub detail_line: String,
-    pub percent: u8,
-}
-
 /// Computes the non-intrusive status banner for flat -> hash-sharded cache reorganization.
 /// Returns `None` when the cache is already sharded and no migration ran in this session.
+#[cfg(any())]
 pub fn build_cache_migration_banner_info(
     status: &CacheMigrationStatus,
     had_session_activity: bool,
@@ -9224,12 +9148,15 @@ mod tests {
         assert!(b_fail.detail_line.contains("Cache disk full"));
 
         // 5. Optional fallback preparation mode (`Finish library preparation before browsing`)
-        assert!(!should_show_blocking_prep_screen(false, false, false, &active_prog));
-        assert!(should_show_blocking_prep_screen(true, false, false, &active_prog));
+        assert!(!should_show_blocking_prep_screen(false, false, false, false, &active_prog));
+        assert!(should_show_blocking_prep_screen(true, false, false, false, &active_prog));
         // Clicking Cancel Preparation safely exits the screen immediately even while work remains!
-        assert!(!should_show_blocking_prep_screen(true, true, false, &active_prog));
+        assert!(!should_show_blocking_prep_screen(true, true, false, false, &active_prog));
+        // Once the initial run completed, later scans (such as a tag sidecar write) never
+        // resurrect the blocking preparation screen.
+        assert!(!should_show_blocking_prep_screen(true, false, true, true, &active_prog));
         // When preparation completes, the blocking screen exits automatically.
-        assert!(!should_show_blocking_prep_screen(true, false, false, &done_prog));
+        assert!(!should_show_blocking_prep_screen(true, false, false, false, &done_prog));
     }
 
     #[test]
@@ -9831,6 +9758,7 @@ mod tests {
         assert!(report.contains("bg_prep="));
     }
 
+    #[cfg(any())]
     #[test]
     fn cache_migration_banner_status_is_distinct_from_photo_caching() {
         let in_prog = CacheMigrationStatus {

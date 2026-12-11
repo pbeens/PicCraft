@@ -4,9 +4,13 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Google 
 
 It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
 
+![PicCraft library view with the Inspector and non-destructive photo tags](shots/tags_ui.png)
+
+*PicCraft library view showing the photo grid, Inspector panel, and sidecar-backed tags.*
+
 ## Project status and scope
 
-PicCraft is an active-development alpha, not a production-ready photo-management system. It is useful for evaluating the browsing, caching, search, folder-management, and metadata-import workflows, but users should keep their original photo library and backups. Behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The first public beta is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
 ### What makes PicCraft distinctive
 
@@ -18,7 +22,7 @@ PicCraft is an active-development alpha, not a production-ready photo-management
 
 ### Current limitations
 
-- The application is still alpha software and large-library responsiveness is actively being profiled and improved.
+- The application is still beta software and large-library responsiveness is actively being profiled and improved.
 - The cache is regenerable and should not be treated as the only copy of library metadata; use the cache backup command and maintain normal photo backups.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
 - Photo editing, captions, ratings, virtual albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned.
@@ -52,6 +56,8 @@ The following is the current feature inventory. Items described as planned or in
 - Display folder photo counts, matching-versus-total counts, empty-folder labels, and newly created-folder indicators.
 - Create and rename folders and subfolders from the application.
 - Drag photos into folders or subfolders, including undo and conflict handling.
+- Collapse or expand all subfolders at once, refresh the library, and refresh thumbnails without deleting original photos.
+- Sort library results by name, date, or size in either direction, and undo the most recent photo move.
 - Open folders in the operating system file manager or terminal, copy paths, rescan, refresh targeted thumbnails, and view native folder properties.
 
 ### Search and filtering
@@ -70,12 +76,16 @@ The following is the current feature inventory. Items described as planned or in
 - Show a prominent Library Preparation banner while scanning, caching, or importing metadata.
 - Display queued work, images per second, estimated time remaining, and an updating progress indicator.
 - Pause and resume background preparation manually; manual pause remains active until explicitly resumed.
+- Optionally finish library preparation before browsing: an opt-in mode can keep the normal library view from opening until scanning, thumbnail generation, and metadata preparation finish, while still providing responsive progress, Pause/Resume, and Cancel Preparation controls.
+- Configure a 2–5 second startup grace period so the interface can become responsive before low-priority background preparation begins.
 - Prioritize visible thumbnails, the selected folder, and nearby photos before general background warming.
 - Keep preparation work bounded and yield to user interaction.
 - Store thumbnails, viewer previews, and the library index in a persistent, regenerable disk cache.
 - Use separate thumbnail and preview sizes, memory limits, GPU texture eviction, and corrupt/unsupported-file handling.
 - Open Cache Maintenance tools, including cache inspection, backup, and targeted refresh operations.
+- View cache statistics, verify cache integrity, remove orphaned cache files safely, and explicitly rebuild the regenerable cache.
 - Report cache and performance information through Performance Diagnostics.
+- Toggle the built-in sample gallery for evaluation and demonstrations.
 
 ### Photo browsing and viewing
 
@@ -87,6 +97,7 @@ The following is the current feature inventory. Items described as planned or in
 - Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
 - Use a virtualized bottom filmstrip with resizable thumbnail height and left/right navigation controls.
 - Show a progressive cached preview and explicitly inspect the original-resolution file when needed.
+- Choose the viewer-preview long-edge resolution from the available presets: 1600, 2048, or 3072 pixels.
 - Open files with the default operating-system application, reveal them in the file manager, copy their paths, or view native file properties.
 
 ### Tags, metadata, and people
@@ -138,6 +149,24 @@ Run the test suite with:
 
 ```powershell
 cargo test --manifest-path app/Cargo.toml
+```
+
+Build an optimized Windows executable with:
+
+```powershell
+cargo build --release --manifest-path app/Cargo.toml
+```
+
+The resulting executable is located at:
+
+```text
+app\target\release\piccraft.exe
+```
+
+For a faster, unoptimized development build, use:
+
+```powershell
+cargo build --manifest-path app/Cargo.toml
 ```
 
 The application also supports a headless screenshot check:

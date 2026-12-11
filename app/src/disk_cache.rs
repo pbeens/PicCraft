@@ -104,6 +104,21 @@ pub struct DiskCacheEntry {
     pub people_scanned: bool,
 }
 
+/// A source file that could not be decoded or read. The size and modified-time signature lets
+/// PicCraft skip unchanged failures without permanently blacklisting a file that may later be
+/// repaired or replaced.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UnreadableFileRecord {
+    pub path: String,
+    pub file_size: u64,
+    pub modified_secs: i64,
+    pub reason: String,
+    #[serde(default)]
+    pub attempts: u32,
+    #[serde(default)]
+    pub last_attempt_secs: i64,
+}
+
 /// Layout version 1 = legacy flat `thumbs/<hash>.jpg` & `previews/<hash>.jpg`.
 pub const CACHE_LAYOUT_VERSION_FLAT: u32 = 1;
 /// Layout version 2 = hash-sharded `thumbs/<xx>/<hash>.jpg` & `previews/<xx>/<hash>.jpg`.
@@ -249,9 +264,11 @@ pub struct DiskCacheIndex {
     pub layout_migration_state: CacheLayoutMigrationState,
     #[serde(default)]
     pub entries: HashMap<String, DiskCacheEntry>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub unreadable_files: HashMap<String, UnreadableFileRecord>,
 }
 
-pub const CURRENT_CACHE_INDEX_VERSION: u32 = 5;
+pub const CURRENT_CACHE_INDEX_VERSION: u32 = 6;
 /// v3/v4 caches already have oriented thumbnails; migrate v3/v4 -> v5 in place without deleting thumbnails.
 const MIN_MIGRATABLE_CACHE_INDEX_VERSION: u32 = 3;
 
@@ -270,6 +287,7 @@ impl Default for DiskCacheIndex {
             layout_version: default_layout_version(),
             layout_migration_state: CacheLayoutMigrationState::Complete,
             entries: HashMap::new(),
+            unreadable_files: HashMap::new(),
         }
     }
 }
@@ -322,6 +340,7 @@ pub enum DecodeError {
     UnsupportedOrCorrupt(String),
     TooLarge(String),
     Io(String),
+    PreviouslyUnreadable(String),
 }
 
 impl DecodeError {
@@ -329,7 +348,8 @@ impl DecodeError {
         match self {
             DecodeError::UnsupportedOrCorrupt(s)
             | DecodeError::TooLarge(s)
-            | DecodeError::Io(s) => s,
+            | DecodeError::Io(s)
+            | DecodeError::PreviouslyUnreadable(s) => s,
         }
     }
 }
@@ -699,6 +719,90 @@ impl DiskCache {
     /// Signals any in-progress background cache initialization to abort cleanly on shutdown.
     pub fn cancel_init(&self) {
         self.init_cancel.store(true, Ordering::Release);
+    }
+
+    fn unreadable_key(path: &Path) -> String {
+        canonical_folder_key(&path.to_string_lossy())
+    }
+
+    fn source_path_for(photo: &PhotoDescriptor) -> Option<&Path> {
+        match &photo.source {
+            PhotoSource::Disk(path) => Some(path.as_path()),
+            PhotoSource::Sample { .. } => None,
+        }
+    }
+
+    /// Returns a persistent failure only when the source file still has the same signature.
+    pub fn unreadable_failure_for(&self, photo: &PhotoDescriptor) -> Option<UnreadableFileRecord> {
+        let path = Self::source_path_for(photo)?;
+        let key = Self::unreadable_key(path);
+        let idx = self.index.read().ok()?;
+        let record = idx.unreadable_files.get(&key)?;
+        (record.file_size == photo.file_size && record.modified_secs == photo.modified_secs)
+            .then(|| record.clone())
+    }
+
+    /// Records a failed source read/decode without modifying the original file.
+    pub fn record_unreadable_failure(&self, photo: &PhotoDescriptor, reason: &str) {
+        let Some(path) = Self::source_path_for(photo) else {
+            return;
+        };
+        let key = Self::unreadable_key(path);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or_default();
+        if let Ok(mut idx) = self.index.write() {
+            let attempts = idx
+                .unreadable_files
+                .get(&key)
+                .filter(|r| {
+                    r.file_size == photo.file_size && r.modified_secs == photo.modified_secs
+                })
+                .map(|r| r.attempts.saturating_add(1))
+                .unwrap_or(1);
+            idx.unreadable_files.insert(
+                key,
+                UnreadableFileRecord {
+                    path: path.to_string_lossy().into_owned(),
+                    file_size: photo.file_size,
+                    modified_secs: photo.modified_secs,
+                    reason: reason.to_string(),
+                    attempts,
+                    last_attempt_secs: now,
+                },
+            );
+            self.dirty_writes.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Clears one failure record so the next scheduled request retries the source.
+    pub fn clear_unreadable_failure(&self, path: &Path) {
+        let key = Self::unreadable_key(path);
+        if let Ok(mut idx) = self.index.write() {
+            if idx.unreadable_files.remove(&key).is_some() {
+                self.dirty_writes.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub fn clear_all_unreadable_failures(&self) {
+        if let Ok(mut idx) = self.index.write() {
+            if !idx.unreadable_files.is_empty() {
+                idx.unreadable_files.clear();
+                self.dirty_writes.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub fn unreadable_files(&self) -> Vec<UnreadableFileRecord> {
+        let mut records = self
+            .index
+            .read()
+            .map(|idx| idx.unreadable_files.values().cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
+        records.sort_by_key(|r| r.path.to_ascii_lowercase());
+        records
     }
 
     /// Performs persistent disk-cache initialization off the UI thread (`library-index.json` load
@@ -1713,6 +1817,17 @@ impl DiskCache {
             unreachable!();
         };
 
+        // Avoid repeatedly decoding an unchanged source that has already failed. Explicit
+        // original inspection remains an unconditional retry path.
+        if tier != ImageTier::Original {
+            if let Some(record) = self.unreadable_failure_for(photo) {
+                return Err(DecodeError::PreviouslyUnreadable(format!(
+                    "Previously failed: {}",
+                    record.reason
+                )));
+            }
+        }
+
         // 2. Explicit Original tier — NEVER cached in preview dirs, strictly counted separately.
         if tier == ImageTier::Original {
             self.original_tier_loads.fetch_add(1, Ordering::Relaxed);
@@ -1893,6 +2008,7 @@ impl DiskCache {
         let t_src = Instant::now();
         let (decoded, orig_dims, embedded_keywords, xmp_people, xmp_people_sources) =
             decode_source_with_keywords(source_path, &cfg, picasa_steps)?;
+        self.clear_unreadable_failure(source_path);
         self.contention.record_source_decode(t_src.elapsed());
         let (imported_people, people_sources) =
             merge_people_and_sources(xmp_people, xmp_people_sources, ini_people, ini_sources);
@@ -2993,6 +3109,57 @@ mod tests {
     }
 
     #[test]
+    fn persists_unreadable_files_and_skips_unchanged_retries() {
+        let root = temp_test_dir("unreadable_registry");
+        let source_path = root.join("broken.jpg");
+        fs::write(&source_path, b"not a real image").unwrap();
+        let metadata = fs::metadata(&source_path).unwrap();
+        let descriptor = PhotoDescriptor {
+            key: source_path.to_string_lossy().to_string(),
+            folder_key: root.to_string_lossy().to_string(),
+            source: PhotoSource::Disk(source_path.clone()),
+            file_size: metadata.len(),
+            modified_secs: 1_733_000_003,
+        };
+        let config = CacheConfig {
+            cache_dir: Some(root.join("cache")),
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+
+        let cache = DiskCache::new(config.clone());
+        let first = cache.load_or_generate(&descriptor, ImageTier::Thumbnail, 0, true);
+        assert!(matches!(first, Err(DecodeError::UnsupportedOrCorrupt(_))));
+        assert_eq!(cache.source_decodes.load(Ordering::Relaxed), 1);
+        // The image-loader worker records decode errors after receiving this result.
+        cache.record_unreadable_failure(&descriptor, "Corrupt or unsupported image");
+        assert_eq!(cache.unreadable_files().len(), 1);
+
+        let skipped = cache.load_or_generate(&descriptor, ImageTier::Thumbnail, 0, true);
+        assert!(matches!(skipped, Err(DecodeError::PreviouslyUnreadable(_))));
+        assert_eq!(cache.source_decodes.load(Ordering::Relaxed), 1);
+
+        cache.flush_index();
+        let reopened = DiskCache::new(config);
+        assert_eq!(reopened.unreadable_files().len(), 1);
+        let reopened_skip = reopened.load_or_generate(&descriptor, ImageTier::Preview, 0, true);
+        assert!(matches!(reopened_skip, Err(DecodeError::PreviouslyUnreadable(_))));
+
+        let mut changed_descriptor = descriptor.clone();
+        changed_descriptor.modified_secs += 1;
+        let retried = reopened.load_or_generate(&changed_descriptor, ImageTier::Thumbnail, 0, true);
+        assert!(matches!(retried, Err(DecodeError::UnsupportedOrCorrupt(_))));
+        reopened.record_unreadable_failure(&changed_descriptor, "Corrupt or unsupported image");
+        assert_eq!(reopened.unreadable_files()[0].attempts, 1);
+
+        reopened.clear_all_unreadable_failures();
+        assert!(reopened.unreadable_files().is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn normal_viewer_uses_cached_preview_and_never_loads_original() {
         let root = temp_test_dir("viewer_no_orig");
         let src_path = root.join("hi_res.png");
@@ -3799,6 +3966,7 @@ mod tests {
             layout_version: CACHE_LAYOUT_VERSION_FLAT,
             layout_migration_state: CacheLayoutMigrationState::NotStarted,
             entries: HashMap::new(),
+            unreadable_files: HashMap::new(),
         };
         let mut thumb_hashes = Vec::new();
         for i in 0..200u32 {

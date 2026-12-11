@@ -2,6 +2,126 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-11T14:45:00-05:00 — Make the changelog comply with the documented standard
+
+Agent / device: Codex — XPS-8950
+
+Goal: Make `CHANGELOG.md` structurally follow Keep a Changelog conventions for the public beta.
+
+Prompt summary: Asked to ensure the changelog complies after adding the Keep a Changelog and Semantic Versioning references.
+
+## 2026-12-11T14:40:00-05:00 — Add changelog standard reference
+
+Agent / device: Codex — XPS-8950
+
+Goal: Identify the changelog convention used by the project and document it in the changelog header.
+
+Prompt summary: Asked to add the Keep a Changelog and Semantic Versioning reference paragraph to `CHANGELOG.md`.
+
+## 2026-12-11T14:35:00-05:00 — Plan next-release tag and watch-list interface changes
+
+Agent / device: Codex — XPS-8950
+
+Goal: Track the next-release interface refinements for tag sorting, watch-folder management, and Folder Manager sizing.
+
+Prompt summary: Requested popularity/alphabetical tag sorting, moving the bottom-left Watch List into a dedicated popup accessible from `+ Watch Folders` or Folder Manager, and vertical resizing for the Folder Manager popup.
+
+## 2026-12-11T14:25:00-05:00 — Add an application screenshot to the README
+
+Agent / device: Codex — XPS-8950
+
+Goal: Give visitors an immediate visual preview of PicCraft in the repository README.
+
+Prompt summary: Asked to include a screenshot in the README; selected the existing tagged-library Inspector screenshot from `shots/tags_ui.png`.
+
+## 2026-12-11T14:20:00-05:00 — Mention free and open-source status in tester email
+
+Agent / device: Codex — XPS-8950
+
+Goal: Tell prospective beta testers that PicCraft is free, open source, and intended to remain free.
+
+Prompt summary: Asked to add the free and permanently free/open-source statement to the release tester email.
+
+## 2026-12-11T14:15:00-05:00 — Complete GitHub Release form details
+
+Agent / device: Codex — XPS-8950
+
+Goal: Make the beta release notes sufficient to create the GitHub Release and provide the deterministic release asset download URL.
+
+Prompt summary: Asked to fill in all release-note details needed for GitHub, including the release title, tag, settings, asset information, description, and download link.
+
+## 2026-12-11T14:05:00-05:00 — Select failed files when opening diagnostics paths
+
+Agent / device: Codex — XPS-8950
+
+Goal: Make failed/unreadable-file diagnostics navigate to and highlight the selected file in PicCraft and the native file manager.
+
+Prompt summary: Asked to add file selection/highlighting when clicking an image in the failed or unreadable files list, as part of the current beta release.
+
+## 2026-12-11T13:50:00-05:00 — Keep completed preparation mode from reopening during tag edits
+
+Agent / device: Codex — XPS-8950
+
+Goal: Prevent the optional blocking preparation screen from appearing during ordinary post-preparation edits such as adding a tag.
+
+Prompt summary: Reported that adding a tag briefly reopened the preparation popup when “Finish library preparation before browsing” was enabled; requested a software fix without changing release notes.
+
+## 2026-12-11T13:35:00-05:00 — Prepare the first public beta release package
+
+Agent / device: Codex — XPS-8950
+
+Goal: Lock the first beta version, build the Windows release executable, update release documentation, and prepare tester outreach material.
+
+Prompt summary: Asked to update the changelog, create release notes, build the executable/setup package, and draft an email inviting beta testers.
+
+## 2026-12-11T12:45:00-05:00 — Persist failed/unreadable file diagnostics
+
+Agent / device: Codex — XPS-8950
+
+Goal: Prevent repeated slow attempts to decode unchanged unreadable files while providing a way to inspect and retry them.
+
+Prompt summary: Asked to implement the proposed persistent failed-file list, including a diagnostics view and retry workflow.
+
+## 2026-12-11T12:35:00-05:00 — Audit menus against README feature inventory
+
+Agent / device: Codex — XPS-8950
+
+Goal: Compare PicCraft’s menus and menu-driven commands with the README feature list and document any omitted capabilities.
+
+Prompt summary: Asked for a run-through of all menus to identify features not yet included in the comprehensive README feature list. The audit covered File, View, Folder, Tools, Help, and menu-driven cache/performance controls.
+
+## 2026-12-11T12:30:00-05:00 — Add preparation-before-browsing mode to README feature list
+
+Agent / device: Codex — XPS-8950
+
+Goal: Ensure the README accurately lists PicCraft’s option to finish library preparation before normal browsing.
+
+Prompt summary: Asked whether the feature list includes the option to pause normal program operation while caching completes; clarified that manual background pause was listed, but the separate opt-in “Finish library preparation before browsing” mode was not explicitly documented.
+
+## 2026-12-11T12:25:00-05:00 — Document executable build command
+
+Agent / device: Codex — XPS-8950
+
+Goal: Make the README explain how to build a new optimized Windows executable after source changes.
+
+Prompt summary: Asked to add the release-build command and resulting `app\\target\\release\\piccraft.exe` path, along with the debug-build command, to the README.
+
+## 2026-12-11T12:18:54-05:00 — Open photo location from clickable path information
+
+Agent / device: Codex — XPS-8950
+
+Goal: Let users navigate directly from a photo’s displayed location path to that folder in PicCraft’s folder browser.
+
+Prompt summary: Asked to make a path such as `D:\\Pictures\\2015\\201507 CSTA Conference S6` clickable in the Path information so clicking it opens/selects the corresponding folder in the folder browser.
+
+## 2026-12-11T12:18:01-05:00 — Remove completed thumbnail-cache migration workflow for public beta
+
+Agent / device: Codex — XPS-8950
+
+Goal: Remove the one-time flat-to-sharded thumbnail-cache migration utility now that the sole development cache has already been converted and PicCraft is being prepared for public beta testing.
+
+Prompt summary: Authorized removing the migration software in Codex because Craft Anything’s daily Antigravity token allowance had been exhausted, while retaining the completed sharded cache format and verifying the application locally.
+
 ## 2026-12-11T11:38:36-05:00 — Track future cache codec benchmarking
 
 Agent / device: Codex — XPS-8950

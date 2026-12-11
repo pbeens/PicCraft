@@ -1,7 +1,5 @@
 use crate::diagnostics::{CacheDiagnosticsSnapshot, ContentionMetrics};
-use crate::disk_cache::{
-    CacheConfig, CacheMigrationStatus, DiskCache, ImageTier, IndexedPhotoFast, PhotoDescriptor,
-};
+use crate::disk_cache::{CacheConfig, DiskCache, ImageTier, IndexedPhotoFast, PhotoDescriptor};
 use crate::model::{canonical_folder_key, canonical_key_is_within, folder_key_is_within, PhotoItem};
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -636,9 +634,6 @@ pub struct ImageCache {
     people_backfill_remaining: Arc<AtomicUsize>,
     people_backfill_session_completed: Arc<AtomicUsize>,
     metadata_scans_completed: Arc<AtomicUsize>,
-    /// Yield & shutdown flags for low-priority flat -> sharded cache layout reorganization.
-    migration_yield: Arc<AtomicBool>,
-    migration_shutdown: Arc<AtomicBool>,
     repaint_ctx: Option<Context>,
 
     // Adaptive interaction mode, single authoritative manual pause, & active-selection prioritization
@@ -754,17 +749,24 @@ fn spawn_worker_pool(
                         imported_people: art.imported_people,
                         request_epoch,
                     },
-                    Err(err) => WorkResult {
-                        key: job.key,
-                        folder_key: job.photo.folder_key,
-                        image: None,
-                        original_dims: None,
-                        error: Some(err.message().to_string()),
-                        need_pixels,
-                        newly_cached_thumb: false,
-                        embedded_keywords: None,
-                        imported_people: None,
-                        request_epoch,
+                    Err(err) => {
+                        // Persist only real read/decode failures. A previously recorded failure
+                        // is a deliberate skip and must not inflate its retry count.
+                        if !matches!(err, crate::disk_cache::DecodeError::PreviouslyUnreadable(_)) {
+                            dc.record_unreadable_failure(&job.photo, err.message());
+                        }
+                        WorkResult {
+                            key: job.key,
+                            folder_key: job.photo.folder_key,
+                            image: None,
+                            original_dims: None,
+                            error: Some(err.message().to_string()),
+                            need_pixels,
+                            newly_cached_thumb: false,
+                            embedded_keywords: None,
+                            imported_people: None,
+                            request_epoch,
+                        }
                     },
                 };
                 if is_background_pool {
@@ -951,8 +953,6 @@ impl ImageCache {
             people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
             people_backfill_session_completed: Arc::new(AtomicUsize::new(0)),
             metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
-            migration_yield: Arc::new(AtomicBool::new(false)),
-            migration_shutdown: Arc::new(AtomicBool::new(false)),
             repaint_ctx,
             throttle_config,
             manual_pause,
@@ -1003,58 +1003,6 @@ impl ImageCache {
         Arc::clone(&self.disk_cache)
     }
 
-    pub fn migration_status(&self) -> CacheMigrationStatus {
-        self.disk_cache.migration_status()
-    }
-
-    pub fn is_cache_migration_running(&self) -> bool {
-        self.disk_cache.is_migration_running()
-    }
-
-    /// Launches or resumes low-priority background reorganization of legacy flat cache files
-    /// into the hash-sharded layout, yielding automatically to user interaction and visible
-    /// thumbnail requests. Safe and idempotent; returns `false` if already running or complete.
-    pub fn start_cache_layout_migration(&self) -> bool {
-        if !self.disk_cache.is_initialized() || self.disk_cache.is_migration_running() {
-            return false;
-        }
-        let st = self.disk_cache.migration_status();
-        if !st.needs_migration() {
-            return false;
-        }
-        self.migration_shutdown.store(false, Ordering::Release);
-        let dc = Arc::clone(&self.disk_cache);
-        let shutdown = Arc::clone(&self.migration_shutdown);
-        let yield_flag = Arc::clone(&self.migration_yield);
-        let ctx_opt = self.repaint_ctx.clone();
-        thread::spawn(move || {
-            lower_current_thread_priority();
-            let cb = |_: &CacheMigrationStatus| {
-                if let Some(ctx) = &ctx_opt {
-                    ctx.request_repaint();
-                }
-            };
-            let _ = dc.run_layout_migration(&shutdown, Some(&yield_flag), true, Some(&cb));
-            if let Some(ctx) = &ctx_opt {
-                ctx.request_repaint();
-            }
-        });
-        true
-    }
-
-    pub fn cancel_or_defer_cache_migration(&self, deferred_by_user: bool) {
-        self.disk_cache.cancel_or_defer_migration(deferred_by_user);
-    }
-
-    fn sync_migration_yield(&self) {
-        let vis_pending = self
-            .pending
-            .values()
-            .any(|&prio| prio == LoadPriority::Visible);
-        let should_yield = self.bg_paused || vis_pending;
-        self.migration_yield.store(should_yield, Ordering::Release);
-    }
-
     pub fn has_any_displayed_thumbnail(&self) -> bool {
         self.textures
             .keys()
@@ -1078,8 +1026,6 @@ impl ImageCache {
     /// or writing an uninitialized index.
     pub fn shutdown_now(&mut self) {
         self.disk_cache.cancel_init();
-        self.migration_shutdown.store(true, Ordering::Release);
-        self.disk_cache.wait_for_migration_stop(Duration::from_secs(2));
         self.people_backfill_cancel.store(true, Ordering::Release);
         self.people_backfill_active.store(false, Ordering::Release);
         for q_pair in [&self.fast_queue, &self.queue] {
@@ -1283,7 +1229,6 @@ impl ImageCache {
     pub fn notify_user_interaction(&mut self, now: Instant) {
         self.last_interaction_at = Some(now);
         self.resumed_notice_until = None;
-        self.migration_yield.store(true, Ordering::Release);
         let has_bg_work = self.remaining_total > 0
             || self.has_queued_bg_work()
             || self.people_backfill_active.load(Ordering::Relaxed);
@@ -1854,8 +1799,6 @@ impl ImageCache {
             self.gen_burst_started = None;
             self.prep_session_was_idle = true;
         }
-        self.sync_migration_yield();
-
         updated
     }
 
@@ -2053,6 +1996,16 @@ impl ImageCache {
     /// Returns a cloned snapshot of `DiskCacheIndex` for Cache Maintenance statistics/verify.
     pub fn index_snapshot(&self) -> crate::disk_cache::DiskCacheIndex {
         self.disk_cache.index_snapshot()
+    }
+
+    pub fn unreadable_files(&self) -> Vec<crate::disk_cache::UnreadableFileRecord> {
+        self.disk_cache.unreadable_files()
+    }
+
+    pub fn clear_unreadable_files(&mut self) {
+        self.disk_cache.clear_all_unreadable_failures();
+        self.failed.clear();
+        self.failed_thumb_photos.clear();
     }
 
     /// Flushes `library-index.json` to disk immediately (used before cache backup / verification).
@@ -2531,8 +2484,6 @@ mod tests {
             people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
             people_backfill_session_completed: Arc::new(AtomicUsize::new(0)),
             metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
-            migration_yield: Arc::new(AtomicBool::new(false)),
-            migration_shutdown: Arc::new(AtomicBool::new(false)),
             repaint_ctx: None,
             throttle_config: InteractionThrottleConfig::default(),
             manual_pause: Arc::new(AtomicBool::new(false)),
@@ -3302,8 +3253,6 @@ mod tests {
             people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
             people_backfill_session_completed: Arc::new(AtomicUsize::new(0)),
             metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
-            migration_yield: Arc::new(AtomicBool::new(false)),
-            migration_shutdown: Arc::new(AtomicBool::new(false)),
             repaint_ctx: None,
             throttle_config: cfg,
             manual_pause: Arc::new(AtomicBool::new(false)),
@@ -3460,8 +3409,6 @@ mod tests {
             people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
             people_backfill_session_completed: Arc::new(AtomicUsize::new(0)),
             metadata_scans_completed: Arc::new(AtomicUsize::new(12)),
-            migration_yield: Arc::new(AtomicBool::new(false)),
-            migration_shutdown: Arc::new(AtomicBool::new(false)),
             repaint_ctx: None,
             throttle_config: cfg,
             manual_pause: Arc::new(AtomicBool::new(false)),
@@ -3587,8 +3534,6 @@ mod tests {
             people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
             people_backfill_session_completed: Arc::new(AtomicUsize::new(0)),
             metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
-            migration_yield: Arc::new(AtomicBool::new(false)),
-            migration_shutdown: Arc::new(AtomicBool::new(false)),
             repaint_ctx: None,
             throttle_config: cfg,
             manual_pause: Arc::new(AtomicBool::new(false)),
@@ -3713,8 +3658,6 @@ mod tests {
             people_backfill_remaining: Arc::new(AtomicUsize::new(250)),
             people_backfill_session_completed: Arc::new(AtomicUsize::new(0)),
             metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
-            migration_yield: Arc::new(AtomicBool::new(false)),
-            migration_shutdown: Arc::new(AtomicBool::new(false)),
             repaint_ctx: None,
             throttle_config: cfg,
             manual_pause,
@@ -3934,8 +3877,6 @@ mod tests {
             people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
             people_backfill_session_completed: Arc::new(AtomicUsize::new(0)),
             metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
-            migration_yield: Arc::new(AtomicBool::new(false)),
-            migration_shutdown: Arc::new(AtomicBool::new(false)),
             repaint_ctx: None,
             throttle_config: InteractionThrottleConfig::default(),
             manual_pause,

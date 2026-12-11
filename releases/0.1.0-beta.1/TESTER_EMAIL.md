@@ -1,0 +1,37 @@
+# Tester email draft
+
+**Subject:** Would you be willing to test PicCraft, a Picasa-inspired photo manager?
+
+Hi [Name],
+
+I hope you'd be willing to test a photo manager I've been creating. It's an independent, Picasa-inspired application called PicCraft, intended to provide a familiar way to browse and organize a photo library.
+
+PicCraft is free and open source, and my intention is for it to always remain free and open source.
+
+It is not complete yet, but it already successfully loads and browses images, creates thumbnails, supports searching, and allows photos to be tagged. For now, PicCraft's tags are stored in a sidecar JSON file rather than written into the image itself, so the original photos are not modified.
+
+Some of the features already available include:
+
+- watched folders with Tree, Flat, and Simplified folder views;
+- thumbnail and viewer-preview caching with a visible preparation banner;
+- search by filename, folder, tags, keywords, people, file type, and date;
+- search-aware folder visibility, including an option to show all folders;
+- read-only import of supported Picasa people names and face metadata;
+- non-destructive tagging, tag search, autocomplete, and tag recommendations;
+- a photo viewer with zoom, pan, previous/next navigation, a resizable filmstrip, and navigation arrows;
+- folder creation, drag-and-drop photo moves, and undo for the last move;
+- cache maintenance, diagnostics, backup, and failed-file reporting.
+
+You can download the beta here:
+
+https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/piccraft-0.1.0-beta.1-win64.exe
+
+This is an early beta, so please keep your original photos and normal backups. If you find a problem, it would be helpful if you could tell me what you did, what you expected, what happened instead, and include a screenshot if possible.
+
+You can reply directly to this email with feedback, questions, or recommendations. You can also report problems or suggest improvements through the GitHub Issues page:
+
+https://github.com/pbeens/PicCraft/issues
+
+Thank you for considering it!
+
+[Your name]
