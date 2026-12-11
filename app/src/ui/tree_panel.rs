@@ -1,6 +1,6 @@
 use crate::model::{
-    canonical_folder_key, folder_keys_equal, normalize_folder_key, FlatFolderEntry, FolderNode,
-    TreeViewMode, WatchMode, WatchedFolder,
+    canonical_folder_key, canonical_key_is_within, folder_keys_equal, normalize_folder_key,
+    FlatFolderEntry, FolderNode, SearchFolderVisibility, TreeViewMode, WatchMode, WatchedFolder,
 };
 use crate::platform;
 use crate::tags::TagSummary;
@@ -28,7 +28,15 @@ pub enum TreeAction {
     QuickAddFolder,
     RescanAll,
     SetTreeMode(TreeViewMode),
+    SetSearchFolderVisibility(SearchFolderVisibility),
+    CollapseAllSubfolders,
+    ExpandAllSubfolders,
+    CollapseFolderSubtree(String),
     // Folder right-click actions
+    RequestNewFolder(String),
+    RequestNewSubfolder(String),
+    RequestRenameFolder(String),
+    DropPhotosOnFolder(String),
     OpenFolderInFileManager(String),
     OpenFolderInTerminal(String),
     CopyFolderPath(String),
@@ -61,6 +69,10 @@ pub struct TreePanelState<'a> {
     pub watch_list_height: &'a mut f32,
     pub renaming_tag_key: &'a mut Option<String>,
     pub rename_tag_buf: &'a mut String,
+    pub is_dragging_photos: bool,
+    pub newly_created_keys: &'a HashSet<String>,
+    pub show_empty_folders_in_search: &'a mut bool,
+    pub search_folder_visibility: SearchFolderVisibility,
 }
 
 pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<TreeAction> {
@@ -110,6 +122,75 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
             if ui.add(btn).on_hover_text(tip).clicked() {
                 action = Some(TreeAction::SetTreeMode(mode));
             }
+        }
+
+        if state.tree_mode != TreeViewMode::FlatFolderView && !state.roots.is_empty() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(6.0);
+                // Expand all subfolders button (compact double-down chevron)
+                let (exp_rect, exp_resp) =
+                    ui.allocate_exact_size(Vec2::new(20.0, 20.0), Sense::click());
+                {
+                    let p = ui.painter();
+                    if exp_resp.hovered() {
+                        p.rect_filled(exp_rect, Rounding::same(3.0), palette::ALIST_HOVER_SOFT);
+                    }
+                    let col = if exp_resp.hovered() {
+                        palette::ALIST_SELECTED
+                    } else {
+                        palette::ALAYOUT_TITLE_TEXT
+                    };
+                    let c = exp_rect.center();
+                    for dy in [-3.0_f32, 2.0_f32] {
+                        p.line_segment(
+                            [Pos2::new(c.x - 4.0, c.y + dy - 1.5), Pos2::new(c.x, c.y + dy + 2.0)],
+                            Stroke::new(1.5_f32, col),
+                        );
+                        p.line_segment(
+                            [Pos2::new(c.x, c.y + dy + 2.0), Pos2::new(c.x + 4.0, c.y + dy - 1.5)],
+                            Stroke::new(1.5_f32, col),
+                        );
+                    }
+                }
+                if exp_resp
+                    .on_hover_text("Expand all subfolders")
+                    .clicked()
+                {
+                    action = Some(TreeAction::ExpandAllSubfolders);
+                }
+
+                // Collapse all subfolders button (compact double-up chevron)
+                let (col_rect, col_resp) =
+                    ui.allocate_exact_size(Vec2::new(20.0, 20.0), Sense::click());
+                {
+                    let p = ui.painter();
+                    if col_resp.hovered() {
+                        p.rect_filled(col_rect, Rounding::same(3.0), palette::ALIST_HOVER_SOFT);
+                    }
+                    let col = if col_resp.hovered() {
+                        palette::ALIST_SELECTED
+                    } else {
+                        palette::ALAYOUT_TITLE_TEXT
+                    };
+                    let c = col_rect.center();
+                    for dy in [-2.0_f32, 3.0_f32] {
+                        p.line_segment(
+                            [Pos2::new(c.x - 4.0, c.y + dy + 1.5), Pos2::new(c.x, c.y + dy - 2.0)],
+                            Stroke::new(1.5_f32, col),
+                        );
+                        p.line_segment(
+                            [Pos2::new(c.x, c.y + dy - 2.0), Pos2::new(c.x + 4.0, c.y + dy + 1.5)],
+                            Stroke::new(1.5_f32, col),
+                        );
+                    }
+                }
+                if col_resp
+                    .on_hover_text("Collapse all subfolders")
+                    .clicked()
+                {
+                    action = Some(TreeAction::CollapseAllSubfolders);
+                }
+            });
         }
     });
     ui.add_space(6.0);
@@ -193,6 +274,15 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
         .map(|sc| sc.total_matches)
         .unwrap_or(state.total_photo_count);
     let search_active = state.search_counts.is_some();
+    let effective_visibility = if *state.show_empty_folders_in_search {
+        SearchFolderVisibility::ShowAllFolders
+    } else {
+        state.search_folder_visibility
+    };
+    let selected_canon = state
+        .selected_folder_key
+        .as_deref()
+        .map(canonical_folder_key);
 
     // Category header: Folders (minimizable with underscore icon)
     if draw_minimizable_category_header(ui, "FOLDERS", header_count, *state.folders_expanded)
@@ -201,32 +291,112 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
         action = Some(TreeAction::SidebarLayoutChanged);
     }
 
+    // Compact search-mode folder visibility bar showing the active Folder Tree Visibility mode
+    // (clickable to cycle) plus temporary Show Folder Targets override for drag/drop management.
+    let target_bar_h = if *state.folders_expanded && search_active {
+        24.0
+    } else {
+        0.0
+    };
+    if *state.folders_expanded && search_active {
+        egui::Frame::none()
+            .fill(if state.is_dragging_photos {
+                Color32::from_rgb(0xDC, 0xEB, 0xF5)
+            } else {
+                Color32::from_rgb(0xEC, 0xEA, 0xE3)
+            })
+            .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if state.is_dragging_photos {
+                        ui.label(
+                            egui::RichText::new("Drop mode: showing all folders")
+                                .size(10.5)
+                                .strong()
+                                .color(palette::ALIST_SELECTED),
+                        );
+                    } else {
+                        let vis = state.search_folder_visibility;
+                        let pill_active = vis != SearchFolderVisibility::MatchingFoldersOnly;
+                        let mode_btn = ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(format!("Tree: {}", vis.short_label()))
+                                        .size(10.0)
+                                        .color(if pill_active {
+                                            Color32::WHITE
+                                        } else {
+                                            palette::TEXT_PRIMARY
+                                        }),
+                                )
+                                .fill(if pill_active {
+                                    palette::ALIST_SELECTED
+                                } else {
+                                    Color32::from_rgb(0xE2, 0xDF, 0xD7)
+                                })
+                                .rounding(Rounding::same(3.0)),
+                            )
+                            .on_hover_text(format!(
+                                "Folder Tree Visibility: {}\n{}\nClick to switch mode (or configure in Search Options)",
+                                vis.label(),
+                                vis.tooltip()
+                            ));
+                        if mode_btn.clicked() {
+                            *state.show_empty_folders_in_search = false;
+                            action = Some(TreeAction::SetSearchFolderVisibility(vis.next()));
+                        }
+
+                        if vis == SearchFolderVisibility::MatchingFoldersOnly {
+                            let cb = ui.checkbox(
+                                state.show_empty_folders_in_search,
+                                egui::RichText::new("Targets")
+                                    .size(10.0)
+                                    .color(palette::TEXT_PRIMARY),
+                            );
+                            cb.on_hover_text(
+                                "Temporarily show empty and zero-match folders as targets while searching",
+                            );
+                        }
+                    }
+                });
+            });
+    }
+
     // Scrollable Folder Tree / Flat Folder List
     if *state.folders_expanded {
+        let scroll_folders_h = (folders_h - target_bar_h).max(56.0);
         egui::ScrollArea::vertical()
             .id_salt("folder_tree_scroll")
-            .min_scrolled_height(folders_h)
-            .max_height(folders_h)
+            .min_scrolled_height(scroll_folders_h)
+            .max_height(scroll_folders_h)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 // "All Photos" top entry
                 let all_selected = state.selected_folder_key.is_none();
+                let all_count_label = format_folder_count_label(
+                    header_count,
+                    state.total_photo_count,
+                    search_active,
+                );
                 if draw_tree_row(
                     ui,
                     0,
                     "All Photos",
                     Some(if search_active {
-                        "Show all matching photos across every watched folder"
+                        "Show all matching photos across every watched folder (matching / total)"
                     } else {
                         "Show photos from every watched folder"
                     }),
                     header_count,
+                    &all_count_label,
+                    None,
                     all_selected,
                     false,
                     false,
                     None,
                     false,
                     search_active,
+                    false,
                 )
                 .0
                 {
@@ -242,8 +412,12 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 root,
                                 0,
                                 state.selected_folder_key,
+                                selected_canon.as_deref(),
                                 state.expanded_keys,
                                 state.search_counts,
+                                state.newly_created_keys,
+                                effective_visibility,
+                                state.is_dragging_photos,
                                 &mut action,
                             ) {
                                 rendered_any = true;
@@ -254,7 +428,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 .inner_margin(egui::Margin::symmetric(12.0, 6.0))
                                 .show(ui, |ui| {
                                     ui.label(
-                                        egui::RichText::new("No folders match your search.")
+                                        egui::RichText::new("No folders match your search. Switch Folder Tree Visibility to \"Show all folders\" to browse every folder.")
                                             .size(11.0)
                                             .color(palette::TEXT_MUTED),
                                     );
@@ -264,25 +438,60 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                     TreeViewMode::FlatFolderView => {
                         let mut rendered_any = false;
                         for entry in state.flat_folders {
+                            let ck = canonical_folder_key(&entry.key);
                             let display_count = match state.search_counts {
-                                Some(sc) => {
-                                    let ck = canonical_folder_key(&entry.key);
-                                    *sc.direct_by_canon.get(&ck).unwrap_or(&0)
-                                }
+                                Some(sc) => *sc.direct_by_canon.get(&ck).unwrap_or(&0),
                                 None => entry.photo_count,
                             };
-                            if !folder_visible_for_search(display_count, search_active) {
+                            let is_selected = selected_canon.as_deref() == Some(ck.as_str());
+                            let is_in_selected_subtree = selected_canon
+                                .as_deref()
+                                .map(|sc_key| canonical_key_is_within(&ck, sc_key))
+                                .unwrap_or(false);
+                            let is_new = state.newly_created_keys.contains(&ck);
+                            if !flat_folder_visible_in_search(
+                                display_count,
+                                search_active,
+                                is_selected,
+                                is_in_selected_subtree,
+                                is_new,
+                                effective_visibility,
+                                state.is_dragging_photos && !entry.is_sample,
+                            ) {
                                 continue;
                             }
                             rendered_any = true;
-                            let is_selected = state
-                                .selected_folder_key
-                                .as_deref()
-                                .map(|k| folder_keys_equal(k, &entry.key))
-                                .unwrap_or(false);
-                            let tip = match entry.watch_mode {
-                                Some(mode) => format!("{} ({})", entry.full_path_display, mode.label()),
-                                None => entry.full_path_display.clone(),
+                            let count_label = format_folder_count_label(
+                                display_count,
+                                entry.photo_count,
+                                search_active,
+                            );
+                            let status_badge = folder_status_badge(
+                                entry.photo_count,
+                                is_new,
+                                search_active,
+                                is_selected,
+                            );
+                            let tip = match (entry.watch_mode, search_active) {
+                                (Some(mode), true) => format!(
+                                    "{} ({})\n{} matching of {} total photo{}",
+                                    entry.full_path_display,
+                                    mode.label(),
+                                    display_count,
+                                    entry.photo_count,
+                                    if entry.photo_count == 1 { "" } else { "s" }
+                                ),
+                                (Some(mode), false) => {
+                                    format!("{} ({})", entry.full_path_display, mode.label())
+                                }
+                                (None, true) => format!(
+                                    "{}\n{} matching of {} total photo{}",
+                                    entry.full_path_display,
+                                    display_count,
+                                    entry.photo_count,
+                                    if entry.photo_count == 1 { "" } else { "s" }
+                                ),
+                                (None, false) => entry.full_path_display.clone(),
                             };
                             let (clicked, _, resp) = draw_tree_row(
                                 ui,
@@ -290,14 +499,26 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 &entry.name,
                                 Some(&tip),
                                 display_count,
+                                &count_label,
+                                status_badge,
                                 is_selected,
                                 false,
                                 false,
                                 entry.watch_mode,
                                 entry.is_sample,
                                 search_active,
+                                state.is_dragging_photos && !entry.is_sample,
                             );
-                            if clicked {
+                            if state.is_dragging_photos
+                                && !entry.is_sample
+                                && resp.rect.contains(
+                                    ui.input(|i| i.pointer.hover_pos())
+                                        .unwrap_or(Pos2::new(-10000.0, -10000.0)),
+                                )
+                                && ui.input(|i| i.pointer.any_released())
+                            {
+                                action = Some(TreeAction::DropPhotosOnFolder(entry.key.clone()));
+                            } else if clicked {
                                 action = Some(TreeAction::SelectFolder(entry.key.clone()));
                             }
                             attach_folder_context_menu(
@@ -305,6 +526,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 &entry.key,
                                 entry.watch_mode,
                                 entry.is_sample,
+                                false,
                                 &mut action,
                             );
                         }
@@ -313,7 +535,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 .inner_margin(egui::Margin::symmetric(12.0, 6.0))
                                 .show(ui, |ui| {
                                     ui.label(
-                                        egui::RichText::new("No folders match your search.")
+                                        egui::RichText::new("No folders match your search. Enable \"Show Folder Targets\" above to view empty or zero-match folders.")
                                             .size(11.0)
                                             .color(palette::TEXT_MUTED),
                                     );
@@ -547,6 +769,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 &wf_key,
                                 Some(wf.mode),
                                 false,
+                                true,
                                 &mut action,
                             );
                         });
@@ -615,7 +838,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
     action
 }
 
-fn draw_vertical_splitter(ui: &mut Ui, id_salt: &str, tooltip: &str) -> (f32, bool) {
+pub(crate) fn draw_vertical_splitter(ui: &mut Ui, id_salt: &str, tooltip: &str) -> (f32, bool) {
     let width = ui.available_width();
     let (_, rect) = ui.allocate_space(Vec2::new(width, 8.0));
     let resp = ui.interact(rect, ui.make_persistent_id(id_salt), Sense::drag());
@@ -664,6 +887,17 @@ fn draw_minimizable_category_header(
     ui: &mut Ui,
     title: &str,
     count: usize,
+    expanded: bool,
+) -> bool {
+    let badge = count.to_string();
+    draw_minimizable_section_header(ui, title, Some(&badge), expanded)
+}
+
+/// Shared minimizable section header used by both the left sidebar and right inspector panel.
+pub(crate) fn draw_minimizable_section_header(
+    ui: &mut Ui,
+    title: &str,
+    badge: Option<&str>,
     expanded: bool,
 ) -> bool {
     let width = ui.available_width();
@@ -754,14 +988,16 @@ fn draw_minimizable_category_header(
         );
     }
 
-    // Item count neatly positioned just to the left of the minimize/restore icon
-    painter.text(
-        Pos2::new(icon_rect.left() - 6.0, cy),
-        egui::Align2::RIGHT_CENTER,
-        format!("{}", count),
-        egui::FontId::proportional(11.0),
-        palette::TEXT_MUTED,
-    );
+    // Optional badge/count neatly positioned just to the left of the minimize/restore icon
+    if let Some(badge_txt) = badge {
+        painter.text(
+            Pos2::new(icon_rect.left() - 6.0, cy),
+            egui::Align2::RIGHT_CENTER,
+            badge_txt,
+            egui::FontId::proportional(11.0),
+            palette::TEXT_MUTED,
+        );
+    }
 
     let tip = if expanded {
         format!("Click to minimize {}", title)
@@ -843,69 +1079,223 @@ fn draw_tag_row(
     response.on_hover_text("Click to filter by tag • Right-click to rename or delete")
 }
 
-/// Returns whether a folder with `display_count` should be shown in the sidebar.
-/// During an active search, zero-match folders are suppressed so only matching folders appear.
-fn folder_visible_for_search(display_count: usize, search_active: bool) -> bool {
-    !search_active || display_count > 0
+/// Formats a folder's count badge clearly distinguishing matching-search photos from total photos.
+/// - Normal view: `"(total)"`
+/// - Search active & empty folder (`total == 0`): `"(0)"`
+/// - Search active & partial/zero match (`match_count != total`): `"(match/total)"`
+/// - Search active & all photos match (`match_count == total`): `"(match)"`
+pub fn format_folder_count_label(
+    match_count: usize,
+    total_count: usize,
+    search_active: bool,
+) -> String {
+    if !search_active {
+        format!("({})", total_count)
+    } else if total_count == 0 {
+        "(0)".to_string()
+    } else if match_count == total_count {
+        format!("({})", match_count)
+    } else {
+        format!("({}/{})", match_count, total_count)
+    }
 }
 
+/// Optional status pill (`"New"` or `"Empty"`) for empty or newly created folders.
+fn folder_status_badge(
+    total_count: usize,
+    is_newly_created: bool,
+    search_active: bool,
+    is_selected: bool,
+) -> Option<(&'static str, Color32)> {
+    if is_newly_created && total_count == 0 {
+        Some(("New", Color32::from_rgb(0x2E, 0x7D, 0x47)))
+    } else if total_count == 0 && (search_active || is_selected) {
+        Some(("Empty", Color32::from_rgb(0x7A, 0x6E, 0x5D)))
+    } else {
+        None
+    }
+}
+
+/// Returns whether a flat-view folder entry should be visible during search
+/// according to the active `SearchFolderVisibility` mode.
+pub fn flat_folder_visible_in_search(
+    display_count: usize,
+    search_active: bool,
+    is_selected: bool,
+    is_in_selected_subtree: bool,
+    is_newly_created: bool,
+    visibility: SearchFolderVisibility,
+    is_valid_drop_target: bool,
+) -> bool {
+    if !search_active || is_valid_drop_target {
+        return true;
+    }
+    match visibility {
+        SearchFolderVisibility::ShowAllFolders => true,
+        SearchFolderVisibility::MatchingFoldersOnly => {
+            display_count > 0 || is_selected || is_newly_created
+        }
+        SearchFolderVisibility::ShowSelectedAndDescendants => {
+            display_count > 0 || is_selected || is_in_selected_subtree || is_newly_created
+        }
+    }
+}
+
+/// Recursively determines whether a folder tree node should be visible during an active search
+/// under the selected `SearchFolderVisibility` mode.
+/// - `ShowAllFolders`: displays every folder in the tree.
+/// - `MatchingFoldersOnly`: displays folders with matches, plus selected/newly created folders,
+///   drag-and-drop targets, and any ancestor of a visible descendant.
+/// - `ShowSelectedAndDescendants`: displays the selected folder and its complete subtree (including
+///   empty and zero-match subfolders), plus matching/newly created folders and drag targets.
+pub fn folder_node_visible_in_search(
+    node: &FolderNode,
+    search_counts: Option<&FolderSearchCounts>,
+    selected_canon: Option<&str>,
+    newly_created_keys: &HashSet<String>,
+    visibility: SearchFolderVisibility,
+    is_dragging_photos: bool,
+) -> bool {
+    let Some(sc) = search_counts else {
+        return true;
+    };
+    if visibility == SearchFolderVisibility::ShowAllFolders
+        || (is_dragging_photos && !node.is_sample)
+    {
+        return true;
+    }
+    let canon_key = canonical_folder_key(&node.key);
+    if *sc.subtree_by_canon.get(&canon_key).unwrap_or(&0) > 0 {
+        return true;
+    }
+    if selected_canon == Some(canon_key.as_str()) {
+        return true;
+    }
+    if visibility == SearchFolderVisibility::ShowSelectedAndDescendants {
+        if let Some(sel) = selected_canon {
+            if canonical_key_is_within(&canon_key, sel) {
+                return true;
+            }
+        }
+    }
+    if newly_created_keys.contains(&canon_key) {
+        return true;
+    }
+    node.children.iter().any(|child| {
+        folder_node_visible_in_search(
+            child,
+            search_counts,
+            selected_canon,
+            newly_created_keys,
+            visibility,
+            is_dragging_photos,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
 fn render_folder_node(
     ui: &mut Ui,
     node: &FolderNode,
     depth: usize,
     selected_key: &Option<String>,
+    selected_canon: Option<&str>,
     expanded_keys: &mut HashSet<String>,
     search_counts: Option<&FolderSearchCounts>,
+    newly_created_keys: &HashSet<String>,
+    visibility: SearchFolderVisibility,
+    is_dragging_photos: bool,
     action: &mut Option<TreeAction>,
 ) -> bool {
     let canon_key = canonical_folder_key(&node.key);
     let search_active = search_counts.is_some();
+    if !folder_node_visible_in_search(
+        node,
+        search_counts,
+        selected_canon,
+        newly_created_keys,
+        visibility,
+        is_dragging_photos,
+    ) {
+        return false;
+    }
     let display_count = match search_counts {
         Some(sc) => *sc.subtree_by_canon.get(&canon_key).unwrap_or(&0),
         None => node.total_photo_count,
     };
-    if !folder_visible_for_search(display_count, search_active) {
-        return false;
-    }
 
-    let has_visible_children = match search_counts {
-        Some(sc) => node.children.iter().any(|c| {
-            let ck = canonical_folder_key(&c.key);
-            *sc.subtree_by_canon.get(&ck).unwrap_or(&0) > 0
-        }),
-        None => !node.children.is_empty(),
-    };
+    let has_visible_children = node.children.iter().any(|c| {
+        folder_node_visible_in_search(
+            c,
+            search_counts,
+            selected_canon,
+            newly_created_keys,
+            visibility,
+            is_dragging_photos,
+        )
+    });
     let is_expanded = expanded_keys.contains(&canon_key);
     let is_selected = selected_key
         .as_deref()
         .map(|k| folder_keys_equal(k, &node.key))
         .unwrap_or(false);
+    let is_new = newly_created_keys.contains(&canon_key);
+    let count_label = format_folder_count_label(display_count, node.total_photo_count, search_active);
+    let status_badge = folder_status_badge(node.total_photo_count, is_new, search_active, is_selected);
 
-    let tip = match node.watch_mode {
-        Some(mode) => format!("{} ({})", node.full_path_display, mode.label()),
-        None => node.full_path_display.clone(),
+    let tip = match (node.watch_mode, search_active) {
+        (Some(mode), true) => format!(
+            "{} ({})\n{} matching of {} total photo{}",
+            node.full_path_display,
+            mode.label(),
+            display_count,
+            node.total_photo_count,
+            if node.total_photo_count == 1 { "" } else { "s" }
+        ),
+        (Some(mode), false) => format!("{} ({})", node.full_path_display, mode.label()),
+        (None, true) => format!(
+            "{}\n{} matching of {} total photo{}",
+            node.full_path_display,
+            display_count,
+            node.total_photo_count,
+            if node.total_photo_count == 1 { "" } else { "s" }
+        ),
+        (None, false) => node.full_path_display.clone(),
     };
 
+    let drop_enabled = is_dragging_photos && !node.is_sample;
     let (row_clicked, toggle_clicked, resp) = draw_tree_row(
         ui,
         depth,
         &node.name,
         Some(&tip),
         display_count,
+        &count_label,
+        status_badge,
         is_selected,
         has_visible_children,
         is_expanded,
         node.watch_mode,
         node.is_sample,
         search_active,
+        drop_enabled,
     );
 
-    if toggle_clicked && has_visible_children {
+    if drop_enabled
+        && resp.rect.contains(
+            ui.input(|i| i.pointer.hover_pos())
+                .unwrap_or(Pos2::new(-10000.0, -10000.0)),
+        )
+        && ui.input(|i| i.pointer.any_released())
+    {
+        *action = Some(TreeAction::DropPhotosOnFolder(node.key.clone()));
+    } else if toggle_clicked && has_visible_children {
         if is_expanded {
             expanded_keys.remove(&canon_key);
         } else {
             expanded_keys.insert(canon_key);
         }
+        *action = Some(TreeAction::SidebarLayoutChanged);
     } else if row_clicked {
         *action = Some(TreeAction::SelectFolder(node.key.clone()));
     }
@@ -914,6 +1304,7 @@ fn render_folder_node(
         &node.key,
         node.watch_mode,
         node.is_sample,
+        has_visible_children,
         action,
     );
 
@@ -924,8 +1315,12 @@ fn render_folder_node(
                 child,
                 depth + 1,
                 selected_key,
+                selected_canon,
                 expanded_keys,
                 search_counts,
+                newly_created_keys,
+                visibility,
+                is_dragging_photos,
                 action,
             );
         }
@@ -938,6 +1333,7 @@ fn attach_folder_context_menu(
     folder_key: &str,
     watch_mode: Option<WatchMode>,
     is_sample: bool,
+    has_children: bool,
     action: &mut Option<TreeAction>,
 ) {
     let key = folder_key.to_string();
@@ -950,12 +1346,40 @@ fn attach_folder_context_menu(
                     .color(palette::TEXT_MUTED),
             );
             ui.separator();
+            if has_children && ui.button("Collapse Subfolders").clicked() {
+                *action = Some(TreeAction::CollapseFolderSubtree(key.clone()));
+                ui.close_menu();
+            }
+            if ui.button("Collapse All Subfolders").clicked() {
+                *action = Some(TreeAction::CollapseAllSubfolders);
+                ui.close_menu();
+            }
+            if ui.button("Expand All Subfolders").clicked() {
+                *action = Some(TreeAction::ExpandAllSubfolders);
+                ui.close_menu();
+            }
+            ui.separator();
             if ui.button("Refresh Thumbnails").clicked() {
                 *action = Some(TreeAction::RefreshFolderThumbnails(key.clone()));
                 ui.close_menu();
             }
             return;
         }
+
+        if ui.button("New Folder...").clicked() {
+            *action = Some(TreeAction::RequestNewFolder(key.clone()));
+            ui.close_menu();
+        }
+        if ui.button("New Subfolder...").clicked() {
+            *action = Some(TreeAction::RequestNewSubfolder(key.clone()));
+            ui.close_menu();
+        }
+        if ui.button("Rename Folder...").clicked() {
+            *action = Some(TreeAction::RequestRenameFolder(key.clone()));
+            ui.close_menu();
+        }
+
+        ui.separator();
 
         if ui.button(platform::open_folder_label()).clicked() {
             *action = Some(TreeAction::OpenFolderInFileManager(key.clone()));
@@ -967,6 +1391,21 @@ fn attach_folder_context_menu(
         }
         if ui.button("Copy Folder Path").clicked() {
             *action = Some(TreeAction::CopyFolderPath(key.clone()));
+            ui.close_menu();
+        }
+
+        ui.separator();
+
+        if has_children && ui.button("Collapse Subfolders").clicked() {
+            *action = Some(TreeAction::CollapseFolderSubtree(key.clone()));
+            ui.close_menu();
+        }
+        if ui.button("Collapse All Subfolders").clicked() {
+            *action = Some(TreeAction::CollapseAllSubfolders);
+            ui.close_menu();
+        }
+        if ui.button("Expand All Subfolders").clicked() {
+            *action = Some(TreeAction::ExpandAllSubfolders);
             ui.close_menu();
         }
 
@@ -1036,12 +1475,15 @@ fn draw_tree_row(
     label: &str,
     tooltip: Option<&str>,
     count: usize,
+    count_text: &str,
+    status_badge: Option<(&str, Color32)>,
     selected: bool,
     has_children: bool,
     expanded: bool,
     watch_mode: Option<WatchMode>,
     is_sample: bool,
     search_active: bool,
+    drop_target_active: bool,
 ) -> (bool, bool, egui::Response) {
     let width = ui.available_width();
     let (rect, mut response) =
@@ -1050,8 +1492,25 @@ fn draw_tree_row(
         response = response.on_hover_text(tip);
     }
 
+    let drop_hovered = drop_target_active
+        && ui
+            .input(|i| i.pointer.hover_pos())
+            .map(|p| rect.contains(p))
+            .unwrap_or(false);
+
     let painter = ui.painter();
-    if selected {
+    if drop_hovered {
+        painter.rect_filled(
+            rect,
+            Rounding::same(2.0),
+            Color32::from_rgba_unmultiplied(0x25, 0x64, 0x8B, 52),
+        );
+        painter.rect_stroke(
+            rect.shrink(1.0),
+            Rounding::same(2.0),
+            Stroke::new(2.0_f32, palette::THUMB_SEL_OUTER),
+        );
+    } else if selected {
         painter.rect_filled(rect, Rounding::ZERO, palette::ALIST_SELECTED);
     } else if response.hovered() {
         painter.rect_filled(rect, Rounding::ZERO, palette::ALIST_HOVER_SOFT);
@@ -1129,9 +1588,8 @@ fn draw_tree_row(
     }
 
     // Count on right
-    let count_text = format!("({})", count);
     let count_galley = painter.layout_no_wrap(
-        count_text,
+        count_text.to_string(),
         egui::FontId::proportional(11.0),
         count_color,
     );
@@ -1142,9 +1600,33 @@ fn draw_tree_row(
         count_color,
     );
 
-    // Folder label (clipped cleanly before the count)
+    // Optional "New" or "Empty" pill immediately to the left of the count
+    let mut right_limit = count_x;
+    if let Some((badge_txt, badge_bg)) = status_badge {
+        let fg = if selected {
+            palette::ALIST_SELECTED
+        } else {
+            Color32::WHITE
+        };
+        let bg = if selected { Color32::WHITE } else { badge_bg };
+        let b_galley =
+            painter.layout_no_wrap(badge_txt.to_string(), egui::FontId::proportional(9.5), fg);
+        let bw = b_galley.size().x + 8.0;
+        let bh = 14.0;
+        let bx = right_limit - 5.0 - bw;
+        let b_rect = Rect::from_min_size(Pos2::new(bx, cy - bh * 0.5), Vec2::new(bw, bh));
+        painter.rect_filled(b_rect, Rounding::same(6.0), bg);
+        painter.galley(
+            Pos2::new(bx + 4.0, cy - b_galley.size().y * 0.5),
+            b_galley,
+            fg,
+        );
+        right_limit = bx;
+    }
+
+    // Folder label (clipped cleanly before any badge and count)
     let label_x = icon_x + 17.0;
-    let max_label_w = (count_x - label_x - 6.0).max(20.0);
+    let max_label_w = (right_limit - label_x - 6.0).max(20.0);
     let clip = Rect::from_min_max(
         Pos2::new(label_x, rect.top()),
         Pos2::new(label_x + max_label_w, rect.bottom()),
@@ -1183,13 +1665,33 @@ mod tests {
 
     #[test]
     fn zero_count_folders_are_suppressed_only_during_active_search() {
+        use SearchFolderVisibility::*;
         // When no search is active, even 0-photo folders stay visible (e.g. empty watched roots).
-        assert!(folder_visible_for_search(0, false));
-        assert!(folder_visible_for_search(5, false));
+        assert!(flat_folder_visible_in_search(0, false, false, false, false, MatchingFoldersOnly, false));
+        assert!(flat_folder_visible_in_search(5, false, false, false, false, MatchingFoldersOnly, false));
 
-        // During an active search, zero-match folders are suppressed while >0 folders remain visible.
-        assert!(!folder_visible_for_search(0, true));
-        assert!(folder_visible_for_search(1, true));
-        assert!(folder_visible_for_search(42, true));
+        // MatchingFoldersOnly: zero-match folders suppressed unless selected, newly created, or drag target.
+        assert!(!flat_folder_visible_in_search(0, true, false, false, false, MatchingFoldersOnly, false));
+        assert!(flat_folder_visible_in_search(1, true, false, false, false, MatchingFoldersOnly, false));
+        assert!(flat_folder_visible_in_search(0, true, true, false, false, MatchingFoldersOnly, false));
+        assert!(flat_folder_visible_in_search(0, true, false, false, true, MatchingFoldersOnly, false));
+        assert!(flat_folder_visible_in_search(0, true, false, false, false, MatchingFoldersOnly, true));
+
+        // ShowAllFolders: every folder visible even with 0 matches.
+        assert!(flat_folder_visible_in_search(0, true, false, false, false, ShowAllFolders, false));
+
+        // ShowSelectedAndDescendants: selected folder and its descendants visible even with 0 matches;
+        // unrelated zero-match folders remain suppressed.
+        assert!(flat_folder_visible_in_search(0, true, false, true, false, ShowSelectedAndDescendants, false));
+        assert!(!flat_folder_visible_in_search(0, true, false, false, false, ShowSelectedAndDescendants, false));
+    }
+
+    #[test]
+    fn folder_count_label_distinguishes_matching_from_total() {
+        assert_eq!(format_folder_count_label(10, 10, false), "(10)");
+        assert_eq!(format_folder_count_label(0, 0, true), "(0)");
+        assert_eq!(format_folder_count_label(3, 12, true), "(3/12)");
+        assert_eq!(format_folder_count_label(0, 12, true), "(0/12)");
+        assert_eq!(format_folder_count_label(12, 12, true), "(12)");
     }
 }

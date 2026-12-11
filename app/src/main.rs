@@ -1,12 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod cache_maintenance;
+mod diagnostics;
 mod disk_cache;
 mod embedded_keywords;
+mod file_ops;
+mod icon;
 mod image_loader;
 mod model;
 mod platform;
 mod scanner;
+mod search_engine;
 mod tags;
 mod theme;
 mod ui;
@@ -14,37 +19,44 @@ mod ui;
 use app::{PicCraftApp, ScreenshotConfig};
 use std::path::PathBuf;
 
-fn parse_screenshot_arg() -> Option<(PathBuf, bool)> {
+fn parse_cli_args() -> (Option<(PathBuf, bool)>, bool) {
+    let mut screenshot = None;
+    let mut diagnostics = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
-        if arg == "--screenshot" {
+        if arg == "--diagnostics" {
+            diagnostics = true;
+        } else if arg == "--screenshot" {
             if let Some(path) = args.next() {
-                return Some((PathBuf::from(path), false));
+                screenshot = Some((PathBuf::from(path), false));
             }
         } else if let Some(rest) = arg.strip_prefix("--screenshot=") {
             if !rest.is_empty() {
-                return Some((PathBuf::from(rest), false));
+                screenshot = Some((PathBuf::from(rest), false));
             }
         } else if arg == "--screenshot-tags" {
             if let Some(path) = args.next() {
-                return Some((PathBuf::from(path), true));
+                screenshot = Some((PathBuf::from(path), true));
             }
         } else if let Some(rest) = arg.strip_prefix("--screenshot-tags=") {
             if !rest.is_empty() {
-                return Some((PathBuf::from(rest), true));
+                screenshot = Some((PathBuf::from(rest), true));
             }
         }
     }
-    None
+    (screenshot, diagnostics)
 }
 
 fn main() -> eframe::Result<()> {
-    let screenshot_opt = parse_screenshot_arg();
+    let (screenshot_opt, diagnostics_enabled) = parse_cli_args();
     let is_screenshot_mode = screenshot_opt.is_some();
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("PicCraft — Photo Organizer & Viewer")
         .with_min_inner_size([840.0, 560.0]);
+    if let Some(app_icon) = icon::load_window_icon() {
+        viewport = viewport.with_icon(app_icon);
+    }
 
     if is_screenshot_mode {
         viewport = viewport
@@ -80,6 +92,12 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "PicCraft",
         native_options,
-        Box::new(move |cc| Ok(Box::new(PicCraftApp::new(cc, screenshot_cfg)))),
+        Box::new(move |cc| {
+            Ok(Box::new(PicCraftApp::new(
+                cc,
+                screenshot_cfg,
+                diagnostics_enabled,
+            )))
+        }),
     )
 }

@@ -50,46 +50,20 @@ fn wrap_chip_rows(widths: &[f32], max_row_width: f32, gap_x: f32) -> Vec<Vec<usi
     rows
 }
 
-/// Renders the unified Tags editor (with wrapping tag chips and live auto-completion)
-/// and compact, priority-ordered Recommended Tags.
+/// Renders the unified Tags editor body (wrapping tag chips, inline rename, and live
+/// auto-completion input) inside a collapsible right-panel section.
 #[allow(clippy::too_many_arguments)]
-pub fn show_tag_editor_section(
+pub fn show_tags_panel_body(
     ui: &mut Ui,
     id_prefix: &str,
     selected_count: usize,
     selection_tags: &[SelectionTagState],
     autocomplete_suggestions: &[AutocompleteSuggestion],
-    recommendations: &[TagRecommendation],
     state: &mut TagEditorUiState,
 ) -> Option<TagEditAction> {
     let mut action: Option<TagEditAction> = None;
 
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new("Tags")
-                .size(13.0)
-                .strong()
-                .color(palette::ALAYOUT_TITLE_TEXT),
-        );
-        if selected_count > 1 {
-            egui::Frame::none()
-                .fill(Color32::from_rgb(0xDF, 0xEC, 0xF5))
-                .rounding(Rounding::same(3.0))
-                .inner_margin(egui::Margin::symmetric(6.0, 1.5))
-                .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new(format!("{} photos", selected_count))
-                            .size(11.0)
-                            .strong()
-                            .color(palette::ALIST_SELECTED),
-                    );
-                });
-        }
-    });
-
     if selected_count == 0 {
-        ui.add_space(4.0);
         ui.label(
             egui::RichText::new("Select one or more photos (Ctrl/Shift-click) to add or edit tags.")
                 .size(11.5)
@@ -99,17 +73,30 @@ pub fn show_tag_editor_section(
     }
 
     if selected_count > 1 {
+        ui.horizontal(|ui| {
+            egui::Frame::none()
+                .fill(Color32::from_rgb(0xDF, 0xEC, 0xF5))
+                .rounding(Rounding::same(3.0))
+                .inner_margin(egui::Margin::symmetric(6.0, 1.5))
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{} photos selected", selected_count))
+                            .size(11.0)
+                            .strong()
+                            .color(palette::ALIST_SELECTED),
+                    );
+                });
+        });
         ui.label(
             egui::RichText::new(format!(
-                "Changes below will apply to all {} selected photos.",
+                "Changes apply to all {} selected photos.",
                 selected_count
             ))
             .size(11.0)
             .color(palette::ALIST_SELECTED),
         );
+        ui.add_space(3.0);
     }
-
-    ui.add_space(4.0);
 
     // 1. Existing applied tags (explicitly measured row wrapping so chips never overflow horizontally)
     if selection_tags.is_empty() {
@@ -511,18 +498,39 @@ pub fn show_tag_editor_section(
         ui.memory_mut(|m| m.request_focus(input_id));
     }
 
-    // 3. Recommended Tags section (compact priority-ordered wrapping chips, no repetitive subtitle text)
-    ui.add_space(10.0);
-    ui.separator();
-    ui.add_space(2.0);
-    ui.horizontal(|ui| {
+    ui.add_space(6.0);
+    ui.label(
+        egui::RichText::new(
+            "Tag edits are saved in per-folder .piccraft.json; original image files are never modified.",
+        )
+        .size(10.0)
+        .color(palette::TEXT_MUTED),
+    );
+
+    action
+}
+
+/// Renders compact, priority-ordered wrapping Recommended Tag chips inside their own
+/// collapsible right-panel section.
+pub fn show_recommended_tags_body(
+    ui: &mut Ui,
+    selected_count: usize,
+    recommendations: &[TagRecommendation],
+    state: &mut TagEditorUiState,
+) -> Option<TagEditAction> {
+    let mut action: Option<TagEditAction> = None;
+
+    if selected_count == 0 {
         ui.label(
-            egui::RichText::new("Recommended Tags")
-                .size(12.5)
-                .strong()
-                .color(palette::ALAYOUT_TITLE_TEXT),
+            egui::RichText::new("Select a photo to see related tag suggestions.")
+                .size(11.0)
+                .color(palette::TEXT_MUTED),
         );
-        if !state.dismissed_recommendations.is_empty() {
+        return None;
+    }
+
+    if !state.dismissed_recommendations.is_empty() {
+        ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add(
@@ -541,9 +549,9 @@ pub fn show_tag_editor_section(
                     action = Some(TagEditAction::ResetDismissedRecommendations);
                 }
             });
-        }
-    });
-    ui.add_space(4.0);
+        });
+        ui.add_space(2.0);
+    }
 
     if recommendations.is_empty() {
         ui.label(
@@ -647,15 +655,6 @@ pub fn show_tag_editor_section(
             });
         }
     }
-
-    ui.add_space(6.0);
-    ui.label(
-        egui::RichText::new(
-            "Tag edits are saved in per-folder .piccraft.json; original image files are never modified.",
-        )
-        .size(10.0)
-        .color(palette::TEXT_MUTED),
-    );
 
     action
 }

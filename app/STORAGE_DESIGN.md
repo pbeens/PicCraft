@@ -64,7 +64,7 @@ To keep libraries portable when folders are moved, synced, or accessed across op
 
 ### 5.1 Application Configuration — `watchedfolders.json` (Implemented, Milestone 1)
 
-Owned by **Milestone 1** (extended in future milestones only with backward-compatible `#[serde(default)]` fields):
+Owned by **Milestone 1** (extended in future milestones only with backward-compatible `#[serde(default)]` fields, including `search_options` for the Search Options pop-up field toggles and `filmstrip_height` for the resizable Photo Viewer filmstrip):
 
 ```json
 {
@@ -79,26 +79,40 @@ Owned by **Milestone 1** (extended in future milestones only with backward-compa
 }
 ```
 
-### 5.2 Cache & Index Data — `cache_dir()/library-index.json` (Planned: P0 Items 1–2)
+### 5.2 Cache & Index Data — `cache_dir()/library-index.json` (Implemented: `version: 4`)
 
-Owned by **P0 (Persistent Thumbnail & Metadata Cache / EXIF Reader)**. Strictly a derived cache—if missing, corrupted, or version-mismatched, PicCraft deletes and rebuilds it cleanly from disk.
+Owned by **P0 (Persistent Thumbnail & Metadata Cache / EXIF & Picasa Metadata Reader)**. Strictly a derived, regenerable cache.
+
+- **Current schema (`version: 4`)**: Each entry stores `source_id`, `file_size`, `modified_secs`, `tier`, `max_edge`, `rel_path`, `original_dims`, `cached_dims`, `embedded_keywords`, `embedded_scanned`, plus read-only Picasa/XMP people fields (`imported_people`, `people_sources`, `people_scanned`).
+- **Non-destructive `v3 -> v4` migration**: Upgrading from `version: 3` to `version: 4` migrates `library-index.json` **in place** without deleting existing `thumbs/` or `previews/` files on disk (cache key hashes remain unchanged). Migrated entries default to `people_scanned: false` and are backfilled once off the UI thread via lightweight header-only XMP + per-folder `.picasa.ini` reads (pausing immediately during user interaction) without re-decoding image pixels. Legacy `version < 3` caches (which lacked EXIF orientation support) still rebuild cleanly.
+- **Supported read-only Picasa/XMP people formats**:
+  - XMP MWG-RS face regions (`mwg-rs:RegionList` / `mwg-rs:Name` with `mwg-rs:Type="Face"`, source `"xmp-mwg-rs"`)
+  - XMP Microsoft Photo regions (`MPReg:PersonDisplayName`, source `"xmp-mp"`)
+  - IPTC Extension (`Iptc4xmpExt:PersonInImage` / `PersonName`, source `"iptc-person"`)
+  - Picasa per-folder `.picasa.ini` / `Picasa.ini` `[Contacts2]` / `[Contacts]` + `faces=rect64(...),<contact_id>` (source `"picasa-ini-contacts2"`), with read-only fallback to Picasa's global `contacts.xml` (`"picasa-contacts-xml"`)
+- **Privacy & unsupported formats**:
+  - Face bounding-box coordinates (`mwg-rs:Area`, `MPReg:Rectangle`, `rect64(...)`) are intentionally discarded during parsing and never stored in `library-index.json` or exposed in diagnostics.
+  - PicCraft never modifies original image files or `.picasa.ini` / `Picasa.ini` / `contacts.xml`; hiding or renaming imported people tags is persisted non-destructively via `hidden_tags` and `tags` in `<folder>/.piccraft.json`.
+  - Intentionally not supported confidently: proprietary binary Picasa `.pmp` database files, multi-chunk Extended XMP (`http://ns.adobe.com/xmp/extension/` beyond the primary 64 KB APP1 packet), and heuristic guessing of person names from filenames or ordinary keywords.
 
 ```json
 {
-  "version": 1,
+  "version": 4,
   "entries": {
-    "root_a/2026/Alpine_Sunrise.png": {
+    "9f8e7d6c5b4a1234": {
+      "source_id": "d:/pictures/2026/reunion.jpg",
       "file_size": 482140,
       "modified_secs": 1732001200,
-      "dimensions": [1280, 860],
-      "orientation": 1,
-      "thumb_file": "thumbs/9f8e7d6c5b4a.jpg",
-      "exif": {
-        "camera_make": "Fujifilm",
-        "camera_model": "X-T5",
-        "taken_at": "2026-06-14T06:42:10Z",
-        "iso": 160
-      }
+      "tier": "thumb",
+      "max_edge": 320,
+      "rel_path": "thumbs/9f8e7d6c5b4a1234.jpg",
+      "original_dims": [4000, 3000],
+      "cached_dims": [320, 240],
+      "embedded_keywords": ["Niagara Falls"],
+      "embedded_scanned": true,
+      "imported_people": ["Peter Beens", "Jodie Beens"],
+      "people_sources": ["xmp-mwg-rs", "picasa-ini-contacts2"],
+      "people_scanned": true
     }
   }
 }
@@ -164,6 +178,25 @@ Owned incrementally by:
 ```
 
 **Lazy creation rule**: PicCraft never writes `.piccraft.json` into a folder just for browsing or viewing; a sidecar is created only when the user explicitly modifies metadata or edits a photo in that folder, and removed cleanly if all edits/metadata are reverted to empty defaults.
+
+### 5.5 On-Disk Folder & Drag-Move Semantics (`file_ops.rs`)
+
+- **Folder creation & rename (`New Folder`, `New Subfolder`, `Rename Folder`)**: Always operate on **real filesystem directories** after validating cross-platform naming rules (rejecting empty/reserved/illegal names and duplicates) and displaying the exact target path for explicit confirmation. PicCraft never silently creates virtual folders.
+- **Drag photos into folders**: Dragging one or more thumbnails onto a folder in the sidebar **moves the actual photo files on disk**—it does not merely change PicCraft's view. Before any file moves:
+  1. PicCraft shows an explicit confirmation dialog listing photo count, source folder(s), exact destination folder, `.piccraft.json` metadata migration toggle, conflict policy (`Rename automatically`, `Skip`, or `Cancel entire move` — never overwriting an existing file without explicit confirmation), and a Watch List option if the destination is unwatched.
+  2. Moves execute transactionally: source `DiskCache` entries are invalidated first (so cached thumbnails can never map to the wrong source file), files move via atomic `fs::rename` (or verified copy + `set_modified` timestamp preservation + size verification before source removal across volumes), and `.piccraft.json` entries (including `tags`, `hidden_tags`, `starred`, `caption`, `edits`, and `extra` fields) plus in-memory imported people/keyword records migrate ONLY after the corresponding file move succeeds while preserving all unrelated photos in the source `.piccraft.json`.
+  3. **Undo Move (`Ctrl+Z` / `Folder -> Undo Last Move`)** safely reverses the most recent completed move batch and restores migrated sidecar metadata without clobbering any newer files.
+
+### 5.6 Cache Maintenance & Efficiency Investigation (`cache_maintenance.rs`)
+
+- **Live 91k-photo cache measurement** (`C:\Users\Peter\AppData\Local\PicCraft\PicCraft\cache`, read-only audit):
+  - Total: **1.88 GiB (2.01 GB)** across `90,831` thumbnails (`1.79 GiB`, **95.3%**, avg **20.6 KB/thumb** at `320 px` JPEG Q82), `184` on-demand viewer previews (`55.5 MB`, **2.9%**, avg **309 KB/preview** at `2048 px` JPEG Q88), and `library-index.json` (`34.6 MB`, **1.8%**).
+  - Confirms **viewer previews are generated strictly on demand** (only 184 previews for 90,831 photos; unopened photos never generate previews).
+- **Controlled quality/format/index benchmarks** (`cache_maintenance::tests::efficiency_investigation_benchmarks_quality_dimensions_and_index_speed`):
+  - Thumbnails (2400×1600 textured photo): `320px @ Q82` = `6,077 B` (enc `32.5 ms`, dec `0.88 ms`); `320px @ Q75` = `5,243 B` (**-13.7%**); `320px @ Q70` = `4,980 B` (**-18.1%**); `256px @ Q80` = `4,245 B` (**-30.1%**); `image 0.25` pure-Rust `320px WebP` is **lossless-only** at `54,094 B` (**+790% larger** — ruled out without native `libwebp`).
+  - Previews: `2048px @ Q88` = `795 KB`; `2048px @ Q82` = `605 KB` (**-23.8%**); `1600px @ Q82` = `342 KB` (**-57.0%**).
+  - Compact `library-index.json` at `91,000` entries (with keywords + people): `27.78 MB`, serialize `1.02 s` (off-UI-thread under shared `RwLock` read), deserialize `0.68 s` (once at startup).
+- **Chosen policy**: Keep the current `v4` JPEG cache format (`320 px` Q82 thumbnails, on-demand `2048 px` Q88 previews, compact `library-index.json`) so zero existing thumbnails or imported people/keyword metadata are invalidated. Provide safe **Open Cache Folder**, off-UI-thread CRC32-verified ZIP **Back Up Cache**, **Show Cache Statistics**, **Verify Cache**, **Remove Orphaned Cache Files** (removing only unreferenced files inside `thumbs/` and `previews/`), and explicitly confirmed **Rebuild Cache** under `Tools -> Cache Maintenance`. Future optional size-reduction knobs (opt-in Q75 for newly generated thumbnails and LRU eviction of unused `previews/` while preserving `thumbs/` and index metadata) are tracked in `app/tasks.md` without altering existing caches.
 
 ---
 

@@ -1,8 +1,9 @@
+use crate::diagnostics::{CacheDiagnosticsSnapshot, ContentionMetrics};
 use crate::disk_cache::{CacheConfig, DiskCache, ImageTier, IndexedPhotoFast, PhotoDescriptor};
 use crate::model::{canonical_folder_key, canonical_key_is_within, folder_key_is_within, PhotoItem};
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
@@ -12,6 +13,77 @@ pub const MAX_GPU_THUMB_TEXTURES: usize = 512;
 pub const MAX_GPU_PREVIEW_TEXTURES: usize = 16;
 pub const MAX_SELECTED_FOLDER_QUEUE: usize = 128;
 pub const MAX_BACKGROUND_QUEUE: usize = 256;
+
+/// Tunable controls for adaptive interaction-aware throttling.
+///
+/// While the user interacts (clicks, scrolls, changes folders, drags/resizes/minimizes/maximizes,
+/// or uses keyboard shortcuts), background thumbnail warming pauses immediately and per-frame GPU
+/// texture uploads drop sharply so the UI stays responsive. After `idle_resume_delay` with no
+/// interaction, background warming resumes smoothly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InteractionThrottleConfig {
+    /// Idle period after the most recent user interaction before resuming background caching.
+    pub idle_resume_delay: Duration,
+    /// Maximum background-warming workers allowed during active user interaction (`0` = paused).
+    pub paused_bg_workers: usize,
+    /// Maximum background-warming workers allowed during idle background caching (caps CPU usage
+    /// so OS window management and UI responsiveness are never starved).
+    pub idle_bg_workers: usize,
+    /// Maximum GPU texture uploads per frame while the user is actively interacting.
+    pub interactive_uploads_per_frame: usize,
+    /// Maximum GPU texture uploads per frame during settled/idle frames.
+    pub normal_uploads_per_frame: usize,
+    /// Duration to show the non-modal "Caching resumed" notice after resuming from pause.
+    pub resumed_notice_duration: Duration,
+}
+
+impl Default for InteractionThrottleConfig {
+    fn default() -> Self {
+        let cores = thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4);
+        // Keep background caching capped conservatively (1..=2 workers) so OS/DWM/UI and
+        // interactive disk I/O always have generous headroom during steady-state warming.
+        let idle_bg_workers = (cores / 3).clamp(1, 2);
+        Self {
+            idle_resume_delay: Duration::from_millis(750),
+            paused_bg_workers: 0,
+            idle_bg_workers,
+            interactive_uploads_per_frame: 2,
+            normal_uploads_per_frame: 12,
+            resumed_notice_duration: Duration::from_secs(3),
+        }
+    }
+}
+
+/// High-level non-modal status of background caching for the banner and footer UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CachingActivityState {
+    #[default]
+    Idle,
+    Active,
+    PausedForInteraction,
+    PausedManually,
+    ResumedNotice,
+}
+
+/// Lightweight telemetry snapshot for diagnostics and interactive-responsiveness verification.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CacheInstrumentation {
+    pub last_selection_to_thumb_ms: Option<f64>,
+    pub last_selection_to_preview_ms: Option<f64>,
+    pub interactive_queue_depth: usize,
+    pub bg_queue_depth: usize,
+    pub active_interactive_workers: usize,
+    pub active_bg_workers: usize,
+    pub total_completed_jobs: usize,
+    pub last_frame_uploads: usize,
+    pub total_uploads: usize,
+    pub stale_interactive_cancelled: usize,
+    pub stale_interactive_dropped: usize,
+    pub pause_count: usize,
+    pub resume_count: usize,
+}
 
 /// Scheduling priority for lazy thumbnail and preview generation.
 ///
@@ -50,6 +122,9 @@ pub struct WorkJob {
     /// When false (background warming), the worker builds & persists the disk artifact
     /// without returning pixel buffers for GPU upload.
     pub need_pixels: bool,
+    /// Optional selection epoch for active interactive requests so superseded selections
+    /// can be dropped without overwriting newer user selections (while keeping disk files).
+    pub request_epoch: Option<u64>,
 }
 
 struct WorkResult {
@@ -61,9 +136,11 @@ struct WorkResult {
     need_pixels: bool,
     newly_cached_thumb: bool,
     embedded_keywords: Option<Vec<String>>,
+    imported_people: Option<(Vec<String>, Vec<String>)>,
+    request_epoch: Option<u64>,
 }
 
-/// Bounded, deduplicated priority queue shared by the fixed worker pool.
+/// Bounded, deduplicated priority queue shared by a fixed worker pool.
 pub struct PriorityWorkQueue {
     visible: VecDeque<TextureKey>,
     selected_folder: VecDeque<TextureKey>,
@@ -71,6 +148,10 @@ pub struct PriorityWorkQueue {
     background: VecDeque<TextureKey>,
     jobs: HashMap<TextureKey, WorkJob>,
     in_flight: usize,
+    bg_in_flight: usize,
+    bg_paused: bool,
+    max_bg_in_flight: usize,
+    paused_bg_in_flight: usize,
     shutdown: bool,
 }
 
@@ -83,8 +164,23 @@ impl PriorityWorkQueue {
             background: VecDeque::new(),
             jobs: HashMap::new(),
             in_flight: 0,
+            bg_in_flight: 0,
+            bg_paused: false,
+            max_bg_in_flight: 4,
+            paused_bg_in_flight: 0,
             shutdown: false,
         }
+    }
+
+    pub fn set_background_throttle(
+        &mut self,
+        paused: bool,
+        paused_bg_limit: usize,
+        idle_bg_limit: usize,
+    ) {
+        self.bg_paused = paused;
+        self.paused_bg_in_flight = paused_bg_limit;
+        self.max_bg_in_flight = idle_bg_limit;
     }
 
     /// Enqueues a job or promotes an already-queued job to a higher priority.
@@ -94,6 +190,10 @@ impl PriorityWorkQueue {
             let mut changed = false;
             if job.need_pixels && !existing.need_pixels {
                 existing.need_pixels = true;
+                changed = true;
+            }
+            if job.request_epoch.is_some() && job.request_epoch != existing.request_epoch {
+                existing.request_epoch = job.request_epoch;
                 changed = true;
             }
             if job.priority < existing.priority {
@@ -128,11 +228,60 @@ impl PriorityWorkQueue {
         true
     }
 
+    /// Cancels queued (not yet in-flight) interactive `Preview` / `Original` requests or older
+    /// selection-epoch jobs for photos other than `newest_photo_key` so stale clicks never delay
+    /// or overwrite the user's newest selection. Never deletes disk cache files.
+    pub fn cancel_stale_interactive(&mut self, newest_photo_key: Option<&str>) -> Vec<TextureKey> {
+        let stale_keys: Vec<TextureKey> = self
+            .jobs
+            .iter()
+            .filter_map(|(k, job)| {
+                let is_different_photo = newest_photo_key
+                    .map(|nk| k.photo_key != nk)
+                    .unwrap_or(true);
+                let is_superseded = is_different_photo
+                    && (matches!(k.tier, ImageTier::Preview | ImageTier::Original)
+                        || job.request_epoch.is_some());
+                if is_superseded {
+                    Some(k.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for key in &stale_keys {
+            self.remove(key);
+        }
+        stale_keys
+    }
+
+    #[cfg(test)]
     pub fn pop_next(&mut self) -> Option<WorkJob> {
+        self.pop_next_for_pool(false)
+    }
+
+    /// Pops the highest-priority eligible job for a worker thread.
+    /// When `respect_bg_pause` is true (generation pool), `Visible` jobs are always eligible,
+    /// while non-`Visible` background work (`SelectedFolder`, `Nearby`, `Background`) respects
+    /// the adaptive pause / active-worker throttle limit so background caching yields CPU
+    /// immediately during user interaction.
+    pub fn pop_next_for_pool(&mut self, respect_bg_pause: bool) -> Option<WorkJob> {
+        if let Some(key) = self.visible.pop_front() {
+            return self.jobs.remove(&key);
+        }
+        if respect_bg_pause {
+            let allowed_bg = if self.bg_paused {
+                self.paused_bg_in_flight
+            } else {
+                self.max_bg_in_flight
+            };
+            if self.bg_in_flight >= allowed_bg {
+                return None;
+            }
+        }
         let key = self
-            .visible
+            .selected_folder
             .pop_front()
-            .or_else(|| self.selected_folder.pop_front())
             .or_else(|| self.nearby.pop_front())
             .or_else(|| self.background.pop_front())?;
         self.jobs.remove(&key)
@@ -341,11 +490,26 @@ pub struct CacheProgress {
     pub nearby_pending: usize,
     pub background_pending: usize,
     pub in_flight: usize,
+    /// Background-pool jobs already in flight when pause took effect (shown separately from paused queued count).
+    pub bg_in_flight: usize,
+    /// Already-running background jobs that completed while caching was paused (explained explicitly
+    /// without silently ticking down the frozen paused remaining count).
+    pub in_flight_finished_while_paused: usize,
     /// Unique library photos with a ready cached thumbnail (`completed + remaining_total + failed == library_photos`).
     pub completed: usize,
+    /// Non-disk / sample or explicitly skipped library photos (separate from failed files).
+    pub skipped: usize,
     /// Unique library photos whose thumbnail could not be decoded.
     pub failed: usize,
     pub disk_hits: usize,
+    /// Metadata-only header / `.picasa.ini` scans completed off-UI-thread (separate from thumbnail generation).
+    pub metadata_scans: usize,
+    /// True while background people/metadata backfill is actively scanning unbackfilled photos.
+    pub metadata_backfill_active: bool,
+    /// Remaining photos queued for header-only metadata backfill.
+    pub metadata_backfill_remaining: usize,
+    /// True when the user explicitly clicked "Pause Caching" (stays paused until resumed).
+    pub is_manually_paused: bool,
     /// Total uncached disk thumbnails remaining across the entire library (monotonic countdown).
     pub remaining_total: usize,
     /// Total uncached disk thumbnails remaining inside the currently selected folder & descendants.
@@ -358,6 +522,8 @@ pub struct CacheProgress {
     /// Estimated seconds remaining for active thumbnail caching (folder-scoped if a folder has
     /// uncached items, otherwise library-wide).
     pub eta_secs: Option<u64>,
+    /// Current adaptive interaction state (`Idle`, `Active`, `PausedForInteraction`, `ResumedNotice`).
+    pub activity_state: CachingActivityState,
     #[allow(dead_code)]
     pub source_decodes: usize,
     #[allow(dead_code)]
@@ -418,84 +584,174 @@ pub struct ImageCache {
     gen_burst_started: Option<Instant>,
     pub discovered_dims: HashMap<String, (u32, u32)>,
     pub discovered_embedded_keywords: Vec<(String, Vec<String>)>,
+    pub discovered_imported_people: Vec<(String, Vec<String>, Vec<String>)>,
     /// Lazy header-only cache of EXIF/XMP Date Taken strings keyed by photo key.
     date_taken_cache: HashMap<String, Option<String>>,
+    /// Dedicated non-blocking background channel for EXIF/XMP Date Taken header reads so
+    /// clicking an already-cached thumbnail NEVER performs synchronous file I/O on the UI thread.
+    meta_tx: Option<mpsc::Sender<(String, std::path::PathBuf)>>,
+    meta_rx: Option<Receiver<(String, Option<String>)>>,
+    /// Low-priority, interaction-pause-aware background backfill for migrated v3 -> v4 cache entries.
+    people_backfill_rx: Option<Receiver<Vec<(String, Vec<String>, Vec<String>)>>>,
+    people_backfill_pause: Arc<AtomicBool>,
+    people_backfill_cancel: Arc<AtomicBool>,
+    people_backfill_active: Arc<AtomicBool>,
+    people_backfill_remaining: Arc<AtomicUsize>,
+    metadata_scans_completed: Arc<AtomicUsize>,
+    repaint_ctx: Option<Context>,
+
+    // Adaptive interaction mode, explicit manual pause, & exclusive active-selection prioritization
+    throttle_config: InteractionThrottleConfig,
+    manual_pause: bool,
+    bg_paused: bool,
+    paused_with_remaining_work: bool,
+    /// Frozen `(remaining_total, remaining_selected, ready_total)` captured at pause entry so
+    /// already-running in-flight jobs finishing during a pause never silently tick down the
+    /// paused queued counter; cleared atomically when caching resumes.
+    paused_display_snapshot: Option<(usize, usize, usize)>,
+    in_flight_finished_while_paused: usize,
+    skipped_photos_count: usize,
+    last_interaction_at: Option<Instant>,
+    resumed_notice_until: Option<Instant>,
+    active_photo_key: Option<String>,
+    active_selection_epoch: u64,
+    active_selection_started_at: Option<Instant>,
+    instrumentation: CacheInstrumentation,
+    last_frame_drain_ms: f64,
+    last_frame_gpu_upload_ms: f64,
+    last_frame_upload_pixels: u64,
+    completed_waiting_upload: Arc<std::sync::atomic::AtomicUsize>,
 }
+
+#[cfg(windows)]
+fn lower_current_thread_priority() {
+    // Win32 `THREAD_PRIORITY_BELOW_NORMAL` (-1) ensures background thumbnail decodes always
+    // yield immediately to the UI thread, DWM window compositor, and interactive fast-lane workers.
+    extern "system" {
+        fn GetCurrentThread() -> isize;
+        fn SetThreadPriority(h_thread: isize, n_priority: i32) -> i32;
+    }
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), -1);
+    }
+}
+
+#[cfg(not(windows))]
+fn lower_current_thread_priority() {}
 
 fn spawn_worker_pool(
     count: usize,
     queue: &Arc<(Mutex<PriorityWorkQueue>, Condvar)>,
     disk_cache: &Arc<DiskCache>,
     res_tx: &mpsc::Sender<WorkResult>,
+    completed_waiting_upload: &Arc<std::sync::atomic::AtomicUsize>,
     repaint_ctx: Option<&Context>,
+    is_background_pool: bool,
 ) -> Vec<JoinHandle<()>> {
     let mut workers = Vec::with_capacity(count);
     for _ in 0..count {
         let q = Arc::clone(queue);
         let dc = Arc::clone(disk_cache);
         let tx = res_tx.clone();
+        let waiting_up = Arc::clone(completed_waiting_upload);
         let ctx_opt = repaint_ctx.cloned();
-        workers.push(thread::spawn(move || loop {
-            let job = {
-                let (lock, cvar) = &*q;
-                let mut guard = match lock.lock() {
-                    Ok(g) => g,
-                    Err(_) => break,
-                };
-                loop {
-                    if guard.shutdown {
-                        return;
-                    }
-                    if let Some(j) = guard.pop_next() {
-                        guard.in_flight += 1;
-                        break j;
-                    }
-                    guard = match cvar.wait(guard) {
-                        Ok(g) => g,
-                        Err(_) => return,
-                    };
-                }
-            };
-
-            let need_pixels = job.need_pixels;
-            let result = match dc.load_or_generate(
-                &job.photo,
-                job.key.tier,
-                job.key.rotation_steps,
-                need_pixels,
-            ) {
-                Ok(art) => WorkResult {
-                    key: job.key,
-                    folder_key: job.photo.folder_key,
-                    image: art.image,
-                    original_dims: art.original_dims,
-                    error: None,
-                    need_pixels,
-                    newly_cached_thumb: art.newly_cached_thumb,
-                    embedded_keywords: art.embedded_keywords,
-                },
-                Err(err) => WorkResult {
-                    key: job.key,
-                    folder_key: job.photo.folder_key,
-                    image: None,
-                    original_dims: None,
-                    error: Some(err.message().to_string()),
-                    need_pixels,
-                    newly_cached_thumb: false,
-                    embedded_keywords: None,
-                },
-            };
-
-            {
-                let (lock, _) = &*q;
-                if let Ok(mut guard) = lock.lock() {
-                    guard.in_flight = guard.in_flight.saturating_sub(1);
-                }
+        workers.push(thread::spawn(move || {
+            if is_background_pool {
+                lower_current_thread_priority();
             }
-            let _ = tx.send(result);
-            if need_pixels {
-                if let Some(ctx) = &ctx_opt {
-                    ctx.request_repaint();
+            loop {
+                let (job, counted_as_bg) = {
+                    let (lock, cvar) = &*q;
+                    let t_qlock = Instant::now();
+                    let mut guard = match lock.lock() {
+                        Ok(g) => g,
+                        Err(_) => break,
+                    };
+                    dc.contention
+                        .record_queue_lock_wait(!is_background_pool, t_qlock.elapsed());
+                    loop {
+                        if guard.shutdown {
+                            return;
+                        }
+                        if let Some(j) = guard.pop_next_for_pool(is_background_pool) {
+                            guard.in_flight += 1;
+                            let is_bg = is_background_pool && j.priority != LoadPriority::Visible;
+                            if is_bg {
+                                guard.bg_in_flight += 1;
+                            }
+                            break (j, is_bg);
+                        }
+                        guard = match cvar.wait(guard) {
+                            Ok(g) => g,
+                            Err(_) => return,
+                        };
+                    }
+                };
+
+                if is_background_pool {
+                    dc.contention.active_gen_workers.fetch_add(1, Ordering::Relaxed);
+                } else {
+                    dc.contention.active_fast_workers.fetch_add(1, Ordering::Relaxed);
+                }
+                let need_pixels = job.need_pixels;
+                let request_epoch = job.request_epoch;
+                let result = match dc.load_or_generate(
+                    &job.photo,
+                    job.key.tier,
+                    job.key.rotation_steps,
+                    need_pixels,
+                ) {
+                    Ok(art) => WorkResult {
+                        key: job.key,
+                        folder_key: job.photo.folder_key,
+                        image: art.image,
+                        original_dims: art.original_dims,
+                        error: None,
+                        need_pixels,
+                        newly_cached_thumb: art.newly_cached_thumb,
+                        embedded_keywords: art.embedded_keywords,
+                        imported_people: art.imported_people,
+                        request_epoch,
+                    },
+                    Err(err) => WorkResult {
+                        key: job.key,
+                        folder_key: job.photo.folder_key,
+                        image: None,
+                        original_dims: None,
+                        error: Some(err.message().to_string()),
+                        need_pixels,
+                        newly_cached_thumb: false,
+                        embedded_keywords: None,
+                        imported_people: None,
+                        request_epoch,
+                    },
+                };
+                if is_background_pool {
+                    dc.contention.active_gen_workers.fetch_sub(1, Ordering::Relaxed);
+                } else {
+                    dc.contention.active_fast_workers.fetch_sub(1, Ordering::Relaxed);
+                }
+
+                {
+                    let (lock, cvar) = &*q;
+                    if let Ok(mut guard) = lock.lock() {
+                        guard.in_flight = guard.in_flight.saturating_sub(1);
+                        if counted_as_bg {
+                            guard.bg_in_flight = guard.bg_in_flight.saturating_sub(1);
+                            if !guard.bg_paused {
+                                cvar.notify_one();
+                            }
+                        }
+                    }
+                }
+                if result.image.is_some() {
+                    waiting_up.fetch_add(1, Ordering::Relaxed);
+                }
+                let _ = tx.send(result);
+                if need_pixels {
+                    if let Some(ctx) = &ctx_opt {
+                        ctx.request_repaint();
+                    }
                 }
             }
         }));
@@ -510,14 +766,12 @@ impl ImageCache {
     }
 
     pub fn new_with_ctx(config: CacheConfig, repaint_ctx: Option<Context>) -> Self {
-        let cores = thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(4);
-        // Scale generation throughput across multi-core desktops (up to 8 threads) while
-        // always keeping >= 2 cores free for the UI thread and 2 fast-lane cache-hit workers.
-        let gen_workers = cores.saturating_sub(2).clamp(2, 8);
+        let throttle = InteractionThrottleConfig::default();
+        let gen_workers = throttle.idle_bg_workers.max(2);
         let fast_workers = 2;
-        Self::with_worker_pools(config, fast_workers, gen_workers, repaint_ctx)
+        let mut cache = Self::with_worker_pools(config, fast_workers, gen_workers, repaint_ctx);
+        cache.set_throttle_config(throttle);
+        cache
     }
 
     #[allow(dead_code)]
@@ -531,25 +785,55 @@ impl ImageCache {
         gen_worker_count: usize,
         repaint_ctx: Option<Context>,
     ) -> Self {
+        let throttle_config = InteractionThrottleConfig {
+            idle_bg_workers: gen_worker_count.max(1),
+            ..InteractionThrottleConfig::default()
+        };
         let disk_cache = Arc::new(DiskCache::new(config));
         let fast_queue = Arc::new((Mutex::new(PriorityWorkQueue::new()), Condvar::new()));
-        let queue = Arc::new((Mutex::new(PriorityWorkQueue::new()), Condvar::new()));
+        let mut bg_q = PriorityWorkQueue::new();
+        bg_q.set_background_throttle(
+            false,
+            throttle_config.paused_bg_workers,
+            throttle_config.idle_bg_workers,
+        );
+        let queue = Arc::new((Mutex::new(bg_q), Condvar::new()));
         let (res_tx, res_rx) = mpsc::channel::<WorkResult>();
+        let completed_waiting_upload = Arc::new(std::sync::atomic::AtomicUsize::new(0));
 
         let fast_workers = spawn_worker_pool(
             fast_worker_count,
             &fast_queue,
             &disk_cache,
             &res_tx,
+            &completed_waiting_upload,
             repaint_ctx.as_ref(),
+            false,
         );
         let workers = spawn_worker_pool(
             gen_worker_count,
             &queue,
             &disk_cache,
             &res_tx,
+            &completed_waiting_upload,
             repaint_ctx.as_ref(),
+            true,
         );
+
+        let (meta_tx, meta_req_rx) = mpsc::channel::<(String, std::path::PathBuf)>();
+        let (meta_res_tx, meta_rx) = mpsc::channel::<(String, Option<String>)>();
+        let meta_ctx = repaint_ctx.clone();
+        thread::spawn(move || {
+            while let Ok((key, path)) = meta_req_rx.recv() {
+                let dt = crate::embedded_keywords::extract_embedded_metadata(&path).date_taken;
+                if meta_res_tx.send((key, dt)).is_err() {
+                    break;
+                }
+                if let Some(ctx) = &meta_ctx {
+                    ctx.request_repaint();
+                }
+            }
+        });
 
         Self {
             disk_cache,
@@ -573,25 +857,384 @@ impl ImageCache {
             gen_burst_started: None,
             discovered_dims: HashMap::new(),
             discovered_embedded_keywords: Vec::new(),
+            discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
+            meta_tx: Some(meta_tx),
+            meta_rx: Some(meta_rx),
+            people_backfill_rx: None,
+            people_backfill_pause: Arc::new(AtomicBool::new(false)),
+            people_backfill_cancel: Arc::new(AtomicBool::new(false)),
+            people_backfill_active: Arc::new(AtomicBool::new(false)),
+            people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
+            metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
+            repaint_ctx,
+            throttle_config,
+            manual_pause: false,
+            bg_paused: false,
+            paused_with_remaining_work: false,
+            paused_display_snapshot: None,
+            in_flight_finished_while_paused: 0,
+            skipped_photos_count: 0,
+            last_interaction_at: None,
+            resumed_notice_until: None,
+            active_photo_key: None,
+            active_selection_epoch: 0,
+            active_selection_started_at: None,
+            instrumentation: CacheInstrumentation::default(),
+            last_frame_drain_ms: 0.0,
+            last_frame_gpu_upload_ms: 0.0,
+            last_frame_upload_pixels: 0,
+            completed_waiting_upload,
         }
+    }
+
+    pub fn has_cached_thumb_texture(&self, photo_key: &str) -> bool {
+        self.textures
+            .keys()
+            .any(|k| k.photo_key == photo_key && k.tier == ImageTier::Thumbnail)
+    }
+
+    pub fn contention(&self) -> &Arc<ContentionMetrics> {
+        &self.disk_cache.contention
+    }
+
+    pub fn last_poll_timings(&self) -> (f64, f64, usize, u64, usize) {
+        (
+            self.last_frame_drain_ms,
+            self.last_frame_gpu_upload_ms,
+            self.instrumentation.last_frame_uploads,
+            self.last_frame_upload_pixels,
+            self.completed_waiting_upload.load(Ordering::Relaxed),
+        )
+    }
+
+    pub fn diagnostics_snapshot(&self) -> CacheDiagnosticsSnapshot {
+        let fast_q = self.fast_queue.0.lock().map(|q| q.jobs.len()).unwrap_or(0);
+        let (bg_q, bg_in_flight_total, bg_only_in_flight) = self
+            .queue
+            .0
+            .lock()
+            .map(|q| (q.jobs.len(), q.in_flight, q.bg_in_flight))
+            .unwrap_or((0, 0, 0));
+        let fast_in_flight = self.fast_queue.0.lock().map(|q| q.in_flight).unwrap_or(0);
+        let state_str = match self.caching_activity_state() {
+            CachingActivityState::Idle => "Idle",
+            CachingActivityState::Active => "Active",
+            CachingActivityState::PausedManually => "Paused (Manual)",
+            CachingActivityState::PausedForInteraction => {
+                if self.throttle_config.paused_bg_workers == 0 {
+                    "Paused"
+                } else {
+                    "Throttled"
+                }
+            }
+            CachingActivityState::ResumedNotice => "Resumed",
+        };
+        let prog = self.progress();
+        CacheDiagnosticsSnapshot {
+            caching_state: state_str,
+            fast_queue_len: fast_q,
+            bg_queue_len: bg_q,
+            in_flight: fast_in_flight + bg_in_flight_total,
+            bg_in_flight: bg_only_in_flight,
+            in_flight_finished_while_paused: self.in_flight_finished_while_paused,
+            completed: prog.completed,
+            skipped: prog.skipped,
+            failed: prog.failed,
+            metadata_scans: prog.metadata_scans,
+            disk_hits: self.disk_cache.disk_hits.load(Ordering::Relaxed) as u64,
+            source_decodes: self.disk_cache.source_decodes.load(Ordering::Relaxed) as u64,
+            waiting_gpu_upload: self.completed_waiting_upload.load(Ordering::Relaxed),
+            last_frame_uploads: self.instrumentation.last_frame_uploads,
+            last_frame_upload_pixels: self.last_frame_upload_pixels,
+        }
+    }
+
+    /// Returns the current tunable interaction-throttling configuration.
+    #[allow(dead_code)]
+    pub fn throttle_config(&self) -> InteractionThrottleConfig {
+        self.throttle_config
+    }
+
+    /// Updates the tunable idle delay, worker concurrency cap, and per-frame upload budgets.
+    pub fn set_throttle_config(&mut self, cfg: InteractionThrottleConfig) {
+        self.throttle_config = cfg;
+        let effective_paused = self.is_background_paused();
+        let paused_limit = if self.manual_pause {
+            0
+        } else {
+            cfg.paused_bg_workers
+        };
+        if let Ok(mut q) = self.queue.0.lock() {
+            q.set_background_throttle(effective_paused, paused_limit, cfg.idle_bg_workers);
+        }
+    }
+
+    /// Returns true while background thumbnail warming is paused (either manually by the user
+    /// or temporarily for active user interaction).
+    pub fn is_background_paused(&self) -> bool {
+        self.manual_pause || self.bg_paused
+    }
+
+    /// Returns true if the user explicitly paused background caching via `Pause Caching`.
+    pub fn is_manually_paused(&self) -> bool {
+        self.manual_pause
+    }
+
+    /// Explicitly pauses or resumes background caching, warming, metadata backfill, and index flushes.
+    /// Manual pause remains active until `set_manual_pause(false)` is called (never auto-resumed).
+    pub fn set_manual_pause(&mut self, paused: bool) {
+        if paused {
+            if self.manual_pause {
+                return;
+            }
+            let was_effectively_paused = self.is_background_paused();
+            self.manual_pause = true;
+            self.resumed_notice_until = None;
+            if !was_effectively_paused {
+                self.paused_display_snapshot = Some((
+                    self.remaining_total,
+                    self.remaining_selected,
+                    self.ready_total,
+                ));
+                self.in_flight_finished_while_paused = 0;
+                self.instrumentation.pause_count += 1;
+            }
+            self.people_backfill_pause.store(true, Ordering::Relaxed);
+            self.disk_cache.set_index_flushes_paused(true);
+            if let Ok(mut q) = self.queue.0.lock() {
+                q.set_background_throttle(true, 0, self.throttle_config.idle_bg_workers);
+            }
+        } else {
+            if !self.manual_pause && !self.bg_paused {
+                return;
+            }
+            self.manual_pause = false;
+            self.bg_paused = false;
+            self.paused_display_snapshot = None;
+            self.in_flight_finished_while_paused = 0;
+            self.people_backfill_pause.store(false, Ordering::Relaxed);
+            self.disk_cache.set_index_flushes_paused(false);
+            self.instrumentation.resume_count += 1;
+            let has_work = self.remaining_total > 0
+                || self.has_queued_bg_work()
+                || self.people_backfill_active.load(Ordering::Relaxed);
+            if has_work {
+                self.resumed_notice_until =
+                    Some(Instant::now() + self.throttle_config.resumed_notice_duration);
+            }
+            self.paused_with_remaining_work = false;
+            if let Ok(mut q) = self.queue.0.lock() {
+                q.set_background_throttle(
+                    false,
+                    self.throttle_config.paused_bg_workers,
+                    self.throttle_config.idle_bg_workers,
+                );
+            }
+            self.queue.1.notify_all();
+        }
+    }
+
+    /// Returns how long until background caching will resume if currently paused for interaction.
+    /// Returns `None` when manually paused (manual pause waits for explicit user resume).
+    pub fn time_until_resume(&self, now: Instant) -> Option<Duration> {
+        if self.manual_pause || !self.bg_paused {
+            return None;
+        }
+        let last = self.last_interaction_at?;
+        let elapsed = now.saturating_duration_since(last);
+        if elapsed >= self.throttle_config.idle_resume_delay {
+            Some(Duration::ZERO)
+        } else {
+            Some(self.throttle_config.idle_resume_delay - elapsed)
+        }
+    }
+
+    /// Immediately pauses/throttles background thumbnail warming in response to user interaction
+    /// (clicks, scrolling, folder changes, viewer open/nav, drag/resize/minimize/maximize, keys).
+    /// Preserves all already-cached disk files and never cancels the active user request.
+    pub fn notify_user_interaction(&mut self, now: Instant) {
+        self.last_interaction_at = Some(now);
+        self.resumed_notice_until = None;
+        let has_bg_work = self.remaining_total > 0
+            || self.has_queued_bg_work()
+            || self.people_backfill_active.load(Ordering::Relaxed);
+        if has_bg_work {
+            self.paused_with_remaining_work = true;
+        }
+        if !self.bg_paused {
+            let was_effectively_paused = self.is_background_paused();
+            self.bg_paused = true;
+            if !was_effectively_paused {
+                self.paused_display_snapshot = Some((
+                    self.remaining_total,
+                    self.remaining_selected,
+                    self.ready_total,
+                ));
+                self.in_flight_finished_while_paused = 0;
+                self.instrumentation.pause_count += 1;
+            }
+            self.people_backfill_pause.store(true, Ordering::Relaxed);
+            self.disk_cache.set_index_flushes_paused(true);
+            let paused_limit = if self.manual_pause {
+                0
+            } else {
+                self.throttle_config.paused_bg_workers
+            };
+            if let Ok(mut q) = self.queue.0.lock() {
+                q.set_background_throttle(
+                    true,
+                    paused_limit,
+                    self.throttle_config.idle_bg_workers,
+                );
+            }
+        }
+    }
+
+    /// Advances the debounced idle timer and resumes background thumbnail warming once the user
+    /// has been idle for `throttle_config.idle_resume_delay` (unless manually paused).
+    /// Returns true if a state transition occurred (e.g. paused -> resumed).
+    pub fn update_interaction_state(&mut self, now: Instant) -> bool {
+        if self.manual_pause {
+            return false;
+        }
+        let mut transitioned = false;
+        if self.bg_paused {
+            let should_resume = self
+                .last_interaction_at
+                .map(|last| now.saturating_duration_since(last) >= self.throttle_config.idle_resume_delay)
+                .unwrap_or(true);
+            if should_resume {
+                self.bg_paused = false;
+                self.paused_display_snapshot = None;
+                self.in_flight_finished_while_paused = 0;
+                self.people_backfill_pause.store(false, Ordering::Relaxed);
+                self.disk_cache.set_index_flushes_paused(false);
+                self.instrumentation.resume_count += 1;
+                if self.paused_with_remaining_work
+                    && (self.remaining_total > 0
+                        || self.has_queued_bg_work()
+                        || self.people_backfill_active.load(Ordering::Relaxed))
+                {
+                    self.resumed_notice_until =
+                        Some(now + self.throttle_config.resumed_notice_duration);
+                }
+                self.paused_with_remaining_work = false;
+                if let Ok(mut q) = self.queue.0.lock() {
+                    q.set_background_throttle(
+                        false,
+                        self.throttle_config.paused_bg_workers,
+                        self.throttle_config.idle_bg_workers,
+                    );
+                }
+                self.queue.1.notify_all();
+                transitioned = true;
+            }
+        } else if let Some(until) = self.resumed_notice_until {
+            if now >= until {
+                self.resumed_notice_until = None;
+                transitioned = true;
+            }
+        }
+        transitioned
+    }
+
+    /// Updates the user's active focused/selected photo.
+    /// Supersedes and cancels any stale queued interactive Preview/Original requests for earlier
+    /// photos so the newest selection always receives exclusive fast-lane priority.
+    pub fn set_active_photo_focus(&mut self, photo_key: Option<&str>) {
+        let changed = self.active_photo_key.as_deref() != photo_key;
+        if !changed {
+            return;
+        }
+        self.active_photo_key = photo_key.map(|s| s.to_string());
+        self.active_selection_epoch = self.active_selection_epoch.wrapping_add(1);
+        self.active_selection_started_at = photo_key.map(|_| Instant::now());
+
+        let mut cancelled_total = 0usize;
+        for q_pair in [&self.fast_queue, &self.queue] {
+            let cancelled = if let Ok(mut q) = q_pair.0.lock() {
+                q.cancel_stale_interactive(photo_key)
+            } else {
+                Vec::new()
+            };
+            cancelled_total += cancelled.len();
+            for k in cancelled {
+                self.pending.remove(&k);
+            }
+        }
+        self.instrumentation.stale_interactive_cancelled += cancelled_total;
+    }
+
+    fn has_queued_bg_work(&self) -> bool {
+        self.queue
+            .0
+            .lock()
+            .map(|q| {
+                !q.selected_folder.is_empty()
+                    || !q.nearby.is_empty()
+                    || !q.background.is_empty()
+                    || q.bg_in_flight > 0
+            })
+            .unwrap_or(false)
+    }
+
+    pub fn caching_activity_state(&self) -> CachingActivityState {
+        let has_work = self.remaining_total > 0
+            || self.has_queued_bg_work()
+            || self.people_backfill_active.load(Ordering::Relaxed);
+        if self.manual_pause && has_work {
+            CachingActivityState::PausedManually
+        } else if self.bg_paused && has_work {
+            CachingActivityState::PausedForInteraction
+        } else if self.resumed_notice_until.is_some() && has_work {
+            CachingActivityState::ResumedNotice
+        } else if has_work {
+            CachingActivityState::Active
+        } else {
+            CachingActivityState::Idle
+        }
+    }
+
+    /// Returns current instrumentation counters (latency, queue depths, active workers, uploads).
+    #[allow(dead_code)]
+    pub fn instrumentation(&self) -> CacheInstrumentation {
+        let mut snap = self.instrumentation;
+        if let Ok(fq) = self.fast_queue.0.lock() {
+            snap.interactive_queue_depth =
+                fq.visible.len() + fq.selected_folder.len() + fq.nearby.len() + fq.background.len();
+            snap.active_interactive_workers = fq.in_flight;
+        }
+        if let Ok(gq) = self.queue.0.lock() {
+            snap.bg_queue_depth =
+                gq.visible.len() + gq.selected_folder.len() + gq.nearby.len() + gq.background.len();
+            snap.active_bg_workers = gq.in_flight;
+        }
+        snap
     }
 
     /// Returns the photo's EXIF/XMP Date Taken string, reading only the lightweight file header
     /// on demand on first inspection (never decoding image pixels) and caching the result.
+    /// Returns cached EXIF/XMP Date Taken for `photo` without EVER performing blocking file I/O
+    /// on the UI thread. On a cache miss, queues a lightweight asynchronous header-only read on a
+    /// background thread and returns `None` immediately so thumbnail selection stays instant.
     pub fn date_taken_for_photo(&mut self, photo: &PhotoItem) -> Option<&str> {
         if !self.date_taken_cache.contains_key(&photo.key) {
-            let parsed = match &photo.source {
-                crate::model::PhotoSource::Disk(path) => {
-                    crate::embedded_keywords::extract_embedded_metadata(path).date_taken
+            self.date_taken_cache.insert(photo.key.clone(), None);
+            if let crate::model::PhotoSource::Disk(path) = &photo.source {
+                if let Some(tx) = &self.meta_tx {
+                    let _ = tx.send((photo.key.clone(), path.clone()));
                 }
-                crate::model::PhotoSource::Sample { .. } => None,
-            };
-            self.date_taken_cache.insert(photo.key.clone(), parsed);
+            }
         }
         self.date_taken_cache
             .get(&photo.key)
             .and_then(|opt| opt.as_deref())
+    }
+
+    /// Zero-I/O read-only reference to the cached EXIF/XMP Date Taken map for optional date search.
+    pub fn date_taken_map(&self) -> &HashMap<String, Option<String>> {
+        &self.date_taken_cache
     }
 
     /// Returns read-only embedded keywords already stored in `library-index.json` for `photos`.
@@ -603,9 +1246,114 @@ impl ImageCache {
         std::mem::take(&mut self.discovered_embedded_keywords)
     }
 
+    /// Returns read-only imported people metadata already stored in `library-index.json` for `photos`.
+    pub fn indexed_imported_people(
+        &self,
+        photos: &[PhotoItem],
+    ) -> Vec<(String, Vec<String>, Vec<String>)> {
+        self.disk_cache.indexed_imported_people(photos)
+    }
+
+    pub fn take_discovered_imported_people(
+        &mut self,
+    ) -> Vec<(String, Vec<String>, Vec<String>)> {
+        std::mem::take(&mut self.discovered_imported_people)
+    }
+
+    /// Starts a single low-priority, interaction-pause-aware background pass to scan header-only
+    /// XMP people metadata and `.picasa.ini` `[Contacts2]` records for migrated v3 -> v4 cache
+    /// entries (`people_scanned == false`) without decoding pixels, regenerating thumbnails, or
+    /// performing candidate-list hashing on the UI thread.
+    pub fn start_people_backfill(&mut self, photos: &[PhotoItem]) {
+        self.people_backfill_cancel.store(true, Ordering::Relaxed);
+        self.people_backfill_rx = None;
+        self.people_backfill_active.store(false, Ordering::Relaxed);
+        self.people_backfill_remaining.store(0, Ordering::Relaxed);
+        if photos.is_empty() || self.disk_cache.cache_dir().is_none() {
+            return;
+        }
+
+        let photos_owned = photos.to_vec();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.people_backfill_cancel = Arc::clone(&cancel);
+        let pause = Arc::clone(&self.people_backfill_pause);
+        let active_flag = Arc::clone(&self.people_backfill_active);
+        let remaining_counter = Arc::clone(&self.people_backfill_remaining);
+        let meta_scans = Arc::clone(&self.metadata_scans_completed);
+        let dc = Arc::clone(&self.disk_cache);
+        let ctx_opt = self.repaint_ctx.clone();
+        let (tx, rx) = mpsc::channel::<Vec<(String, Vec<String>, Vec<String>)>>();
+        self.people_backfill_rx = Some(rx);
+
+        thread::spawn(move || {
+            lower_current_thread_priority();
+            let todo = dc.photos_needing_people_backfill(&photos_owned);
+            drop(photos_owned);
+            if todo.is_empty() || cancel.load(Ordering::Relaxed) {
+                active_flag.store(false, Ordering::Relaxed);
+                remaining_counter.store(0, Ordering::Relaxed);
+                return;
+            }
+            active_flag.store(true, Ordering::Relaxed);
+            remaining_counter.store(todo.len(), Ordering::Relaxed);
+            if let Some(ctx) = &ctx_opt {
+                ctx.request_repaint();
+            }
+
+            let mut batch: Vec<(String, Vec<String>, Vec<String>)> = Vec::with_capacity(32);
+            for photo in todo {
+                if cancel.load(Ordering::Relaxed) {
+                    active_flag.store(false, Ordering::Relaxed);
+                    remaining_counter.store(0, Ordering::Relaxed);
+                    return;
+                }
+                while pause.load(Ordering::Relaxed) {
+                    if cancel.load(Ordering::Relaxed) {
+                        active_flag.store(false, Ordering::Relaxed);
+                        remaining_counter.store(0, Ordering::Relaxed);
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(80));
+                }
+                let res = dc.backfill_people_for_photo(&photo);
+                meta_scans.fetch_add(1, Ordering::Relaxed);
+                let _ = remaining_counter.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+                    Some(v.saturating_sub(1))
+                });
+                if let Some((people, sources)) = res {
+                    batch.push((photo.key, people, sources));
+                    if batch.len() >= 32 {
+                        let send_batch = std::mem::take(&mut batch);
+                        if tx.send(send_batch).is_err() {
+                            active_flag.store(false, Ordering::Relaxed);
+                            remaining_counter.store(0, Ordering::Relaxed);
+                            return;
+                        }
+                        if let Some(ctx) = &ctx_opt {
+                            ctx.request_repaint();
+                        }
+                    }
+                }
+            }
+            if !batch.is_empty() {
+                let _ = tx.send(batch);
+            }
+            active_flag.store(false, Ordering::Relaxed);
+            remaining_counter.store(0, Ordering::Relaxed);
+            dc.flush_index_if_dirty();
+            if let Some(ctx) = &ctx_opt {
+                ctx.request_repaint();
+            }
+        });
+    }
+
     /// Rebuilds the precomputed photo index once (call when `photos` changes or cache is cleared)
     /// and updates `(ready_total, remaining_selected, remaining_total)` cleanly.
     pub fn recalculate_remaining(&mut self, photos: &[PhotoItem], selected_folder: Option<&str>) {
+        self.skipped_photos_count = photos
+            .iter()
+            .filter(|p| matches!(p.source, crate::model::PhotoSource::Sample { .. }))
+            .count();
         self.indexed_photos = self.disk_cache.build_fast_photo_index(photos);
         self.recalculate_remaining_for_folder(selected_folder);
     }
@@ -623,6 +1371,15 @@ impl ImageCache {
         self.ready_total = ready_tot;
         self.remaining_selected = rem_sel;
         self.remaining_total = rem_tot;
+        if self.is_background_paused() {
+            // Re-anchor paused snapshot to the newly selected folder's counts so the user sees
+            // the new folder's exact remaining count while keeping it frozen during the pause.
+            self.paused_display_snapshot = Some((
+                self.remaining_total,
+                self.remaining_selected,
+                self.ready_total,
+            ));
+        }
         if self.remaining_total == 0 {
             self.recent_thumb_completions.clear();
             self.gen_burst_started = None;
@@ -641,24 +1398,62 @@ impl ImageCache {
         self.pending.retain(|k, _| k.tier != ImageTier::Preview);
     }
 
-    /// Drains finished worker results and uploads visible/nearby images to GPU textures.
+    /// Drains finished worker results and uploads visible/nearby images to GPU textures using
+    /// an adaptive per-frame upload budget (sharply reduced during active user interaction so
+    /// clicks, drags, scrolls, and window controls stay responsive).
     /// Returns true if any state changed (so the UI should repaint).
     pub fn poll(&mut self, ctx: &Context) -> bool {
+        let poll_start = Instant::now();
+        let mut gpu_upload_dur = Duration::ZERO;
+        let mut upload_pixels_this_frame = 0u64;
         let mut updated = false;
-        // Allow an entire viewport of cached thumbnails (up to 48 GPU uploads) per frame,
-        // without letting lightweight background disk-warming completions burn the upload budget.
+        if let Some(rx) = &self.meta_rx {
+            while let Ok((photo_key, date_taken)) = rx.try_recv() {
+                self.date_taken_cache.insert(photo_key, date_taken);
+                updated = true;
+            }
+        }
+        if let Some(rx) = &self.people_backfill_rx {
+            let mut drained_batches = 0usize;
+            while drained_batches < 4 {
+                match rx.try_recv() {
+                    Ok(batch) => {
+                        if !batch.is_empty() {
+                            self.discovered_imported_people.extend(batch);
+                            updated = true;
+                        }
+                        drained_batches += 1;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        self.people_backfill_rx = None;
+                        break;
+                    }
+                }
+            }
+        }
+        let max_uploads = if self.is_background_paused() {
+            self.throttle_config.interactive_uploads_per_frame.max(1)
+        } else {
+            self.throttle_config.normal_uploads_per_frame.max(1)
+        };
         let mut uploads_this_frame = 0usize;
         let mut processed_this_frame = 0usize;
-        const MAX_UPLOADS_PER_FRAME: usize = 48;
-        const MAX_RESULTS_PER_FRAME: usize = 512;
+        const MAX_RESULTS_PER_FRAME: usize = 256;
 
-        while uploads_this_frame < MAX_UPLOADS_PER_FRAME
-            && processed_this_frame < MAX_RESULTS_PER_FRAME
-        {
+        while uploads_this_frame < max_uploads && processed_this_frame < MAX_RESULTS_PER_FRAME {
             let Ok(res) = self.res_rx.try_recv() else {
                 break;
             };
+            if res.image.is_some() {
+                let _ = self.completed_waiting_upload.try_update(
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                    |v| Some(v.saturating_sub(1)),
+                );
+            }
             processed_this_frame += 1;
+            self.instrumentation.total_completed_jobs += 1;
             updated = true;
 
             self.pending.remove(&res.key);
@@ -669,6 +1464,12 @@ impl ImageCache {
                 if !kw.is_empty() {
                     self.discovered_embedded_keywords
                         .push((res.key.photo_key.clone(), kw));
+                }
+            }
+            if let Some((people, sources)) = res.imported_people {
+                if !people.is_empty() {
+                    self.discovered_imported_people
+                        .push((res.key.photo_key.clone(), people, sources));
                 }
             }
 
@@ -700,11 +1501,47 @@ impl ImageCache {
                             self.remaining_selected = self.remaining_selected.saturating_sub(1);
                         }
                     }
+                    if self.is_background_paused() {
+                        // Already-running in-flight job finished during pause: keep valid disk work
+                        // internally, track it explicitly, and keep paused display counters frozen
+                        // until resume updates all totals atomically.
+                        self.in_flight_finished_while_paused += 1;
+                    }
                 }
-                if res.need_pixels {
+                // Drop stale GPU uploads from superseded interactive preview/original selections
+                // (their persisted disk cache files remain completely valid on disk).
+                let is_stale_interactive = res
+                    .request_epoch
+                    .map(|ep| ep < self.active_selection_epoch)
+                    .unwrap_or(false)
+                    && res.key.tier != ImageTier::Thumbnail;
+                if is_stale_interactive {
+                    self.instrumentation.stale_interactive_dropped += 1;
+                } else if res.need_pixels {
                     if let Some(color_img) = res.image {
                         uploads_this_frame += 1;
+                        self.instrumentation.total_uploads += 1;
                         self.lru_clock += 1;
+                        let is_active_photo = self
+                            .active_photo_key
+                            .as_deref()
+                            .map(|ak| ak == res.key.photo_key)
+                            .unwrap_or(false);
+                        if is_active_photo {
+                            if let Some(started) = self.active_selection_started_at {
+                                let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+                                match res.key.tier {
+                                    ImageTier::Thumbnail => {
+                                        self.instrumentation.last_selection_to_thumb_ms =
+                                            Some(elapsed_ms);
+                                    }
+                                    ImageTier::Preview | ImageTier::Original => {
+                                        self.instrumentation.last_selection_to_preview_ms =
+                                            Some(elapsed_ms);
+                                    }
+                                }
+                            }
+                        }
                         let tex_name = format!(
                             "piccraft:{}:{}:{}:{}",
                             res.key.photo_key,
@@ -712,7 +1549,11 @@ impl ImageCache {
                             res.key.max_edge,
                             res.key.rotation_steps
                         );
+                        upload_pixels_this_frame +=
+                            (color_img.size[0] as u64) * (color_img.size[1] as u64);
+                        let t_up = Instant::now();
                         let handle = ctx.load_texture(tex_name, color_img, TextureOptions::LINEAR);
+                        gpu_upload_dur += t_up.elapsed();
                         self.textures.insert(
                             res.key,
                             CachedTexture {
@@ -725,6 +1566,12 @@ impl ImageCache {
                 }
             }
         }
+        self.instrumentation.last_frame_uploads = uploads_this_frame;
+        let total_poll_dur = poll_start.elapsed();
+        self.last_frame_gpu_upload_ms = gpu_upload_dur.as_secs_f64() * 1000.0;
+        self.last_frame_drain_ms =
+            total_poll_dur.saturating_sub(gpu_upload_dur).as_secs_f64() * 1000.0;
+        self.last_frame_upload_pixels = upload_pixels_this_frame;
 
         // Prune throughput window so idle pauses drop off cleanly.
         const RATE_WINDOW: Duration = Duration::from_secs(10);
@@ -751,14 +1598,28 @@ impl ImageCache {
             .lock()
             .map(|q| q.counts())
             .unwrap_or((0, 0, 0, 0, 0));
-        let (g_vis, g_sel, g_near, g_bg, g_in_flight) = self
+        let (g_vis, g_sel, g_near, g_bg, g_in_flight, bg_only_in_flight) = self
             .queue
             .0
             .lock()
-            .map(|q| q.counts())
-            .unwrap_or((0, 0, 0, 0, 0));
+            .map(|q| {
+                let (v, s, n, b, inf) = q.counts();
+                (v, s, n, b, inf, q.bg_in_flight)
+            })
+            .unwrap_or((0, 0, 0, 0, 0, 0));
 
-        let (thumbs_per_sec, eta_secs) = self.compute_rate_and_eta();
+        let (thumbs_per_sec, eta_secs) = if self.is_background_paused() {
+            (None, None)
+        } else {
+            self.compute_rate_and_eta()
+        };
+
+        let (disp_rem_total, disp_rem_selected, disp_ready) = if self.is_background_paused() {
+            self.paused_display_snapshot
+                .unwrap_or((self.remaining_total, self.remaining_selected, self.ready_total))
+        } else {
+            (self.remaining_total, self.remaining_selected, self.ready_total)
+        };
 
         CacheProgress {
             visible_pending: f_vis + g_vis,
@@ -766,14 +1627,22 @@ impl ImageCache {
             nearby_pending: f_near + g_near,
             background_pending: f_bg + g_bg,
             in_flight: f_in_flight + g_in_flight,
-            completed: self.ready_total,
+            bg_in_flight: bg_only_in_flight,
+            in_flight_finished_while_paused: self.in_flight_finished_while_paused,
+            completed: disp_ready,
+            skipped: self.skipped_photos_count,
             failed: self.failed_thumb_photos.len(),
             disk_hits: self.disk_cache.disk_hits.load(Ordering::Relaxed),
-            remaining_total: self.remaining_total,
-            remaining_selected: self.remaining_selected,
+            metadata_scans: self.metadata_scans_completed.load(Ordering::Relaxed),
+            metadata_backfill_active: self.people_backfill_active.load(Ordering::Relaxed),
+            metadata_backfill_remaining: self.people_backfill_remaining.load(Ordering::Relaxed),
+            is_manually_paused: self.manual_pause,
+            remaining_total: disp_rem_total,
+            remaining_selected: disp_rem_selected,
             disk_cache_bytes: self.disk_cache.persistent_disk_bytes(),
             thumbs_per_sec,
             eta_secs,
+            activity_state: self.caching_activity_state(),
             source_decodes: self.disk_cache.source_decodes.load(Ordering::Relaxed),
             original_tier_loads: self.disk_cache.original_tier_loads.load(Ordering::Relaxed),
         }
@@ -861,7 +1730,9 @@ impl ImageCache {
     }
 
     pub fn is_loading(&self) -> bool {
-        self.progress().is_busy() || !self.pending.is_empty()
+        self.progress().is_busy()
+            || !self.pending.is_empty()
+            || self.people_backfill_active.load(Ordering::Relaxed)
     }
 
     pub fn clear_memory_only(&mut self) {
@@ -879,9 +1750,33 @@ impl ImageCache {
     }
 
     pub fn clear_all(&mut self) {
+        self.people_backfill_cancel.store(true, Ordering::Relaxed);
+        self.people_backfill_active.store(false, Ordering::Relaxed);
+        self.people_backfill_remaining.store(0, Ordering::Relaxed);
+        self.people_backfill_rx = None;
         self.clear_memory_only();
         self.disk_cache.clear_disk_cache();
         self.ready_total = 0;
+    }
+
+    /// Returns the active persistent cache directory path, if disk caching is enabled.
+    pub fn cache_dir(&self) -> Option<std::path::PathBuf> {
+        self.disk_cache.cache_dir()
+    }
+
+    /// Returns a cloned snapshot of `DiskCacheIndex` for Cache Maintenance statistics/verify.
+    pub fn index_snapshot(&self) -> crate::disk_cache::DiskCacheIndex {
+        self.disk_cache.index_snapshot()
+    }
+
+    /// Flushes `library-index.json` to disk immediately (used before cache backup / verification).
+    pub fn flush_index_now(&self) {
+        self.disk_cache.flush_index();
+    }
+
+    /// Updates tracked persistent cache bytes after safe orphan file deletion.
+    pub fn subtract_disk_bytes(&self, removed_bytes: u64) {
+        self.disk_cache.subtract_disk_bytes(removed_bytes);
     }
 
     /// Invalidates both in-memory GPU textures and persisted disk thumbnails/previews ONLY
@@ -959,10 +1854,16 @@ impl ImageCache {
 
         if should_enqueue {
             let photo_desc = PhotoDescriptor::from_item(photo);
-            // Route interactive Viewer Previews/Originals AND cached disk hits to the dedicated
-            // interactive fast lane so opening a photo never waits behind busy background workers.
+            let is_active_focus = self
+                .active_photo_key
+                .as_deref()
+                .map(|ak| ak == photo.key)
+                .unwrap_or(false);
+            // Route active Viewer Previews/Originals, the user's active selected photo (even if
+            // uncached!), and cached disk hits directly into the dedicated interactive fast lane
+            // so user actions NEVER wait behind background thumbnail generation.
             let is_viewer_hero = priority == LoadPriority::Visible
-                && matches!(tier, ImageTier::Preview | ImageTier::Original);
+                && (matches!(tier, ImageTier::Preview | ImageTier::Original) || is_active_focus);
             let use_fast_lane = is_viewer_hero
                 || self.disk_cache.is_likely_disk_hit(&photo_desc, tier)
                 || matches!(photo.source, crate::model::PhotoSource::Sample { .. });
@@ -977,11 +1878,17 @@ impl ImageCache {
                 }
             }
             self.pending.insert(key.clone(), priority);
+            let request_epoch = if is_viewer_hero {
+                Some(self.active_selection_epoch)
+            } else {
+                None
+            };
             let job = WorkJob {
                 key,
                 photo: photo_desc,
                 priority,
                 need_pixels: true,
+                request_epoch,
             };
             let (lock, cvar) = &**target_q;
             if let Ok(mut q) = lock.lock() {
@@ -1002,9 +1909,21 @@ impl ImageCache {
             return;
         }
         let need_pixels = matches!(priority, LoadPriority::Visible | LoadPriority::Nearby);
-        let photo_desc = PhotoDescriptor::from_item(photo);
-        if !need_pixels && self.disk_cache.has_cached_artifact(&photo_desc, tier) {
+        if !need_pixels && self.is_background_paused() {
             return;
+        }
+        let photo_desc = PhotoDescriptor::from_item(photo);
+        // For background Thumbnail warming, use the O(1) in-memory disk-hit index instead of
+        // calling synchronous NTFS `is_file()` syscalls on the UI thread!
+        if !need_pixels {
+            let already_cached = if tier == ImageTier::Thumbnail {
+                self.disk_cache.is_likely_disk_hit(&photo_desc, tier)
+            } else {
+                self.disk_cache.has_cached_artifact(&photo_desc, tier)
+            };
+            if already_cached {
+                return;
+            }
         }
         let was_pending = self.pending.contains_key(&key);
         if let Some(&existing_prio) = self.pending.get(&key) {
@@ -1032,6 +1951,7 @@ impl ImageCache {
             photo: photo_desc,
             priority,
             need_pixels,
+            request_epoch: None,
         };
         let (lock, cvar) = &**target_q;
         if let Ok(mut q) = lock.lock() {
@@ -1078,22 +1998,27 @@ impl ImageCache {
         if photos.is_empty() || self.disk_cache.cache_dir().is_none() {
             return false;
         }
+        // Adaptive interaction mode & explicit manual pause: immediately stop scheduling ANY
+        // new background-warming jobs while paused.
+        if self.is_background_paused() {
+            return false;
+        }
         let prog = self.progress();
         if prog.visible_pending > 0 {
             return true;
         }
 
         // Phase 1: Selected folder (including true descendants) prioritized ahead of Background.
-        // Keep all generation workers fed (watermark 64, batch 32) while staying strictly bounded.
+        // Keep a tight, bounded watermark (24 queued, max 16 per tick) so pausing is instantaneous.
         if let Some(sel) = selected_folder {
             if *selected_cursor < photos.len() {
-                if prog.selected_folder_pending >= 64 {
+                if prog.selected_folder_pending >= 24 {
                     return true;
                 }
                 let sel_canon = canonical_folder_key(sel);
                 let mut enqueued = 0usize;
                 let mut stat_checks = 0usize;
-                while enqueued < 32 && stat_checks < 256 && *selected_cursor < photos.len() {
+                while enqueued < 16 && stat_checks < 256 && *selected_cursor < photos.len() {
                     let idx = *selected_cursor;
                     let photo = &photos[idx];
                     *selected_cursor += 1;
@@ -1125,7 +2050,7 @@ impl ImageCache {
         // the selected folder's thumbnails have finished queuing).
         if prog.nearby_pending > 0
             || prog.selected_folder_pending > 0
-            || prog.background_pending >= 64
+            || prog.background_pending >= 24
         {
             return true;
         }
@@ -1136,7 +2061,7 @@ impl ImageCache {
 
         let mut enqueued = 0usize;
         let mut stat_checks = 0usize;
-        while enqueued < 32 && stat_checks < 256 && *library_cursor < photos.len() {
+        while enqueued < 16 && stat_checks < 256 && *library_cursor < photos.len() {
             let photo = &photos[*library_cursor];
             *library_cursor += 1;
 
@@ -1199,6 +2124,7 @@ fn evict_tier_lru(
 
 impl Drop for ImageCache {
     fn drop(&mut self) {
+        self.people_backfill_cancel.store(true, Ordering::Relaxed);
         for q_pair in [&self.fast_queue, &self.queue] {
             let (lock, cvar) = &**q_pair;
             if let Ok(mut q) = lock.lock() {
@@ -1251,6 +2177,7 @@ mod tests {
             photo,
             priority: prio,
             need_pixels,
+            request_epoch: None,
         }
     }
 
@@ -1319,7 +2246,34 @@ mod tests {
             gen_burst_started: None,
             discovered_dims: HashMap::new(),
             discovered_embedded_keywords: Vec::new(),
+            discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
+            meta_tx: None,
+            meta_rx: None,
+            people_backfill_rx: None,
+            people_backfill_pause: Arc::new(AtomicBool::new(false)),
+            people_backfill_cancel: Arc::new(AtomicBool::new(false)),
+            people_backfill_active: Arc::new(AtomicBool::new(false)),
+            people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
+            metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
+            repaint_ctx: None,
+            throttle_config: InteractionThrottleConfig::default(),
+            manual_pause: false,
+            bg_paused: false,
+            paused_with_remaining_work: false,
+            paused_display_snapshot: None,
+            in_flight_finished_while_paused: 0,
+            skipped_photos_count: 0,
+            last_interaction_at: None,
+            resumed_notice_until: None,
+            active_photo_key: None,
+            active_selection_epoch: 0,
+            active_selection_started_at: None,
+            instrumentation: CacheInstrumentation::default(),
+            last_frame_drain_ms: 0.0,
+            last_frame_gpu_upload_ms: 0.0,
+            last_frame_upload_pixels: 0,
+            completed_waiting_upload: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         };
         (cache, dir)
     }
@@ -1569,7 +2523,7 @@ mod tests {
         assert!(more, "must signal more warming work remains");
         let prog = cache.progress();
         assert_eq!(
-            prog.selected_folder_pending, 32,
+            prog.selected_folder_pending, 16,
             "first tick must skip past 2,000 unrelated items and immediately enqueue TargetFolder batch"
         );
         assert_eq!(prog.background_pending, 0);
@@ -1799,5 +2753,613 @@ mod tests {
 
         drop(cache);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn interaction_mode_pauses_background_warming_and_resumes_after_idle_delay() {
+        let (mut cache, dir) = paused_cache_with_dir("interact_pause");
+        let mut cfg = InteractionThrottleConfig::default();
+        cfg.idle_resume_delay = Duration::from_millis(200);
+        cfg.paused_bg_workers = 0;
+        cfg.resumed_notice_duration = Duration::from_secs(2);
+        cache.set_throttle_config(cfg);
+
+        // Create real disk photos and pre-cache one of them to verify existing cache files stay intact.
+        let mut photos = Vec::new();
+        for i in 0..8 {
+            let p = dir.join(format!("img_{}.png", i));
+            image::RgbaImage::from_pixel(64, 48, image::Rgba([40 + i as u8 * 10, 90, 140, 255]))
+                .save(&p)
+                .unwrap();
+            photos.push(PhotoItem {
+                key: p.to_string_lossy().to_string(),
+                source: PhotoSource::Disk(p.clone()),
+                filename: format!("img_{}.png", i),
+                folder_key: dir.to_string_lossy().to_string(),
+                folder_name: "interact_pause".into(),
+                file_size: std::fs::metadata(&p).unwrap().len(),
+                modified_secs: 1_733_000_000,
+                format_label: "PNG".into(),
+                dimensions: Some((64, 48)),
+            });
+        }
+        // Pre-cache photo 0 on disk and verify its cached artifact exists.
+        let desc0 = PhotoDescriptor::from_item(&photos[0]);
+        cache
+            .disk_cache
+            .load_or_generate(&desc0, ImageTier::Thumbnail, 0, false)
+            .unwrap();
+        let (_, thumb0_path, _) = cache
+            .disk_cache
+            .artifact_path_for(&desc0, ImageTier::Thumbnail)
+            .unwrap();
+        assert!(thumb0_path.is_file());
+        cache.recalculate_remaining(&photos, None);
+        assert_eq!(cache.progress().remaining_total, 7);
+
+        let mut sel_cur = 0;
+        let mut bg_cur = 0;
+        // Before interaction, background warming schedules jobs normally.
+        assert!(cache.trickle_background_thumbnails_fast(
+            &photos,
+            &[],
+            None,
+            &mut sel_cur,
+            &mut bg_cur
+        ));
+        let queued_before = cache.queue.0.lock().unwrap().counts().3;
+        assert!(queued_before > 0);
+
+        // User interacts -> immediately pauses background workers & stops new warming!
+        let t0 = Instant::now();
+        cache.notify_user_interaction(t0);
+        assert!(cache.is_background_paused());
+        assert_eq!(
+            cache.caching_activity_state(),
+            CachingActivityState::PausedForInteraction
+        );
+        // Background pool must NOT pop background jobs while paused.
+        assert!(
+            cache
+                .queue
+                .0
+                .lock()
+                .unwrap()
+                .pop_next_for_pool(true)
+                .is_none(),
+            "background pool must yield immediately while paused for interaction"
+        );
+        // Visible job STILL pops even while background warming is paused!
+        cache
+            .queue
+            .0
+            .lock()
+            .unwrap()
+            .enqueue(dummy_job("vis_override.jpg", LoadPriority::Visible, true));
+        assert!(
+            cache
+                .queue
+                .0
+                .lock()
+                .unwrap()
+                .pop_next_for_pool(true)
+                .is_some(),
+            "visible requests must never be blocked by background pause"
+        );
+        // Trickle warming must schedule 0 new jobs while paused.
+        let bg_cur_before = bg_cur;
+        assert!(!cache.trickle_background_thumbnails_fast(
+            &photos,
+            &[],
+            None,
+            &mut sel_cur,
+            &mut bg_cur
+        ));
+        assert_eq!(bg_cur, bg_cur_before);
+
+        // Still paused before idle_resume_delay elapses.
+        assert!(!cache.update_interaction_state(t0 + Duration::from_millis(100)));
+        assert!(cache.is_background_paused());
+
+        // After idle_resume_delay, resumes automatically and surfaces ResumedNotice!
+        assert!(cache.update_interaction_state(t0 + Duration::from_millis(250)));
+        assert!(!cache.is_background_paused());
+        assert_eq!(
+            cache.caching_activity_state(),
+            CachingActivityState::ResumedNotice
+        );
+        assert!(
+            cache
+                .queue
+                .0
+                .lock()
+                .unwrap()
+                .pop_next_for_pool(true)
+                .is_some(),
+            "background pool must resume popping queued jobs once idle"
+        );
+        // Previously cached disk artifact must remain completely intact.
+        assert!(thumb0_path.is_file());
+        assert_eq!(cache.instrumentation().pause_count, 1);
+        assert_eq!(cache.instrumentation().resume_count, 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn active_selection_bypasses_background_work_and_cancels_stale_requests() {
+        let dir = std::env::temp_dir().join(format!("piccraft_active_sel_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cache_dir = dir.join("cache");
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let make_real_photo = |name: &str, rgb: [u8; 4]| {
+            let p = dir.join(name);
+            image::RgbaImage::from_pixel(240, 180, image::Rgba(rgb))
+                .save(&p)
+                .unwrap();
+            PhotoItem {
+                key: p.to_string_lossy().to_string(),
+                source: PhotoSource::Disk(p.clone()),
+                filename: name.to_string(),
+                folder_key: dir.to_string_lossy().to_string(),
+                folder_name: "active_sel".into(),
+                file_size: std::fs::metadata(&p).unwrap().len(),
+                modified_secs: 1_733_000_000,
+                format_label: "PNG".into(),
+                dimensions: Some((240, 180)),
+            }
+        };
+
+        let photo_a = make_real_photo("a.png", [200, 60, 60, 255]);
+        let photo_b = make_real_photo("b.png", [60, 200, 60, 255]);
+
+        // 1. Deterministic stale cancellation check with 0 fast workers first.
+        let (mut paused_cache, pdir) = paused_cache_with_dir("stale_cancel");
+        paused_cache.set_active_photo_focus(Some(&photo_a.key));
+        let _ = paused_cache.request_photo(&photo_a, ImageTier::Preview, 0, LoadPriority::Visible);
+        assert_eq!(paused_cache.instrumentation().interactive_queue_depth, 1);
+
+        // User switches selection to photo B before photo A started -> photo A is cancelled!
+        paused_cache.set_active_photo_focus(Some(&photo_b.key));
+        assert_eq!(paused_cache.instrumentation().stale_interactive_cancelled, 1);
+        assert_eq!(paused_cache.instrumentation().interactive_queue_depth, 0);
+
+        let _ = paused_cache.request_photo(&photo_b, ImageTier::Preview, 0, LoadPriority::Visible);
+        assert_eq!(paused_cache.instrumentation().interactive_queue_depth, 1);
+        let _ = std::fs::remove_dir_all(&pdir);
+
+        // 2. End-to-end latency check: active selected uncached thumbnail AND preview complete
+        //    on the exclusive fast lane even when 0 background workers are running!
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir),
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: crate::disk_cache::MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: crate::disk_cache::MAX_SAFE_DECODE_BYTES,
+        };
+        let mut live_cache = ImageCache::with_worker_pools(cfg, 2, 0, None);
+        live_cache.notify_user_interaction(Instant::now());
+        live_cache.set_active_photo_focus(Some(&photo_b.key));
+
+        let started = Instant::now();
+        let _ = live_cache.request_photo(&photo_b, ImageTier::Thumbnail, 0, LoadPriority::Visible);
+        let _ = live_cache.request_photo(&photo_b, ImageTier::Preview, 0, LoadPriority::Visible);
+        assert_eq!(
+            live_cache.instrumentation().bg_queue_depth,
+            0,
+            "active selected thumbnail and viewer preview must bypass the background queue"
+        );
+
+        let mut got_thumb = false;
+        let mut got_preview = false;
+        while !(got_thumb && got_preview) {
+            let res = live_cache
+                .res_rx
+                .recv_timeout(Duration::from_secs(2))
+                .expect("active selection must complete promptly on interactive lane");
+            assert!(res.error.is_none());
+            assert_eq!(res.key.photo_key, photo_b.key);
+            if res.key.tier == ImageTier::Thumbnail {
+                got_thumb = true;
+            } else if res.key.tier == ImageTier::Preview {
+                got_preview = true;
+            }
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "active thumbnail and viewer preview must complete within interactive target"
+        );
+
+        drop(live_cache);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stale_in_flight_preview_and_upload_budget_respect_interaction_mode() {
+        let dir = std::env::temp_dir().join(format!("piccraft_upload_cap_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let disk_cache = Arc::new(DiskCache::new(CacheConfig::in_memory_only(2048)));
+        let fast_queue = Arc::new((Mutex::new(PriorityWorkQueue::new()), Condvar::new()));
+        let queue = Arc::new((Mutex::new(PriorityWorkQueue::new()), Condvar::new()));
+        let (tx, res_rx) = mpsc::channel();
+        let mut cfg = InteractionThrottleConfig::default();
+        cfg.interactive_uploads_per_frame = 2;
+        cfg.normal_uploads_per_frame = 10;
+
+        let mut cache = ImageCache {
+            disk_cache,
+            fast_queue,
+            fast_workers: Vec::new(),
+            queue,
+            workers: Vec::new(),
+            res_rx,
+            textures: HashMap::new(),
+            failed: HashMap::new(),
+            failed_thumb_photos: HashSet::new(),
+            pending: HashMap::new(),
+            lru_clock: 0,
+            ready_total: 0,
+            remaining_total: 0,
+            remaining_selected: 0,
+            active_selected_folder: None,
+            active_selected_folder_canon: None,
+            indexed_photos: Vec::new(),
+            recent_thumb_completions: VecDeque::new(),
+            gen_burst_started: None,
+            discovered_dims: HashMap::new(),
+            discovered_embedded_keywords: Vec::new(),
+            discovered_imported_people: Vec::new(),
+            date_taken_cache: HashMap::new(),
+            meta_tx: None,
+            meta_rx: None,
+            people_backfill_rx: None,
+            people_backfill_pause: Arc::new(AtomicBool::new(false)),
+            people_backfill_cancel: Arc::new(AtomicBool::new(false)),
+            people_backfill_active: Arc::new(AtomicBool::new(false)),
+            people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
+            metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
+            repaint_ctx: None,
+            throttle_config: cfg,
+            manual_pause: false,
+            bg_paused: false,
+            paused_with_remaining_work: false,
+            paused_display_snapshot: None,
+            in_flight_finished_while_paused: 0,
+            skipped_photos_count: 0,
+            last_interaction_at: None,
+            resumed_notice_until: None,
+            active_photo_key: None,
+            active_selection_epoch: 0,
+            active_selection_started_at: None,
+            instrumentation: CacheInstrumentation::default(),
+            last_frame_drain_ms: 0.0,
+            last_frame_gpu_upload_ms: 0.0,
+            last_frame_upload_pixels: 0,
+            completed_waiting_upload: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        };
+
+        // Select photo A (epoch 1), then switch to photo B (epoch 2).
+        cache.set_active_photo_focus(Some("photo_a.jpg"));
+        let stale_epoch = cache.active_selection_epoch;
+        cache.set_active_photo_focus(Some("photo_b.jpg"));
+        let current_epoch = cache.active_selection_epoch;
+        cache.notify_user_interaction(Instant::now());
+
+        // Inject 1 stale preview result from epoch 1 + 5 normal thumbnail results.
+        let dummy_img = || ColorImage::new([4, 4], egui::Color32::WHITE);
+        let _ = tx.send(WorkResult {
+            key: TextureKey {
+                photo_key: "photo_a.jpg".into(),
+                file_size: 100,
+                modified_secs: 1000,
+                tier: ImageTier::Preview,
+                max_edge: 2048,
+                rotation_steps: 0,
+            },
+            folder_key: "folder".into(),
+            image: Some(dummy_img()),
+            original_dims: Some((4, 4)),
+            error: None,
+            need_pixels: true,
+            newly_cached_thumb: false,
+            embedded_keywords: None,
+            imported_people: None,
+            request_epoch: Some(stale_epoch),
+        });
+        for i in 0..5 {
+            let _ = tx.send(WorkResult {
+                key: TextureKey {
+                    photo_key: if i == 0 {
+                        "photo_b.jpg".into()
+                    } else {
+                        format!("thumb_{}.jpg", i)
+                    },
+                    file_size: 100,
+                    modified_secs: 1000,
+                    tier: if i == 0 {
+                        ImageTier::Preview
+                    } else {
+                        ImageTier::Thumbnail
+                    },
+                    max_edge: if i == 0 { 2048 } else { 320 },
+                    rotation_steps: 0,
+                },
+                folder_key: "folder".into(),
+                image: Some(dummy_img()),
+                original_dims: Some((4, 4)),
+                error: None,
+                need_pixels: true,
+                newly_cached_thumb: false,
+                embedded_keywords: None,
+                imported_people: None,
+                request_epoch: if i == 0 { Some(current_epoch) } else { None },
+            });
+        }
+
+        let ctx = egui::Context::default();
+        assert!(cache.poll(&ctx));
+        let inst = cache.instrumentation();
+        assert_eq!(
+            inst.stale_interactive_dropped, 1,
+            "stale in-flight preview from older selection must be dropped without overwriting newest selection"
+        );
+        assert_eq!(
+            inst.last_frame_uploads, 2,
+            "interactive upload budget must cap per-frame uploads during user interaction"
+        );
+        assert!(
+            inst.last_selection_to_preview_ms.is_some(),
+            "active selection preview latency must be recorded"
+        );
+        assert!(
+            !cache
+                .textures
+                .keys()
+                .any(|k| k.photo_key == "photo_a.jpg" && k.tier == ImageTier::Preview),
+            "stale preview must not enter GPU texture cache"
+        );
+        assert!(
+            cache
+                .textures
+                .keys()
+                .any(|k| k.photo_key == "photo_b.jpg" && k.tier == ImageTier::Preview),
+            "newest selection preview must upload immediately"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn paused_counters_stay_stable_while_in_flight_finishes_and_update_atomically_on_resume() {
+        let disk_cache = Arc::new(DiskCache::new(CacheConfig::in_memory_only(2048)));
+        let fast_queue = Arc::new((Mutex::new(PriorityWorkQueue::new()), Condvar::new()));
+        let queue = Arc::new((Mutex::new(PriorityWorkQueue::new()), Condvar::new()));
+        let (tx, res_rx) = mpsc::channel();
+        let mut cfg = InteractionThrottleConfig::default();
+        cfg.idle_resume_delay = Duration::from_millis(150);
+
+        let mut cache = ImageCache {
+            disk_cache,
+            fast_queue,
+            fast_workers: Vec::new(),
+            queue,
+            workers: Vec::new(),
+            res_rx,
+            textures: HashMap::new(),
+            failed: HashMap::new(),
+            failed_thumb_photos: HashSet::new(),
+            pending: HashMap::new(),
+            lru_clock: 0,
+            ready_total: 100,
+            remaining_total: 500,
+            remaining_selected: 50,
+            active_selected_folder: Some(r"D:\Pictures\Trip".into()),
+            active_selected_folder_canon: Some(canonical_folder_key(r"D:\Pictures\Trip")),
+            indexed_photos: Vec::new(),
+            recent_thumb_completions: VecDeque::new(),
+            gen_burst_started: None,
+            discovered_dims: HashMap::new(),
+            discovered_embedded_keywords: Vec::new(),
+            discovered_imported_people: Vec::new(),
+            date_taken_cache: HashMap::new(),
+            meta_tx: None,
+            meta_rx: None,
+            people_backfill_rx: None,
+            people_backfill_pause: Arc::new(AtomicBool::new(false)),
+            people_backfill_cancel: Arc::new(AtomicBool::new(false)),
+            people_backfill_active: Arc::new(AtomicBool::new(false)),
+            people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
+            metadata_scans_completed: Arc::new(AtomicUsize::new(12)),
+            repaint_ctx: None,
+            throttle_config: cfg,
+            manual_pause: false,
+            bg_paused: false,
+            paused_with_remaining_work: false,
+            paused_display_snapshot: None,
+            in_flight_finished_while_paused: 0,
+            skipped_photos_count: 8,
+            last_interaction_at: None,
+            resumed_notice_until: None,
+            active_photo_key: None,
+            active_selection_epoch: 0,
+            active_selection_started_at: None,
+            instrumentation: CacheInstrumentation::default(),
+            last_frame_drain_ms: 0.0,
+            last_frame_gpu_upload_ms: 0.0,
+            last_frame_upload_pixels: 0,
+            completed_waiting_upload: Arc::new(AtomicUsize::new(0)),
+        };
+
+        // 1. User interacts -> pauses caching, pauses people backfill, freezes paused display snapshot.
+        let t0 = Instant::now();
+        cache.notify_user_interaction(t0);
+        assert!(cache.is_background_paused());
+        assert!(cache.people_backfill_pause.load(Ordering::Relaxed));
+        let p_start = cache.progress();
+        assert_eq!(p_start.remaining_total, 500);
+        assert_eq!(p_start.remaining_selected, 50);
+        assert_eq!(p_start.completed, 100);
+        assert_eq!(p_start.skipped, 8);
+        assert_eq!(p_start.metadata_scans, 12);
+
+        // 2. Simulate 2 already-running in-flight background thumbnails finishing while paused!
+        for i in 0..2 {
+            let _ = tx.send(WorkResult {
+                key: TextureKey {
+                    photo_key: format!(r"D:\Pictures\Trip\img_{}.jpg", i),
+                    file_size: 100,
+                    modified_secs: 1000,
+                    tier: ImageTier::Thumbnail,
+                    max_edge: 320,
+                    rotation_steps: 0,
+                },
+                folder_key: r"D:\Pictures\Trip".into(),
+                image: None,
+                original_dims: Some((1600, 1200)),
+                error: None,
+                need_pixels: false,
+                newly_cached_thumb: true,
+                embedded_keywords: None,
+                imported_people: None,
+                request_epoch: None,
+            });
+        }
+        let ctx = egui::Context::default();
+        assert!(cache.poll(&ctx));
+
+        // Paused display counters MUST remain rock-steady while in-flight completions are tracked separately!
+        let p_mid = cache.progress();
+        assert_eq!(p_mid.activity_state, CachingActivityState::PausedForInteraction);
+        assert_eq!(p_mid.remaining_total, 500, "paused remaining_total must not silently tick down");
+        assert_eq!(p_mid.remaining_selected, 50, "paused remaining_selected must not silently tick down");
+        assert_eq!(p_mid.completed, 100, "paused completed count stays frozen until atomic resume");
+        assert_eq!(p_mid.in_flight_finished_while_paused, 2);
+
+        // 3. Once idle delay elapses and caching resumes, all counters update atomically & accurately!
+        assert!(cache.update_interaction_state(t0 + Duration::from_millis(200)));
+        assert!(!cache.is_background_paused());
+        assert!(!cache.people_backfill_pause.load(Ordering::Relaxed));
+        let p_resumed = cache.progress();
+        assert_eq!(p_resumed.remaining_total, 498);
+        assert_eq!(p_resumed.remaining_selected, 48);
+        assert_eq!(p_resumed.completed, 102);
+        assert_eq!(p_resumed.in_flight_finished_while_paused, 0);
+    }
+
+    #[test]
+    fn manual_pause_stays_paused_past_idle_delay_and_blocks_new_bg_scheduling() {
+        let cfg = InteractionThrottleConfig {
+            idle_resume_delay: Duration::from_millis(50),
+            paused_bg_workers: 0,
+            idle_bg_workers: 2,
+            ..InteractionThrottleConfig::default()
+        };
+        let disk_cache = Arc::new(DiskCache::new(CacheConfig::in_memory_only(2048)));
+        let fast_queue = Arc::new((Mutex::new(PriorityWorkQueue::new()), Condvar::new()));
+        let queue = Arc::new((Mutex::new(PriorityWorkQueue::new()), Condvar::new()));
+        let (_tx, res_rx) = mpsc::channel::<WorkResult>();
+
+        let mut cache = ImageCache {
+            disk_cache,
+            fast_queue,
+            fast_workers: Vec::new(),
+            queue,
+            workers: Vec::new(),
+            res_rx,
+            textures: HashMap::new(),
+            failed: HashMap::new(),
+            failed_thumb_photos: HashSet::new(),
+            pending: HashMap::new(),
+            lru_clock: 0,
+            ready_total: 25,
+            remaining_total: 400,
+            remaining_selected: 40,
+            active_selected_folder: None,
+            active_selected_folder_canon: None,
+            indexed_photos: Vec::new(),
+            recent_thumb_completions: VecDeque::new(),
+            gen_burst_started: None,
+            discovered_dims: HashMap::new(),
+            discovered_embedded_keywords: Vec::new(),
+            discovered_imported_people: Vec::new(),
+            date_taken_cache: HashMap::new(),
+            meta_tx: None,
+            meta_rx: None,
+            people_backfill_rx: None,
+            people_backfill_pause: Arc::new(AtomicBool::new(false)),
+            people_backfill_cancel: Arc::new(AtomicBool::new(false)),
+            people_backfill_active: Arc::new(AtomicBool::new(false)),
+            people_backfill_remaining: Arc::new(AtomicUsize::new(0)),
+            metadata_scans_completed: Arc::new(AtomicUsize::new(0)),
+            repaint_ctx: None,
+            throttle_config: cfg,
+            manual_pause: false,
+            bg_paused: false,
+            paused_with_remaining_work: false,
+            paused_display_snapshot: None,
+            in_flight_finished_while_paused: 0,
+            skipped_photos_count: 0,
+            last_interaction_at: None,
+            resumed_notice_until: None,
+            active_photo_key: None,
+            active_selection_epoch: 0,
+            active_selection_started_at: None,
+            instrumentation: CacheInstrumentation::default(),
+            last_frame_drain_ms: 0.0,
+            last_frame_gpu_upload_ms: 0.0,
+            last_frame_upload_pixels: 0,
+            completed_waiting_upload: Arc::new(AtomicUsize::new(0)),
+        };
+
+        // Click Pause Caching -> stays manually paused even long after idle_resume_delay!
+        let t0 = Instant::now();
+        cache.set_manual_pause(true);
+        assert!(cache.is_manually_paused());
+        assert!(cache.is_background_paused());
+        assert!(cache.people_backfill_pause.load(Ordering::Relaxed));
+        assert_eq!(cache.time_until_resume(t0), None);
+        assert_eq!(
+            cache.progress().activity_state,
+            CachingActivityState::PausedManually
+        );
+        assert!(cache.progress().is_manually_paused);
+
+        // Passing idle_resume_delay must NOT auto-resume a manual pause.
+        assert!(!cache.update_interaction_state(t0 + Duration::from_secs(60)));
+        assert!(cache.is_manually_paused());
+        assert!(cache.is_background_paused());
+
+        // Background prefetch must NOT schedule new jobs while manually paused.
+        let sample_photo = PhotoItem {
+            key: r"D:\Pictures\A\img.jpg".into(),
+            source: crate::model::PhotoSource::Disk(std::path::PathBuf::from(
+                r"D:\Pictures\A\img.jpg",
+            )),
+            filename: "img.jpg".into(),
+            folder_key: r"D:\Pictures\A".into(),
+            folder_name: "A".into(),
+            file_size: 1024,
+            modified_secs: 1000,
+            format_label: "JPG".into(),
+            dimensions: None,
+        };
+        cache.prefetch_photo(&sample_photo, ImageTier::Thumbnail, LoadPriority::Background);
+        assert!(
+            cache.pending.is_empty(),
+            "manual pause must never schedule new background warming jobs"
+        );
+
+        // Explicit Resume Caching clears manual pause and wakes background workers.
+        cache.set_manual_pause(false);
+        assert!(!cache.is_manually_paused());
+        assert!(!cache.is_background_paused());
+        assert!(!cache.people_backfill_pause.load(Ordering::Relaxed));
+        assert_eq!(
+            cache.progress().activity_state,
+            CachingActivityState::ResumedNotice
+        );
     }
 }

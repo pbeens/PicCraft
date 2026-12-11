@@ -1,3 +1,4 @@
+use crate::diagnostics::ContentionMetrics;
 use crate::model::{canonical_folder_key, canonical_key_is_within, PhotoItem, PhotoSource};
 use egui::ColorImage;
 use image::codecs::jpeg::JpegEncoder;
@@ -9,8 +10,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufWriter, Cursor};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 /// Precomputed per-photo lookup record so switching folders across 50,000+ photos
@@ -92,9 +93,18 @@ pub struct DiskCacheEntry {
     pub embedded_keywords: Vec<String>,
     #[serde(default)]
     pub embedded_scanned: bool,
+    /// Read-only imported people/person names (MWG-RS Face regions, MPReg, Iptc4xmpExt:PersonInImage,
+    /// Picasa `.picasa.ini` `[Contacts2]`). Face coordinates are never stored.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub imported_people: Vec<String>,
+    /// Distinct metadata sources that contributed `imported_people` (for diagnostics).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people_sources: Vec<String>,
+    #[serde(default)]
+    pub people_scanned: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiskCacheIndex {
     #[serde(default = "default_index_version")]
     pub version: u32,
@@ -102,7 +112,9 @@ pub struct DiskCacheIndex {
     pub entries: HashMap<String, DiskCacheEntry>,
 }
 
-pub const CURRENT_CACHE_INDEX_VERSION: u32 = 3;
+pub const CURRENT_CACHE_INDEX_VERSION: u32 = 4;
+/// v3 caches already have oriented thumbnails; migrate v3 -> v4 in place without deleting thumbnails.
+const MIN_MIGRATABLE_CACHE_INDEX_VERSION: u32 = 3;
 
 fn default_index_version() -> u32 {
     CURRENT_CACHE_INDEX_VERSION
@@ -189,6 +201,9 @@ pub struct DecodedArtifact {
     pub newly_cached_thumb: bool,
     /// Read-only embedded keywords discovered from XMP/IPTC/EXIF metadata (or cached index).
     pub embedded_keywords: Option<Vec<String>>,
+    /// Read-only imported people names + source identifiers discovered from XMP face/person tags
+    /// or Picasa `.picasa.ini` `[Contacts2]` (kept separate from ordinary embedded keywords).
+    pub imported_people: Option<(Vec<String>, Vec<String>)>,
 }
 
 /// Deterministic, restart-stable 128-bit hex hash (dual FNV-1a with distinct seeds)
@@ -228,15 +243,19 @@ fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
 /// strictly separated from original photo sources.
 pub struct DiskCache {
     config: Mutex<CacheConfig>,
-    index: Mutex<DiskCacheIndex>,
+    index: RwLock<DiskCacheIndex>,
     /// In-memory set of thumbnail cache-key hashes currently on disk (`thumbs/<hash>.jpg`),
     /// populated once at startup and kept in sync on writes/removals/clears for O(1) remaining counts.
     cached_thumb_hashes: Mutex<HashSet<String>>,
-    /// Cached read-only Picasa `.picasa.ini` / `Picasa.ini` rotations per folder so a folder
-    /// with thousands of photos parses `.picasa.ini` at most once.
-    picasa_rotations: Mutex<HashMap<PathBuf, Arc<HashMap<String, u8>>>>,
+    /// In-memory set of preview cache-key hashes currently on disk (`previews/<hash>.jpg`)
+    /// so UI-thread `is_likely_disk_hit(..., Preview)` never acquires `index`.
+    cached_preview_hashes: Mutex<HashSet<String>>,
+    /// Cached read-only Picasa `.picasa.ini` / `Picasa.ini` rotations and `[Contacts2]` people
+    /// per folder so a folder with thousands of photos parses `.picasa.ini` at most once.
+    picasa_folder_cache: Mutex<HashMap<PathBuf, Arc<crate::embedded_keywords::PicasaIniFolderData>>>,
     dirty_writes: AtomicUsize,
     last_index_flush: Mutex<Instant>,
+    pause_index_flushes: AtomicBool,
     /// Persistent on-disk byte total of PicCraft-owned files inside `cache_dir`
     /// (`thumbs/*.jpg`, `previews/*.jpg`, and `library-index.json`), maintained incrementally
     /// on writes/removals/clears without scanning the directory every UI frame.
@@ -245,33 +264,63 @@ pub struct DiskCache {
     pub disk_hits: AtomicUsize,
     pub source_decodes: AtomicUsize,
     pub original_tier_loads: AtomicUsize,
+    pub contention: Arc<ContentionMetrics>,
 }
 
 impl DiskCache {
     pub fn new(config: CacheConfig) -> Self {
+        Self::new_with_metrics(config, ContentionMetrics::new())
+    }
+
+    pub fn new_with_metrics(config: CacheConfig, contention: Arc<ContentionMetrics>) -> Self {
         let index = config
             .cache_dir
             .as_deref()
             .map(load_or_reset_disk_index)
             .unwrap_or_default();
-        let (initial_bytes, thumb_hashes) = config
+        let (initial_bytes, thumb_hashes, preview_hashes) = config
             .cache_dir
             .as_deref()
             .map(scan_owned_disk_cache)
-            .unwrap_or_else(|| (0, HashSet::new()));
+            .unwrap_or_else(|| (0, HashSet::new(), HashSet::new()));
 
         Self {
             config: Mutex::new(config),
-            index: Mutex::new(index),
+            index: RwLock::new(index),
             cached_thumb_hashes: Mutex::new(thumb_hashes),
-            picasa_rotations: Mutex::new(HashMap::new()),
+            cached_preview_hashes: Mutex::new(preview_hashes),
+            picasa_folder_cache: Mutex::new(HashMap::new()),
             dirty_writes: AtomicUsize::new(0),
             last_index_flush: Mutex::new(Instant::now()),
+            pause_index_flushes: AtomicBool::new(false),
             disk_bytes: AtomicU64::new(initial_bytes),
             disk_hits: AtomicUsize::new(0),
             source_decodes: AtomicUsize::new(0),
             original_tier_loads: AtomicUsize::new(0),
+            contention,
         }
+    }
+
+    /// Defers periodic background `library-index.json` serialization/writes during active UI interaction.
+    pub fn set_index_flushes_paused(&self, paused: bool) {
+        self.pause_index_flushes.store(paused, Ordering::Relaxed);
+    }
+
+    /// Loads (or returns cached) read-only `.picasa.ini` / `Picasa.ini` data for `folder`.
+    fn picasa_folder_data_for(
+        &self,
+        folder: &Path,
+    ) -> Arc<crate::embedded_keywords::PicasaIniFolderData> {
+        if let Ok(guard) = self.picasa_folder_cache.lock() {
+            if let Some(cached) = guard.get(folder) {
+                return Arc::clone(cached);
+            }
+        }
+        let loaded = Arc::new(crate::embedded_keywords::load_picasa_ini_folder(folder));
+        if let Ok(mut guard) = self.picasa_folder_cache.lock() {
+            guard.insert(folder.to_path_buf(), Arc::clone(&loaded));
+        }
+        loaded
     }
 
     /// Returns any read-only Picasa `.picasa.ini` 90° CW rotation steps (0..=3) for `source_path`.
@@ -285,17 +334,176 @@ impl DiskCache {
         else {
             return 0;
         };
-        if let Ok(guard) = self.picasa_rotations.lock() {
-            if let Some(map) = guard.get(parent) {
-                return map.get(&fname).copied().unwrap_or(0);
+        let folder_data = self.picasa_folder_data_for(parent);
+        folder_data.rotations.get(&fname).copied().unwrap_or(0)
+    }
+
+    /// Returns any read-only Picasa `.picasa.ini` `[Contacts2]` people names & sources for `source_path`.
+    fn picasa_people_for(&self, source_path: &Path) -> (Vec<String>, Vec<String>) {
+        let Some(parent) = source_path.parent() else {
+            return (Vec::new(), Vec::new());
+        };
+        let Some(fname) = source_path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+        else {
+            return (Vec::new(), Vec::new());
+        };
+        let folder_data = self.picasa_folder_data_for(parent);
+        let people = folder_data
+            .people_by_file
+            .get(&fname)
+            .cloned()
+            .unwrap_or_default();
+        let sources = folder_data
+            .sources_by_file
+            .get(&fname)
+            .cloned()
+            .unwrap_or_default();
+        (people, sources)
+    }
+
+    /// Returns already-indexed read-only imported people for `photos` from `library-index.json`
+    /// in pure memory (zero file opens) so previously indexed libraries populate people tags on startup.
+    pub fn indexed_imported_people(
+        &self,
+        photos: &[PhotoItem],
+    ) -> Vec<(String, Vec<String>, Vec<String>)> {
+        let thumb_edge = self
+            .config
+            .lock()
+            .map(|c| c.thumb_max_edge)
+            .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let Ok(idx) = self.index.read() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for photo in photos {
+            if matches!(photo.source, PhotoSource::Sample { .. }) {
+                continue;
+            }
+            let desc = PhotoDescriptor::from_item(photo);
+            let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
+            if let Some(entry) = idx.entries.get(&hash) {
+                if !entry.imported_people.is_empty() {
+                    out.push((
+                        photo.key.clone(),
+                        entry.imported_people.clone(),
+                        entry.people_sources.clone(),
+                    ));
+                }
             }
         }
-        let loaded = Arc::new(crate::embedded_keywords::load_picasa_ini_rotations(parent));
-        let steps = loaded.get(&fname).copied().unwrap_or(0);
-        if let Ok(mut guard) = self.picasa_rotations.lock() {
-            guard.insert(parent.to_path_buf(), loaded);
+        out
+    }
+
+    /// Lightweight off-UI-thread header-only + `.picasa.ini` people backfill for migrated v3 -> v4
+    /// entries (`people_scanned == false`) without decoding pixels or regenerating thumbnails.
+    /// Returns `Some((people, sources))` if the photo was newly scanned and had people metadata.
+    pub fn backfill_people_for_photo(
+        &self,
+        photo: &PhotoItem,
+    ) -> Option<(Vec<String>, Vec<String>)> {
+        let PhotoSource::Disk(source_path) = &photo.source else {
+            return None;
+        };
+        let thumb_edge = self
+            .config
+            .lock()
+            .map(|c| c.thumb_max_edge)
+            .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let desc = PhotoDescriptor::from_item(photo);
+        let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
+
+        let needs_scan = self
+            .index
+            .read()
+            .ok()
+            .and_then(|idx| idx.entries.get(&hash).map(|e| !e.people_scanned))
+            .unwrap_or(true);
+        if !needs_scan {
+            return None;
         }
-        steps
+        if !source_path.is_file() {
+            return None;
+        }
+        let meta = crate::embedded_keywords::extract_embedded_metadata(source_path);
+        let (ini_people, ini_sources) = self.picasa_people_for(source_path);
+        let (merged_people, merged_sources) = merge_people_and_sources(
+            meta.people,
+            meta.people_sources,
+            ini_people,
+            ini_sources,
+        );
+
+        let mut updated_entry = false;
+        if let Ok(mut idx) = self.index.write() {
+            if let Some(entry) = idx.entries.get_mut(&hash) {
+                entry.imported_people = merged_people.clone();
+                entry.people_sources = merged_sources.clone();
+                entry.people_scanned = true;
+                if !entry.embedded_scanned && !meta.keywords.is_empty() {
+                    entry.embedded_keywords = meta.keywords;
+                    entry.embedded_scanned = true;
+                }
+                updated_entry = true;
+            }
+        }
+        if updated_entry {
+            let writes = self.dirty_writes.fetch_add(1, Ordering::Relaxed) + 1;
+            let should_flush = !self.pause_index_flushes.load(Ordering::Relaxed)
+                && writes % 250 == 0
+                && self
+                    .last_index_flush
+                    .lock()
+                    .map(|last| last.elapsed() >= Duration::from_secs(20))
+                    .unwrap_or(false);
+            if should_flush {
+                self.flush_index();
+            }
+        }
+        if merged_people.is_empty() {
+            None
+        } else {
+            Some((merged_people, merged_sources))
+        }
+    }
+
+    /// Returns the subset of disk `photos` that already have a cached thumbnail entry in
+    /// `library-index.json` whose `people_scanned` flag is still `false` (e.g., migrated v3 -> v4
+    /// entries). Runs in pure memory with zero filesystem I/O.
+    pub fn photos_needing_people_backfill(&self, photos: &[PhotoItem]) -> Vec<PhotoItem> {
+        let thumb_edge = self
+            .config
+            .lock()
+            .map(|c| c.thumb_max_edge)
+            .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let Ok(idx) = self.index.read() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for photo in photos {
+            if matches!(photo.source, PhotoSource::Sample { .. }) {
+                continue;
+            }
+            let desc = PhotoDescriptor::from_item(photo);
+            let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
+            if let Some(entry) = idx.entries.get(&hash) {
+                if !entry.people_scanned {
+                    out.push(photo.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// Flushes `library-index.json` if there are dirty writes and index flushes are not paused.
+    pub fn flush_index_if_dirty(&self) {
+        if self.dirty_writes.load(Ordering::Relaxed) > 0
+            && !self.pause_index_flushes.load(Ordering::Relaxed)
+        {
+            self.flush_index();
+        }
     }
 
     /// Returns already-indexed read-only embedded keywords for `photos` from `library-index.json`
@@ -306,7 +514,7 @@ impl DiskCache {
             .lock()
             .map(|c| c.thumb_max_edge)
             .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
-        let Ok(idx) = self.index.lock() else {
+        let Ok(idx) = self.index.read() else {
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -531,16 +739,26 @@ impl DiskCache {
         drop(cfg);
 
         match tier {
-            ImageTier::Thumbnail => self
-                .cached_thumb_hashes
-                .lock()
-                .map(|h| h.contains(&hash))
-                .unwrap_or(false),
-            ImageTier::Preview => self
-                .index
-                .lock()
-                .map(|idx| idx.entries.contains_key(&hash))
-                .unwrap_or(false),
+            ImageTier::Thumbnail => {
+                let t0 = Instant::now();
+                let hit = self
+                    .cached_thumb_hashes
+                    .lock()
+                    .map(|h| h.contains(&hash))
+                    .unwrap_or(false);
+                self.contention.record_hashes_lock_wait(t0.elapsed());
+                hit
+            }
+            ImageTier::Preview => {
+                let t0 = Instant::now();
+                let hit = self
+                    .cached_preview_hashes
+                    .lock()
+                    .map(|h| h.contains(&hash))
+                    .unwrap_or(false);
+                self.contention.record_hashes_lock_wait(t0.elapsed());
+                hit
+            }
             ImageTier::Original => false,
         }
     }
@@ -602,6 +820,7 @@ impl DiskCache {
                 was_disk_hit: false,
                 newly_cached_thumb: false,
                 embedded_keywords: None,
+                imported_people: None,
             });
         }
 
@@ -629,6 +848,7 @@ impl DiskCache {
                 was_disk_hit: false,
                 newly_cached_thumb: false,
                 embedded_keywords: None,
+                imported_people: None,
             });
         }
 
@@ -648,9 +868,9 @@ impl DiskCache {
             if cache_path.is_file() {
                 if !need_pixels {
                     self.disk_hits.fetch_add(1, Ordering::Relaxed);
-                    let (indexed_orig_dims, cached_dims, cached_kw) = self
+                    let (indexed_orig_dims, cached_dims, cached_kw, cached_people) = self
                         .index
-                        .lock()
+                        .read()
                         .ok()
                         .and_then(|idx| {
                             idx.entries.get(hash).map(|e| {
@@ -662,10 +882,15 @@ impl DiskCache {
                                     } else {
                                         None
                                     },
+                                    if e.people_scanned {
+                                        Some((e.imported_people.clone(), e.people_sources.clone()))
+                                    } else {
+                                        None
+                                    },
                                 )
                             })
                         })
-                        .unwrap_or((None, (max_edge, max_edge), None));
+                        .unwrap_or((None, (max_edge, max_edge), None, None));
                     return Ok(DecodedArtifact {
                         image: None,
                         original_dims: indexed_orig_dims,
@@ -673,17 +898,22 @@ impl DiskCache {
                         was_disk_hit: true,
                         newly_cached_thumb: false,
                         embedded_keywords: cached_kw,
+                        imported_people: cached_people,
                     });
                 }
 
                 // Decode the small cached JPEG directly without holding any mutex!
+                let t_thumb = Instant::now();
                 if let Ok(cached_img) = decode_cached_file(cache_path, &cfg) {
+                    let td = t_thumb.elapsed();
+                    self.contention.record_disk_read(td);
+                    self.contention.record_cached_thumb_decode(td);
                     self.disk_hits.fetch_add(1, Ordering::Relaxed);
                     let rotated = apply_rotation(cached_img, rotation_steps);
                     let out_dims = (rotated.width(), rotated.height());
-                    let (indexed_orig_dims, mut cached_kw) = self
+                    let (indexed_orig_dims, mut cached_kw, mut cached_people) = self
                         .index
-                        .try_lock()
+                        .try_read()
                         .ok()
                         .and_then(|idx| {
                             idx.entries.get(hash).map(|e| {
@@ -694,21 +924,41 @@ impl DiskCache {
                                     } else {
                                         None
                                     },
+                                    if e.people_scanned {
+                                        Some((e.imported_people.clone(), e.people_sources.clone()))
+                                    } else {
+                                        None
+                                    },
                                 )
                             })
                         })
-                        .unwrap_or((None, None));
+                        .unwrap_or((None, None, None));
                     // One-time lightweight header backfill if this cached artifact was created
-                    // before embedded keyword extraction existed (never decodes image pixels).
-                    if cached_kw.is_none() && source_path.is_file() {
-                        let kw = crate::embedded_keywords::extract_embedded_keywords(source_path);
-                        if let Ok(mut idx) = self.index.try_lock() {
+                    // before embedded keyword / people extraction existed (never decodes pixels).
+                    if (cached_kw.is_none() || cached_people.is_none()) && source_path.is_file() {
+                        let meta = crate::embedded_keywords::extract_embedded_metadata(source_path);
+                        let (ini_p, ini_s) = self.picasa_people_for(source_path);
+                        let (merged_p, merged_s) =
+                            merge_people_and_sources(meta.people, meta.people_sources, ini_p, ini_s);
+                        if let Ok(mut idx) = self.index.try_write() {
                             if let Some(entry) = idx.entries.get_mut(hash) {
-                                entry.embedded_keywords = kw.clone();
-                                entry.embedded_scanned = true;
+                                if !entry.embedded_scanned {
+                                    entry.embedded_keywords = meta.keywords.clone();
+                                    entry.embedded_scanned = true;
+                                }
+                                if !entry.people_scanned {
+                                    entry.imported_people = merged_p.clone();
+                                    entry.people_sources = merged_s.clone();
+                                    entry.people_scanned = true;
+                                }
                             }
                         }
-                        cached_kw = Some(kw);
+                        if cached_kw.is_none() {
+                            cached_kw = Some(meta.keywords);
+                        }
+                        if cached_people.is_none() {
+                            cached_people = Some((merged_p, merged_s));
+                        }
                     }
                     return Ok(DecodedArtifact {
                         image: Some(dynamic_to_color_image(rotated)),
@@ -717,6 +967,7 @@ impl DiskCache {
                         was_disk_hit: true,
                         newly_cached_thumb: false,
                         embedded_keywords: cached_kw,
+                        imported_people: cached_people,
                     });
                 }
                 // Corrupt cached artifact: remove it, deduct its size, and regenerate safely.
@@ -732,12 +983,17 @@ impl DiskCache {
             }
         }
 
-        // 4. Cache miss: read the source file ONCE, extract read-only embedded keywords + EXIF/XMP
-        //    orientation (+ read-only .picasa.ini rotation), downscale immediately, and persist.
+        // 4. Cache miss: read the source file ONCE, extract read-only embedded keywords + people
+        //    + EXIF/XMP orientation (+ read-only .picasa.ini rotation & Contacts2 people), downscale, and persist.
         self.source_decodes.fetch_add(1, Ordering::Relaxed);
         let picasa_steps = self.picasa_rotation_steps_for(source_path);
-        let (decoded, orig_dims, embedded_keywords) =
+        let (ini_people, ini_sources) = self.picasa_people_for(source_path);
+        let t_src = Instant::now();
+        let (decoded, orig_dims, embedded_keywords, xmp_people, xmp_people_sources) =
             decode_source_with_keywords(source_path, &cfg, picasa_steps)?;
+        self.contention.record_source_decode(t_src.elapsed());
+        let (imported_people, people_sources) =
+            merge_people_and_sources(xmp_people, xmp_people_sources, ini_people, ini_sources);
         let resized = if decoded.width() > max_edge || decoded.height() > max_edge {
             if tier == ImageTier::Thumbnail {
                 // Fast, crisp area-averaging downscaler built specifically for thumbnails (~3-5x faster).
@@ -757,11 +1013,17 @@ impl DiskCache {
                 ImageTier::Preview => 90,
                 ImageTier::Original => 95,
             };
+            let t_wr = Instant::now();
             if let Ok((old_len, new_len)) = save_jpeg_atomic(&resized, &cache_path, quality) {
+                self.contention.record_disk_write(t_wr.elapsed());
                 self.apply_disk_byte_delta(old_len, new_len);
                 if tier == ImageTier::Thumbnail {
                     if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
                         newly_cached_thumb = hashes.insert(hash.clone());
+                    }
+                } else if tier == ImageTier::Preview {
+                    if let Ok(mut hashes) = self.cached_preview_hashes.lock() {
+                        hashes.insert(hash.clone());
                     }
                 }
                 if let Some(root) = &cfg.cache_dir {
@@ -785,12 +1047,17 @@ impl DiskCache {
                         cached_dims,
                         embedded_keywords: embedded_keywords.clone(),
                         embedded_scanned: true,
+                        imported_people: imported_people.clone(),
+                        people_sources: people_sources.clone(),
+                        people_scanned: true,
                     };
                     // Time-debounced compact JSON flush (at most once every 15s during bulk caching,
                     // plus first 2 writes and always on Drop) so 30,000+ photos never rewrite megabytes
                     // of pretty JSON every few thumbnails.
                     let writes = self.dirty_writes.fetch_add(1, Ordering::Relaxed) + 1;
-                    let should_flush = if writes <= 2 {
+                    let should_flush = if self.pause_index_flushes.load(Ordering::Relaxed) {
+                        false
+                    } else if writes <= 2 {
                         true
                     } else if let Ok(mut last) = self.last_index_flush.try_lock() {
                         if last.elapsed() >= Duration::from_secs(15) {
@@ -802,21 +1069,35 @@ impl DiskCache {
                     } else {
                         false
                     };
-                    let snapshot_to_flush = if let Ok(mut idx) = self.index.lock() {
+                    // Hold the exclusive write lock ONLY for the single O(1) HashMap insert (~microseconds).
+                    let t_wlock = Instant::now();
+                    if let Ok(mut idx) = self.index.write() {
+                        self.contention.record_index_lock_wait(t_wlock.elapsed());
+                        let t_hold = Instant::now();
                         idx.entries.insert(hash, entry);
-                        if should_flush {
-                            serde_json::to_string(&*idx).ok()
+                        self.contention.record_index_lock_hold(t_hold.elapsed());
+                    }
+                    // Serialize under a shared READ lock so concurrent fast-lane readers are never blocked!
+                    let (snapshot_to_flush, ser_dur) = if should_flush {
+                        let t_rlock = Instant::now();
+                        if let Ok(idx) = self.index.read() {
+                            self.contention.record_index_lock_wait(t_rlock.elapsed());
+                            let t_ser = Instant::now();
+                            let res = serde_json::to_string(&*idx).ok();
+                            (res, t_ser.elapsed())
                         } else {
-                            None
+                            (None, Duration::ZERO)
                         }
                     } else {
-                        None
+                        (None, Duration::ZERO)
                     };
                     if let Some(json) = snapshot_to_flush {
+                        let t_iw = Instant::now();
                         if let Ok((old_idx_len, new_idx_len)) = write_index_json_atomic(root, &json)
                         {
                             self.apply_disk_byte_delta(old_idx_len, new_idx_len);
                         }
+                        self.contention.record_index_flush(ser_dur, t_iw.elapsed());
                     }
                 }
             }
@@ -830,6 +1111,7 @@ impl DiskCache {
                 was_disk_hit: false,
                 newly_cached_thumb,
                 embedded_keywords: Some(embedded_keywords),
+                imported_people: Some((imported_people, people_sources)),
             });
         }
 
@@ -842,21 +1124,48 @@ impl DiskCache {
             was_disk_hit: false,
             newly_cached_thumb,
             embedded_keywords: Some(embedded_keywords),
+            imported_people: Some((imported_people, people_sources)),
         })
     }
 
     pub fn flush_index(&self) {
         if let Some(root) = self.cache_dir() {
-            let json = self
-                .index
-                .lock()
-                .ok()
-                .and_then(|idx| serde_json::to_string(&*idx).ok());
+            let t_lock = Instant::now();
+            let (json, ser_dur) = match self.index.read() {
+                Ok(idx) => {
+                    self.contention.record_index_lock_wait(t_lock.elapsed());
+                    let t_hold = Instant::now();
+                    let j = serde_json::to_string(&*idx).ok();
+                    let d = t_hold.elapsed();
+                    self.contention.record_index_lock_hold(d);
+                    (j, d)
+                }
+                Err(_) => (None, Duration::ZERO),
+            };
             if let Some(json) = json {
+                let t_wr = Instant::now();
                 if let Ok((old_len, new_len)) = write_index_json_atomic(&root, &json) {
                     self.apply_disk_byte_delta(old_len, new_len);
                 }
+                self.contention.record_index_flush(ser_dur, t_wr.elapsed());
             }
+        }
+    }
+
+    /// Returns a cloned snapshot of the current `DiskCacheIndex` under a shared read lock
+    /// so Cache Maintenance statistics and verification can inspect it off the UI thread.
+    pub fn index_snapshot(&self) -> DiskCacheIndex {
+        self.index
+            .read()
+            .map(|g| (*g).clone())
+            .unwrap_or_default()
+    }
+
+    /// Adjusts the tracked persistent on-disk byte counter after safe orphan cleanup removes
+    /// unreferenced files from `thumbs/` or `previews/`.
+    pub fn subtract_disk_bytes(&self, removed_bytes: u64) {
+        if removed_bytes > 0 {
+            self.apply_disk_byte_delta(removed_bytes, 0);
         }
     }
 
@@ -909,11 +1218,16 @@ impl DiskCache {
                 hashes.remove(h);
             }
         }
-        if let Ok(mut rots) = self.picasa_rotations.lock() {
+        if let Ok(mut hashes) = self.cached_preview_hashes.lock() {
+            for h in &removed_index_keys {
+                hashes.remove(h);
+            }
+        }
+        if let Ok(mut rots) = self.picasa_folder_cache.lock() {
             rots.clear();
         }
         let mut index_changed = false;
-        if let Ok(mut idx) = self.index.lock() {
+        if let Ok(mut idx) = self.index.write() {
             for k in &removed_index_keys {
                 if idx.entries.remove(k).is_some() {
                     index_changed = true;
@@ -937,20 +1251,24 @@ impl DiskCache {
         if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
             hashes.clear();
         }
-        if let Ok(mut rots) = self.picasa_rotations.lock() {
+        if let Ok(mut hashes) = self.cached_preview_hashes.lock() {
+            hashes.clear();
+        }
+        if let Ok(mut rots) = self.picasa_folder_cache.lock() {
             rots.clear();
         }
-        if let Ok(mut idx) = self.index.lock() {
+        if let Ok(mut idx) = self.index.write() {
             idx.entries.clear();
         }
     }
 }
 
 /// Scans PicCraft-owned persistent cache files inside `cache_dir` ONCE at startup,
-/// returning `(owned_bytes, cached_thumb_hashes)`.
-fn scan_owned_disk_cache(cache_dir: &Path) -> (u64, HashSet<String>) {
+/// returning `(owned_bytes, cached_thumb_hashes, cached_preview_hashes)`.
+fn scan_owned_disk_cache(cache_dir: &Path) -> (u64, HashSet<String>, HashSet<String>) {
     let mut total: u64 = 0;
     let mut thumb_hashes = HashSet::new();
+    let mut preview_hashes = HashSet::new();
 
     if let Ok(meta) = fs::metadata(cache_dir.join("library-index.json")) {
         if meta.is_file() {
@@ -972,9 +1290,11 @@ fn scan_owned_disk_cache(cache_dir: &Path) -> (u64, HashSet<String>) {
                     if let Ok(meta) = entry.metadata() {
                         if meta.is_file() {
                             total = total.saturating_add(meta.len());
-                            if subdir == "thumbs" {
-                                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                                if subdir == "thumbs" {
                                     thumb_hashes.insert(stem.to_string());
+                                } else {
+                                    preview_hashes.insert(stem.to_string());
                                 }
                             }
                         }
@@ -984,7 +1304,7 @@ fn scan_owned_disk_cache(cache_dir: &Path) -> (u64, HashSet<String>) {
         }
     }
 
-    (total, thumb_hashes)
+    (total, thumb_hashes, preview_hashes)
 }
 
 /// Counts total bytes of PicCraft-owned persistent cache files inside `cache_dir` ONLY:
@@ -1021,11 +1341,42 @@ fn resolve_orientation(
 /// Reads a source photo ONCE into memory (for files <= 64 MiB), extracting read-only embedded
 /// keywords & EXIF/XMP orientation, checking decompression-bomb dimension limits, and decoding
 /// with full orientation (+ optional read-only `.picasa.ini` rotation) from the same byte buffer.
+/// Merges and case-insensitively deduplicates imported people names and their source labels
+/// across XMP metadata and `.picasa.ini` `[Contacts2]`.
+fn merge_people_and_sources(
+    mut p1: Vec<String>,
+    mut s1: Vec<String>,
+    p2: Vec<String>,
+    s2: Vec<String>,
+) -> (Vec<String>, Vec<String>) {
+    p1.extend(p2);
+    s1.extend(s2);
+    let mut seen_names = HashSet::new();
+    let mut out_names = Vec::new();
+    for raw in p1 {
+        if let Some(norm) = crate::tags::normalize_tag_text(&raw) {
+            if let Some(ck) = crate::tags::canonical_tag_key(&norm) {
+                if seen_names.insert(ck) {
+                    out_names.push(norm);
+                }
+            }
+        }
+    }
+    let mut seen_src = HashSet::new();
+    let mut out_src = Vec::new();
+    for src in s1 {
+        if seen_src.insert(src.clone()) {
+            out_src.push(src);
+        }
+    }
+    (out_names, out_src)
+}
+
 fn decode_source_with_keywords(
     path: &Path,
     cfg: &CacheConfig,
     picasa_steps: u8,
-) -> Result<(DynamicImage, (u32, u32), Vec<String>), DecodeError> {
+) -> Result<(DynamicImage, (u32, u32), Vec<String>, Vec<String>, Vec<String>), DecodeError> {
     const SINGLE_READ_MAX_BYTES: u64 = 64 * 1024 * 1024;
     let file_len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     if file_len > 0 && file_len <= SINGLE_READ_MAX_BYTES {
@@ -1058,12 +1409,18 @@ fn decode_source_with_keywords(
             img = apply_rotation(img, picasa_steps);
         }
         let oriented_dims = (img.width(), img.height());
-        return Ok((img, oriented_dims, meta.keywords));
+        return Ok((
+            img,
+            oriented_dims,
+            meta.keywords,
+            meta.people,
+            meta.people_sources,
+        ));
     }
 
     let meta = crate::embedded_keywords::extract_embedded_metadata(path);
     let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
-    Ok((img, dims, meta.keywords))
+    Ok((img, dims, meta.keywords, meta.people, meta.people_sources))
 }
 
 fn validate_dimensions(w: u32, h: u32, cfg: &CacheConfig) -> Result<(), DecodeError> {
@@ -1185,6 +1542,13 @@ fn load_or_reset_disk_index(cache_dir: &Path) -> DiskCacheIndex {
     };
     match serde_json::from_str::<DiskCacheIndex>(&raw) {
         Ok(idx) if idx.version >= CURRENT_CACHE_INDEX_VERSION => idx,
+        Ok(mut idx) if idx.version >= MIN_MIGRATABLE_CACHE_INDEX_VERSION => {
+            // Non-destructive backward-compatible v3 -> v4 migration:
+            // preserves all existing oriented thumbnails/previews on disk while marking
+            // migrated entries `people_scanned = false` for lightweight off-UI-thread backfill.
+            idx.version = CURRENT_CACHE_INDEX_VERSION;
+            idx
+        }
         Ok(_) => {
             wipe_stale_cache_dir(cache_dir, &idx_path);
             DiskCacheIndex::default()
@@ -1195,7 +1559,7 @@ fn load_or_reset_disk_index(cache_dir: &Path) -> DiskCacheIndex {
                 .ok()
                 .and_then(|v| v.get("version").and_then(|n| n.as_u64()))
                 .unwrap_or(0) as u32;
-            if version < CURRENT_CACHE_INDEX_VERSION {
+            if version < MIN_MIGRATABLE_CACHE_INDEX_VERSION {
                 wipe_stale_cache_dir(cache_dir, &idx_path);
             }
             DiskCacheIndex::default()
@@ -2051,6 +2415,119 @@ mod tests {
             "read-only .picasa.ini rotate(1) must orient scanned photos upright"
         );
         assert_eq!(scan_thumb.image.unwrap().size, [160, 320]);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn v3_to_v4_migration_preserves_existing_thumbnails_and_backfills_picasa_people() {
+        let root = temp_test_dir("v3_v4_people_mig");
+        let photo_dir = root.join("photos");
+        let cache_dir = root.join("cache");
+        fs::create_dir_all(&photo_dir).unwrap();
+
+        // Build a valid JPEG with embedded XMP MWG-RS + Iptc4xmpExt:PersonInImage metadata.
+        let jpg_path = photo_dir.join("reunion.jpg");
+        let _base_desc = write_test_jpeg_with_exif_orientation(&jpg_path, 320, 240, 1);
+        let orig_bytes = fs::read(&jpg_path).unwrap();
+        let xmp = br#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:mwg-rs="http://www.metadataworkinggroup.com/schemas/regions/" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><mwg-rs:Regions><mwg-rs:RegionList><rdf:Bag><rdf:li mwg-rs:Name="Peter Beens" mwg-rs:Type="Face"/></rdf:Bag></mwg-rs:RegionList></mwg-rs:Regions><Iptc4xmpExt:PersonInImage><rdf:Bag><rdf:li>Jodie Beens</rdf:li></rdf:Bag></Iptc4xmpExt:PersonInImage></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+        let mut app1 = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+        app1.extend_from_slice(xmp);
+        let seg_len = (app1.len() + 2) as u16;
+        let mut with_xmp = Vec::with_capacity(orig_bytes.len() + app1.len() + 4);
+        with_xmp.extend_from_slice(&orig_bytes[0..2]);
+        with_xmp.extend_from_slice(&[0xFF, 0xE1]);
+        with_xmp.extend_from_slice(&seg_len.to_be_bytes());
+        with_xmp.extend_from_slice(&app1);
+        with_xmp.extend_from_slice(&orig_bytes[2..]);
+        fs::write(&jpg_path, &with_xmp).unwrap();
+
+        // Add a folder `.picasa.ini` containing a duplicate ("peter beens") + another person ("Alex").
+        let ini_path = photo_dir.join(".picasa.ini");
+        let ini_content = "[reunion.jpg]\nfaces=rect64(1111222233334444),aaaa1111bbbb2222;rect64(5555666677778888),cccc3333dddd4444\n[Contacts2]\naaaa1111bbbb2222=peter beens;;\ncccc3333dddd4444=Alex Rivera;;\n";
+        fs::write(&ini_path, ini_content).unwrap();
+
+        let meta = fs::metadata(&jpg_path).unwrap();
+        let modified_secs = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let photo = PhotoItem {
+            key: jpg_path.to_string_lossy().to_string(),
+            source: PhotoSource::Disk(jpg_path.clone()),
+            filename: "reunion.jpg".to_string(),
+            folder_key: photo_dir.to_string_lossy().to_string(),
+            folder_name: "photos".to_string(),
+            file_size: meta.len(),
+            modified_secs,
+            format_label: "JPG".to_string(),
+            dimensions: Some((320, 240)),
+        };
+        let desc = PhotoDescriptor::from_item(&photo);
+
+        // 1. Seed a genuine v3 cache (thumbnail on disk + v3 library-index.json lacking people fields).
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+        {
+            let first = DiskCache::new(cfg.clone());
+            first.load_or_generate(&desc, ImageTier::Thumbnail, 0, false).unwrap();
+            first.flush_index();
+        }
+        let (hash, thumb_path, _) = DiskCache::new(cfg.clone())
+            .artifact_path_for(&desc, ImageTier::Thumbnail)
+            .unwrap();
+        let rel_path = format!("thumbs/{}.jpg", hash);
+        assert!(thumb_path.is_file());
+        let v3_json = format!(
+            r#"{{"version":3,"entries":{{"{}":{{"source_id":"{}","file_size":{},"modified_secs":{},"tier":"thumb","max_edge":320,"rel_path":"{}","original_dims":[320,240],"cached_dims":[320,240],"embedded_keywords":[],"embedded_scanned":true}}}}}}"#,
+            hash,
+            canonical_folder_key(&jpg_path.to_string_lossy()).replace('\\', "\\\\"),
+            photo.file_size,
+            photo.modified_secs,
+            rel_path
+        );
+        fs::write(cache_dir.join("library-index.json"), v3_json).unwrap();
+
+        // 2. Open with v4 DiskCache: existing thumbnail MUST survive intact with zero re-decodes!
+        let migrated = DiskCache::new(cfg.clone());
+        assert!(
+            thumb_path.is_file(),
+            "v3 -> v4 migration must preserve existing cached thumbnail files"
+        );
+        assert!(migrated.has_cached_artifact(&desc, ImageTier::Thumbnail));
+        assert_eq!(migrated.index.read().unwrap().version, CURRENT_CACHE_INDEX_VERSION);
+
+        // 3. Backfill detects the migrated entry (`people_scanned == false`) and populates people
+        //    without decoding image pixels or modifying source files.
+        let todo = migrated.photos_needing_people_backfill(&[photo.clone()]);
+        assert_eq!(todo.len(), 1);
+        let (people, sources) = migrated
+            .backfill_people_for_photo(&photo)
+            .expect("migrated photo should backfill people from XMP + .picasa.ini");
+        assert_eq!(people, vec!["Peter Beens", "Jodie Beens", "Alex Rivera"]);
+        assert!(sources.contains(&crate::embedded_keywords::PEOPLE_SOURCE_XMP_MWG_RS.to_string()));
+        assert!(sources.contains(&crate::embedded_keywords::PEOPLE_SOURCE_IPTC_PERSON.to_string()));
+        assert!(sources.contains(&crate::embedded_keywords::PEOPLE_SOURCE_PICASA_INI.to_string()));
+        assert_eq!(migrated.source_decodes.load(Ordering::Relaxed), 0);
+        assert!(migrated.photos_needing_people_backfill(&[photo.clone()]).is_empty());
+        migrated.flush_index();
+
+        // 4. Subsequent startup reads people purely in-memory from v4 library-index.json.
+        let restarted = DiskCache::new(cfg);
+        assert!(restarted.photos_needing_people_backfill(&[photo.clone()]).is_empty());
+        let indexed = restarted.indexed_imported_people(&[photo.clone()]);
+        assert_eq!(indexed.len(), 1);
+        assert_eq!(indexed[0].1, vec!["Peter Beens", "Jodie Beens", "Alex Rivera"]);
+        // Source image and `.picasa.ini` remain 100% untouched (read-only).
+        assert_eq!(fs::read(&jpg_path).unwrap(), with_xmp);
+        assert_eq!(fs::read_to_string(&ini_path).unwrap(), ini_content);
 
         let _ = fs::remove_dir_all(&root);
     }

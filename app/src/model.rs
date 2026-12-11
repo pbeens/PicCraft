@@ -156,6 +156,232 @@ pub struct FlatFolderEntry {
     pub is_sample: bool,
 }
 
+/// Independently toggled search fields shown in the search-box options pop-up and
+/// persisted across sessions in `watchedfolders.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SearchOptions {
+    #[serde(default = "default_true")]
+    pub file_name: bool,
+    #[serde(default = "default_true")]
+    pub folder_name: bool,
+    #[serde(default = "default_true")]
+    pub full_folder_path: bool,
+    #[serde(default = "default_true")]
+    pub tags_keywords: bool,
+    #[serde(default = "default_true")]
+    pub people: bool,
+    #[serde(default)]
+    pub file_type: bool,
+    #[serde(default)]
+    pub date_metadata: bool,
+    /// When false (default), File name / Folder name / Full folder path use substring matching
+    /// while Tags & People use token-boundary matching. When true, requires exact matches.
+    #[serde(default)]
+    pub exact_match: bool,
+}
+
+impl Default for SearchOptions {
+    fn default() -> Self {
+        Self {
+            file_name: true,
+            folder_name: true,
+            full_folder_path: true,
+            tags_keywords: true,
+            people: true,
+            file_type: false,
+            date_metadata: false,
+            exact_match: false,
+        }
+    }
+}
+
+impl SearchOptions {
+    pub fn none() -> Self {
+        Self {
+            file_name: false,
+            folder_name: false,
+            full_folder_path: false,
+            tags_keywords: false,
+            people: false,
+            file_type: false,
+            date_metadata: false,
+            exact_match: false,
+        }
+    }
+
+    pub fn all() -> Self {
+        Self {
+            file_name: true,
+            folder_name: true,
+            full_folder_path: true,
+            tags_keywords: true,
+            people: true,
+            file_type: true,
+            date_metadata: true,
+            exact_match: false,
+        }
+    }
+
+    pub fn any_enabled(&self) -> bool {
+        self.file_name
+            || self.folder_name
+            || self.full_folder_path
+            || self.tags_keywords
+            || self.people
+            || self.file_type
+            || self.date_metadata
+    }
+
+    pub fn enabled_field_labels(&self) -> Vec<&'static str> {
+        let mut out = Vec::with_capacity(7);
+        if self.file_name {
+            out.push("File name");
+        }
+        if self.folder_name {
+            out.push("Folder name");
+        }
+        if self.full_folder_path {
+            out.push("Full folder path");
+        }
+        if self.tags_keywords {
+            out.push("Tags/keywords");
+        }
+        if self.people {
+            out.push("People");
+        }
+        if self.file_type {
+            out.push("File type");
+        }
+        if self.date_metadata {
+            out.push("Date");
+        }
+        out
+    }
+
+    /// Compact short labels for the visible toolbar scope indicator.
+    pub fn short_field_labels(&self) -> Vec<&'static str> {
+        let mut out = Vec::with_capacity(7);
+        if self.file_name {
+            out.push("Name");
+        }
+        if self.folder_name {
+            out.push("Folder");
+        }
+        if self.full_folder_path {
+            out.push("Path");
+        }
+        if self.tags_keywords {
+            out.push("Tags");
+        }
+        if self.people {
+            out.push("People");
+        }
+        if self.file_type {
+            out.push("Type");
+        }
+        if self.date_metadata {
+            out.push("Date");
+        }
+        out
+    }
+
+    /// Compact toolbar indicator making the active search scope immediately obvious.
+    /// Never displays "Default" once the user customizes any toggle.
+    pub fn compact_scope_label(&self) -> String {
+        if *self == Self::default() {
+            return "Default (5)".to_string();
+        }
+        let labels = self.short_field_labels();
+        let base = match labels.len() {
+            0 => "None (0)".to_string(),
+            1 => labels[0].to_string(),
+            2 => format!("{}, {}", labels[0], labels[1]),
+            3 => format!("{}, {}, {}", labels[0], labels[1], labels[2]),
+            7 => "All (7)".to_string(),
+            n => format!("{}, {} +{}", labels[0], labels[1], n - 2),
+        };
+        if self.exact_match {
+            format!("{} [Exact]", base)
+        } else {
+            base
+        }
+    }
+
+    pub fn searched_fields_sentence(&self) -> String {
+        let labels = self.enabled_field_labels();
+        if labels.is_empty() {
+            "no fields (all search fields are disabled)".to_string()
+        } else if self.exact_match {
+            format!("{} (Exact Match)", labels.join(", "))
+        } else {
+            labels.join(", ")
+        }
+    }
+}
+
+/// Controls which folders appear in the sidebar folder tree while a search query is active.
+/// Strictly separate from `SearchOptions`: changing this setting never alters the search query,
+/// matching fields, or photo search result set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum SearchFolderVisibility {
+    /// Default: show only folders containing photos that match the active search (while always
+    /// keeping the selected folder, newly created folders, and drag-and-drop targets visible).
+    #[default]
+    MatchingFoldersOnly,
+    /// Show every watched/known folder in the tree while still filtering the photo grid to
+    /// matching results, displaying `(match/total)` counts and clearly marking empty folders.
+    ShowAllFolders,
+    /// Keep the selected folder visible and show its complete subtree (including empty and
+    /// zero-match subfolders) alongside any other folders matching the active search.
+    ShowSelectedAndDescendants,
+}
+
+impl SearchFolderVisibility {
+    pub fn label(self) -> &'static str {
+        match self {
+            SearchFolderVisibility::MatchingFoldersOnly => "Matching folders only",
+            SearchFolderVisibility::ShowAllFolders => "Show all folders",
+            SearchFolderVisibility::ShowSelectedAndDescendants => {
+                "Show selected folder and descendants"
+            }
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            SearchFolderVisibility::MatchingFoldersOnly => "Matching only",
+            SearchFolderVisibility::ShowAllFolders => "All folders",
+            SearchFolderVisibility::ShowSelectedAndDescendants => "Selected subtree",
+        }
+    }
+
+    pub fn tooltip(self) -> &'static str {
+        match self {
+            SearchFolderVisibility::MatchingFoldersOnly => {
+                "Show only folders containing matching photos (always keeps the selected folder, newly created folders, and drag-and-drop targets visible)."
+            }
+            SearchFolderVisibility::ShowAllFolders => {
+                "Show the complete folder tree while keeping the photo grid filtered to search matches, displaying both matching and total photo counts."
+            }
+            SearchFolderVisibility::ShowSelectedAndDescendants => {
+                "Keep the selected folder visible and expanded with its complete subtree, including empty folders and folders with zero matches."
+            }
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            SearchFolderVisibility::MatchingFoldersOnly => SearchFolderVisibility::ShowAllFolders,
+            SearchFolderVisibility::ShowAllFolders => {
+                SearchFolderVisibility::ShowSelectedAndDescendants
+            }
+            SearchFolderVisibility::ShowSelectedAndDescendants => {
+                SearchFolderVisibility::MatchingFoldersOnly
+            }
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default = "default_config_version")]
@@ -174,6 +400,21 @@ pub struct AppConfig {
     pub sidebar_tags_expanded: bool,
     #[serde(default = "default_true")]
     pub sidebar_watch_list_expanded: bool,
+    // Remembered collapsible right inspector panel state & individual section states
+    #[serde(default = "default_true")]
+    pub right_panel_open: bool,
+    #[serde(default = "default_right_panel_width")]
+    pub right_panel_width: f32,
+    #[serde(default = "default_true")]
+    pub right_info_expanded: bool,
+    #[serde(default = "default_true")]
+    pub right_tags_expanded: bool,
+    #[serde(default = "default_true")]
+    pub right_recs_expanded: bool,
+    #[serde(default = "default_right_info_height")]
+    pub right_info_height: f32,
+    #[serde(default = "default_right_recs_height")]
+    pub right_recs_height: f32,
     // Remembered window position, size, and last library view position
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_x: Option<f32>,
@@ -197,6 +438,19 @@ pub struct AppConfig {
     pub last_thumb_slider: Option<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub last_expanded_folders: Vec<String>,
+    // Persisted Search Options pop-up toggles (backward-compatible default)
+    #[serde(default)]
+    pub search_options: SearchOptions,
+    // Persisted sidebar folder-tree visibility mode during active search (strictly separate from SearchOptions)
+    #[serde(default)]
+    pub search_folder_visibility: SearchFolderVisibility,
+    // Persisted Photo Viewer bottom filmstrip height (clamped safely on restore)
+    #[serde(default = "default_filmstrip_height")]
+    pub filmstrip_height: f32,
+    // Optional fallback preparation mode (`Tools -> Performance -> Finish library preparation before browsing`).
+    // Disabled by default so normal browsing stays available with adaptive throttling and manual Pause Caching.
+    #[serde(default)]
+    pub finish_prep_before_browsing: bool,
 }
 
 fn default_true() -> bool {
@@ -219,6 +473,22 @@ pub fn default_sidebar_watch_list_height() -> f32 {
     72.0
 }
 
+pub fn default_right_panel_width() -> f32 {
+    286.0
+}
+
+pub fn default_right_info_height() -> f32 {
+    180.0
+}
+
+pub fn default_right_recs_height() -> f32 {
+    120.0
+}
+
+pub fn default_filmstrip_height() -> f32 {
+    96.0
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -231,6 +501,13 @@ impl Default for AppConfig {
             sidebar_folders_expanded: true,
             sidebar_tags_expanded: true,
             sidebar_watch_list_expanded: true,
+            right_panel_open: true,
+            right_panel_width: default_right_panel_width(),
+            right_info_expanded: true,
+            right_tags_expanded: true,
+            right_recs_expanded: true,
+            right_info_height: default_right_info_height(),
+            right_recs_height: default_right_recs_height(),
             window_x: None,
             window_y: None,
             window_width: None,
@@ -242,6 +519,10 @@ impl Default for AppConfig {
             last_sort_reverse: false,
             last_thumb_slider: None,
             last_expanded_folders: Vec::new(),
+            search_options: SearchOptions::default(),
+            search_folder_visibility: SearchFolderVisibility::default(),
+            filmstrip_height: default_filmstrip_height(),
+            finish_prep_before_browsing: false,
         }
     }
 }
@@ -630,9 +911,22 @@ impl PathTrieNode {
 /// - In **Simplified Tree View** (`simplified == true`), intentionally displays each explicitly
 ///   watched folder directly as a top-level root (using its folder name) without synthesizing
 ///   unwatched shared parent directories.
+#[allow(dead_code)]
 pub fn build_folder_tree(
     watched: &[WatchedFolder],
     photos: &[PhotoItem],
+    simplified: bool,
+    include_samples: bool,
+) -> Vec<FolderNode> {
+    build_folder_tree_with_extra_folders(watched, photos, &[], simplified, include_samples)
+}
+
+/// Same as `build_folder_tree`, plus explicitly preserves `extra_folders` (such as newly created
+/// empty folders or subfolders inside a watched tree) so they appear immediately with a 0-photo count.
+pub fn build_folder_tree_with_extra_folders(
+    watched: &[WatchedFolder],
+    photos: &[PhotoItem],
+    extra_folders: &[PathBuf],
     simplified: bool,
     include_samples: bool,
 ) -> Vec<FolderNode> {
@@ -649,6 +943,15 @@ pub fn build_folder_tree(
             let entry = disk_counts.entry(canon).or_insert_with(|| (norm, 0));
             entry.1 += 1;
         }
+    }
+
+    for extra in extra_folders {
+        let norm = normalize_folder_key(extra);
+        if norm.is_empty() {
+            continue;
+        }
+        let canon = canonical_folder_key(&norm);
+        disk_counts.entry(canon).or_insert_with(|| (norm, 0));
     }
 
     let mut roots: Vec<FolderNode> = Vec::new();
@@ -842,9 +1145,19 @@ fn recompute_totals(node: &mut FolderNode) -> usize {
 
 /// Builds the flat folder list (all folders that directly contain at least 1 photo,
 /// plus any watched roots even if currently empty).
+#[allow(dead_code)]
 pub fn build_flat_folders(
     watched: &[WatchedFolder],
     photos: &[PhotoItem],
+) -> Vec<FlatFolderEntry> {
+    build_flat_folders_with_extra(watched, photos, &[])
+}
+
+/// Same as `build_flat_folders`, plus includes `extra_folders` (such as newly created empty folders).
+pub fn build_flat_folders_with_extra(
+    watched: &[WatchedFolder],
+    photos: &[PhotoItem],
+    extra_folders: &[PathBuf],
 ) -> Vec<FlatFolderEntry> {
     let mut map: BTreeMap<String, FlatFolderEntry> = BTreeMap::new();
 
@@ -868,6 +1181,28 @@ pub fn build_flat_folders(
                 is_sample: false,
             },
         );
+    }
+
+    for extra in extra_folders {
+        let key = normalize_folder_key(extra);
+        if key.is_empty() {
+            continue;
+        }
+        let canon = canonical_folder_key(&key);
+        let parsed = ParsedPath::parse(&key);
+        let name = parsed
+            .components
+            .last()
+            .cloned()
+            .unwrap_or_else(|| key.clone());
+        map.entry(canon).or_insert_with(|| FlatFolderEntry {
+            key: key.clone(),
+            name,
+            full_path_display: key,
+            photo_count: 0,
+            watch_mode: None,
+            is_sample: false,
+        });
     }
 
     for p in photos {
@@ -981,6 +1316,40 @@ pub fn find_matching_tree_key(roots: &[FolderNode], target_key: &str) -> Option<
         }
     }
     None
+}
+
+/// Automatically expands every ancestor folder leading to `target_key` so a newly created
+/// folder or subfolder is immediately visible in the folder tree.
+/// Returns `true` if `target_key` was found in `roots`.
+pub fn expand_ancestors_of_folder(
+    roots: &[FolderNode],
+    target_key: &str,
+    expanded_keys: &mut std::collections::HashSet<String>,
+) -> bool {
+    let target_canon = canonical_folder_key(target_key);
+    fn walk(
+        node: &FolderNode,
+        target_canon: &str,
+        expanded_keys: &mut std::collections::HashSet<String>,
+    ) -> bool {
+        let node_canon = canonical_folder_key(&node.key);
+        if node_canon == target_canon {
+            return true;
+        }
+        for child in &node.children {
+            if walk(child, target_canon, expanded_keys) {
+                expanded_keys.insert(node_canon);
+                return true;
+            }
+        }
+        false
+    }
+    for root in roots {
+        if walk(root, &target_canon, expanded_keys) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Updates expand/collapse and selection state after rebuilding `tree_roots`:
@@ -1384,5 +1753,37 @@ mod tests {
             &canonical_folder_key(r"D:\Pictures\1973"),
             &canonical_folder_key(r"D:\")
         ));
+    }
+
+    #[test]
+    fn right_panel_state_persists_and_defaults_cleanly_for_legacy_configs() {
+        // Legacy watchedfolders.json without right_panel_* fields must deserialize with safe defaults.
+        let legacy = r#"{"version": 1, "watched_folders": [], "show_sample_gallery": true}"#;
+        let parsed: AppConfig = serde_json::from_str(legacy).unwrap();
+        assert!(parsed.right_panel_open);
+        assert!(parsed.right_info_expanded);
+        assert!(parsed.right_tags_expanded);
+        assert!(parsed.right_recs_expanded);
+        assert_eq!(parsed.right_panel_width, default_right_panel_width());
+
+        // Round-trip persisted collapsed/minimized state preserves exact choices.
+        let mut cfg = AppConfig::default();
+        cfg.right_panel_open = false;
+        cfg.right_panel_width = 330.0;
+        cfg.right_info_expanded = false;
+        cfg.right_tags_expanded = true;
+        cfg.right_recs_expanded = false;
+        cfg.right_info_height = 220.0;
+        cfg.right_recs_height = 95.0;
+
+        let json = serde_json::to_string(&cfg).unwrap();
+        let reloaded: AppConfig = serde_json::from_str(&json).unwrap();
+        assert!(!reloaded.right_panel_open);
+        assert_eq!(reloaded.right_panel_width, 330.0);
+        assert!(!reloaded.right_info_expanded);
+        assert!(reloaded.right_tags_expanded);
+        assert!(!reloaded.right_recs_expanded);
+        assert_eq!(reloaded.right_info_height, 220.0);
+        assert_eq!(reloaded.right_recs_height, 95.0);
     }
 }

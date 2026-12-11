@@ -2,6 +2,118 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-11T10:06:46-05:00 — Add Folder Tree Visibility modes to Search Options pop-up
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Extend the Search In Fields pop-up with a separate, mutually exclusive `Folder Tree Visibility` section (`Matching folders only`, `Show all folders`, `Show selected folder and descendants`) persisted across restarts with a visible mode indicator, tooltips, and Reset to Default, ensuring visibility changes never alter the search query or result set and adding tests for all three modes.
+
+Prompt summary: Requested adding three mutually exclusive `Folder Tree Visibility` options (`Matching folders only`, `Show all folders`, and `Show selected folder and descendants`) to a separate section of the Search In Fields pop-up, keeping them decoupled from photo-matching fields, distinguishing zero-match folders from empty folders, keeping selected/new/drag targets visible, auto-expanding the selected folder's subtree in subtree mode without clearing search, persisting the selection with a visible indicator and Reset to Default, and adding tests verifying search-result invariance and all three tree modes.
+
+## 2026-12-11T09:51:44-05:00 — Empty folders during search, top library preparation warning banner, caching safeguards, and opt-in preparation mode
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Keep newly created, selected, and drag-target empty/zero-match folders visible during active search without clearing search (with `Show Folder Targets`, clear `(match/total)` counts, and distinct empty-view messages); add a prominent, calm top Library Preparation banner with Pause/Resume Caching, progress, `img/s`, ETA, and Cache Maintenance; harden interaction-priority safeguards and off-UI-thread work; add an opt-in `Tools -> Performance -> Finish library preparation before browsing` mode with safe `Cancel Preparation`; and verify with regression tests and 91k-photo benchmarks.
+
+Prompt summary: Requested fixing search folder filtering so empty and newly created folders remain visible, auto-expanded, and selectable without clearing search (distinguishing empty folders, search-excluded folders, and unscanned folders, plus a temporary `Show Folder Targets` mode and full drag-target visibility); adding a prominent top warning banner during scanning, thumbnail caching, and metadata backfill with operation, queued/in-flight counts, percentage, `img/s`, ETA, Pause/Resume Caching, and Cache Maintenance; strengthening interaction-priority performance safeguards across resizing, folder expand/collapse, scrolling, search, selection, and Inspector; adding an opt-in `Tools -> Performance -> Finish library preparation before browsing` screen with `Cancel Preparation`; and adding tests, benchmarks, and documentation updates.
+
+## 2026-12-11T09:39:58-05:00 — Token-aware search boundaries for people, tags, and keywords
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Change person-name, tag, and keyword search matching to case-insensitive token-boundary matching (treating spaces, punctuation, underscores, and hyphens as boundaries so partial names like `Andy` do not match `Randy` and `Ann` does not match `Joanne`), preserve normal substring matching for File Name and Folder Name unless an explicit Exact Match option is enabled, and add regression tests.
+
+Prompt summary: Asked to fix search matching so person names, tags, and keywords use case-insensitive token-aware matching (e.g., `Andy` matches `Andy` not `Randy`, `Ann` not `Joanne`, `Peter Beens` matches the complete phrase, spaces/punctuation/underscores/hyphens as token boundaries) while keeping normal substring behavior for File Name and Folder Name unless Exact Match is selected, with regression tests.
+
+## 2026-12-11T09:32:45-05:00 — Fix Search Options responsiveness, off-UI-thread search filtering, and honest caching pause semantics
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Ensure Search Options toggles immediately update scope label (never displaying "Default" when customized), results, folder counts, tag counts, and All Photos coherently with a clear Reset to Default action; move large-library search filtering off the UI thread with single-flight superseding and search-latency diagnostics; pause background caching/warming/backfill during search input and option editing; fix footer pause semantics so paused remaining counts stay stable while in-flight jobs are shown separately and update atomically on resume; and verify across 6 scenarios up to 91,000 photos.
+
+Prompt summary: Requested hardening Search Options behavior (accurate non-Default scope label, reliable popup while caching, Reset to Default, independent and negative field tests), moving large-library search off the UI thread while pausing background caching/backfill and logging search interaction latencies + lock status, fixing paused footer counters that kept ticking down while "Caching paused for interaction" was displayed by separating queued, in-flight, completed, cache-hit, skipped, failed, and metadata-only scan counters, verifying across small/medium/91k libraries in active/paused/completed caching states, and updating documentation.
+
+## 2026-12-11T08:49:26-05:00 — Search options pop-up, folder create/rename, drag-to-folder move, resizable filmstrip + viewer arrows, and cache maintenance
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Enhance PicCraft's search, folder management, Photo Viewer navigation, and cache maintenance with: (1) a persisted Search Options pop-up with 7 independently toggled search fields and clear scope/empty-result messaging; (2) real on-disk New Folder, New Subfolder, and Rename Folder actions from folder context menus with validation and exact-path confirmation; (3) explicit, confirmed drag-and-drop on-disk photo moves with conflict policies, `.piccraft.json`/people migration, cache invalidation, and Undo Move; (4) a persisted resizable Photo Viewer filmstrip with proportional thumbnails plus left/right overlay navigation arrows; and (5) a `Tools -> Cache Maintenance` submenu (Open Cache Folder, verified ZIP Backup, Statistics, Verify, Safe Orphan Removal, confirmed Rebuild) plus a measured cache efficiency investigation before any format change.
+
+Prompt summary: Requested a 6-part enhancement covering Search Options pop-up toggles, creating/renaming folders from the tree, confirmed transactional drag-and-drop on-disk photo moves with sidecar migration and Undo, a resizable virtualized Photo Viewer filmstrip with previous/next overlay arrows, a `Tools -> Cache Maintenance` suite with verified backups and a measured efficiency investigation on the ~1.9 GB / 91k-photo cache, comprehensive tests, and updated documentation.
+
+## 2026-12-10T12:30:35-05:00 — Add read-only Picasa people/face-tag metadata import
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Implement read-only import support for dedicated Picasa people/face metadata (XMP MWG-RS face regions, XMP Microsoft Photo `MPReg:PersonDisplayName`, `Iptc4xmpExt:PersonInImage`, and Picasa `.picasa.ini`/`Picasa.ini` `[Contacts2]` + `faces=` with global `contacts.xml` fallback) integrated into PicCraft's unified Tags system, search, tag filtering, versioned cache index (`v3 -> v4` in-place migration with off-UI-thread backfill), and diagnostics without exposing face coordinates or modifying source files.
+
+Prompt summary: Asked to add robust read-only import support for Picasa people/face metadata across XMP face regions, `Iptc4xmpExt:PersonInImage`, and `.picasa.ini` `Contacts2` records, distinguish ordinary keywords, imported people, and sidecar tags internally while deduplicating them in PicCraft's unified Tags and search UI, preserve originals with non-destructive hiding/renaming, keep extraction off the UI thread with a backward-compatible cache/index migration, report people counts and sources in diagnostics without exposing face coordinates, add unit tests, and update documentation.
+
+## 2026-12-10T12:27:57-05:00 — Verify Picasa people-tag import
+
+Agent / device: Codex — XPS-8950
+
+Goal: Determine whether PicCraft imports person/people tags embedded by Picasa.
+
+Prompt summary: Asked whether PicCraft is pulling in the people tags embedded by Picasa.
+
+## 2026-12-10T12:20:42-05:00 — Add Collapse All Subfolders control
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Provide a convenient way to collapse (and expand) all subfolders in the folder tree, plus targeted subfolder collapse on individual folders, with persisted state.
+
+Prompt summary: Asked for a way to collapse all subfolders in the folder tree.
+
+## 2026-12-10T11:26:00-05:00 — Fix delayed/retroactive UI state presentation on thumbnail click and Inspector dock
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Diagnose and fix the P0 event/repaint presentation delay where thumbnail clicks and Inspector dock actions failed to visibly update until a later interaction, add Event-ID correlated diagnostic logging, eliminate any UI-thread file I/O or 56k rebuild on cached thumbnail clicks, and verify across active, paused, and finished caching states.
+
+Prompt summary: Reported from live testing (caching at ~4.8 img/s with 3,961 remaining, footer showing "Caching paused for interaction") that clicking a thumbnail or the Inspector dock control did not visibly update until a later interaction caused the earlier selection to appear retroactively, and requested event-ID correlated logging plus fixes ensuring clicks and dock controls respond within 250 ms without stale retroactive updates or blocking source/index work.
+
+## 2026-12-10T10:50:45-05:00 — Add performance diagnostics and fix P0 UI freeze on 56k-photo library
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Add an opt-in `--diagnostics` mode and debug menu overlay measuring UI frame stages, interaction latencies, cache state, and lock contention; reproduce Scenarios A–D on a 56,760-photo library to identify the true blocking stage before fixing; apply the smallest targeted fix preserving the cache format; and add regression benchmarks and a full before/after report.
+
+Prompt summary: Reported that PicCraft remained unusable on a 56,760-thumbnail (~1.2 GB) library—clicking thumbnails took >15s, dock minimize/maximize/resize stalled, and PicCraft consumed ~1 full CPU core even after caching stopped—and requested adding bounded `Instant`-based diagnostics first, measuring Scenarios A–D, fixing the measured bottleneck with minimal targeted changes, adding regression tests, and reporting before/after measurements.
+
+## 2026-12-10T10:41:59-05:00 — Incorporate custom PicCraft application icon
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Integrate the user-provided `app/assets/icons/piccraft-icon.png` across the window/taskbar/dock icon, Windows executable icon resource, top toolbar branding, and About dialog.
+
+Prompt summary: Provided a new application icon at `app\assets\icons\piccraft-icon.png` and asked to incorporate it into PicCraft.
+
+## 2026-12-10 — PicCraft application icon
+
+Agent / device: ChatGPT/Codex — XPS-8950
+
+Goal: Create a recognizable application icon for PicCraft and place it where the app can incorporate it.
+
+Prompt summary: Requested an appropriate program icon, saved in a suitable folder under `app/`, with the final location reported for Craft Anything.
+
+## 2026-12-10T10:31:21-05:00 — Adaptive interaction mode to keep UI responsive during thumbnail caching
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Diagnose and fix severe UI unresponsiveness during active thumbnail caching by pausing/throttling background caching during user interactions, giving the active selection exclusive fast-lane priority with stale-request cancellation, lowering interactive GPU upload pressure, adding non-modal paused/resumed footer status, and adding instrumentation and regression tests.
+
+Prompt summary: Reported that PicCraft became nearly unusable while thumbnail caching was active (5–6 CPU cores saturated across 8 worker threads, >15s thumbnail click delays, delayed window minimize/maximize) and requested an adaptive interaction mode that immediately pauses/throttles background caching on clicks/folder switches/viewer/window/scroll/keyboard activity, gives the active photo exclusive priority while superseding stale requests, reduces per-frame GPU upload bursts, resumes via a tunable debounced idle timer, displays non-modal "Caching paused for interaction" and "Caching resumed" status, and adds timing instrumentation and regression tests while preserving the existing cache format and persistence.
+
+## 2026-12-10T10:19:03-05:00 — Collapsible, dockable right panel with separate minimizable Info and Tags sections
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Build a persistent, collapsible right panel that docks flush to the right edge and contains separate minimizable sections for Photo Info, Tags, and Recommended Tags matching the left sidebar.
+
+Prompt summary: Requested a collapsible right panel whose state is remembered across sessions, docked all the way to the right when collapsed, with separate individually minimizable sections for Photo Info and Tags matching the collapsible entries on the left panel.
+
 ## 2026-12-10T09:42:15-05:00 — Show Date Taken in Tags & Info and clarify Simple view
 
 Agent / device: Craft Anything — XPS-8950

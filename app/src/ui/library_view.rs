@@ -1,6 +1,6 @@
 use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
-use crate::model::{PhotoItem, PhotoSource};
+use crate::model::{PhotoItem, PhotoSource, SearchOptions};
 use crate::platform;
 use crate::tags::TagStore;
 use crate::theme::{metrics, palette};
@@ -18,7 +18,9 @@ pub enum LibraryAction {
     Refresh,
     ClearTagFilter,
     ClearSearch,
+    ResetSearchOptions,
     ToggleTagPanel,
+    StartDragPhotos(Vec<String>),
     // Image right-click context menu actions
     ShowPhotoInFileManager(String),
     OpenPhotoWithDefaultApp(String),
@@ -28,15 +30,35 @@ pub enum LibraryAction {
     RefreshPhotoThumbnails(Vec<String>),
 }
 
+/// Distinct empty-view states so the library clearly explains why zero thumbnails are shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmptyViewReason {
+    NoWatchedFolders,
+    FolderNotYetScanned,
+    FolderEmpty {
+        search_active: bool,
+    },
+    ExcludedBySearch {
+        total_in_folder: usize,
+    },
+    AllSearchFieldsDisabled,
+    ExcludedByTag {
+        tag_name: String,
+        total_in_folder: usize,
+    },
+}
+
 pub struct LibraryViewParams<'a> {
     pub folder_title: &'a str,
     pub folder_subtitle: &'a str,
     pub photos: &'a [&'a PhotoItem],
+    pub empty_reason: EmptyViewReason,
     pub selected_photo_key: &'a Option<String>,
     pub selected_photo_keys: &'a HashSet<String>,
     pub tag_store: &'a TagStore,
     pub active_tag_filter_display: Option<&'a str>,
-    pub has_search_query: bool,
+    pub search_query: &'a str,
+    pub search_options: SearchOptions,
     pub tag_panel_open: bool,
     pub thumb_size: f32,
     pub show_captions: bool,
@@ -156,8 +178,43 @@ pub fn show_library_view(
 
     if params.photos.is_empty() {
         ui.add_space(48.0);
-        ui.vertical_centered(|ui| {
-            if let Some(tag_name) = params.active_tag_filter_display {
+        ui.vertical_centered(|ui| match &params.empty_reason {
+            EmptyViewReason::FolderEmpty { search_active } => {
+                ui.label(
+                    egui::RichText::new("This folder is empty.")
+                        .size(16.0)
+                        .color(palette::ALAYOUT_TITLE_TEXT),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(if *search_active {
+                        "Your active search is preserved. Drag photos into this folder or select another folder to view search results."
+                    } else {
+                        "There are no photos in this folder yet. Drag photos into it or add images on disk."
+                    })
+                    .size(13.0)
+                    .color(palette::TEXT_MUTED),
+                );
+            }
+            EmptyViewReason::FolderNotYetScanned => {
+                ui.label(
+                    egui::RichText::new("This folder has not yet been scanned.")
+                        .size(16.0)
+                        .color(palette::ALAYOUT_TITLE_TEXT),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(
+                        "PicCraft is still indexing photos in your watched folders. Results will appear here as scanning completes.",
+                    )
+                    .size(13.0)
+                    .color(palette::TEXT_MUTED),
+                );
+            }
+            EmptyViewReason::ExcludedByTag {
+                tag_name,
+                total_in_folder,
+            } => {
                 ui.label(
                     egui::RichText::new(format!("No photos with tag \"{}\" in this view", tag_name))
                         .size(16.0)
@@ -165,9 +222,12 @@ pub fn show_library_view(
                 );
                 ui.add_space(6.0);
                 ui.label(
-                    egui::RichText::new(
-                        "Clear the active tag filter or select All Photos to see all matching photos.",
-                    )
+                    egui::RichText::new(format!(
+                        "{} photo{} in this folder {} excluded by the active tag filter.",
+                        total_in_folder,
+                        if *total_in_folder == 1 { "" } else { "s" },
+                        if *total_in_folder == 1 { "is" } else { "are" }
+                    ))
                     .size(13.0)
                     .color(palette::TEXT_MUTED),
                 );
@@ -183,31 +243,81 @@ pub fn show_library_view(
                 {
                     action = Some(LibraryAction::ClearTagFilter);
                 }
-            } else if params.has_search_query {
+            }
+            EmptyViewReason::AllSearchFieldsDisabled => {
                 ui.label(
-                    egui::RichText::new("No photos match your search")
+                    egui::RichText::new("All search fields are currently disabled")
                         .size(16.0)
                         .color(palette::ALAYOUT_TITLE_TEXT),
                 );
                 ui.add_space(6.0);
                 ui.label(
-                    egui::RichText::new("Clear the search box to show all photos in this folder.")
-                        .size(13.0)
-                        .color(palette::TEXT_MUTED),
+                    egui::RichText::new(
+                        "Enable one or more fields in Search Options to match photos.",
+                    )
+                    .size(13.0)
+                    .color(palette::TEXT_MUTED),
                 );
                 ui.add_space(12.0);
-                if ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new("Clear Search").color(Color32::WHITE),
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new("Clear Search").color(Color32::WHITE),
+                            )
+                            .fill(palette::ALIST_SELECTED),
                         )
-                        .fill(palette::ALIST_SELECTED),
+                        .clicked()
+                    {
+                        action = Some(LibraryAction::ClearSearch);
+                    }
+                    if ui.button("Reset Search Fields").clicked() {
+                        action = Some(LibraryAction::ResetSearchOptions);
+                    }
+                });
+            }
+            EmptyViewReason::ExcludedBySearch { total_in_folder } => {
+                ui.label(
+                    egui::RichText::new(
+                        "This folder contains no photos matching the current search.",
                     )
-                    .clicked()
-                {
-                    action = Some(LibraryAction::ClearSearch);
-                }
-            } else {
+                    .size(16.0)
+                    .color(palette::ALAYOUT_TITLE_TEXT),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} photo{} here {} excluded by \"{}\" (searched in: {}).",
+                        total_in_folder,
+                        if *total_in_folder == 1 { "" } else { "s" },
+                        if *total_in_folder == 1 { "is" } else { "are" },
+                        params.search_query.trim(),
+                        params.search_options.searched_fields_sentence()
+                    ))
+                    .size(13.0)
+                    .color(palette::TEXT_MUTED),
+                );
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new("Clear Search").color(Color32::WHITE),
+                            )
+                            .fill(palette::ALIST_SELECTED),
+                        )
+                        .clicked()
+                    {
+                        action = Some(LibraryAction::ClearSearch);
+                    }
+                    if params.search_options != SearchOptions::default() {
+                        if ui.button("Reset Search Fields").clicked() {
+                            action = Some(LibraryAction::ResetSearchOptions);
+                        }
+                    }
+                });
+            }
+            EmptyViewReason::NoWatchedFolders => {
                 ui.label(
                     egui::RichText::new("No photos found in this view")
                         .size(16.0)
@@ -279,8 +389,10 @@ pub fn show_library_view(
                                 .unwrap_or(false);
                         let photo_tags = params.tag_store.all_effective_tags_for_photo(photo);
 
-                        let (cell_rect, resp) =
-                            ui.allocate_exact_size(Vec2::new(cell_w, cell_h), Sense::click());
+                        let (cell_rect, resp) = ui.allocate_exact_size(
+                            Vec2::new(cell_w, cell_h),
+                            Sense::click_and_drag(),
+                        );
 
                         let img_area = Rect::from_min_size(
                             cell_rect.min,
@@ -456,7 +568,26 @@ pub fn show_library_view(
                         };
                         let resp = resp.on_hover_text(hover_text);
 
-                        if resp.double_clicked() {
+                        if resp.drag_started() && matches!(photo.source, PhotoSource::Disk(_)) {
+                            let drag_keys: Vec<String> = if is_selected
+                                && params.selected_photo_keys.len() > 1
+                            {
+                                params
+                                    .photos
+                                    .iter()
+                                    .filter(|p| {
+                                        params.selected_photo_keys.contains(&p.key)
+                                            && matches!(p.source, PhotoSource::Disk(_))
+                                    })
+                                    .map(|p| p.key.clone())
+                                    .collect()
+                            } else {
+                                vec![photo.key.clone()]
+                            };
+                            if !drag_keys.is_empty() {
+                                action = Some(LibraryAction::StartDragPhotos(drag_keys));
+                            }
+                        } else if resp.double_clicked() {
                             action = Some(LibraryAction::OpenPhoto(photo.key.clone()));
                         } else if resp.clicked() {
                             let mods = ui.input(|i| i.modifiers);

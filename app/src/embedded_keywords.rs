@@ -7,10 +7,23 @@ use std::path::Path;
 /// Maximum metadata header bytes to inspect per file so corrupted/huge files never stall workers.
 const MAX_HEADER_SCAN_BYTES: u64 = 2 * 1024 * 1024; // 2 MiB safety cap
 
+/// Canonical identifiers for read-only imported people metadata sources (for diagnostics).
+pub const PEOPLE_SOURCE_XMP_MWG_RS: &str = "xmp-mwg-rs";
+pub const PEOPLE_SOURCE_XMP_MP: &str = "xmp-mp";
+pub const PEOPLE_SOURCE_IPTC_PERSON: &str = "iptc-person";
+pub const PEOPLE_SOURCE_PICASA_INI: &str = "picasa-ini-contacts2";
+pub const PEOPLE_SOURCE_PICASA_CONTACTS_XML: &str = "picasa-contacts-xml";
+
 /// Read-only embedded metadata extracted from an image file header without decoding pixels.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EmbeddedPhotoMetadata {
+    /// Ordinary embedded keywords (`dc:subject`, IPTC `2:25`, EXIF `XPKeywords`).
     pub keywords: Vec<String>,
+    /// Dedicated imported people/person names (`mwg-rs` Face regions, `MPReg:PersonDisplayName`,
+    /// `Iptc4xmpExt:PersonInImage` / `PersonName`). Face coordinates are intentionally omitted.
+    pub people: Vec<String>,
+    /// Distinct metadata source identifiers that contributed `people` (e.g. `xmp-mwg-rs`).
+    pub people_sources: Vec<String>,
     /// EXIF IFD0 Orientation tag (`0x0112`, values 1..=8), if present.
     pub exif_orientation: Option<u8>,
     /// XMP `tiff:Orientation` (values 1..=8), if present.
@@ -62,6 +75,7 @@ pub fn extract_embedded_keywords_from_bytes(bytes: &[u8]) -> Vec<String> {
 /// - **TIFF / WebP**: XMP `dc:subject` packet if present in header/chunks.
 ///
 /// Returns deduplicated, whitespace-normalized keywords preserving first-seen display spelling.
+#[allow(dead_code)]
 pub fn extract_embedded_keywords(path: &Path) -> Vec<String> {
     extract_embedded_metadata(path).keywords
 }
@@ -75,6 +89,8 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
     let _ = reader.seek(SeekFrom::Start(0));
 
     let mut raw_keywords = Vec::new();
+    let mut raw_people = Vec::new();
+    let mut people_sources = Vec::new();
     let mut exif_orientation = None;
     let mut xmp_orientation = None;
     let mut exif_date_taken = None;
@@ -83,6 +99,8 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
         extract_from_jpeg(
             reader,
             &mut raw_keywords,
+            &mut raw_people,
+            &mut people_sources,
             &mut exif_orientation,
             &mut xmp_orientation,
             &mut exif_date_taken,
@@ -92,6 +110,8 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
         extract_from_png(
             reader,
             &mut raw_keywords,
+            &mut raw_people,
+            &mut people_sources,
             &mut exif_orientation,
             &mut xmp_orientation,
             &mut exif_date_taken,
@@ -101,6 +121,8 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
         extract_from_webp(
             reader,
             &mut raw_keywords,
+            &mut raw_people,
+            &mut people_sources,
             &mut exif_orientation,
             &mut xmp_orientation,
             &mut exif_date_taken,
@@ -110,6 +132,8 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
         extract_from_tiff(
             reader,
             &mut raw_keywords,
+            &mut raw_people,
+            &mut people_sources,
             &mut exif_orientation,
             &mut xmp_orientation,
             &mut exif_date_taken,
@@ -119,10 +143,23 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
 
     EmbeddedPhotoMetadata {
         keywords: dedup_keywords(raw_keywords),
+        people: dedup_keywords(raw_people),
+        people_sources: dedup_sources(people_sources),
         exif_orientation,
         xmp_orientation,
         date_taken: exif_date_taken.or(xmp_date_taken),
     }
+}
+
+fn dedup_sources(raw: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for s in raw {
+        if seen.insert(s.clone()) {
+            out.push(s);
+        }
+    }
+    out
 }
 
 fn dedup_keywords(raw: Vec<String>) -> Vec<String> {
@@ -141,9 +178,12 @@ fn dedup_keywords(raw: Vec<String>) -> Vec<String> {
 }
 
 /// Scans JPEG APP segments up to Start-Of-Scan (`0xFF 0xDA`) without decoding image pixels.
+#[allow(clippy::too_many_arguments)]
 fn extract_from_jpeg<R: Read + Seek>(
     file: &mut R,
     out: &mut Vec<String>,
+    people_out: &mut Vec<String>,
+    people_sources: &mut Vec<String>,
     exif_orientation: &mut Option<u8>,
     xmp_orientation: &mut Option<u8>,
     exif_date_taken: &mut Option<String>,
@@ -214,6 +254,7 @@ fn extract_from_jpeg<R: Read + Seek>(
                 const XMP_PREFIX: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
                 if let Some(xmp_bytes) = payload.strip_prefix(XMP_PREFIX) {
                     parse_xmp_keywords(xmp_bytes, out);
+                    parse_xmp_people(xmp_bytes, people_out, people_sources);
                     if xmp_orientation.is_none() {
                         *xmp_orientation = parse_xmp_orientation(xmp_bytes);
                     }
@@ -236,9 +277,12 @@ fn extract_from_jpeg<R: Read + Seek>(
 }
 
 /// Scans PNG chunks for `eXIf` orientation/dates/XPKeywords and `iTXt` XMP packets (`XML:com.adobe.xmp`).
+#[allow(clippy::too_many_arguments)]
 fn extract_from_png<R: Read + Seek>(
     file: &mut R,
     out: &mut Vec<String>,
+    people_out: &mut Vec<String>,
+    people_sources: &mut Vec<String>,
     exif_orientation: &mut Option<u8>,
     xmp_orientation: &mut Option<u8>,
     exif_date_taken: &mut Option<String>,
@@ -282,6 +326,7 @@ fn extract_from_png<R: Read + Seek>(
                     .or_else(|| find_subsequence(&data, b"<rdf:RDF"))
                 {
                     parse_xmp_keywords(&data[pos..], out);
+                    parse_xmp_people(&data[pos..], people_out, people_sources);
                     if xmp_orientation.is_none() {
                         *xmp_orientation = parse_xmp_orientation(&data[pos..]);
                     }
@@ -303,9 +348,12 @@ fn extract_from_png<R: Read + Seek>(
 }
 
 /// Scans RIFF WebP chunks for `XMP ` or `EXIF` chunks.
+#[allow(clippy::too_many_arguments)]
 fn extract_from_webp<R: Read + Seek>(
     file: &mut R,
     out: &mut Vec<String>,
+    people_out: &mut Vec<String>,
+    people_sources: &mut Vec<String>,
     exif_orientation: &mut Option<u8>,
     xmp_orientation: &mut Option<u8>,
     exif_date_taken: &mut Option<String>,
@@ -335,6 +383,7 @@ fn extract_from_webp<R: Read + Seek>(
             total_read += padded as u64;
             if fourcc == b"XMP " {
                 parse_xmp_keywords(&data, out);
+                parse_xmp_people(&data, people_out, people_sources);
                 if xmp_orientation.is_none() {
                     *xmp_orientation = parse_xmp_orientation(&data);
                 }
@@ -354,9 +403,12 @@ fn extract_from_webp<R: Read + Seek>(
 }
 
 /// Extracts EXIF `XPKeywords`, IFD0 Orientation, Date Taken, and TIFF XMP packets from a TIFF file header.
+#[allow(clippy::too_many_arguments)]
 fn extract_from_tiff<R: Read + Seek>(
     file: &mut R,
     out: &mut Vec<String>,
+    people_out: &mut Vec<String>,
+    people_sources: &mut Vec<String>,
     exif_orientation: &mut Option<u8>,
     xmp_orientation: &mut Option<u8>,
     exif_date_taken: &mut Option<String>,
@@ -370,6 +422,7 @@ fn extract_from_tiff<R: Read + Seek>(
             .or_else(|| find_subsequence(&buf, b"<rdf:RDF"))
         {
             parse_xmp_keywords(&buf[pos..], out);
+            parse_xmp_people(&buf[pos..], people_out, people_sources);
             if xmp_orientation.is_none() {
                 *xmp_orientation = parse_xmp_orientation(&buf[pos..]);
             }
@@ -399,6 +452,240 @@ pub fn parse_xmp_keywords(xmp_bytes: &[u8], out: &mut Vec<String>) {
         extract_rdf_li_items(subject_block, out);
         cursor = &body[close_idx..];
     }
+}
+
+/// Parses read-only XMP people/face name metadata WITHOUT extracting or exposing private face
+/// bounding-box coordinates (`mwg-rs:Area`, `MPReg:Rectangle`, etc.):
+/// - MWG-RS (`mwg-rs:RegionList` / `mwgrs:RegionList` Face regions: `mwg-rs:Name`)
+/// - Microsoft Photo Region Schema (`MPReg:PersonDisplayName` / `mpReg:PersonDisplayName`)
+/// - IPTC Extension (`Iptc4xmpExt:PersonInImage`, `iptcExt:PersonInImage`, `Iptc4xmpExt:PersonName`)
+pub fn parse_xmp_people(
+    xmp_bytes: &[u8],
+    people_out: &mut Vec<String>,
+    sources_out: &mut Vec<String>,
+) {
+    let text = String::from_utf8_lossy(xmp_bytes);
+    let src = text.as_ref();
+
+    // 1. MWG-RS Face regions (`mwg-rs:RegionList` / `mwgrs:RegionList`)
+    let mut found_mwg = false;
+    for list_tag in ["mwg-rs:RegionList", "mwgrs:RegionList"] {
+        let mut cursor = src;
+        while let Some(start_idx) = find_tag_start(cursor, list_tag) {
+            let after_start = &cursor[start_idx..];
+            let Some(open_end) = after_start.find('>') else {
+                break;
+            };
+            let body = &after_start[open_end + 1..];
+            let Some(close_idx) = find_tag_close(body, list_tag) else {
+                break;
+            };
+            let block = &body[..close_idx];
+            if extract_mwg_face_names(block, people_out) {
+                found_mwg = true;
+            }
+            cursor = &body[close_idx..];
+        }
+    }
+    if found_mwg {
+        sources_out.push(PEOPLE_SOURCE_XMP_MWG_RS.to_string());
+    }
+
+    // 2. Microsoft Photo Region Schema (`MPReg:PersonDisplayName` / `mpReg:PersonDisplayName`)
+    let mut found_mp = false;
+    for field in [
+        "MPReg:PersonDisplayName",
+        "mpReg:PersonDisplayName",
+        "MP:PersonDisplayName",
+    ] {
+        for raw_name in extract_all_xmp_scalars(src, field) {
+            let decoded = decode_xml_entities(&raw_name);
+            if let Some(clean) = normalize_person_name(&decoded) {
+                people_out.push(clean);
+                found_mp = true;
+            }
+        }
+    }
+    if found_mp {
+        sources_out.push(PEOPLE_SOURCE_XMP_MP.to_string());
+    }
+
+    // 3. IPTC Extension (`Iptc4xmpExt:PersonInImage`, `iptcExt:PersonInImage`, `PersonName`)
+    let mut found_iptc_person = false;
+    for container_tag in ["Iptc4xmpExt:PersonInImage", "iptcExt:PersonInImage"] {
+        let mut cursor = src;
+        while let Some(start_idx) = find_tag_start(cursor, container_tag) {
+            let after_start = &cursor[start_idx..];
+            let Some(open_end) = after_start.find('>') else {
+                break;
+            };
+            let body = &after_start[open_end + 1..];
+            let Some(close_idx) = find_tag_close(body, container_tag) else {
+                break;
+            };
+            let block = &body[..close_idx];
+            let mut items = Vec::new();
+            extract_rdf_li_items(block, &mut items);
+            for item in items {
+                if let Some(clean) = normalize_person_name(&item) {
+                    people_out.push(clean);
+                    found_iptc_person = true;
+                }
+            }
+            cursor = &body[close_idx..];
+        }
+    }
+    for person_name_tag in ["Iptc4xmpExt:PersonName", "iptcExt:PersonName"] {
+        for raw_name in extract_all_xmp_scalars(src, person_name_tag) {
+            let decoded = decode_xml_entities(&raw_name);
+            if let Some(clean) = normalize_person_name(&decoded) {
+                people_out.push(clean);
+                found_iptc_person = true;
+            }
+        }
+    }
+    if found_iptc_person {
+        sources_out.push(PEOPLE_SOURCE_IPTC_PERSON.to_string());
+    }
+}
+
+/// Normalizes an imported person name and filters out empty or generic unknown sentinels.
+fn normalize_person_name(raw: &str) -> Option<String> {
+    let norm = normalize_tag_text(raw)?;
+    if norm.eq_ignore_ascii_case("unknown") || norm == "???" {
+        return None;
+    }
+    Some(norm)
+}
+
+/// Extracts person names from `<rdf:li>...</rdf:li>` entries inside an MWG-RS `RegionList`,
+/// accepting only `Face` regions (or regions where `Type` is omitted) and ignoring non-face
+/// regions like `Pet`, `BarCode`, or `Focus`. Never extracts face coordinates.
+fn extract_mwg_face_names(region_list_block: &str, out: &mut Vec<String>) -> bool {
+    let mut found_any = false;
+    let mut cursor = region_list_block;
+    while let Some(li_pos) = cursor.find("<rdf:li") {
+        let rest = &cursor[li_pos..];
+        let after_tag_name = &rest[7..];
+        if !after_tag_name
+            .chars()
+            .next()
+            .map(|c| c == '>' || c == '/' || c.is_whitespace())
+            .unwrap_or(false)
+        {
+            cursor = after_tag_name;
+            continue;
+        }
+        let Some(open_gt) = rest.find('>') else {
+            break;
+        };
+        let (entry_slice, next_cursor) = if rest[..open_gt].ends_with('/') {
+            (&rest[..=open_gt], &rest[open_gt + 1..])
+        } else {
+            // Find matching `</rdf:li>` accounting for any nested `<rdf:li` if malformed/nested.
+            let mut depth = 1usize;
+            let mut scan = open_gt + 1;
+            let mut end_pos = None;
+            while scan < rest.len() {
+                let next_open = rest[scan..].find("<rdf:li").map(|p| scan + p);
+                let next_close = rest[scan..].find("</rdf:li>").map(|p| scan + p);
+                match (next_open, next_close) {
+                    (Some(o), Some(c)) if o < c => {
+                        let after_o = &rest[o + 7..];
+                        let is_li = after_o
+                            .chars()
+                            .next()
+                            .map(|ch| ch == '>' || ch == '/' || ch.is_whitespace())
+                            .unwrap_or(false);
+                        if is_li {
+                            depth += 1;
+                        }
+                        scan = o + 7;
+                    }
+                    (_, Some(c)) => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            end_pos = Some(c);
+                            break;
+                        }
+                        scan = c + 9;
+                    }
+                    _ => break,
+                }
+            }
+            match end_pos {
+                Some(ep) => (&rest[..ep + 9], &rest[ep + 9..]),
+                None => (&rest[..], ""),
+            }
+        };
+
+        let region_type = extract_xmp_scalar(entry_slice, "mwg-rs:Type")
+            .or_else(|| extract_xmp_scalar(entry_slice, "mwgrs:Type"));
+        let is_face = region_type
+            .as_deref()
+            .map(|t| t.trim().eq_ignore_ascii_case("face"))
+            .unwrap_or(true);
+        if is_face {
+            let raw_name = extract_xmp_scalar(entry_slice, "mwg-rs:Name")
+                .or_else(|| extract_xmp_scalar(entry_slice, "mwgrs:Name"));
+            if let Some(rn) = raw_name {
+                let decoded = decode_xml_entities(&rn);
+                if let Some(clean) = normalize_person_name(&decoded) {
+                    out.push(clean);
+                    found_any = true;
+                }
+            }
+        }
+        cursor = next_cursor;
+    }
+    found_any
+}
+
+/// Extracts all occurrences of an XMP scalar field in either element (`<ns:Field>val</ns:Field>`)
+/// or attribute (`ns:Field="val"`) form.
+fn extract_all_xmp_scalars(text: &str, field: &str) -> Vec<String> {
+    let mut results = Vec::new();
+    let close_tag = format!("</{}>", field);
+    let mut cursor = text;
+    while let Some(pos) = cursor.find(field) {
+        // Ensure we didn't match a suffix of another tag name (e.g. `foo:MPReg:PersonDisplayName`).
+        if pos > 0 {
+            let prev = cursor.as_bytes()[pos - 1];
+            if prev.is_ascii_alphanumeric() || prev == b':' || prev == b'_' || prev == b'-' {
+                cursor = &cursor[pos + field.len()..];
+                continue;
+            }
+        }
+        let after = &cursor[pos + field.len()..];
+        if let Some(rest) = after.strip_prefix('>') {
+            if let Some(end) = rest.find(&close_tag) {
+                let v = rest[..end].trim();
+                if !v.is_empty() && !v.contains('<') {
+                    results.push(v.to_string());
+                }
+                cursor = &rest[end + close_tag.len()..];
+                continue;
+            }
+        } else {
+            let trimmed = after.trim_start();
+            if let Some(eq_rest) = trimmed.strip_prefix('=') {
+                let q = eq_rest.trim_start();
+                if let Some(quote) = q.chars().next().filter(|&c| c == '"' || c == '\'') {
+                    let inner = &q[1..];
+                    if let Some(end_q) = inner.find(quote) {
+                        let v = inner[..end_q].trim();
+                        if !v.is_empty() {
+                            results.push(v.to_string());
+                        }
+                        cursor = &inner[end_q + 1..];
+                        continue;
+                    }
+                }
+            }
+        }
+        cursor = after;
+    }
+    results
 }
 
 fn find_tag_start(s: &str, tag: &str) -> Option<usize> {
@@ -648,11 +935,142 @@ pub fn parse_xmp_orientation(xmp_bytes: &[u8]) -> Option<u8> {
     None
 }
 
-/// Parses read-only Picasa 3 `.picasa.ini` / `Picasa.ini` rotation directives (`rotate=rotate(1..3)`)
-/// mapping lowercased bare filenames to 90° clockwise rotation steps (`1` = 90°, `2` = 180°, `3` = 270°).
-pub fn parse_picasa_ini_rotations(content: &str) -> HashMap<String, u8> {
+/// Read-only per-folder metadata parsed once from Picasa 3 `.picasa.ini` / `Picasa.ini`:
+/// clockwise rotation directives (`rotate=rotate(1..3)`) and resolved people names from
+/// `[Contacts2]` / `[Contacts]` + per-photo `faces=` entries (face coordinates are discarded).
+#[derive(Debug, Clone, Default)]
+pub struct PicasaIniFolderData {
+    pub rotations: HashMap<String, u8>,
+    pub people_by_file: HashMap<String, Vec<String>>,
+    pub sources_by_file: HashMap<String, Vec<String>>,
+}
+
+/// Parses read-only Picasa global `contacts.xml` (`<contact id="..." name="..."/>`) into a
+/// lowercased contact-ID -> normalized display-name lookup table.
+pub fn parse_picasa_contacts_xml(xml: &str) -> HashMap<String, String> {
     let mut map = HashMap::new();
-    let mut current_file: Option<String> = None;
+    let mut cursor = xml;
+    while let Some(pos) = cursor.find("<contact") {
+        let rest = &cursor[pos + 8..];
+        if !rest
+            .chars()
+            .next()
+            .map(|c| c.is_whitespace() || c == '>' || c == '/')
+            .unwrap_or(false)
+        {
+            cursor = rest;
+            continue;
+        }
+        let Some(end_gt) = rest.find('>') else {
+            break;
+        };
+        let tag_attrs = &rest[..end_gt];
+        if let (Some(raw_id), Some(raw_name)) = (
+            extract_xml_attr(tag_attrs, "id"),
+            extract_xml_attr(tag_attrs, "name")
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| extract_xml_attr(tag_attrs, "display")),
+        ) {
+            let id_lower = raw_id.trim().to_ascii_lowercase();
+            let decoded = decode_xml_entities(&raw_name);
+            if !id_lower.is_empty() && id_lower != "ffffffffffffffff" {
+                if let Some(clean_name) = normalize_person_name(&decoded) {
+                    map.insert(id_lower, clean_name);
+                }
+            }
+        }
+        cursor = &rest[end_gt + 1..];
+    }
+    map
+}
+
+fn extract_xml_attr(attrs: &str, name: &str) -> Option<String> {
+    let mut cursor = attrs;
+    while let Some(pos) = cursor.find(name) {
+        if pos > 0 {
+            let prev = cursor.as_bytes()[pos - 1];
+            if !prev.is_ascii_whitespace() {
+                cursor = &cursor[pos + name.len()..];
+                continue;
+            }
+        }
+        let after = cursor[pos + name.len()..].trim_start();
+        if let Some(eq_rest) = after.strip_prefix('=') {
+            let q = eq_rest.trim_start();
+            if let Some(quote) = q.chars().next().filter(|&c| c == '"' || c == '\'') {
+                let inner = &q[1..];
+                if let Some(end_q) = inner.find(quote) {
+                    return Some(inner[..end_q].to_string());
+                }
+            }
+        }
+        cursor = &cursor[pos + name.len()..];
+    }
+    None
+}
+
+/// Loads Picasa's optional global `contacts.xml` once per process (read-only fallback for older
+/// `.picasa.ini` files whose `faces=` reference contact IDs omitted from local `[Contacts2]`).
+fn load_picasa_global_contacts_once() -> &'static HashMap<String, String> {
+    static GLOBAL_CONTACTS: std::sync::OnceLock<HashMap<String, String>> =
+        std::sync::OnceLock::new();
+    GLOBAL_CONTACTS.get_or_init(|| {
+        let mut candidates = Vec::new();
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let base = std::path::PathBuf::from(local_app_data).join("Google");
+            candidates.push(base.join("Picasa2").join("contacts").join("contacts.xml"));
+            candidates.push(base.join("Picasa3").join("contacts").join("contacts.xml"));
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            let base = std::path::PathBuf::from(home);
+            candidates.push(
+                base.join("Library")
+                    .join("Application Support")
+                    .join("Google")
+                    .join("Picasa3")
+                    .join("contacts")
+                    .join("contacts.xml"),
+            );
+            candidates.push(
+                base.join("Library")
+                    .join("Application Support")
+                    .join("Google")
+                    .join("Picasa2")
+                    .join("contacts")
+                    .join("contacts.xml"),
+            );
+        }
+        let mut merged = HashMap::new();
+        for path in candidates {
+            if let Ok(bytes) = std::fs::read(&path) {
+                let text = String::from_utf8_lossy(&bytes);
+                for (k, v) in parse_picasa_contacts_xml(&text) {
+                    merged.entry(k).or_insert(v);
+                }
+            }
+        }
+        merged
+    })
+}
+
+/// Parses read-only Picasa 3 `.picasa.ini` / `Picasa.ini` content into rotations and resolved
+/// per-photo people names (using `[Contacts2]` / `[Contacts]` first, then optional `global_contacts`
+/// fallback). Face `rect64(...)` coordinates are intentionally discarded.
+pub fn parse_picasa_ini_folder_with_fallback(
+    content: &str,
+    global_contacts: Option<&HashMap<String, String>>,
+) -> PicasaIniFolderData {
+    let mut data = PicasaIniFolderData::default();
+    let mut local_contacts: HashMap<String, String> = HashMap::new();
+    let mut raw_faces_by_file: Vec<(String, String)> = Vec::new();
+
+    enum SectionKind {
+        None,
+        Contacts,
+        File(String),
+    }
+
+    let mut current = SectionKind::None;
     let stripped = content.trim_start_matches('\u{feff}');
     for raw_line in stripped.lines() {
         let line = raw_line.trim();
@@ -661,53 +1079,128 @@ pub fn parse_picasa_ini_rotations(content: &str) -> HashMap<String, u8> {
         }
         if line.starts_with('[') && line.ends_with(']') && line.len() > 2 {
             let sec = line[1..line.len() - 1].trim();
-            if sec.eq_ignore_ascii_case("Picasa") || sec.eq_ignore_ascii_case("Contacts2") {
-                current_file = None;
+            if sec.eq_ignore_ascii_case("Contacts2") || sec.eq_ignore_ascii_case("Contacts") {
+                current = SectionKind::Contacts;
+            } else if sec.eq_ignore_ascii_case("Picasa")
+                || sec.starts_with("encoding")
+                || sec.starts_with('.')
+            {
+                current = SectionKind::None;
             } else {
-                current_file = Some(sec.to_lowercase());
+                current = SectionKind::File(sec.to_lowercase());
             }
             continue;
         }
-        let Some(fname) = &current_file else {
-            continue;
-        };
         let Some((k, v)) = line.split_once('=') else {
             continue;
         };
-        if !k.trim().eq_ignore_ascii_case("rotate") {
-            continue;
-        }
+        let key = k.trim();
         let val = v.trim();
-        let inner = val
-            .strip_prefix("rotate(")
-            .or_else(|| val.strip_prefix("ROTATE("))
-            .and_then(|s| s.strip_suffix(')'))
-            .map(str::trim);
-        if let Some(steps_str) = inner {
-            if let Ok(steps) = steps_str.parse::<u8>() {
-                let norm = steps % 4;
-                if norm != 0 {
-                    map.insert(fname.clone(), norm);
+        match &current {
+            SectionKind::None => {}
+            SectionKind::Contacts => {
+                let id_lower = key.to_ascii_lowercase();
+                if id_lower.is_empty() || id_lower == "ffffffffffffffff" {
+                    continue;
+                }
+                // Format: `<hex_id>=<Display Name>;<Optional Nickname>;<Optional Email>`
+                if let Some(first_field) = val.split(';').next() {
+                    if let Some(clean_name) = normalize_person_name(first_field) {
+                        local_contacts.insert(id_lower, clean_name);
+                    }
+                }
+            }
+            SectionKind::File(fname) => {
+                if key.eq_ignore_ascii_case("rotate") {
+                    let inner = val
+                        .strip_prefix("rotate(")
+                        .or_else(|| val.strip_prefix("ROTATE("))
+                        .and_then(|s| s.strip_suffix(')'))
+                        .map(str::trim);
+                    if let Some(steps_str) = inner {
+                        if let Ok(steps) = steps_str.parse::<u8>() {
+                            let norm = steps % 4;
+                            if norm != 0 {
+                                data.rotations.insert(fname.clone(), norm);
+                            }
+                        }
+                    }
+                } else if key.eq_ignore_ascii_case("faces") && !val.is_empty() {
+                    raw_faces_by_file.push((fname.clone(), val.to_string()));
                 }
             }
         }
     }
-    map
+
+    // Resolve `faces=rect64(...),<contact_id>;...` after reading the whole file so `[Contacts2]`
+    // works regardless of whether it appears at the top or bottom of `.picasa.ini`.
+    for (fname, faces_val) in raw_faces_by_file {
+        let mut names = Vec::new();
+        let mut sources = Vec::new();
+        for entry in faces_val.split(';') {
+            let trimmed = entry.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            // Expected `rect64(hex),contact_id` (discard rect64 coordinates completely).
+            let Some((_, raw_id)) = trimmed.rsplit_once(',') else {
+                continue;
+            };
+            let id_lower = raw_id.trim().to_ascii_lowercase();
+            if id_lower.is_empty() || id_lower == "ffffffffffffffff" {
+                continue;
+            }
+            if let Some(name) = local_contacts.get(&id_lower) {
+                names.push(name.clone());
+                sources.push(PEOPLE_SOURCE_PICASA_INI.to_string());
+            } else if let Some(name) = global_contacts.and_then(|m| m.get(&id_lower)) {
+                names.push(name.clone());
+                sources.push(PEOPLE_SOURCE_PICASA_CONTACTS_XML.to_string());
+            }
+        }
+        let deduped = dedup_keywords(names);
+        if !deduped.is_empty() {
+            let entry_names = data.people_by_file.entry(fname.clone()).or_default();
+            entry_names.extend(deduped);
+            *entry_names = dedup_keywords(std::mem::take(entry_names));
+
+            let entry_src = data.sources_by_file.entry(fname).or_default();
+            entry_src.extend(sources);
+            *entry_src = dedup_sources(std::mem::take(entry_src));
+        }
+    }
+
+    data
 }
 
-/// Reads `.picasa.ini` (or legacy `Picasa.ini`) read-only from `folder` if present.
-pub fn load_picasa_ini_rotations(folder: &Path) -> HashMap<String, u8> {
+/// Parses read-only Picasa 3 `.picasa.ini` / `Picasa.ini` rotation directives (`rotate=rotate(1..3)`)
+/// mapping lowercased bare filenames to 90° clockwise rotation steps (`1` = 90°, `2` = 180°, `3` = 270°).
+#[allow(dead_code)]
+pub fn parse_picasa_ini_rotations(content: &str) -> HashMap<String, u8> {
+    parse_picasa_ini_folder_with_fallback(content, None).rotations
+}
+
+/// Reads `.picasa.ini` (or legacy `Picasa.ini`) read-only from `folder` once, returning both
+/// rotations and resolved people names (falling back to global Picasa `contacts.xml` if needed).
+pub fn load_picasa_ini_folder(folder: &Path) -> PicasaIniFolderData {
+    let global = load_picasa_global_contacts_once();
     for name in [".picasa.ini", "Picasa.ini"] {
         let candidate = folder.join(name);
         if let Ok(bytes) = std::fs::read(&candidate) {
             let text = String::from_utf8_lossy(&bytes);
-            let parsed = parse_picasa_ini_rotations(&text);
-            if !parsed.is_empty() {
+            let parsed = parse_picasa_ini_folder_with_fallback(&text, Some(global));
+            if !parsed.rotations.is_empty() || !parsed.people_by_file.is_empty() {
                 return parsed;
             }
         }
     }
-    HashMap::new()
+    PicasaIniFolderData::default()
+}
+
+/// Reads `.picasa.ini` (or legacy `Picasa.ini`) read-only from `folder` if present.
+#[allow(dead_code)]
+pub fn load_picasa_ini_rotations(folder: &Path) -> HashMap<String, u8> {
+    load_picasa_ini_folder(folder).rotations
 }
 
 /// Normalizes EXIF (`"YYYY:MM:DD HH:MM:SS"`) or ISO-8601 (`"YYYY-MM-DDTHH:MM:SS..."`) capture
@@ -1215,5 +1708,164 @@ mod tests {
         let jpg_xmp = inject_jpeg_segment(&make_base_jpeg(), 0xE1, &xmp_payload);
         let meta_xmp = extract_embedded_metadata_from_bytes(&jpg_xmp);
         assert_eq!(meta_xmp.date_taken.as_deref(), Some("2019-07-04 18:45"));
+    }
+
+    #[test]
+    fn extracts_xmp_mwg_rs_and_mp_face_people_ignoring_non_face_and_coords() {
+        let xmp = br#"
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description
+      xmlns:dc="http://purl.org/dc/elements/1.1/"
+      xmlns:mwg-rs="http://www.metadataworkinggroup.com/schemas/regions/"
+      xmlns:stArea="http://ns.adobe.com/xmp/sType/Area#"
+      xmlns:MP="http://ns.microsoft.com/photo/1.2/"
+      xmlns:MPRI="http://ns.microsoft.com/photo/1.2/t/RegionInfo#"
+      xmlns:MPReg="http://ns.microsoft.com/photo/1.2/t/Region#">
+      <dc:subject>
+        <rdf:Bag>
+          <rdf:li>Niagara Falls</rdf:li>
+          <rdf:li>Peter Beens</rdf:li>
+        </rdf:Bag>
+      </dc:subject>
+      <mwg-rs:Regions rdf:parseType="Resource">
+        <mwg-rs:RegionList>
+          <rdf:Bag>
+            <rdf:li rdf:parseType="Resource">
+              <mwg-rs:Name>Peter Beens</mwg-rs:Name>
+              <mwg-rs:Type>Face</mwg-rs:Type>
+              <mwg-rs:Area stArea:x="0.412" stArea:y="0.333" stArea:w="0.15" stArea:h="0.22"/>
+            </rdf:li>
+            <rdf:li mwg-rs:Name="Jodie &amp; Sam" mwg-rs:Type="Face">
+              <mwg-rs:Area stArea:x="0.65" stArea:y="0.31" stArea:w="0.12" stArea:h="0.18"/>
+            </rdf:li>
+            <rdf:li rdf:parseType="Resource">
+              <mwg-rs:Name>Rex the Dog</mwg-rs:Name>
+              <mwg-rs:Type>Pet</mwg-rs:Type>
+            </rdf:li>
+            <rdf:li mwg-rs:Name="QR123" mwg-rs:Type="BarCode"/>
+            <rdf:li rdf:parseType="Resource">
+              <mwg-rs:Name>Unknown</mwg-rs:Name>
+              <mwg-rs:Type>Face</mwg-rs:Type>
+            </rdf:li>
+          </rdf:Bag>
+        </mwg-rs:RegionList>
+      </mwg-rs:Regions>
+      <MP:RegionInfo rdf:parseType="Resource">
+        <MPRI:Regions>
+          <rdf:Bag>
+            <rdf:li rdf:parseType="Resource">
+              <MPReg:Rectangle>0.12, 0.23, 0.34, 0.45</MPReg:Rectangle>
+              <MPReg:PersonDisplayName>Grandma Rose</MPReg:PersonDisplayName>
+            </rdf:li>
+            <rdf:li MPReg:Rectangle="0.5, 0.5, 0.1, 0.1" MPReg:PersonDisplayName="peter beens"/>
+          </rdf:Bag>
+        </MPRI:Regions>
+      </MP:RegionInfo>
+    </rdf:Description>
+  </rdf:RDF>
+</x:xmpmeta>"#;
+
+        let mut xmp_payload = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+        xmp_payload.extend_from_slice(xmp);
+        let jpg = inject_jpeg_segment(&make_base_jpeg(), 0xE1, &xmp_payload);
+        let meta = extract_embedded_metadata_from_bytes(&jpg);
+
+        // Ordinary keywords remain strictly separate from people names.
+        assert_eq!(meta.keywords, vec!["Niagara Falls", "Peter Beens"]);
+        // Face regions from MWG-RS + MP are extracted, XML-unescaped, deduplicated, and filtered.
+        assert_eq!(
+            meta.people,
+            vec!["Peter Beens", "Jodie & Sam", "Grandma Rose"]
+        );
+        assert!(meta.people_sources.contains(&PEOPLE_SOURCE_XMP_MWG_RS.to_string()));
+        assert!(meta.people_sources.contains(&PEOPLE_SOURCE_XMP_MP.to_string()));
+        // Private face coordinates and non-face regions must never leak into people output.
+        for p in &meta.people {
+            assert!(!p.contains("0.412") && !p.contains("0.12") && !p.contains("rect64"));
+            assert_ne!(p, "Rex the Dog");
+            assert_ne!(p, "QR123");
+            assert_ne!(p, "Unknown");
+        }
+    }
+
+    #[test]
+    fn extracts_iptc_person_in_image_and_handles_malformed_or_missing_metadata() {
+        let xmp = br#"
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/">
+      <Iptc4xmpExt:PersonInImage>
+        <rdf:Bag>
+          <rdf:li>Alice Carter</rdf:li>
+          <rdf:li>  Bob   Miller </rdf:li>
+          <rdf:li>alice carter</rdf:li>
+        </rdf:Bag>
+      </Iptc4xmpExt:PersonInImage>
+    </rdf:Description>
+  </rdf:RDF>
+</x:xmpmeta>"#;
+        let mut xmp_payload = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+        xmp_payload.extend_from_slice(xmp);
+        let jpg = inject_jpeg_segment(&make_base_jpeg(), 0xE1, &xmp_payload);
+        let meta = extract_embedded_metadata_from_bytes(&jpg);
+
+        assert!(meta.keywords.is_empty(), "PersonInImage must not bleed into ordinary keywords");
+        assert_eq!(meta.people, vec!["Alice Carter", "Bob Miller"]);
+        assert_eq!(meta.people_sources, vec![PEOPLE_SOURCE_IPTC_PERSON]);
+
+        // Missing metadata (plain JPEG without APP1/APP13): empty & safe.
+        let plain = extract_embedded_metadata_from_bytes(&make_base_jpeg());
+        assert!(plain.people.is_empty());
+        assert!(plain.people_sources.is_empty());
+
+        // Malformed / truncated XMP: no panic, no garbage names.
+        let broken_xmp = b"http://ns.adobe.com/xap/1.0/\0<mwg-rs:RegionList><rdf:li><mwg-rs:Name>Unclosed";
+        let broken_jpg = inject_jpeg_segment(&make_base_jpeg(), 0xE1, broken_xmp);
+        let broken_meta = extract_embedded_metadata_from_bytes(&broken_jpg);
+        assert!(broken_meta.people.is_empty());
+    }
+
+    #[test]
+    fn parses_picasa_ini_contacts2_and_contacts_xml_fallback_read_only() {
+        let contacts_xml = r#"<?xml version="1.0" encoding="utf-8"?>
+<contacts>
+  <contact id="a1b2c3d4e5f60708" name="Uncle Dave" display="Dave"/>
+  <contact id="deadbeef12345678" display="Aunt Mary"/>
+</contacts>"#;
+        let global = parse_picasa_contacts_xml(contacts_xml);
+        assert_eq!(global.get("a1b2c3d4e5f60708").map(String::as_str), Some("Uncle Dave"));
+        assert_eq!(global.get("deadbeef12345678").map(String::as_str), Some("Aunt Mary"));
+
+        // Notice `[Contacts2]` intentionally placed at the BOTTOM of `.picasa.ini`, matching real Picasa 3 files!
+        let ini = "\u{feff}[Picasa]\nname=Family Reunion\n\
+            [IMG_001.JPG]\n\
+            rotate=rotate(1)\n\
+            faces=rect64(123456789abcdef0),1122334455667788;rect64(0102030405060708),a1b2c3d4e5f60708;rect64(1111222233334444),ffffffffffffffff;rect64(9999888877776666),1122334455667788\n\
+            [IMG_MALFORMED.JPG]\n\
+            faces=not_a_face_record;;rect64(abc),missing_contact_id\n\
+            [Contacts2]\n\
+            1122334455667788=Peter Beens;;peter@example.com\n\
+            ffffffffffffffff=Ignored Unknown;;\n";
+
+        let parsed = parse_picasa_ini_folder_with_fallback(ini, Some(&global));
+        assert_eq!(parsed.rotations.get("img_001.jpg").copied(), Some(1));
+        assert_eq!(
+            parsed.people_by_file.get("img_001.jpg").cloned(),
+            Some(vec!["Peter Beens".to_string(), "Uncle Dave".to_string()])
+        );
+        let sources = parsed.sources_by_file.get("img_001.jpg").unwrap();
+        assert!(sources.contains(&PEOPLE_SOURCE_PICASA_INI.to_string()));
+        assert!(sources.contains(&PEOPLE_SOURCE_PICASA_CONTACTS_XML.to_string()));
+        assert!(
+            !parsed.people_by_file.contains_key("img_malformed.jpg"),
+            "malformed/unresolved face entries must produce no guessed names"
+        );
+        // Verify rect64 coordinates are never retained.
+        for people in parsed.people_by_file.values() {
+            for name in people {
+                assert!(!name.contains("rect64") && !name.contains("12345678"));
+            }
+        }
     }
 }

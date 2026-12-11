@@ -1,0 +1,952 @@
+use crate::disk_cache::{DiskCacheIndex, CURRENT_CACHE_INDEX_VERSION};
+use serde::Serialize;
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::Arc;
+
+#[derive(Debug, Clone, Default)]
+pub struct CacheStatistics {
+    pub cache_dir: Option<PathBuf>,
+    pub cache_version: u32,
+    pub total_bytes: u64,
+    pub thumb_count: usize,
+    pub thumb_bytes: u64,
+    pub thumb_avg_bytes: u64,
+    pub preview_count: usize,
+    pub preview_bytes: u64,
+    pub preview_avg_bytes: u64,
+    pub index_bytes: u64,
+    pub index_entry_count: usize,
+    pub people_photo_count: usize,
+    pub people_name_records: usize,
+    pub people_metadata_bytes: u64,
+    pub orphan_count: usize,
+    pub orphan_bytes: u64,
+    pub orphan_paths: Vec<PathBuf>,
+    pub disk_hits: usize,
+    pub source_decodes: usize,
+    pub est_rebuild_bytes: u64,
+    pub est_rebuild_secs: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default)]
+#[allow(dead_code)]
+pub struct CacheVerifyReport {
+    pub cache_dir: Option<PathBuf>,
+    pub index_readable: bool,
+    pub index_version: u32,
+    pub index_entries: usize,
+    pub valid_files: usize,
+    pub missing_files: Vec<String>,
+    pub corrupt_zero_files: Vec<String>,
+    pub orphan_count: usize,
+    pub orphan_bytes: u64,
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct BackupProgress {
+    pub files_done: usize,
+    pub total_files: usize,
+    pub bytes_done: u64,
+    pub total_bytes: u64,
+    pub stage: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct BackupResult {
+    pub destination: PathBuf,
+    pub files_archived: usize,
+    pub archive_bytes: u64,
+    pub verified_entries: usize,
+    pub cancelled: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct BackupManifest {
+    piccraft_backup_version: u32,
+    created_utc: String,
+    cache_index_version: u32,
+    note: &'static str,
+    files_archived: usize,
+    source_bytes: u64,
+}
+
+/// Computes comprehensive cache statistics, including orphan detection and rebuild estimates,
+/// without modifying any files on disk.
+pub fn compute_cache_statistics(
+    cache_dir: Option<&Path>,
+    index: &DiskCacheIndex,
+    disk_hits: usize,
+    source_decodes: usize,
+    library_photo_count: usize,
+    measured_thumbs_per_sec: Option<f32>,
+) -> CacheStatistics {
+    let mut stats = CacheStatistics {
+        cache_dir: cache_dir.map(|p| p.to_path_buf()),
+        cache_version: index.version.max(CURRENT_CACHE_INDEX_VERSION),
+        index_entry_count: index.entries.len(),
+        disk_hits,
+        source_decodes,
+        ..Default::default()
+    };
+
+    // Build set of normalized relative paths referenced by `library-index.json`.
+    let mut indexed_rels: HashSet<String> = HashSet::with_capacity(index.entries.len());
+    for entry in index.entries.values() {
+        indexed_rels.insert(entry.rel_path.replace('\\', "/").to_lowercase());
+        if !entry.imported_people.is_empty() {
+            stats.people_photo_count += 1;
+            stats.people_name_records += entry.imported_people.len();
+            let names_bytes: u64 = entry
+                .imported_people
+                .iter()
+                .map(|s| s.len() as u64 + 3)
+                .sum();
+            let src_bytes: u64 = entry
+                .people_sources
+                .iter()
+                .map(|s| s.len() as u64 + 3)
+                .sum();
+            stats.people_metadata_bytes += names_bytes + src_bytes + 48;
+        }
+    }
+
+    let Some(root) = cache_dir else {
+        return stats;
+    };
+
+    let idx_path = root.join("library-index.json");
+    if let Ok(m) = fs::metadata(&idx_path) {
+        if m.is_file() {
+            stats.index_bytes = m.len();
+            stats.total_bytes += m.len();
+        }
+    }
+
+    for (subdir, is_thumb) in [("thumbs", true), ("previews", false)] {
+        let dir = root.join(subdir);
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let len = meta.len();
+            let fname = entry.file_name().to_string_lossy().to_string();
+            let lower_name = fname.to_lowercase();
+            let rel_lower = format!("{}/{}", subdir, lower_name);
+            let is_temp = lower_name.ends_with(".tmp");
+            let is_indexed = !is_temp && indexed_rels.contains(&rel_lower);
+
+            stats.total_bytes += len;
+            if is_thumb {
+                stats.thumb_count += 1;
+                stats.thumb_bytes += len;
+            } else {
+                stats.preview_count += 1;
+                stats.preview_bytes += len;
+            }
+            if !is_indexed {
+                stats.orphan_count += 1;
+                stats.orphan_bytes += len;
+                stats.orphan_paths.push(path);
+            }
+        }
+    }
+
+    if stats.thumb_count > 0 {
+        stats.thumb_avg_bytes = stats.thumb_bytes / stats.thumb_count as u64;
+    }
+    if stats.preview_count > 0 {
+        stats.preview_avg_bytes = stats.preview_bytes / stats.preview_count as u64;
+    }
+
+    let target_photos = library_photo_count.max(stats.thumb_count);
+    let avg_thumb = if stats.thumb_avg_bytes > 0 {
+        stats.thumb_avg_bytes
+    } else {
+        16 * 1024
+    };
+    let avg_index_entry = if stats.index_entry_count > 0 && stats.index_bytes > 0 {
+        (stats.index_bytes / stats.index_entry_count as u64).max(160)
+    } else {
+        280
+    };
+    stats.est_rebuild_bytes =
+        (target_photos as u64) * (avg_thumb + avg_index_entry) + stats.preview_bytes;
+
+    if target_photos > 0 {
+        let rate = measured_thumbs_per_sec
+            .filter(|r| *r >= 0.5)
+            .unwrap_or(28.0) as f64;
+        stats.est_rebuild_secs = Some(((target_photos as f64) / rate).ceil() as u64);
+    }
+
+    stats
+}
+
+/// Verifies `library-index.json` readability, checks every referenced cache file exists and is
+/// non-empty, and counts orphaned cache files without mutating anything on disk.
+pub fn verify_cache_integrity(cache_dir: Option<&Path>) -> CacheVerifyReport {
+    let mut report = CacheVerifyReport {
+        cache_dir: cache_dir.map(|p| p.to_path_buf()),
+        ..Default::default()
+    };
+    let Some(root) = cache_dir else {
+        return report;
+    };
+
+    let idx_path = root.join("library-index.json");
+    let idx: DiskCacheIndex = match fs::read_to_string(&idx_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<DiskCacheIndex>(&raw).ok())
+    {
+        Some(parsed) => {
+            report.index_readable = true;
+            report.index_version = parsed.version;
+            report.index_entries = parsed.entries.len();
+            parsed
+        }
+        None => {
+            report.index_readable = !idx_path.exists();
+            report.index_version = CURRENT_CACHE_INDEX_VERSION;
+            DiskCacheIndex::default()
+        }
+    };
+
+    let mut indexed_rels: HashSet<String> = HashSet::with_capacity(idx.entries.len());
+    for entry in idx.entries.values() {
+        let norm_rel = entry.rel_path.replace('\\', "/");
+        indexed_rels.insert(norm_rel.to_lowercase());
+        let full = root.join(&norm_rel);
+        match fs::metadata(&full) {
+            Ok(m) if m.is_file() && m.len() > 0 => {
+                report.valid_files += 1;
+            }
+            Ok(m) if m.is_file() => {
+                report.corrupt_zero_files.push(norm_rel);
+            }
+            _ => {
+                report.missing_files.push(norm_rel);
+            }
+        }
+    }
+
+    for subdir in ["thumbs", "previews"] {
+        let Ok(entries) = fs::read_dir(root.join(subdir)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let rel_lower = format!(
+                "{}/{}",
+                subdir,
+                entry.file_name().to_string_lossy().to_lowercase()
+            );
+            if !indexed_rels.contains(&rel_lower) {
+                report.orphan_count += 1;
+                report.orphan_bytes += meta.len();
+            }
+        }
+    }
+
+    report
+}
+
+/// Safely removes ONLY verified orphaned files located strictly inside `cache_dir/thumbs` or
+/// `cache_dir/previews`. Never deletes `library-index.json` or any indexed cache file.
+pub fn remove_orphaned_cache_files(
+    cache_dir: &Path,
+    orphan_paths: &[PathBuf],
+) -> (usize, u64, Vec<String>) {
+    let thumbs_dir = cache_dir.join("thumbs");
+    let previews_dir = cache_dir.join("previews");
+    let mut removed_count = 0usize;
+    let mut removed_bytes = 0u64;
+    let mut errors = Vec::new();
+
+    for p in orphan_paths {
+        let parent = p.parent();
+        let allowed = parent == Some(thumbs_dir.as_path()) || parent == Some(previews_dir.as_path());
+        if !allowed {
+            errors.push(format!(
+                "Skipped path outside cache subdirectories: {}",
+                p.display()
+            ));
+            continue;
+        }
+        if !p.is_file() {
+            continue;
+        }
+        let sz = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+        match fs::remove_file(p) {
+            Ok(()) => {
+                removed_count += 1;
+                removed_bytes += sz;
+            }
+            Err(e) => errors.push(format!("Could not delete {}: {}", p.display(), e)),
+        }
+    }
+    (removed_count, removed_bytes, errors)
+}
+
+/// Suggests a default timestamped ZIP archive filename for backing up the PicCraft cache.
+pub fn default_backup_filename() -> String {
+    let ts = chrono::Local::now().format("%Y%m%d_%H%M%S");
+    format!("piccraft_cache_backup_{}.zip", ts)
+}
+
+// ============================================================================
+// Zero-dependency standard ZIP (Stored + IEEE CRC32) writer & verifier
+// ============================================================================
+
+fn crc32_update(mut crc: u32, data: &[u8]) -> u32 {
+    for &b in data {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        }
+    }
+    crc
+}
+
+fn crc32_bytes(data: &[u8]) -> u32 {
+    !crc32_update(0xFFFF_FFFF, data)
+}
+
+struct ZipCdEntry {
+    name: String,
+    crc32: u32,
+    size: u32,
+    local_header_offset: u32,
+}
+
+fn write_zip_stored_entry<W: Write + Seek>(
+    w: &mut W,
+    name: &str,
+    data: &[u8],
+) -> std::io::Result<ZipCdEntry> {
+    let offset = w.stream_position()? as u32;
+    let crc = crc32_bytes(data);
+    let size = data.len() as u32;
+    let name_bytes = name.as_bytes();
+
+    // Local file header (30 bytes + filename)
+    w.write_all(&0x0403_4b50u32.to_le_bytes())?; // signature
+    w.write_all(&20u16.to_le_bytes())?; // version needed (2.0)
+    w.write_all(&0x0800u16.to_le_bytes())?; // UTF-8 filename flag
+    w.write_all(&0u16.to_le_bytes())?; // method: 0 (store)
+    w.write_all(&0u16.to_le_bytes())?; // mod time
+    w.write_all(&0x0021u16.to_le_bytes())?; // mod date
+    w.write_all(&crc.to_le_bytes())?;
+    w.write_all(&size.to_le_bytes())?;
+    w.write_all(&size.to_le_bytes())?;
+    w.write_all(&(name_bytes.len() as u16).to_le_bytes())?;
+    w.write_all(&0u16.to_le_bytes())?; // extra length
+    w.write_all(name_bytes)?;
+    w.write_all(data)?;
+
+    Ok(ZipCdEntry {
+        name: name.to_string(),
+        crc32: crc,
+        size,
+        local_header_offset: offset,
+    })
+}
+
+fn finish_zip<W: Write + Seek>(w: &mut W, entries: &[ZipCdEntry]) -> std::io::Result<()> {
+    let cd_offset = w.stream_position()? as u32;
+    for e in entries {
+        let name_bytes = e.name.as_bytes();
+        w.write_all(&0x0201_4b50u32.to_le_bytes())?; // central dir signature
+        w.write_all(&20u16.to_le_bytes())?; // version made by
+        w.write_all(&20u16.to_le_bytes())?; // version needed
+        w.write_all(&0x0800u16.to_le_bytes())?; // UTF-8 flag
+        w.write_all(&0u16.to_le_bytes())?; // method: store
+        w.write_all(&0u16.to_le_bytes())?; // mod time
+        w.write_all(&0x0021u16.to_le_bytes())?; // mod date
+        w.write_all(&e.crc32.to_le_bytes())?;
+        w.write_all(&e.size.to_le_bytes())?;
+        w.write_all(&e.size.to_le_bytes())?;
+        w.write_all(&(name_bytes.len() as u16).to_le_bytes())?;
+        w.write_all(&0u16.to_le_bytes())?; // extra len
+        w.write_all(&0u16.to_le_bytes())?; // comment len
+        w.write_all(&0u16.to_le_bytes())?; // disk start
+        w.write_all(&0u16.to_le_bytes())?; // internal attrs
+        w.write_all(&0u32.to_le_bytes())?; // external attrs
+        w.write_all(&e.local_header_offset.to_le_bytes())?;
+        w.write_all(name_bytes)?;
+    }
+    let cd_size = (w.stream_position()? as u32).saturating_sub(cd_offset);
+    let count = entries.len().min(u16::MAX as usize) as u16;
+    // End of Central Directory (22 bytes)
+    w.write_all(&0x0605_4b50u32.to_le_bytes())?;
+    w.write_all(&0u16.to_le_bytes())?;
+    w.write_all(&0u16.to_le_bytes())?;
+    w.write_all(&count.to_le_bytes())?;
+    w.write_all(&count.to_le_bytes())?;
+    w.write_all(&cd_size.to_le_bytes())?;
+    w.write_all(&cd_offset.to_le_bytes())?;
+    w.write_all(&0u16.to_le_bytes())?;
+    w.flush()
+}
+
+/// Verifies a ZIP backup archive by parsing the End of Central Directory, Central Directory,
+/// every local header, and recomputing CRC32 over every archived file's payload.
+pub fn verify_zip_backup(zip_path: &Path) -> Result<usize, String> {
+    let mut f = File::open(zip_path)
+        .map_err(|e| format!("Could not open backup archive for verification: {}", e))?;
+    let file_len = f
+        .metadata()
+        .map_err(|e| format!("Could not read archive metadata: {}", e))?
+        .len();
+    if file_len < 22 {
+        return Err("Archive is truncated (smaller than ZIP footer).".to_string());
+    }
+    f.seek(SeekFrom::End(-22))
+        .map_err(|e| format!("Seek failed: {}", e))?;
+    let mut eocd = [0u8; 22];
+    f.read_exact(&mut eocd)
+        .map_err(|e| format!("Failed to read ZIP footer: {}", e))?;
+    if u32::from_le_bytes([eocd[0], eocd[1], eocd[2], eocd[3]]) != 0x0605_4b50 {
+        return Err("Invalid ZIP End-of-Central-Directory signature.".to_string());
+    }
+    let total_entries = u16::from_le_bytes([eocd[10], eocd[11]]) as usize;
+    let cd_offset = u32::from_le_bytes([eocd[16], eocd[17], eocd[18], eocd[19]]) as u64;
+
+    f.seek(SeekFrom::Start(cd_offset))
+        .map_err(|e| format!("Failed to seek to Central Directory: {}", e))?;
+
+    let mut cd_entries = Vec::with_capacity(total_entries);
+    for _ in 0..total_entries {
+        let mut hdr = [0u8; 46];
+        f.read_exact(&mut hdr)
+            .map_err(|e| format!("Truncated Central Directory entry: {}", e))?;
+        if u32::from_le_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) != 0x0201_4b50 {
+            return Err("Corrupt Central Directory entry signature.".to_string());
+        }
+        let crc = u32::from_le_bytes([hdr[16], hdr[17], hdr[18], hdr[19]]);
+        let size = u32::from_le_bytes([hdr[20], hdr[21], hdr[22], hdr[23]]);
+        let name_len = u16::from_le_bytes([hdr[28], hdr[29]]) as usize;
+        let extra_len = u16::from_le_bytes([hdr[30], hdr[31]]) as usize;
+        let comment_len = u16::from_le_bytes([hdr[32], hdr[33]]) as usize;
+        let local_off = u32::from_le_bytes([hdr[42], hdr[43], hdr[44], hdr[45]]) as u64;
+        let mut name_buf = vec![0u8; name_len];
+        f.read_exact(&mut name_buf)
+            .map_err(|e| format!("Truncated entry filename: {}", e))?;
+        if extra_len + comment_len > 0 {
+            f.seek(SeekFrom::Current((extra_len + comment_len) as i64))
+                .map_err(|e| format!("Seek failed: {}", e))?;
+        }
+        cd_entries.push((
+            String::from_utf8_lossy(&name_buf).to_string(),
+            crc,
+            size,
+            local_off,
+        ));
+    }
+
+    let mut buf = Vec::new();
+    for (name, expected_crc, expected_size, local_off) in &cd_entries {
+        f.seek(SeekFrom::Start(*local_off))
+            .map_err(|e| format!("Failed to seek to entry {}: {}", name, e))?;
+        let mut lhdr = [0u8; 30];
+        f.read_exact(&mut lhdr)
+            .map_err(|e| format!("Failed to read local header for {}: {}", name, e))?;
+        if u32::from_le_bytes([lhdr[0], lhdr[1], lhdr[2], lhdr[3]]) != 0x0403_4b50 {
+            return Err(format!("Corrupt local header for {}", name));
+        }
+        let lname_len = u16::from_le_bytes([lhdr[26], lhdr[27]]) as i64;
+        let lextra_len = u16::from_le_bytes([lhdr[28], lhdr[29]]) as i64;
+        f.seek(SeekFrom::Current(lname_len + lextra_len))
+            .map_err(|e| format!("Seek payload failed for {}: {}", name, e))?;
+        buf.resize(*expected_size as usize, 0);
+        f.read_exact(&mut buf)
+            .map_err(|e| format!("Truncated payload for {}: {}", name, e))?;
+        let actual_crc = crc32_bytes(&buf);
+        if actual_crc != *expected_crc {
+            return Err(format!(
+                "CRC32 checksum mismatch for {} (expected {:08x}, got {:08x})",
+                name, expected_crc, actual_crc
+            ));
+        }
+    }
+
+    Ok(cd_entries.len())
+}
+
+/// Collects all PicCraft-owned files inside `cache_dir` (`library-index.json`, `thumbs/*`,
+/// `previews/*`) without modifying or deleting the active cache.
+pub fn collect_backup_files(cache_dir: &Path) -> Vec<(String, PathBuf, u64)> {
+    let mut files = Vec::new();
+    let idx = cache_dir.join("library-index.json");
+    if let Ok(m) = fs::metadata(&idx) {
+        if m.is_file() {
+            files.push(("library-index.json".to_string(), idx, m.len()));
+        }
+    }
+    for subdir in ["thumbs", "previews"] {
+        let dir = cache_dir.join(subdir);
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let fname = entry.file_name().to_string_lossy().to_string();
+            if fname.ends_with(".tmp") {
+                continue;
+            }
+            files.push((format!("{}/{}", subdir, fname), path, meta.len()));
+        }
+    }
+    files
+}
+
+/// Creates a verified ZIP backup of the active cache off the UI thread.
+/// Never modifies or deletes the active cache, never overwrites `dest_zip` unless
+/// `allow_overwrite` is explicitly true, supports cancellation, and verifies every entry's CRC32.
+pub fn backup_cache_to_zip(
+    cache_dir: &Path,
+    dest_zip: &Path,
+    allow_overwrite: bool,
+    cancel: &Arc<AtomicBool>,
+    progress_tx: Option<&Sender<BackupProgress>>,
+) -> BackupResult {
+    if !allow_overwrite && dest_zip.exists() {
+        return BackupResult {
+            destination: dest_zip.to_path_buf(),
+            files_archived: 0,
+            archive_bytes: 0,
+            verified_entries: 0,
+            cancelled: false,
+            error: Some(format!(
+                "Backup file already exists: {}. Confirm overwrite or choose a new filename.",
+                dest_zip.display()
+            )),
+        };
+    }
+    if let Some(parent) = dest_zip.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            if let Err(e) = fs::create_dir_all(parent) {
+                return BackupResult {
+                    destination: dest_zip.to_path_buf(),
+                    files_archived: 0,
+                    archive_bytes: 0,
+                    verified_entries: 0,
+                    cancelled: false,
+                    error: Some(format!("Could not create backup directory: {}", e)),
+                };
+            }
+        }
+    }
+
+    let files = collect_backup_files(cache_dir);
+    let total_files = files.len();
+    let total_bytes: u64 = files.iter().map(|(_, _, sz)| *sz).sum();
+
+    let tmp_zip = dest_zip.with_extension(format!("zip.tmp.{}", std::process::id()));
+    let mut writer = match File::create(&tmp_zip) {
+        Ok(f) => std::io::BufWriter::new(f),
+        Err(e) => {
+            return BackupResult {
+                destination: dest_zip.to_path_buf(),
+                files_archived: 0,
+                archive_bytes: 0,
+                verified_entries: 0,
+                cancelled: false,
+                error: Some(format!("Could not create backup file: {}", e)),
+            };
+        }
+    };
+
+    let mut cd_entries = Vec::with_capacity(total_files + 1);
+    let mut bytes_done = 0u64;
+
+    for (i, (rel, path, sz)) in files.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            drop(writer);
+            let _ = fs::remove_file(&tmp_zip);
+            return BackupResult {
+                destination: dest_zip.to_path_buf(),
+                files_archived: 0,
+                archive_bytes: 0,
+                verified_entries: 0,
+                cancelled: true,
+                error: None,
+            };
+        }
+        let data = match fs::read(path) {
+            Ok(b) => b,
+            Err(_) => continue, // Skip concurrently rotated file gracefully
+        };
+        match write_zip_stored_entry(&mut writer, rel, &data) {
+            Ok(cd) => cd_entries.push(cd),
+            Err(e) => {
+                drop(writer);
+                let _ = fs::remove_file(&tmp_zip);
+                return BackupResult {
+                    destination: dest_zip.to_path_buf(),
+                    files_archived: 0,
+                    archive_bytes: 0,
+                    verified_entries: 0,
+                    cancelled: false,
+                    error: Some(format!("Error writing {} to archive: {}", rel, e)),
+                };
+            }
+        }
+        bytes_done += *sz;
+        if let Some(tx) = progress_tx {
+            if i % 32 == 0 || i + 1 == total_files {
+                let _ = tx.send(BackupProgress {
+                    files_done: i + 1,
+                    total_files,
+                    bytes_done,
+                    total_bytes,
+                    stage: "Archiving cache files...".to_string(),
+                });
+            }
+        }
+    }
+
+    let manifest = BackupManifest {
+        piccraft_backup_version: 1,
+        created_utc: chrono::Utc::now().to_rfc3339(),
+        cache_index_version: CURRENT_CACHE_INDEX_VERSION,
+        note: "PicCraft cache is regenerable from original photos; this backup preserves generated thumbnails, previews, and cached keyword/people index metadata.",
+        files_archived: cd_entries.len(),
+        source_bytes: bytes_done,
+    };
+    if let Ok(manifest_json) = serde_json::to_vec_pretty(&manifest) {
+        if let Ok(cd) = write_zip_stored_entry(
+            &mut writer,
+            "piccraft-backup-manifest.json",
+            &manifest_json,
+        ) {
+            cd_entries.push(cd);
+        }
+    }
+
+    if let Err(e) = finish_zip(&mut writer, &cd_entries) {
+        drop(writer);
+        let _ = fs::remove_file(&tmp_zip);
+        return BackupResult {
+            destination: dest_zip.to_path_buf(),
+            files_archived: 0,
+            archive_bytes: 0,
+            verified_entries: 0,
+            cancelled: false,
+            error: Some(format!("Failed to finalize backup archive: {}", e)),
+        };
+    }
+    drop(writer);
+
+    if let Some(tx) = progress_tx {
+        let _ = tx.send(BackupProgress {
+            files_done: total_files,
+            total_files,
+            bytes_done,
+            total_bytes,
+            stage: "Verifying archive integrity (CRC32)...".to_string(),
+        });
+    }
+
+    let verified_entries = match verify_zip_backup(&tmp_zip) {
+        Ok(n) => n,
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_zip);
+            return BackupResult {
+                destination: dest_zip.to_path_buf(),
+                files_archived: 0,
+                archive_bytes: 0,
+                verified_entries: 0,
+                cancelled: false,
+                error: Some(format!("Backup verification failed: {}", e)),
+            };
+        }
+    };
+
+    if allow_overwrite && dest_zip.exists() {
+        let _ = fs::remove_file(dest_zip);
+    }
+    if let Err(e) = fs::rename(&tmp_zip, dest_zip) {
+        let _ = fs::remove_file(&tmp_zip);
+        return BackupResult {
+            destination: dest_zip.to_path_buf(),
+            files_archived: 0,
+            archive_bytes: 0,
+            verified_entries: 0,
+            cancelled: false,
+            error: Some(format!("Could not move backup to final destination: {}", e)),
+        };
+    }
+
+    let archive_bytes = fs::metadata(dest_zip).map(|m| m.len()).unwrap_or(0);
+    BackupResult {
+        destination: dest_zip.to_path_buf(),
+        files_archived: total_files,
+        archive_bytes,
+        verified_entries,
+        cancelled: false,
+        error: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::disk_cache::DiskCacheEntry;
+
+    fn temp_cache_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "piccraft_maint_{}_{}_{}",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("thumbs")).unwrap();
+        fs::create_dir_all(dir.join("previews")).unwrap();
+        dir
+    }
+
+    #[test]
+    fn statistics_verify_safe_orphan_cleanup_and_verified_zip_backup() {
+        let dir = temp_cache_dir("stats_backup");
+        let thumb_valid = dir.join("thumbs").join("aaaa1111.jpg");
+        let thumb_orphan = dir.join("thumbs").join("orphan99.jpg");
+        let prev_valid = dir.join("previews").join("bbbb2222.jpg");
+        fs::write(&thumb_valid, vec![0xFF; 12_000]).unwrap();
+        fs::write(&thumb_orphan, vec![0xAA; 5_500]).unwrap();
+        fs::write(&prev_valid, vec![0xEE; 90_000]).unwrap();
+
+        let mut idx = DiskCacheIndex::default();
+        idx.entries.insert(
+            "aaaa1111".into(),
+            DiskCacheEntry {
+                source_id: "d:/photos/a.jpg".into(),
+                file_size: 1000,
+                modified_secs: 100,
+                tier: "thumb".into(),
+                max_edge: 320,
+                rel_path: "thumbs/aaaa1111.jpg".into(),
+                original_dims: Some((4000, 3000)),
+                cached_dims: (320, 240),
+                embedded_keywords: vec!["Travel".into()],
+                embedded_scanned: true,
+                imported_people: vec!["Peter Beens".into(), "Jodie Beens".into()],
+                people_sources: vec!["xmp-mwg-rs".into()],
+                people_scanned: true,
+            },
+        );
+        idx.entries.insert(
+            "bbbb2222".into(),
+            DiskCacheEntry {
+                source_id: "d:/photos/a.jpg".into(),
+                file_size: 1000,
+                modified_secs: 100,
+                tier: "preview".into(),
+                max_edge: 2048,
+                rel_path: "previews/bbbb2222.jpg".into(),
+                original_dims: Some((4000, 3000)),
+                cached_dims: (2048, 1536),
+                embedded_keywords: Vec::new(),
+                embedded_scanned: true,
+                imported_people: Vec::new(),
+                people_sources: Vec::new(),
+                people_scanned: true,
+            },
+        );
+        fs::write(
+            dir.join("library-index.json"),
+            serde_json::to_string(&idx).unwrap(),
+        )
+        .unwrap();
+
+        // 1. Statistics report accurate counts, averages, people metadata, and orphans.
+        let stats = compute_cache_statistics(Some(&dir), &idx, 42, 10, 100, Some(25.0));
+        assert_eq!(stats.thumb_count, 2);
+        assert_eq!(stats.preview_count, 1);
+        assert_eq!(stats.orphan_count, 1);
+        assert_eq!(stats.orphan_bytes, 5_500);
+        assert_eq!(stats.people_photo_count, 1);
+        assert_eq!(stats.people_name_records, 2);
+        assert!(stats.people_metadata_bytes > 0);
+        assert_eq!(stats.disk_hits, 42);
+        assert_eq!(stats.est_rebuild_secs, Some(4));
+
+        // 2. Verify detects valid files and orphan without touching disk.
+        let ver = verify_cache_integrity(Some(&dir));
+        assert!(ver.index_readable);
+        assert_eq!(ver.valid_files, 2);
+        assert!(ver.missing_files.is_empty());
+        assert_eq!(ver.orphan_count, 1);
+
+        // 3. Safe orphan cleanup removes ONLY the orphan and never touches valid files or index.
+        let (removed, bytes, errs) = remove_orphaned_cache_files(&dir, &stats.orphan_paths);
+        assert_eq!(removed, 1);
+        assert_eq!(bytes, 5_500);
+        assert!(errs.is_empty());
+        assert!(!thumb_orphan.exists());
+        assert!(thumb_valid.is_file());
+        assert!(prev_valid.is_file());
+        assert!(dir.join("library-index.json").is_file());
+
+        // 4. Verified ZIP backup archives index + thumbs + previews + manifest and refuses overwrite.
+        let zip_path = dir.join("backup.zip");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let res = backup_cache_to_zip(&dir, &zip_path, false, &cancel, None);
+        assert!(res.error.is_none());
+        assert!(!res.cancelled);
+        assert_eq!(res.files_archived, 3); // index + 1 thumb + 1 preview
+        assert_eq!(res.verified_entries, 4); // + manifest
+        assert!(zip_path.is_file());
+        assert_eq!(verify_zip_backup(&zip_path).unwrap(), 4);
+
+        // Refuses overwrite when allow_overwrite == false.
+        let res_dup = backup_cache_to_zip(&dir, &zip_path, false, &cancel, None);
+        assert!(res_dup.error.is_some());
+
+        // Active cache remains completely unmodified!
+        assert!(thumb_valid.is_file());
+        assert!(prev_valid.is_file());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn efficiency_investigation_benchmarks_quality_dimensions_and_index_speed() {
+        use image::codecs::jpeg::JpegEncoder;
+        use image::{DynamicImage, ExtendedColorType, ImageFormat, RgbImage};
+        use std::io::Cursor;
+        use std::time::Instant;
+
+        // Synthesize a realistic textured photographic sample (2400x1600 with gradients, sky, foliage detail)
+        let mut rgb = RgbImage::new(2400, 1600);
+        for y in 0..1600u32 {
+            for x in 0..2400u32 {
+                let fx = x as f32 / 2400.0;
+                let fy = y as f32 / 1600.0;
+                let detail = (((x.wrapping_mul(37) ^ y.wrapping_mul(17)) & 31) as i32) - 16;
+                let r = ((80.0 + fx * 140.0 + (fy * 12.0).sin() * 25.0) as i32 + detail).clamp(0, 255) as u8;
+                let g = ((110.0 + (1.0 - fy) * 100.0 + (fx * 18.0).cos() * 20.0) as i32 + detail).clamp(0, 255) as u8;
+                let b = ((150.0 + (1.0 - fx) * 80.0) as i32 + detail).clamp(0, 255) as u8;
+                rgb.put_pixel(x, y, image::Rgb([r, g, b]));
+            }
+        }
+        let dyn_img = DynamicImage::ImageRgb8(rgb);
+
+        let bench_jpeg = |max_edge: u32, quality: u8| -> (usize, f64, f64) {
+            let t_enc = Instant::now();
+            let resized = dyn_img.thumbnail(max_edge, max_edge).to_rgb8();
+            let mut buf = Vec::new();
+            let mut enc = JpegEncoder::new_with_quality(&mut buf, quality);
+            enc.encode(resized.as_raw(), resized.width(), resized.height(), ExtendedColorType::Rgb8)
+                .unwrap();
+            let enc_ms = t_enc.elapsed().as_secs_f64() * 1000.0;
+            let t_dec = Instant::now();
+            let _ = image::load_from_memory_with_format(&buf, ImageFormat::Jpeg).unwrap();
+            let dec_ms = t_dec.elapsed().as_secs_f64() * 1000.0;
+            (buf.len(), enc_ms, dec_ms)
+        };
+
+        let (sz_320_q82, enc_320_q82, dec_320_q82) = bench_jpeg(320, 82);
+        let (sz_320_q75, enc_320_q75, dec_320_q75) = bench_jpeg(320, 75);
+        let (sz_320_q70, enc_320_q70, dec_320_q70) = bench_jpeg(320, 70);
+        let (sz_256_q80, enc_256_q80, dec_256_q80) = bench_jpeg(256, 80);
+        let (sz_prev_2048_q88, enc_p88, dec_p88) = bench_jpeg(2048, 88);
+        let (sz_prev_2048_q82, enc_p82, dec_p82) = bench_jpeg(2048, 82);
+        let (sz_prev_1600_q82, enc_p16, dec_p16) = bench_jpeg(1600, 82);
+
+        // Lossless WebP (what `image 0.25`'s built-in pure-Rust WebP encoder produces)
+        let t_webp = Instant::now();
+        let resized_320 = dyn_img.thumbnail(320, 320);
+        let mut webp_buf = Cursor::new(Vec::new());
+        resized_320.write_to(&mut webp_buf, ImageFormat::WebP).unwrap();
+        let sz_320_webp = webp_buf.into_inner().len();
+        let enc_webp_ms = t_webp.elapsed().as_secs_f64() * 1000.0;
+
+        // Compact `library-index.json` benchmark at 91,000 entries
+        let mut idx = DiskCacheIndex::default();
+        for i in 0..91_000usize {
+            let h = format!("{:016x}", i);
+            idx.entries.insert(
+                h.clone(),
+                DiskCacheEntry {
+                    source_id: format!("d:/pictures/year_{:04}/img_{:05}.jpg", 1970 + (i % 55), i),
+                    file_size: 2_500_000,
+                    modified_secs: 1_700_000_000,
+                    tier: "thumb".into(),
+                    max_edge: 320,
+                    rel_path: format!("thumbs/{}.jpg", h),
+                    original_dims: Some((4000, 3000)),
+                    cached_dims: (320, 240),
+                    embedded_keywords: if i % 4 == 0 { vec!["Family".into()] } else { Vec::new() },
+                    embedded_scanned: true,
+                    imported_people: if i % 3 == 0 { vec!["Peter Beens".into()] } else { Vec::new() },
+                    people_sources: if i % 3 == 0 { vec!["picasa-ini-contacts2".into()] } else { Vec::new() },
+                    people_scanned: true,
+                },
+            );
+        }
+        let t_ser = Instant::now();
+        let compact_json = serde_json::to_string(&idx).unwrap();
+        let ser_ms = t_ser.elapsed().as_secs_f64() * 1000.0;
+        let t_de = Instant::now();
+        let parsed: DiskCacheIndex = serde_json::from_str(&compact_json).unwrap();
+        let de_ms = t_de.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(parsed.entries.len(), 91_000);
+
+        println!(
+            "[CACHE BENCH] Thumb 320@Q82={}B (enc {:.1}ms dec {:.2}ms) | 320@Q75={}B (enc {:.1}ms dec {:.2}ms) | 320@Q70={}B (enc {:.1}ms dec {:.2}ms) | 256@Q80={}B (enc {:.1}ms dec {:.2}ms) | 320 WebP(lossless)={}B (enc {:.1}ms)",
+            sz_320_q82, enc_320_q82, dec_320_q82,
+            sz_320_q75, enc_320_q75, dec_320_q75,
+            sz_320_q70, enc_320_q70, dec_320_q70,
+            sz_256_q80, enc_256_q80, dec_256_q80,
+            sz_320_webp, enc_webp_ms
+        );
+        println!(
+            "[CACHE BENCH] Preview 2048@Q88={}B (enc {:.1}ms dec {:.2}ms) | 2048@Q82={}B (enc {:.1}ms dec {:.2}ms) | 1600@Q82={}B (enc {:.1}ms dec {:.2}ms)",
+            sz_prev_2048_q88, enc_p88, dec_p88,
+            sz_prev_2048_q82, enc_p82, dec_p82,
+            sz_prev_1600_q82, enc_p16, dec_p16
+        );
+        println!(
+            "[CACHE BENCH] 91,000-entry compact library-index.json: {:.2} MB | serialize={:.1}ms | deserialize={:.1}ms",
+            compact_json.len() as f64 / (1024.0 * 1024.0),
+            ser_ms,
+            de_ms
+        );
+
+        assert!(sz_320_q75 < sz_320_q82);
+        assert!(sz_320_q70 < sz_320_q75);
+        assert!(sz_256_q80 < sz_320_q82);
+        assert!(sz_320_q82 < sz_320_webp, "built-in pure-Rust WebP is lossless and larger than JPEG");
+        assert!(sz_prev_2048_q82 < sz_prev_2048_q88);
+    }
+}

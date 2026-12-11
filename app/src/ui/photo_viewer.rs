@@ -2,11 +2,34 @@ use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
 use crate::model::{PhotoItem, PhotoSource};
 use crate::platform;
-use crate::tags::{AutocompleteSuggestion, SelectionTagState, TagRecommendation};
 use crate::theme::palette;
 use crate::ui::library_view::fit_rect_inside;
-use crate::ui::tag_editor::{show_tag_editor_section, TagEditAction, TagEditorUiState};
 use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
+
+pub const MIN_FILMSTRIP_HEIGHT: f32 = 76.0;
+pub const MAX_FILMSTRIP_HEIGHT: f32 = 260.0;
+pub const DEFAULT_FILMSTRIP_HEIGHT: f32 = 96.0;
+
+/// Safely clamps the bottom filmstrip height against sensible absolute bounds and the current
+/// viewport height so resizing the window or changing display resolution never hides the canvas.
+pub fn clamp_filmstrip_height(desired: f32, viewport_height: f32) -> f32 {
+    let safe_desired = if desired.is_finite() {
+        desired
+    } else {
+        DEFAULT_FILMSTRIP_HEIGHT
+    };
+    let dynamic_max = (viewport_height * 0.42)
+        .max(MIN_FILMSTRIP_HEIGHT)
+        .min(MAX_FILMSTRIP_HEIGHT);
+    safe_desired.clamp(MIN_FILMSTRIP_HEIGHT, dynamic_max)
+}
+
+/// Computes proportional `(thumb_w, thumb_h)` inside a filmstrip of `strip_height`.
+pub fn filmstrip_thumb_dimensions(strip_height: f32) -> (f32, f32) {
+    let thumb_h = (strip_height - 24.0).clamp(48.0, 224.0).round();
+    let thumb_w = (thumb_h * 1.42).round();
+    (thumb_w, thumb_h)
+}
 
 pub struct ViewerState {
     /// Picasa 3 normalized zoom slider in `[0.0, 1.0]` (`0x005C5ED0`, `0x00A601BC`):
@@ -17,8 +40,8 @@ pub struct ViewerState {
     pub zoom_slider: f32,
     pub pan_offset: Vec2,
     pub rotation_steps: u8,
-    pub show_properties: bool,
     pub show_filmstrip: bool,
+    pub filmstrip_height: f32,
     /// When false (default browsing mode), Photo Viewer strictly renders the medium-resolution
     /// cached `Preview` tier and never loads the full-resolution original.
     /// Set to true only when the user explicitly clicks "Inspect Original".
@@ -34,8 +57,8 @@ impl Default for ViewerState {
             zoom_slider: 0.0,
             pan_offset: Vec2::ZERO,
             rotation_steps: 0,
-            show_properties: true,
             show_filmstrip: true,
+            filmstrip_height: DEFAULT_FILMSTRIP_HEIGHT,
             inspect_original: false,
             last_auto_scrolled_idx: None,
         }
@@ -108,7 +131,8 @@ pub enum ViewerAction {
     SelectIndex(usize),
     Prev,
     Next,
-    TagEdit(TagEditAction),
+    ToggleRightPanel,
+    FilmstripHeightChanged(f32),
     ShowInFileManager(String),
     OpenWithDefaultApp(String),
     OpenOsProperties(String),
@@ -122,11 +146,8 @@ pub fn show_photo_viewer(
     photos: &[&PhotoItem],
     current_idx: usize,
     viewer: &mut ViewerState,
+    right_panel_open: bool,
     cache: &mut ImageCache,
-    current_tags: &[SelectionTagState],
-    autocomplete_suggestions: &[AutocompleteSuggestion],
-    recommendations: &[TagRecommendation],
-    tag_ui_state: &mut TagEditorUiState,
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -233,17 +254,21 @@ pub fn show_photo_viewer(
 
                     ui.add_space(6.0);
 
-                    // Properties toggle
+                    // Right Inspector Panel toggle
                     let info_btn = egui::Button::new(
-                        egui::RichText::new("Info").color(Color32::WHITE).size(12.0),
+                        egui::RichText::new("Inspector").color(Color32::WHITE).size(12.0),
                     )
-                    .fill(if viewer.show_properties {
+                    .fill(if right_panel_open {
                         palette::ALIST_SELECTED
                     } else {
                         Color32::from_rgb(0x3B, 0x3F, 0x46)
                     });
-                    if ui.add(info_btn).clicked() {
-                        viewer.show_properties = !viewer.show_properties;
+                    if ui
+                        .add(info_btn)
+                        .on_hover_text("Toggle collapsible Right Inspector panel (Photo Info & Tags)")
+                        .clicked()
+                    {
+                        action = Some(ViewerAction::ToggleRightPanel);
                     }
 
                     // Filmstrip toggle
@@ -357,17 +382,43 @@ pub fn show_photo_viewer(
             });
         });
 
-    let filmstrip_h = if viewer.show_filmstrip { 84.0 } else { 0.0 };
-    let props_w = if viewer.show_properties { 286.0 } else { 0.0 };
-
     let total_rect = ui.available_rect_before_wrap();
+    let filmstrip_h = if viewer.show_filmstrip {
+        clamp_filmstrip_height(viewer.filmstrip_height, total_rect.height())
+    } else {
+        0.0
+    };
     let canvas_rect = Rect::from_min_max(
         total_rect.min,
         Pos2::new(
-            (total_rect.right() - props_w).max(total_rect.left() + 120.0),
+            total_rect.right().max(total_rect.left() + 120.0),
             (total_rect.bottom() - filmstrip_h).max(total_rect.top() + 120.0),
         ),
     );
+
+    // Unobtrusive Left / Right Navigation Arrow Overlay Rects (sized safely across window scales
+    // and checked BEFORE canvas pan/drag so clicking arrows never drags the image).
+    let prev_enabled = idx > 0;
+    let next_enabled = idx + 1 < photos.len();
+    let compact_arrows = canvas_rect.width() < 520.0 || canvas_rect.height() < 260.0;
+    let arrow_size = if compact_arrows {
+        Vec2::new(34.0, 52.0)
+    } else {
+        Vec2::new(44.0, 68.0)
+    };
+    let edge_pad = if compact_arrows { 8.0 } else { 14.0 };
+    let left_arrow_rect = Rect::from_center_size(
+        Pos2::new(canvas_rect.left() + edge_pad + arrow_size.x * 0.5, canvas_rect.center().y),
+        arrow_size,
+    );
+    let right_arrow_rect = Rect::from_center_size(
+        Pos2::new(canvas_rect.right() - edge_pad - arrow_size.x * 0.5, canvas_rect.center().y),
+        arrow_size,
+    );
+    let pointer_on_arrows = ui
+        .input(|i| i.pointer.hover_pos())
+        .map(|p| left_arrow_rect.contains(p) || right_arrow_rect.contains(p))
+        .unwrap_or(false);
 
     // Main Photo Canvas
     let canvas_resp = ui.allocate_rect(canvas_rect, Sense::click_and_drag());
@@ -381,14 +432,14 @@ pub fn show_photo_viewer(
                 ui.close_menu();
             }
             if ui
-                .button(if viewer.show_properties {
-                    "Hide Photo Properties & Tags"
+                .button(if right_panel_open {
+                    "Hide Inspector Panel"
                 } else {
-                    "Show Photo Properties & Tags"
+                    "Show Inspector Panel"
                 })
                 .clicked()
             {
-                viewer.show_properties = !viewer.show_properties;
+                action = Some(ViewerAction::ToggleRightPanel);
                 ui.close_menu();
             }
 
@@ -453,11 +504,11 @@ pub fn show_photo_viewer(
             }
         }
 
-        // Click-drag pan
-        if canvas_resp.dragged() {
+        // Click-drag pan (suppressed while pointer is over the Prev/Next overlay arrow buttons)
+        if canvas_resp.dragged() && !pointer_on_arrows {
             viewer.pan_offset += canvas_resp.drag_delta();
         }
-        if canvas_resp.double_clicked() {
+        if canvas_resp.double_clicked() && !pointer_on_arrows {
             if viewer.is_fit() {
                 viewer.set_1to1();
             } else {
@@ -604,6 +655,85 @@ pub fn show_photo_viewer(
         }
     }
 
+    // Draw & interact Left / Right Photo Viewer navigation overlay arrows above the canvas
+    {
+        let left_resp = ui
+            .interact(
+                left_arrow_rect,
+                egui::Id::new("viewer_overlay_prev_btn"),
+                if prev_enabled {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                },
+            )
+            .on_hover_text(if prev_enabled {
+                "Previous Photo (Left Arrow)"
+            } else {
+                "First photo in this view"
+            });
+        let right_resp = ui
+            .interact(
+                right_arrow_rect,
+                egui::Id::new("viewer_overlay_next_btn"),
+                if next_enabled {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                },
+            )
+            .on_hover_text(if next_enabled {
+                "Next Photo (Right Arrow)"
+            } else {
+                "Last photo in this view"
+            });
+
+        let draw_overlay_arrow = |rect: Rect, is_left: bool, enabled: bool, hovered: bool| {
+            let p = ui.painter().with_clip_rect(canvas_rect);
+            let bg = if !enabled {
+                Color32::from_rgba_unmultiplied(0x18, 0x1A, 0x1E, 65)
+            } else if hovered {
+                Color32::from_rgba_unmultiplied(0x25, 0x64, 0x8B, 220)
+            } else {
+                Color32::from_rgba_unmultiplied(0x18, 0x1A, 0x1E, 145)
+            };
+            let border = if !enabled {
+                Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 28)
+            } else if hovered {
+                Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 190)
+            } else {
+                Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 70)
+            };
+            let chevron_col = if !enabled {
+                Color32::from_rgba_unmultiplied(0xC0, 0xC4, 0xCA, 80)
+            } else {
+                Color32::WHITE
+            };
+            p.rect_filled(rect, Rounding::same(8.0), bg);
+            p.rect_stroke(rect, Rounding::same(8.0), Stroke::new(1.0_f32, border));
+            let c = rect.center();
+            let dx = if compact_arrows { 5.0 } else { 6.5 };
+            let dy = if compact_arrows { 9.0 } else { 12.0 };
+            let stroke = Stroke::new(2.4_f32, chevron_col);
+            if is_left {
+                p.line_segment([Pos2::new(c.x + dx * 0.5, c.y - dy), Pos2::new(c.x - dx, c.y)], stroke);
+                p.line_segment([Pos2::new(c.x - dx, c.y), Pos2::new(c.x + dx * 0.5, c.y + dy)], stroke);
+            } else {
+                p.line_segment([Pos2::new(c.x - dx * 0.5, c.y - dy), Pos2::new(c.x + dx, c.y)], stroke);
+                p.line_segment([Pos2::new(c.x + dx, c.y), Pos2::new(c.x - dx * 0.5, c.y + dy)], stroke);
+            }
+        };
+
+        draw_overlay_arrow(left_arrow_rect, true, prev_enabled, left_resp.hovered());
+        draw_overlay_arrow(right_arrow_rect, false, next_enabled, right_resp.hovered());
+
+        if prev_enabled && left_resp.clicked() {
+            action = Some(ViewerAction::Prev);
+        } else if next_enabled && right_resp.clicked() {
+            action = Some(ViewerAction::Next);
+        }
+    }
+
     // Prefetch adjacent photos' medium-resolution Previews (never Originals) at `Nearby` priority.
     if idx > 0 {
         cache.prefetch_photo(photos[idx - 1], ImageTier::Preview, LoadPriority::Nearby);
@@ -612,101 +742,14 @@ pub fn show_photo_viewer(
         cache.prefetch_photo(photos[idx + 1], ImageTier::Preview, LoadPriority::Nearby);
     }
 
-    // Optional Right Properties Panel (`properties.xml` / `imageproperties.fen` fields)
-    if viewer.show_properties {
-        let props_rect = Rect::from_min_max(
-            Pos2::new(canvas_rect.right(), total_rect.top()),
-            Pos2::new(total_rect.right(), canvas_rect.bottom()),
-        );
-        ui.painter()
-            .rect_filled(props_rect, Rounding::ZERO, Color32::from_rgb(0xF3, 0xF3, 0xF3));
-        ui.painter().line_segment(
-            [props_rect.left_top(), props_rect.left_bottom()],
-            Stroke::new(1.0_f32, palette::BORDER_LIGHT),
-        );
-
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(props_rect.shrink(10.0)), |ui| {
-            egui::ScrollArea::vertical()
-                .id_salt("viewer_properties_scroll")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new("Photo Properties")
-                            .size(14.5)
-                            .strong()
-                            .color(palette::ALAYOUT_TITLE_TEXT),
-                    );
-                    ui.separator();
-
-                    let dims = cache
-                        .discovered_dims
-                        .get(&photo.key)
-                        .copied()
-                        .or(photo.dimensions)
-                        .map(|(w, h)| format!("{} × {} px", w, h))
-                        .unwrap_or_else(|| "Unknown".to_string());
-
-                    let location = match &photo.source {
-                        PhotoSource::Disk(p) => p
-                            .parent()
-                            .map(|par| par.display().to_string())
-                            .unwrap_or_default(),
-                        PhotoSource::Sample { virtual_folder, .. } => {
-                            format!("Sample Gallery / {}", virtual_folder)
-                        }
-                    };
-
-                    let date_taken = cache.date_taken_for_photo(photo).map(|s| s.to_string());
-
-                    egui::Grid::new("photo_props_grid")
-                        .num_columns(2)
-                        .spacing([8.0, 6.0])
-                        .show(ui, |ui| {
-                            prop_row(ui, "Filename", &photo.filename);
-                            prop_row(ui, "Format", &photo.format_label);
-                            prop_row(ui, "Dimensions", &dims);
-                            prop_row(
-                                ui,
-                                "Display Tier",
-                                &if viewer.inspect_original {
-                                    "Original (Full Resolution)".to_string()
-                                } else {
-                                    format!("Cached Preview (<= {} px)", cache.preview_max_edge())
-                                },
-                            );
-                            prop_row(ui, "File Size", &photo.display_size());
-                            if let Some(dt) = &date_taken {
-                                prop_row(ui, "Date Taken", dt);
-                            }
-                            prop_row(ui, "Modified", &photo.display_date());
-                            prop_row(ui, "Folder", &photo.folder_name);
-                            prop_row(ui, "Location", &location);
-                        });
-
-                    ui.add_space(6.0);
-                    ui.separator();
-                    if let Some(tag_act) = show_tag_editor_section(
-                        ui,
-                        "viewer_props",
-                        1,
-                        current_tags,
-                        autocomplete_suggestions,
-                        recommendations,
-                        tag_ui_state,
-                    ) {
-                        action = Some(ViewerAction::TagEdit(tag_act));
-                    }
-                });
-        });
-    }
-
-    // Bottom Virtualized Filmstrip: only renders and requests thumbnails visible in the
-    // horizontal viewport (plus a small nearby buffer) so large folders never thrash the GPU cache.
+    // Bottom Resizable, Horizontally Virtualized Filmstrip:
+    // Dragging its top boundary resizes height and scales thumbnails proportionally while
+    // rendering only thumbnails overlapping the horizontal viewport.
     if viewer.show_filmstrip {
-        const THUMB_W: f32 = 88.0;
-        const THUMB_H: f32 = 62.0;
+        const HANDLE_H: f32 = 8.0;
         const GAP_X: f32 = 8.0;
-        const STEP_W: f32 = THUMB_W + GAP_X;
+        let (thumb_w, thumb_h) = filmstrip_thumb_dimensions(filmstrip_h);
+        let step_w = thumb_w + GAP_X;
 
         let strip_rect = Rect::from_min_max(
             Pos2::new(total_rect.left(), canvas_rect.bottom()),
@@ -714,41 +757,96 @@ pub fn show_photo_viewer(
         );
         ui.painter()
             .rect_filled(strip_rect, Rounding::ZERO, palette::FILMSTRIP_BG);
-        ui.painter().line_segment(
-            [strip_rect.left_top(), strip_rect.right_top()],
-            Stroke::new(1.0_f32, Color32::from_rgb(0x40, 0x44, 0x4B)),
-        );
 
-        let total_w = (photos.len() as f32 * STEP_W - GAP_X).max(THUMB_W);
+        // Top resize handle with vertical resize cursor & visual grip affordance
+        let handle_rect = Rect::from_min_max(
+            strip_rect.left_top(),
+            Pos2::new(strip_rect.right(), strip_rect.top() + HANDLE_H),
+        );
+        let handle_resp = ui
+            .interact(
+                handle_rect,
+                egui::Id::new("viewer_filmstrip_resize_handle"),
+                Sense::drag(),
+            )
+            .on_hover_text("Drag up or down to resize filmstrip");
+        let handle_active = handle_resp.hovered() || handle_resp.dragged();
+        if handle_active {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
+        let line_y = handle_rect.top() + 2.0;
+        ui.painter().line_segment(
+            [Pos2::new(handle_rect.left(), line_y), Pos2::new(handle_rect.right(), line_y)],
+            Stroke::new(
+                if handle_active { 1.8_f32 } else { 1.0_f32 },
+                if handle_active {
+                    palette::THUMB_SEL_OUTER
+                } else {
+                    Color32::from_rgb(0x40, 0x44, 0x4B)
+                },
+            ),
+        );
+        let grip = Rect::from_center_size(
+            Pos2::new(handle_rect.center().x, handle_rect.center().y),
+            Vec2::new(36.0, 3.0),
+        );
+        ui.painter().rect_filled(
+            grip,
+            Rounding::same(1.5),
+            if handle_active {
+                palette::THUMB_SEL_OUTER
+            } else {
+                Color32::from_rgb(0x66, 0x6C, 0x76)
+            },
+        );
+        if handle_resp.dragged() {
+            let delta_y = handle_resp.drag_delta().y;
+            if delta_y.abs() > 0.0 {
+                let next_h = clamp_filmstrip_height(
+                    viewer.filmstrip_height - delta_y,
+                    total_rect.height(),
+                );
+                viewer.filmstrip_height = next_h;
+            }
+        }
+        if handle_resp.drag_stopped() {
+            action = Some(ViewerAction::FilmstripHeightChanged(viewer.filmstrip_height));
+        }
+
+        let total_w = (photos.len() as f32 * step_w - GAP_X).max(thumb_w);
         let needs_scroll_to_active = viewer.last_auto_scrolled_idx != Some(idx);
 
-        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(strip_rect.shrink(6.0)), |ui| {
+        let content_rect = Rect::from_min_max(
+            Pos2::new(strip_rect.left() + 6.0, strip_rect.top() + HANDLE_H + 2.0),
+            Pos2::new(strip_rect.right() - 6.0, strip_rect.bottom() - 4.0),
+        );
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(content_rect), |ui| {
             egui::ScrollArea::horizontal()
                 .id_salt("viewer_filmstrip_scroll")
                 .show_viewport(ui, |ui, viewport| {
                     let (full_rect, _) =
-                        ui.allocate_exact_size(Vec2::new(total_w, THUMB_H), Sense::hover());
+                        ui.allocate_exact_size(Vec2::new(total_w, thumb_h), Sense::hover());
 
                     if needs_scroll_to_active {
-                        let active_x = full_rect.left() + idx as f32 * STEP_W;
+                        let active_x = full_rect.left() + idx as f32 * step_w;
                         let active_rect = Rect::from_min_size(
                             Pos2::new(active_x, full_rect.top()),
-                            Vec2::new(THUMB_W, THUMB_H),
+                            Vec2::new(thumb_w, thumb_h),
                         );
                         ui.scroll_to_rect(active_rect, Some(egui::Align::Center));
                         viewer.last_auto_scrolled_idx = Some(idx);
                     }
 
                     let vis_range =
-                        filmstrip_visible_range(viewport.min.x, viewport.max.x, photos.len(), STEP_W);
+                        filmstrip_visible_range(viewport.min.x, viewport.max.x, photos.len(), step_w);
 
                     for i in vis_range.clone() {
                         let item = photos[i];
                         let is_cur = i == idx;
-                        let x = full_rect.left() + i as f32 * STEP_W;
+                        let x = full_rect.left() + i as f32 * step_w;
                         let thumb_rect = Rect::from_min_size(
                             Pos2::new(x, full_rect.top()),
-                            Vec2::new(THUMB_W, THUMB_H),
+                            Vec2::new(thumb_w, thumb_h),
                         );
                         let resp = ui.interact(
                             thumb_rect,
@@ -824,23 +922,6 @@ fn filmstrip_visible_range(
     start..end
 }
 
-fn prop_row(ui: &mut Ui, label: &str, value: &str) {
-    ui.label(
-        egui::RichText::new(label)
-            .size(12.0)
-            .color(palette::TEXT_MUTED),
-    );
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(value)
-                .size(12.0)
-                .color(palette::TEXT_PRIMARY),
-        )
-        .wrap(),
-    );
-    ui.end_row();
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -859,5 +940,41 @@ mod tests {
         assert!(r_end.len() <= 12);
 
         assert_eq!(filmstrip_visible_range(0.0, 500.0, 0, 96.0), 0..0);
+    }
+
+    #[test]
+    fn filmstrip_resizing_bounds_proportional_scaling_and_large_folder_virtualization() {
+        // 1. Absolute min/max bounds & NaN safety.
+        assert_eq!(clamp_filmstrip_height(10.0, 900.0), MIN_FILMSTRIP_HEIGHT);
+        assert_eq!(clamp_filmstrip_height(999.0, 900.0), MAX_FILMSTRIP_HEIGHT);
+        assert_eq!(
+            clamp_filmstrip_height(f32::NAN, 900.0),
+            DEFAULT_FILMSTRIP_HEIGHT
+        );
+
+        // 2. Restoring a tall persisted height onto a smaller window/display clamps safely (<= 42%).
+        let clamped_small = clamp_filmstrip_height(240.0, 400.0);
+        assert!(clamped_small <= 168.0 && clamped_small >= MIN_FILMSTRIP_HEIGHT);
+
+        // 3. Increasing filmstrip height scales thumbnails proportionally.
+        let (w_small, h_small) = filmstrip_thumb_dimensions(MIN_FILMSTRIP_HEIGHT);
+        let (w_large, h_large) = filmstrip_thumb_dimensions(220.0);
+        assert!(h_large > h_small * 2.5);
+        assert!(w_large > w_small * 2.5);
+        assert!(((w_large / h_large) - (w_small / h_small)).abs() < 0.08);
+
+        // 4. Persistence round-trip via AppConfig.
+        let mut cfg = crate::model::AppConfig::default();
+        cfg.filmstrip_height = 178.0;
+        let json = serde_json::to_string(&cfg).unwrap();
+        let reloaded: crate::model::AppConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(reloaded.filmstrip_height, 178.0);
+
+        // 5. Large-folder virtualization stays O(visible) even at tall filmstrip sizes (50,000 photos).
+        let t0 = std::time::Instant::now();
+        let step_w = w_large + 8.0;
+        let vis = filmstrip_visible_range(step_w * 25_000.0, step_w * 25_000.0 + 1400.0, 50_000, step_w);
+        assert!(vis.len() <= 8, "enlarged filmstrip should query even fewer visible tiles");
+        assert!(t0.elapsed().as_millis() < 5);
     }
 }
