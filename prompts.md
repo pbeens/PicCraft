@@ -10,6 +10,34 @@ Goal: Review the Windows-built PicCraft and determine what is needed to run it o
 
 Prompt summary: Asked for a review of the existing project and an assessment of the work needed to adapt it for Macintosh, with a firm requirement not to break the PC version.
 
+## 2026-12-11T17:40:00-05:00 — Plan ratings/flags, update checking, and fix spurious rescans
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Fix the library rescanning on its own, and plan the next features: ratings, picked/rejected flags, captions, a failed-files entry under Tools, and update checking.
+
+Prompt summary: Approved ratings and picked/rejected flags (with a clickable shortcut bar and an auto-advance checkbox in the Photo Viewer, captions in the right-hand Inspector under Photo Info), deferred the date-range filter, slideshow, macOS menu bar, and Retina/external-drive checks, and asked for corrupted-file handling under Tools. Asked whether update checking and download are possible, and reported that the scan bar keeps reappearing on its own.
+
+Technical context: Watcher now filters events through `scanner::is_relevant_watch_event`.
+
+## 2026-12-11T17:00:00-05:00 — Make the Folder Manager watch list vertically resizable
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Clarify and implement the task so the Folder Manager's watch list can be resized vertically, and identify further work.
+
+Prompt summary: Clarified that the resizable item refers to the watch list inside Folder Manager, and asked what other work can be started.
+
+## 2026-12-11T16:30:00-05:00 — Exclude specific folders from the Watch List
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Let the user right-click a folder inside a watched parent and exclude it, for example because it contains corrupted pictures.
+
+Prompt summary: Asked for a right-click action to remove or exclude specific folders from what PicCraft watches, even when a parent folder is watched.
+
+Technical context: Added an optional `excluded` list per watched folder (backward-compatible JSON), scanner skipping, a context-menu action, and Folder Manager restore.
+
 ## 2026-12-11T15:45:00-05:00 — Ship a macOS release (DMG) and update docs
 
 Agent / device: Claude Code — m4-mini

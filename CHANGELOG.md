@@ -6,7 +6,17 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
-No unreleased changes have been recorded yet.
+### Fixed
+
+- **Random library rescans:** PicCraft no longer rescans watched folders for changes that cannot affect the library (file access and metadata changes, `.DS_Store`, `Thumbs.db`, `._*` files, PicCraft's own sidecars, temp files, and anything inside an excluded folder). This stops the Library Preparation banner from reappearing on its own, especially on external drives.
+
+### Changed
+
+- The Folder Manager watch list now grows and shrinks with the window instead of being fixed at a small height, so long watch lists need less scrolling.
+
+### Added
+
+- **Exclude folders from the Watch List:** right-click any subfolder of a watched folder and choose **Exclude from Watch List** to stop scanning and showing it and its subfolders while keeping the rest of the watched parent (for example, to skip a folder of corrupted pictures). Nothing is deleted from disk. Excluded folders are listed under **Folder Manager → Excluded Folders**, where **Restore** brings them back. Exclusions are stored per watched folder as an optional `excluded` list in `watchedfolders.json`; existing files load unchanged.
 
 ## [0.1.0-beta.1] - 2026-12-11
 

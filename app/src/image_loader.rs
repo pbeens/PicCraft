@@ -4009,6 +4009,7 @@ mod tests {
         let watched = vec![crate::model::WatchedFolder {
             path: photo_dir.clone(),
             mode: crate::model::WatchMode::ScanAlways,
+            excluded: Vec::new(),
         }];
         let cancelled_res = crate::scanner::scan_library_streaming_cancellable(
             &watched,

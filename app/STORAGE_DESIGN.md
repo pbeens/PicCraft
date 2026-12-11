@@ -64,7 +64,7 @@ To keep libraries portable when folders are moved, synced, or accessed across op
 
 ### 5.1 Application Configuration — `watchedfolders.json` (Implemented, Milestone 1)
 
-Owned by **Milestone 1** (extended in future milestones only with backward-compatible `#[serde(default)]` fields, including `search_options` for the Search Options pop-up field toggles and `filmstrip_height` for the resizable Photo Viewer filmstrip):
+Owned by **Milestone 1** (extended in future milestones only with backward-compatible `#[serde(default)]` fields, including `search_options` for the Search Options pop-up field toggles and `filmstrip_height` for the resizable Photo Viewer filmstrip). Each watched folder may carry an optional `excluded` list of subfolders that are not scanned or shown; it is omitted when empty, so older files load unchanged and files without exclusions are written byte-compatibly:
 
 ```json
 {
@@ -72,7 +72,8 @@ Owned by **Milestone 1** (extended in future milestones only with backward-compa
   "watched_folders": [
     {
       "path": "C:/Users/Alice/Pictures",
-      "mode": "ScanAlways"
+      "mode": "ScanAlways",
+      "excluded": ["C:/Users/Alice/Pictures/Corrupt Scans"]
     }
   ],
   "show_sample_gallery": true

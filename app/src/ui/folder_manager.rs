@@ -8,6 +8,8 @@ pub enum FolderManagerAction {
     AddFolders(Vec<PathBuf>, WatchMode),
     SetMode(usize, WatchMode),
     Remove(usize),
+    /// (watched root index, index within that root's exclusions)
+    RestoreExcluded(usize, usize),
     ToggleSampleGallery(bool),
     RescanNow,
 }
@@ -55,6 +57,7 @@ impl FolderManagerDialog {
             .collapsible(false)
             .resizable(true)
             .default_size(Vec2::new(640.0, 480.0))
+            .min_size(Vec2::new(520.0, 360.0))
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.label(
@@ -275,9 +278,15 @@ impl FolderManagerDialog {
                 });
                 ui.add_space(4.0);
 
+                // The watch list takes all remaining window height (minus room for the
+                // Excluded Folders block and footer), so resizing the window resizes the list.
+                let has_excluded = watched_folders.iter().any(|w| !w.excluded.is_empty());
+                let reserved = if has_excluded { 240.0 } else { 100.0 };
+                let list_height = (ui.available_height() - reserved).max(120.0);
                 egui::ScrollArea::vertical()
                     .id_salt("folder_mgr_list")
-                    .max_height(175.0)
+                    .min_scrolled_height(list_height)
+                    .max_height(list_height)
                     .show(ui, |ui| {
                         if watched_folders.is_empty() {
                             ui.add_space(16.0);
@@ -375,6 +384,53 @@ impl FolderManagerDialog {
                             }
                         }
                     });
+
+                let total_excluded: usize = watched_folders.iter().map(|w| w.excluded.len()).sum();
+                if total_excluded > 0 {
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(format!("Excluded Folders ({})", total_excluded))
+                            .strong()
+                            .size(13.0),
+                    );
+                    ui.label(
+                        egui::RichText::new(
+                            "These folders are skipped even though a parent folder is watched. Files on disk are untouched.",
+                        )
+                        .size(11.0)
+                        .color(palette::TEXT_MUTED),
+                    );
+                    egui::ScrollArea::vertical()
+                        .id_salt("folder_mgr_excluded")
+                        .max_height(90.0)
+                        .show(ui, |ui| {
+                            for (root_idx, wf) in watched_folders.iter().enumerate() {
+                                for (ex_idx, ex) in wf.excluded.iter().enumerate() {
+                                    ui.horizontal(|ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(ex.display().to_string())
+                                                    .size(12.0),
+                                            )
+                                            .truncate(),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if ui.button("Restore").clicked() {
+                                                    actions.push(
+                                                        FolderManagerAction::RestoreExcluded(
+                                                            root_idx, ex_idx,
+                                                        ),
+                                                    );
+                                                }
+                                            },
+                                        );
+                                    });
+                                }
+                            }
+                        });
+                }
 
                 ui.add_space(8.0);
                 ui.separator();

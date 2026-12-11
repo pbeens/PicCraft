@@ -1,7 +1,8 @@
-use crate::model::{normalize_folder_key, PhotoItem, PhotoSource, WatchMode, WatchedFolder};
+use crate::model::{folder_keys_equal, normalize_folder_key, PhotoItem, PhotoSource, WatchMode, WatchedFolder};
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
@@ -99,6 +100,7 @@ where
             continue;
         }
         let root_path = wf.path.clone();
+        let user_excluded: Vec<String> = wf.excluded.iter().map(|p| normalize_folder_key(p)).collect();
         let walker = WalkDir::new(&root_path)
             .follow_links(false)
             .into_iter()
@@ -109,6 +111,13 @@ where
                 if entry.file_type().is_dir() {
                     if let Some(name) = entry.file_name().to_str() {
                         if is_excluded_dir(name) {
+                            return false;
+                        }
+                    }
+                    // Folders the user excluded from this watched root are never entered.
+                    if !user_excluded.is_empty() {
+                        let key = normalize_folder_key(entry.path());
+                        if user_excluded.iter().any(|ex| folder_keys_equal(&key, ex)) {
                             return false;
                         }
                     }
@@ -272,10 +281,72 @@ pub fn build_sample_photos() -> Vec<PhotoItem> {
         .collect()
 }
 
+/// File names that the OS, other apps, or PicCraft itself touch constantly and that never
+/// change what the library should show. Changes to these must not trigger a rescan.
+fn is_ignorable_watch_file_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == ".ds_store"
+        || lower == "thumbs.db"
+        || lower == "desktop.ini"
+        || lower == ".piccraft.json"
+        || lower == ".picasa.ini"
+        || lower == ".localized"
+        || lower.starts_with("._")
+        || lower.starts_with(".~")
+        || lower.starts_with("~$")
+        || lower.ends_with(".tmp")
+        || lower.ends_with(".part")
+        || lower.ends_with(".crdownload")
+}
+
+/// Decides whether a filesystem event can change the set of photos/folders PicCraft shows.
+///
+/// Ignored: access and metadata-only changes (reading a photo updates its access time),
+/// housekeeping files such as `.DS_Store` or PicCraft's own sidecars, and anything inside a
+/// folder the user excluded. Relevant: supported image files being created, removed,
+/// renamed, or rewritten, and folders (paths without an extension) being created, removed,
+/// or renamed.
+pub fn is_relevant_watch_event(event: &Event, excluded_keys: &[String]) -> bool {
+    use notify::event::ModifyKind;
+    use notify::EventKind;
+
+    let is_structural = match event.kind {
+        EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) => true,
+        EventKind::Modify(ModifyKind::Metadata(_)) | EventKind::Access(_) => return false,
+        EventKind::Modify(_) => false,
+        _ => return false,
+    };
+
+    event.paths.iter().any(|path| {
+        if !excluded_keys.is_empty() {
+            let key = normalize_folder_key(path);
+            if excluded_keys
+                .iter()
+                .any(|ex| crate::model::folder_key_is_within(&key, ex))
+            {
+                return false;
+            }
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            return false;
+        };
+        if is_ignorable_watch_file_name(name) {
+            return false;
+        }
+        if path.extension().is_some() {
+            is_supported_image(path)
+        } else {
+            // Likely a directory: only its creation/removal/rename matters, not content churn.
+            is_structural
+        }
+    })
+}
+
 /// Manages a `notify` filesystem watcher over all `WatchMode::ScanAlways` folders.
 pub struct FolderWatchService {
     watcher: Option<RecommendedWatcher>,
     watched_paths: Vec<PathBuf>,
+    excluded_keys: Arc<RwLock<Vec<String>>>,
     pub event_rx: Receiver<()>,
     event_tx: Sender<()>,
 }
@@ -284,15 +355,15 @@ impl FolderWatchService {
     pub fn new() -> Self {
         let (event_tx, event_rx) = mpsc::channel();
         let tx_clone = event_tx.clone();
+        let excluded_keys: Arc<RwLock<Vec<String>>> = Arc::new(RwLock::new(Vec::new()));
+        let excluded_for_cb = Arc::clone(&excluded_keys);
         let watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
             if let Ok(event) = res {
-                let interesting = matches!(
-                    event.kind,
-                    notify::EventKind::Create(_)
-                        | notify::EventKind::Remove(_)
-                        | notify::EventKind::Modify(_)
-                );
-                if interesting {
+                let relevant = match excluded_for_cb.read() {
+                    Ok(ex) => is_relevant_watch_event(&event, &ex),
+                    Err(_) => true,
+                };
+                if relevant {
                     let _ = tx_clone.send(());
                 }
             }
@@ -302,6 +373,7 @@ impl FolderWatchService {
         Self {
             watcher,
             watched_paths: Vec::new(),
+            excluded_keys,
             event_rx,
             event_tx,
         }
@@ -311,6 +383,13 @@ impl FolderWatchService {
         let Some(watcher) = self.watcher.as_mut() else {
             return;
         };
+
+        if let Ok(mut ex) = self.excluded_keys.write() {
+            *ex = folders
+                .iter()
+                .flat_map(|wf| wf.excluded.iter().map(|p| normalize_folder_key(p)))
+                .collect();
+        }
 
         for old in self.watched_paths.drain(..) {
             let _ = watcher.unwatch(&old);
@@ -363,10 +442,12 @@ mod tests {
             WatchedFolder {
                 path: dir_a.clone(),
                 mode: WatchMode::ScanAlways,
+                excluded: Vec::new(),
             },
             WatchedFolder {
                 path: dir_b.clone(),
                 mode: WatchMode::ScanAlways,
+                excluded: Vec::new(),
             },
         ];
 
@@ -381,6 +462,63 @@ mod tests {
             all.iter().all(|p| p.dimensions.is_none()),
             "directory scan must leave image dimensions lazy instead of opening files"
         );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn watcher_ignores_housekeeping_metadata_and_excluded_events_but_keeps_real_changes() {
+        use notify::event::{AccessKind, CreateKind, DataChange, MetadataKind, ModifyKind, RemoveKind, RenameMode};
+        use notify::EventKind;
+        let ev = |kind: EventKind, p: &str| Event::new(kind).add_path(PathBuf::from(p));
+        let none: Vec<String> = Vec::new();
+
+        // Real library changes
+        assert!(is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/a.jpg"), &none));
+        assert!(is_relevant_watch_event(&ev(EventKind::Remove(RemoveKind::File), "/p/a.PNG"), &none));
+        assert!(is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Data(DataChange::Content)), "/p/a.jpg"), &none));
+        assert!(is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Name(RenameMode::Both)), "/p/a.jpg"), &none));
+        assert!(is_relevant_watch_event(&ev(EventKind::Create(CreateKind::Folder), "/p/New Folder"), &none));
+
+        // Noise that used to trigger endless rescans
+        assert!(!is_relevant_watch_event(&ev(EventKind::Access(AccessKind::Any), "/p/a.jpg"), &none));
+        assert!(!is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any)), "/p/a.jpg"), &none));
+        assert!(!is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/.DS_Store"), &none));
+        assert!(!is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Any), "/p/.piccraft.json"), &none));
+        assert!(!is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Any), "/p/Thumbs.db"), &none));
+        assert!(!is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/notes.txt"), &none));
+        assert!(!is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Any), "/p/SubFolder"), &none));
+
+        // Excluded folders never trigger rescans
+        let excluded = vec![normalize_folder_key(Path::new("/p/bad"))];
+        assert!(!is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/bad/x.jpg"), &excluded));
+        assert!(is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/good/x.jpg"), &excluded));
+    }
+
+    #[test]
+    fn scan_skips_user_excluded_folders_but_keeps_siblings() {
+        let root = std::env::temp_dir().join(format!("piccraft_exclude_scan_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let good = root.join("Good");
+        let bad = root.join("Corrupt");
+        let bad_inner = bad.join("Nested");
+        fs::create_dir_all(&good).unwrap();
+        fs::create_dir_all(&bad_inner).unwrap();
+        fs::write(good.join("ok.jpg"), b"stub").unwrap();
+        fs::write(bad.join("x.jpg"), b"stub").unwrap();
+        fs::write(bad_inner.join("y.jpg"), b"stub").unwrap();
+        fs::write(root.join("top.jpg"), b"stub").unwrap();
+
+        let mut wf = WatchedFolder {
+            path: root.clone(),
+            mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
+        };
+        assert_eq!(scan_library(&[wf.clone()], false).len(), 4);
+        wf.excluded.push(bad.clone());
+        let names: Vec<String> = scan_library(&[wf], false).into_iter().map(|p| p.filename).collect();
+        assert_eq!(names.len(), 2);
+        assert!(names.contains(&"ok.jpg".to_string()) && names.contains(&"top.jpg".to_string()));
 
         let _ = fs::remove_dir_all(&root);
     }

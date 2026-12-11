@@ -50,6 +50,7 @@ The following is the current feature inventory. Items described as planned or in
 - Add one or many watched folders through a native folder picker or path entry.
 - Choose continuous filesystem watching or one-time scanning for watched folders.
 - Remove folders from PicCraft without deleting anything from disk.
+- Right-click a subfolder and choose **Exclude from Watch List** to skip it (for example, a folder of corrupted pictures) while keeping the rest of its watched parent; restore it later in Folder Manager.
 - Browse folders in hierarchical Tree, Flat Folder, or Simplified Tree views.
 - Group watched folders under shared parent paths without duplicating the hierarchy.
 - Expand and collapse folders, with persisted selection and expansion state.

@@ -23,6 +23,60 @@ impl WatchMode {
 pub struct WatchedFolder {
     pub path: PathBuf,
     pub mode: WatchMode,
+    /// Subfolders of `path` that PicCraft must not scan or show. Backward-compatible:
+    /// older `watchedfolders.json` files simply omit this field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excluded: Vec<PathBuf>,
+}
+
+impl WatchedFolder {
+    /// Returns `true` if `folder` is one of this root's excluded folders or lies inside one.
+    pub fn is_excluded(&self, folder: &Path) -> bool {
+        if self.excluded.is_empty() {
+            return false;
+        }
+        let key = normalize_folder_key(folder);
+        self.excluded
+            .iter()
+            .any(|ex| folder_key_is_within(&key, &normalize_folder_key(ex)))
+    }
+}
+
+/// Excludes `folder_key` from the watched root that contains it (the deepest such root).
+/// Returns the root's display path on success. The root itself cannot be excluded (remove it
+/// from the Watch List instead), and folders outside every watched root are rejected.
+pub fn exclude_folder_from_watch_list(
+    watched: &mut [WatchedFolder],
+    folder_key: &str,
+) -> Result<String, String> {
+    let norm = normalize_folder_key_str(folder_key);
+    let mut best: Option<(usize, usize)> = None;
+    for (idx, wf) in watched.iter().enumerate() {
+        let root_key = normalize_folder_key(&wf.path);
+        if folder_keys_equal(&root_key, &norm) {
+            return Err(
+                "This is a watched root folder. Use Remove from Watch List instead.".to_string(),
+            );
+        }
+        if folder_key_is_within(&norm, &root_key) {
+            let depth = root_key.len();
+            if best.map(|(_, d)| depth > d).unwrap_or(true) {
+                best = Some((idx, depth));
+            }
+        }
+    }
+    let Some((idx, _)) = best else {
+        return Err("This folder is not inside a watched folder, so there is nothing to exclude.".to_string());
+    };
+    let wf = &mut watched[idx];
+    if wf.is_excluded(Path::new(&norm)) {
+        return Err("This folder is already excluded.".to_string());
+    }
+    // Drop narrower exclusions that the new one now covers.
+    wf.excluded
+        .retain(|ex| !folder_key_is_within(&normalize_folder_key(ex), &norm));
+    wf.excluded.push(PathBuf::from(norm));
+    Ok(wf.path.display().to_string())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1281,7 +1335,7 @@ pub fn merge_watched_folders(
             existing.mode = mode;
             processed.push(normalize_folder_key(&existing.path));
         } else {
-            watched.push(WatchedFolder { path, mode });
+            watched.push(WatchedFolder { path, mode, excluded: Vec::new(), });
             processed.push(norm);
         }
     }
@@ -1415,10 +1469,41 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
+    #[test]
+    fn exclude_folder_targets_deepest_root_and_rejects_invalid_requests() {
+        let mut watched = vec![make_watched("/pics", WatchMode::ScanAlways)];
+        assert!(exclude_folder_from_watch_list(&mut watched, "/pics/bad").is_ok());
+        assert!(watched[0].is_excluded(Path::new("/pics/bad")));
+        assert!(watched[0].is_excluded(Path::new("/pics/bad/inner")));
+        assert!(!watched[0].is_excluded(Path::new("/pics/badge")));
+        assert!(!watched[0].is_excluded(Path::new("/pics/good")));
+        // Already covered, the root itself, and outside folders are all rejected.
+        assert!(exclude_folder_from_watch_list(&mut watched, "/pics/bad/inner").is_err());
+        assert!(exclude_folder_from_watch_list(&mut watched, "/pics").is_err());
+        assert!(exclude_folder_from_watch_list(&mut watched, "/other").is_err());
+        // A parent exclusion absorbs narrower ones.
+        exclude_folder_from_watch_list(&mut watched, "/pics/a/b").unwrap();
+        exclude_folder_from_watch_list(&mut watched, "/pics/a").unwrap();
+        assert_eq!(watched[0].excluded.len(), 2);
+    }
+
+    #[test]
+    fn watched_folder_json_is_backward_compatible_with_exclusions() {
+        let old: WatchedFolder = serde_json::from_str(r#"{"path":"/pics","mode":"ScanAlways"}"#).unwrap();
+        assert!(old.excluded.is_empty());
+        let json = serde_json::to_string(&old).unwrap();
+        assert!(!json.contains("excluded"), "empty exclusions must not change the file format");
+        let mut with = old.clone();
+        with.excluded.push(PathBuf::from("/pics/bad"));
+        let round: WatchedFolder = serde_json::from_str(&serde_json::to_string(&with).unwrap()).unwrap();
+        assert_eq!(round.excluded, vec![PathBuf::from("/pics/bad")]);
+    }
+
     fn make_watched(path: &str, mode: WatchMode) -> WatchedFolder {
         WatchedFolder {
             path: PathBuf::from(path),
             mode,
+            excluded: Vec::new(),
         }
     }
 

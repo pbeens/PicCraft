@@ -2067,6 +2067,31 @@ impl PicCraftApp {
         true
     }
 
+    /// Excludes a subfolder of a watched root: it is no longer scanned or shown, but the rest
+    /// of the watched parent stays. Files on disk are never touched; reversible in Folder Manager.
+    fn exclude_folder_from_watch_list(&mut self, folder_key: &str) {
+        match crate::model::exclude_folder_from_watch_list(&mut self.config.watched_folders, folder_key) {
+            Ok(_) => {
+                self.save_config_if_normal();
+                if self
+                    .selected_folder_key
+                    .as_deref()
+                    .map(|sel| folder_key_is_within(sel, folder_key))
+                    .unwrap_or(false)
+                {
+                    self.update_selected_folder(None);
+                }
+                self.rebuild_tree_structures();
+                self.start_background_scan();
+                self.status_message = format!(
+                    "Excluded {} from the Watch List. Restore it in Folder Manager.",
+                    folder_key
+                );
+            }
+            Err(msg) => self.status_message = msg,
+        }
+    }
+
     fn remove_watched_folder_by_key(&mut self, folder_key: &str) {
         let before = self.config.watched_folders.len();
         self.config.watched_folders.retain(|wf| {
@@ -3967,6 +3992,9 @@ impl eframe::App for PicCraftApp {
                 TreeAction::RequestRemoveFromWatchList(folder_key) => {
                     self.pending_remove_watch_folder = Some(folder_key);
                 }
+                TreeAction::ExcludeFolderFromWatchList(folder_key) => {
+                    self.exclude_folder_from_watch_list(&folder_key);
+                }
                 TreeAction::SidebarLayoutChanged => {
                     self.schedule_state_save();
                 }
@@ -4508,6 +4536,17 @@ impl eframe::App for PicCraftApp {
                         self.watch_service
                             .sync_watched_folders(&self.config.watched_folders);
                         self.start_background_scan();
+                    }
+                }
+                FolderManagerAction::RestoreExcluded(root_idx, ex_idx) => {
+                    if let Some(wf) = self.config.watched_folders.get_mut(root_idx) {
+                        if ex_idx < wf.excluded.len() {
+                            wf.excluded.remove(ex_idx);
+                            self.save_config_if_normal();
+                            self.rebuild_tree_structures();
+                            self.start_background_scan();
+                            self.status_message = "Restored excluded folder to the Watch List.".to_string();
+                        }
                     }
                 }
                 FolderManagerAction::ToggleSampleGallery(show) => {
@@ -7931,6 +7970,7 @@ mod tests {
         let watched = vec![crate::model::WatchedFolder {
             path: PathBuf::from(r"D:\Pictures"),
             mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
         }];
         let roots = build_folder_tree(&watched, &photos, false, false);
         let counts = compute_folder_search_counts(&photos, &canons, &roots, &None, "Peter", &store);
@@ -8079,10 +8119,12 @@ mod tests {
             crate::model::WatchedFolder {
                 path: PathBuf::from(r"D:\Pictures\1973"),
                 mode: WatchMode::ScanAlways,
+                excluded: Vec::new(),
             },
             crate::model::WatchedFolder {
                 path: PathBuf::from(r"D:\Pictures\1975"),
                 mode: WatchMode::ScanAlways,
+                excluded: Vec::new(),
             },
         ];
         let roots = build_folder_tree(&watched, &photos, false, false);
@@ -8639,6 +8681,7 @@ mod tests {
         let watched = vec![crate::model::WatchedFolder {
             path: PathBuf::from(r"D:\Pictures"),
             mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
         }];
         let roots = build_folder_tree(&watched, &photos, false, false);
 
@@ -8787,6 +8830,7 @@ mod tests {
         let watched = vec![WatchedFolder {
             path: root_dir.clone(),
             mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
         }];
         let mut photos = vec![
             PhotoItem {
@@ -9274,6 +9318,7 @@ mod tests {
         let watched = vec![WatchedFolder {
             path: PathBuf::from(r"D:\Pictures"),
             mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
         }];
         let roots = build_folder_tree(&watched, &photos, false, false);
         let snap_91k = Arc::new(SearchIndexSnapshot::build(
@@ -9382,6 +9427,7 @@ mod tests {
         let watched = vec![WatchedFolder {
             path: PathBuf::from(r"D:\Pictures"),
             mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
         }];
         let extra_folders = vec![
             PathBuf::from(r"D:\Pictures\Family\EmptySub"),

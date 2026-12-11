@@ -569,6 +569,7 @@ mod tests {
         let watched = vec![WatchedFolder {
             path: PathBuf::from(r"D:\Archive2024"),
             mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
         }];
         let roots = build_folder_tree(&watched, &photos, false, false);
 

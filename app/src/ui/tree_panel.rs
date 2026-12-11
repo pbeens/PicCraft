@@ -46,6 +46,7 @@ pub enum TreeAction {
     SetFolderWatchMode(String, WatchMode),
     AddFolderToWatchList(String),
     RequestRemoveFromWatchList(String),
+    ExcludeFolderFromWatchList(String),
     SidebarLayoutChanged,
 }
 
@@ -1455,6 +1456,19 @@ fn attach_folder_context_menu(
             None => {
                 if ui.button("Add to Watch List (Scan Always)").clicked() {
                     *action = Some(TreeAction::AddFolderToWatchList(key.clone()));
+                    ui.close_menu();
+                }
+                if ui
+                    .button(
+                        egui::RichText::new("Exclude from Watch List")
+                            .color(Color32::from_rgb(0xA6, 0x3A, 0x33)),
+                    )
+                    .on_hover_text(
+                        "Stop scanning and showing this folder (and its subfolders) while keeping the rest of its watched parent. Restore it any time in Folder Manager.",
+                    )
+                    .clicked()
+                {
+                    *action = Some(TreeAction::ExcludeFolderFromWatchList(key.clone()));
                     ui.close_menu();
                 }
             }
