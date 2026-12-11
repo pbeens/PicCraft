@@ -65,7 +65,7 @@ pub fn show_tags_panel_body(
 
     if selected_count == 0 {
         ui.label(
-            egui::RichText::new("Select one or more photos (Ctrl/Shift-click) to add or edit tags.")
+            egui::RichText::new(crate::platform::keys("Select one or more photos (Ctrl/Shift-click) to add or edit tags."))
                 .size(11.5)
                 .color(palette::TEXT_MUTED),
         );

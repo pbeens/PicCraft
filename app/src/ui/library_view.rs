@@ -134,7 +134,7 @@ pub fn show_library_view(
             });
             if ui
                 .add(tags_btn)
-                .on_hover_text("Toggle Tags & Recommendations panel (Ctrl/Shift-click to select multiple photos)")
+                .on_hover_text(crate::platform::keys("Toggle Tags & Recommendations panel (Ctrl/Shift-click to select multiple photos)"))
                 .clicked()
             {
                 action = Some(LibraryAction::ToggleTagPanel);
@@ -557,8 +557,9 @@ pub fn show_library_view(
                         let hover_text = if let Some(err) = failure_tip {
                             format!("{}\n{}{}", photo.filename, err, tags_line)
                         } else {
+                            let multi_key = crate::platform::keys("Ctrl/Shift");
                             format!(
-                                "{}\n{} • {} • {}{}\nClick to select (Ctrl/Shift for multi-select) • Double-click to open",
+                                "{}\n{} • {} • {}{}\nClick to select ({multi_key} for multi-select) • Double-click to open",
                                 photo.filename,
                                 dims_str,
                                 photo.display_size(),

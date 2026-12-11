@@ -938,9 +938,10 @@ impl PicCraftApp {
             );
         }
 
+        let undo_key = crate::platform::keys("Ctrl+Z");
         let summary = if report.failed.is_empty() && report.skipped.is_empty() {
             format!(
-                "Moved {} photo{} to {}. (Ctrl+Z or Folder -> Undo Last Move to undo)",
+                "Moved {} photo{} to {}. ({undo_key} or Folder -> Undo Last Move to undo)",
                 report.succeeded.len(),
                 if report.succeeded.len() == 1 { "" } else { "s" },
                 dialog.dest_dir.display()
@@ -2770,7 +2771,7 @@ impl eframe::App for PicCraftApp {
                         if ui
                             .add_enabled(
                                 self.last_completed_move.is_some(),
-                                egui::Button::new("Undo Last Move (Ctrl+Z)"),
+                                egui::Button::new(crate::platform::keys("Undo Last Move (Ctrl+Z)")),
                             )
                             .clicked()
                         {
@@ -3064,7 +3065,7 @@ impl eframe::App for PicCraftApp {
 
                     if ui
                         .button("+ Watch Folders")
-                        .on_hover_text("Pick one or more folders to add to your Watch List (Ctrl/Shift-click)")
+                        .on_hover_text(crate::platform::keys("Pick one or more folders to add to your Watch List (Ctrl/Shift-click)"))
                         .clicked()
                     {
                         self.quick_pick_and_add_folders();
@@ -3125,11 +3126,11 @@ impl eframe::App for PicCraftApp {
                                 })
                                 .rounding(Rounding::same(4.0)),
                             )
-                            .on_hover_text(format!(
+                            .on_hover_text(crate::platform::keys(&format!(
                                 "Active search fields: {}\nFolder tree visibility: {}\nClick or press Ctrl+Shift+F / Alt+Down to customize",
                                 self.config.search_options.searched_fields_sentence(),
                                 vis_mode.label()
-                            ));
+                            )));
                         scope_btn_rect = Some(scope_btn.rect);
                         let mut popup_opened_this_frame = false;
                         if scope_btn.clicked() {
@@ -4771,7 +4772,7 @@ impl eframe::App for PicCraftApp {
                     ui.add_space(4.0);
                     ui.label(
                         egui::RichText::new(
-                            "This moves the actual image files on your drive (not just PicCraft's view). You can undo the most recent move with Ctrl+Z.",
+                            crate::platform::keys("This moves the actual image files on your drive (not just PicCraft's view). You can undo the most recent move with Ctrl+Z."),
                         )
                         .size(11.5)
                         .color(palette::TEXT_MUTED),

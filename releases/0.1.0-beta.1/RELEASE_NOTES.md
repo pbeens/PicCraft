@@ -1,7 +1,7 @@
 # PicCraft 0.1.0-beta.1
 
 **Release date:** 2026-12-11  
-**Platform:** Windows x64  
+**Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel)  
 **Status:** First public beta candidate
 
 ## GitHub Release form values
@@ -16,17 +16,19 @@ Use these values when creating the GitHub release:
 - **Mark as pre-release:** Yes
 - **Set as latest release:** No
 - **Discussion/category:** Leave unchanged unless GitHub requests a selection.
-- **Asset to upload:** `piccraft-0.1.0-beta.1-win64.exe`
+- **Assets to upload:** `piccraft-0.1.0-beta.1-win64.exe` (Windows) and `PicCraft-0.1.0-beta.1-macos.dmg` (macOS)
 - **Asset download URL after upload:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/piccraft-0.1.0-beta.1-win64.exe
-- **Asset SHA-256:** `bc1da19cfa34b6a80105bdaf07dac2cef847eac5f4def672610d26b25469d722`
+- **Windows asset SHA-256:** `bc1da19cfa34b6a80105bdaf07dac2cef847eac5f4def672610d26b25469d722`
+- **macOS asset download URL after upload:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-macos.dmg
+- **macOS asset SHA-256:** `f6ded6a025e794e05497ee9ce3d8ccf6d7166d641b478882dfa7a0eb07512a25`
 
-The asset URL is predictable from the repository, tag, and filename, but it will return an error until the executable has been uploaded to that GitHub release.
+The asset URLs are predictable from the repository, tag, and filenames, but they will return an error until the files have been uploaded to that GitHub release.
 
 ## GitHub Release description
 
 Copy the following into the GitHub Release description field:
 
-PicCraft 0.1.0-beta.1 is the first public beta of an independent, Picasa-inspired photo organizer and viewer for Windows.
+PicCraft 0.1.0-beta.1 is the first public beta of an independent, Picasa-inspired photo organizer and viewer for Windows and macOS.
 
 This release is intended for beta testing and feedback. It is not production-ready software. Keep your original photo library and normal backups, and do not treat PicCraft's cache as a backup.
 
@@ -42,7 +44,17 @@ This release is intended for beta testing and feedback. It is not production-rea
 - Create folders and subfolders, drag photos between folders, and undo the last move.
 - Pause/resume background preparation and optionally finish preparation before browsing.
 - Use cache statistics, verification, backup, orphan cleanup, rebuild, and failed-file diagnostics.
-- Click a failed/unreadable file to select it in PicCraft and reveal it in File Explorer.
+- Click a failed/unreadable file to select it in PicCraft and reveal it in File Explorer (Windows) or Finder (macOS).
+- Native macOS build: universal app for Apple Silicon and Intel Macs, with Finder integration (Reveal in Finder, Get Info) and Mac-style shortcut hints (Cmd/Option).
+
+### Installing on macOS
+
+1. Open `PicCraft-0.1.0-beta.1-macos.dmg` and drag **PicCraft** onto the **Applications** shortcut.
+2. This beta is **not yet notarized by Apple**, so macOS will block the first launch. Right-click (or Control-click) PicCraft in Applications and choose **Open**, then click **Open** again. On macOS 15 (Sequoia) or later, if no Open option appears, try to open PicCraft once, then go to **System Settings → Privacy & Security** and click **Open Anyway** next to the PicCraft message.
+3. If macOS says the app is "damaged", run `xattr -dr com.apple.quarantine /Applications/PicCraft.app` in Terminal and open it again.
+4. macOS may ask permission the first time PicCraft reads a folder such as Pictures, Desktop, or an external drive. Allow it so PicCraft can see your photos.
+
+PicCraft stores its configuration in `~/Library/Application Support/com.PicCraft.PicCraft` and its thumbnail cache in `~/Library/Caches/com.PicCraft.PicCraft`. Delete the app to uninstall it; delete those folders to remove its data. Your photos are never touched.
 
 ### Important limitations
 
@@ -61,6 +73,8 @@ https://github.com/pbeens/PicCraft/issues
 
 - **Optimized executable:** [piccraft-0.1.0-beta.1-win64.exe](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/piccraft-0.1.0-beta.1-win64.exe)
 - **SHA-256:** `bc1da19cfa34b6a80105bdaf07dac2cef847eac5f4def672610d26b25469d722`
+- **macOS disk image (universal, Apple Silicon + Intel):** [PicCraft-0.1.0-beta.1-macos.dmg](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-macos.dmg)
+- **macOS SHA-256:** `f6ded6a025e794e05497ee9ce3d8ccf6d7166d641b478882dfa7a0eb07512a25`
 - **Installer:** A per-user setup definition is included as `PicCraft-0.1.0-beta.1.iss`. A compiled setup installer requires Inno Setup, which is not installed in the development environment used to create this package.
 
 The intended setup location is `%LocalAppData%\Programs\PicCraft`. PicCraft stores its cache, indexes, and managed metadata in the user's application-data locations, not beside the executable or original photos.
@@ -79,8 +93,11 @@ The intended setup location is `%LocalAppData%\Programs\PicCraft`. PicCraft stor
 - Use cache statistics, verification, backup, orphan cleanup, rebuild, and failed-file diagnostics.
 - Keep unchanged failed/unreadable files from being repeatedly retried, with a clickable diagnostics list and Retry All.
 - Click a failed/unreadable file to select it in PicCraft, reveal it in the operating-system file manager, and highlight it where supported.
+- Run natively on macOS 11 or later as a universal (Apple Silicon and Intel) app, installed from a drag-to-Applications disk image.
 
 ## What to test
+
+Mac testers: also confirm the first-launch steps above, right-click a folder and a photo to try Open in Finder, Reveal in Finder, and Get Info, and check that Cmd+Z undoes a photo move.
 
 Please focus on:
 
@@ -100,6 +117,8 @@ When reporting a problem, include the steps to reproduce it, expected behavior, 
 - PicCraft-managed tags are stored in `.piccraft.json` sidecar files; they are not written into image EXIF/IPTC/XMP data.
 - Proprietary Picasa database and cache formats are not imported. Supported `.picasa.ini`, `contacts.xml`, and embedded metadata are read-only inputs.
 - Large-library performance is still being profiled and improved.
-- The current release is tested primarily on Windows.
+- The Windows build was tested most extensively. The macOS build has been verified to launch, render, and pass the automated test suite, but has had far less hands-on testing; please report anything that looks or behaves wrongly on a Mac.
+- The macOS app is ad-hoc signed but not notarized (see "Installing on macOS"), so Gatekeeper requires a one-time manual approval.
+- The Windows executable is the original beta.1 build and predates the Mac-style shortcut-hint changes; the next release will rebuild it.
 
 Keep your original photo library and normal backups. Do not treat PicCraft's cache as a backup.

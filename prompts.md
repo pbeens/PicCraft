@@ -2,6 +2,24 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-11T15:20:00-05:00 — Assess macOS compatibility without breaking Windows
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Review the Windows-built PicCraft and determine what is needed to run it on macOS while keeping the Windows build working.
+
+Prompt summary: Asked for a review of the existing project and an assessment of the work needed to adapt it for Macintosh, with a firm requirement not to break the PC version.
+
+## 2026-12-11T15:45:00-05:00 — Ship a macOS release (DMG) and update docs
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Make PicCraft fully usable on macOS, produce a shareable DMG for the existing 0.1.0-beta.1 release, and update all documentation to describe it as a Windows and Mac release without rebuilding the Windows version.
+
+Prompt summary: Asked to do everything needed to match the Windows release on the Mac, deliver a DMG for public sharing, and update the release notes, README, and other documents. The Windows build is intentionally left for the next release.
+
+Technical context: Added `scripts/package-macos.sh` (universal binary, `.icns`, `Info.plist`, ad-hoc signing, `hdiutil` DMG) and `platform::keys` for Cmd/Option shortcut hints.
+
 ## 2026-12-11T14:45:00-05:00 — Make the changelog comply with the documented standard
 
 Agent / device: Codex — XPS-8950

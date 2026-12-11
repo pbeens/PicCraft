@@ -59,7 +59,7 @@ impl FolderManagerDialog {
             .show(ctx, |ui| {
                 ui.label(
                     egui::RichText::new(
-                        "Choose which folders PicCraft watches and indexes. You can select multiple folders at once (Ctrl/Shift-click in Browse). Removing a folder never deletes files on disk.",
+                        crate::platform::keys("Choose which folders PicCraft watches and indexes. You can select multiple folders at once (Ctrl/Shift-click in Browse). Removing a folder never deletes files on disk."),
                     )
                     .size(12.5)
                     .color(palette::TEXT_MUTED),
@@ -86,7 +86,7 @@ impl FolderManagerDialog {
 
                             if ui
                                 .button("Browse...")
-                                .on_hover_text("Select one or more folders (Ctrl/Shift-click)")
+                                .on_hover_text(crate::platform::keys("Select one or more folders (Ctrl/Shift-click)"))
                                 .clicked()
                             {
                                 if let Some(picked) = rfd::FileDialog::new()

@@ -4,13 +4,17 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 
 ## Product positioning and public documentation
 
-- [x] **Document PicCraft's differentiators and limitations**: Updated the root README to identify PicCraft as active-development alpha software, describe the transparent Library Preparation banner, search-aware folder-tree visibility, browsing-first large-library cache, read-only Picasa people import, and non-destructive organization workflows, and state current limitations including performance work, regenerable cache behavior, unsupported proprietary Picasa databases, incomplete editing/album/video/export features, and Windows-focused verification.
+- [x] **Document PicCraft's differentiators and limitations**: Updated the root README to identify PicCraft as active-development alpha software, describe the transparent Library Preparation banner, search-aware folder-tree visibility, browsing-first large-library cache, read-only Picasa people import, and non-destructive organization workflows, and state current limitations including performance work, regenerable cache behavior, unsupported proprietary Picasa databases, incomplete editing/album/video/export features, and Windows-focused verification (superseded: macOS build now ships; see CHANGELOG).
 - [ ] Carry the same concise feature/limitation summary into the future Quarto website when the website phase begins, keeping README and website claims aligned with `CHANGELOG.md` and the active application roadmap.
 
 ## Preview release program
 
 - [x] Create a root `releases/` area for tester-facing release pages, download links, change summaries, focused test scenarios, known limitations, checksums, and reusable email copy.
 - [x] Document the initial Windows distribution policy: setup installer, not portable; default per-user location `%LocalAppData%\\Programs\\PicCraft`; installer must keep cache and library data outside the executable directory.
+- [x] Publish a macOS universal DMG alongside the Windows build for `0.1.0-beta.1` (`scripts/package-macos.sh`, ad-hoc signed, not notarized).
+- [ ] Enroll in the Apple Developer Program (or decide against it), sign with a Developer ID, notarize and staple the macOS DMG so Gatekeeper opens it without the manual "Open Anyway" step; automate `notarytool` in `scripts/package-macos.sh`.
+- [ ] Rebuild the Windows executable/installer from current source in the next release so both platforms ship identical code.
+- [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering, native menu bar) and decide whether a native macOS menu bar is warranted.
 - [ ] Choose the first preview version and publish its setup installer through a GitHub Release.
 - [ ] Confirm installer signing, upgrade/uninstall behavior, architecture targets, and whether a machine-wide `Program Files` option is needed.
 

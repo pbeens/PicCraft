@@ -12,6 +12,7 @@ No unreleased changes have been recorded yet.
 
 ### Added
 
+- **macOS support:** PicCraft 0.1.0-beta.1 ships for macOS 11+ as a universal (Apple Silicon + Intel) `PicCraft-0.1.0-beta.1-macos.dmg` with a drag-to-Applications layout, app icon, and bundle metadata, alongside the Windows build. The app is ad-hoc signed but not yet notarized, so first launch needs right-click → Open. `scripts/package-macos.sh` reproduces the build and supports Developer ID signing via `SIGN_IDENTITY`. Keyboard-shortcut hints now show `Cmd`/`Option` on macOS and keep `Ctrl`/`Alt` elsewhere (`platform::keys`), and the search-engine test fixture now splits Windows-style paths on any OS so the suite passes on macOS and Linux.
 - **PicCraft 0.1.0-beta.1 — first public beta candidate:** packaged the first release intended for outside testers. This build includes the browsing-first thumbnail and preview cache, search and folder-visibility controls, non-destructive tags and metadata sidecars, supported Picasa people import, resizable filmstrip viewing, cache maintenance, preparation controls, and persistent failed/unreadable-file diagnostics. It remains incomplete alpha/beta software; original photos and normal backups must be preserved.
 - Improved failed/unreadable-file diagnostics: clicking a listed file now selects and highlights it in PicCraft's library, clears conflicting search/tag filters so it is visible, opens its containing folder, and asks the operating system file manager to select the file where supported.
 

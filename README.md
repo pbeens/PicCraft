@@ -1,6 +1,6 @@
 # PicCraft
 
-PicCraft is a cross-platform Rust photo organizer and viewer inspired by Google Picasa and the broader ArtCraft family of open-source creative tools.
+PicCraft is a cross-platform Rust photo organizer and viewer for Windows and macOS (Linux builds from source) inspired by Google Picasa and the broader ArtCraft family of open-source creative tools.
 
 It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
 
@@ -26,7 +26,7 @@ PicCraft is an active-development beta, not a production-ready photo-management 
 - The cache is regenerable and should not be treated as the only copy of library metadata; use the cache backup command and maintain normal photo backups.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
 - Photo editing, captions, ratings, virtual albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned.
-- Cross-platform architecture is a goal, but current builds and UI verification are still concentrated on Windows.
+- PicCraft runs on Windows and macOS. Windows has had the most hands-on testing; the macOS build is new and has had far less. Linux builds from source but is not yet packaged or verified.
 
 ## Project goals
 
@@ -133,7 +133,10 @@ The following is the current feature inventory. Items described as planned or in
 
 ## Preview releases
 
-PicCraft preview builds are planned as setup installers rather than portable packages. Release-specific download links, improvements, tester scenarios, known limitations, and email drafts are maintained in [`releases/`](releases/). The initial Windows installer policy is a per-user installation under `%LocalAppData%\Programs\PicCraft`, with the option to choose another location.
+PicCraft preview builds are published as installers rather than portable packages. Release-specific download links, improvements, tester scenarios, known limitations, and email drafts are maintained in [`releases/`](releases/).
+
+- **Windows:** per-user setup under `%LocalAppData%\Programs\PicCraft`, with the option to choose another location.
+- **macOS (11 or later, Apple Silicon and Intel):** a universal `PicCraft-<version>-macos.dmg` disk image; drag PicCraft to Applications. Builds are not yet Apple-notarized, so the first launch needs right-click → **Open** (or **Open Anyway** in System Settings → Privacy & Security). See the release notes for details.
 
 The first development phase is being carried out with Craft Anything and its selected Antigravity agent. Development may continue with other agents or environments, including Codex, Claude Code, or Antigravity.
 
@@ -141,39 +144,45 @@ The first development phase is being carried out with Craft Anything and its sel
 
 From the repository root:
 
-```powershell
+```bash
 cargo run --manifest-path app/Cargo.toml
 ```
 
 Run the test suite with:
 
-```powershell
+```bash
 cargo test --manifest-path app/Cargo.toml
 ```
 
-Build an optimized Windows executable with:
+Build an optimized executable with:
 
-```powershell
+```bash
 cargo build --release --manifest-path app/Cargo.toml
 ```
 
-The resulting executable is located at:
-
-```text
-app\target\release\piccraft.exe
-```
+The resulting executable is `app\target\release\piccraft.exe` on Windows and `app/target/release/piccraft` on macOS and Linux.
 
 For a faster, unoptimized development build, use:
 
-```powershell
+```bash
 cargo build --manifest-path app/Cargo.toml
 ```
 
 The application also supports a headless screenshot check:
 
-```powershell
+```bash
 cargo run --manifest-path app/Cargo.toml -- --screenshot path/to/output.png
 ```
+
+### Packaging the macOS disk image
+
+On a Mac with the `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets installed (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`), run:
+
+```bash
+scripts/package-macos.sh
+```
+
+This builds a universal `PicCraft.app`, signs it (ad-hoc, or with a Developer ID if `SIGN_IDENTITY` is set), and writes `releases/<version>/PicCraft-<version>-macos.dmg` plus a SHA-256 file. See [`releases/README.md`](releases/README.md).
 
 ## Repository map
 
@@ -182,6 +191,8 @@ AGENTS.md       Agent instructions and project conventions
 DESIGN.md       Website design standard for the future public site
 CHANGELOG.md    User-visible and architectural history
 prompts.md      Reverse-chronological program prompt log
+releases/       Release notes, tester copy, Windows installer definition, macOS DMG
+scripts/        Packaging utilities (package-macos.sh)
 app/            Rust desktop application
   src/          Application source
   tasks.md      PicCraft roadmap and cross-project notes

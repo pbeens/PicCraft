@@ -4,7 +4,7 @@ This folder contains shareable material for PicCraft preview and beta releases. 
 
 Each release should have its own Markdown file, copied from [`RELEASE_TEMPLATE.md`](RELEASE_TEMPLATE.md). Keep the release page self-contained so it can be adapted for a GitHub Release, tester message, or email.
 
-## Planned Windows distribution policy
+## Windows distribution policy
 
 PicCraft will be distributed as a setup installer, not as a portable application. The initial installer should use a per-user default location:
 
@@ -16,11 +16,23 @@ This avoids requiring administrator approval and keeps the application separate 
 
 The installer must not place the thumbnail cache, library index, or user-created metadata beside the executable. Those belong in the documented per-user application-data locations.
 
+## macOS distribution policy
+
+PicCraft is distributed on macOS as a universal (Apple Silicon + Intel) `PicCraft.app` inside a drag-to-Applications disk image named `PicCraft-<version>-macos.dmg`, with a matching `.sha256` file. Build it with:
+
+```bash
+scripts/package-macos.sh
+```
+
+The script builds both architectures, merges them with `lipo`, generates the `.icns` icon from `app/assets/icons/piccraft-icon.png`, writes `Info.plist`, signs the app, and creates the DMG in the release folder. Without an Apple Developer ID the app is ad-hoc signed and not notarized, so release notes must include the first-launch "Open Anyway" instructions. To produce a Developer ID signed build, set `SIGN_IDENTITY` to the identity name before running the script; notarization (`xcrun notarytool submit … --wait`, then `xcrun stapler staple`) is a separate manual step not yet automated.
+
+Application data stays outside the app bundle (`~/Library/Application Support/com.PicCraft.PicCraft` and `~/Library/Caches/com.PicCraft.PicCraft`), so deleting the app never removes user data or photos.
+
 ## Release checklist
 
 - [ ] Confirm the version and release channel.
-- [ ] Build and test the setup installer.
-- [ ] Record the exact installer filename and SHA-256 checksum.
+- [ ] Build and test the Windows setup installer and the macOS DMG (`scripts/package-macos.sh`).
+- [ ] Record the exact installer/DMG filenames and SHA-256 checksums.
 - [ ] Add the GitHub Release/download URL.
 - [ ] Summarize improvements and known limitations.
 - [ ] List focused tester scenarios and what feedback to report.

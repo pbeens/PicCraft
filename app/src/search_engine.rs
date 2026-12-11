@@ -545,10 +545,14 @@ mod tests {
             source: PhotoSource::Disk(p),
             filename: fname.to_string(),
             folder_key: normalize_folder_key(std::path::Path::new(folder)),
-            folder_name: std::path::Path::new(folder)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| folder.to_string()),
+            // Split on both separators so Windows-style fixture paths work on macOS/Linux too.
+            folder_name: folder
+                .trim_end_matches(['\\', '/'])
+                .rsplit(['\\', '/'])
+                .next()
+                .filter(|n| !n.is_empty())
+                .unwrap_or(folder)
+                .to_string(),
             file_size: 4096,
             modified_secs: mtime,
             format_label: fmt.to_string(),

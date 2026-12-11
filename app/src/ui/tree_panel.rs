@@ -789,7 +789,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
             .rounding(Rounding::same(4.0));
             if ui
                 .add(add_btn)
-                .on_hover_text("Select one or more folders to watch (Ctrl/Shift-click)")
+                .on_hover_text(crate::platform::keys("Select one or more folders to watch (Ctrl/Shift-click)"))
                 .clicked()
             {
                 action = Some(TreeAction::QuickAddFolder);

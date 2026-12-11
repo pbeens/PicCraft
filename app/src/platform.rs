@@ -411,6 +411,21 @@ pub fn open_in_terminal(folder: &Path) -> Result<(), String> {
     }
 }
 
+/// Rewrites keyboard-modifier names in user-facing hint text for the current OS.
+///
+/// Source strings are written with Windows/Linux names (`Ctrl`, `Alt`). On macOS these
+/// become `Cmd` and `Option` so hints match the real keys; elsewhere the text is unchanged.
+pub fn keys(text: &str) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        text.replace("Ctrl", "Cmd").replace("Alt", "Option")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        text.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
