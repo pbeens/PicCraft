@@ -2,7 +2,10 @@ use crate::cache_maintenance::{
     self, BackupProgress, BackupResult, CacheStatistics, CacheVerifyReport,
 };
 use crate::diagnostics::{DiagnosticsCollector, FrameTimingSample};
-use crate::disk_cache::{CacheConfig, PREVIEW_EDGE_PRESETS};
+use crate::disk_cache::{
+    CacheConfig, CacheLayoutMigrationState, CacheMigrationStatus, IndexedPhotoFast,
+    CACHE_LAYOUT_VERSION_SHARDED, PREVIEW_EDGE_PRESETS,
+};
 use crate::file_ops::{self, CompletedPhotoMove, MoveConflictPolicy};
 use crate::image_loader::{CacheProgress, CachingActivityState, ImageCache};
 use crate::model::{
@@ -14,11 +17,13 @@ use crate::model::{
     WatchMode,
 };
 use crate::platform;
-use crate::scanner::{scan_library, scan_library_streaming, FolderWatchService, ScanMessage};
+use crate::scanner::{
+    scan_library, scan_library_streaming_cancellable, FolderWatchService, ScanMessage,
+};
 use crate::search_engine::{AsyncSearchWorker, SearchIndexSnapshot, SearchRequest};
 use crate::tags::{
-    canonical_tag_key, AutocompleteSuggestion, CoOccurrenceIndex, RecommendationContext,
-    TagRecommendation, TagStore, TagSummary,
+    canonical_tag_key, preload_sidecars_for_photos, AutocompleteSuggestion, CoOccurrenceIndex,
+    PreloadedSidecarBatch, RecommendationContext, TagRecommendation, TagStore, TagSummary,
 };
 use crate::theme::{apply_piccraft_style, metrics, palette};
 use crate::ui::folder_manager::{FolderManagerAction, FolderManagerDialog};
@@ -158,7 +163,20 @@ enum CacheMaintModal {
     Stats(Option<CacheStatistics>),
     Verify(Option<CacheVerifyReport>),
     Orphans(Option<CacheStatistics>),
+    Migration,
     RebuildConfirm,
+}
+
+/// Off-UI-thread post-scan / post-cache-init hydration payload so applying 91k+ photo indexes,
+/// embedded keywords, imported people, and `.piccraft.json` sidecars never blocks the UI thread.
+struct HydrationBundle {
+    photos_generation: u64,
+    force_reload_sidecars: bool,
+    indexed_photos: Vec<IndexedPhotoFast>,
+    skipped_samples: usize,
+    embedded_keywords: Vec<(String, Vec<String>)>,
+    imported_people: Vec<(String, Vec<String>, Vec<String>)>,
+    sidecars: PreloadedSidecarBatch,
 }
 
 pub struct PicCraftApp {
@@ -249,10 +267,29 @@ pub struct PicCraftApp {
     repaint_ctx: egui::Context,
     scan_rx: Option<Receiver<ScanMessage>>,
     is_scanning: bool,
+    /// Cooperative cancellation flag shared with background scanner and hydration threads so
+    /// closing the app during library preparation aborts cleanly without hanging or corrupting state.
+    shutdown_cancel: Arc<AtomicBool>,
+    /// True once Frame 0 (main window + basic UI) has finished painting and been presented.
+    startup_first_frame_rendered: bool,
+    /// True in normal mode until deferred async cache init + initial folder scan are kicked off
+    /// right after Frame 0 paints.
+    startup_pending_init: bool,
+    startup_pending_prio_folder: Option<PathBuf>,
+    startup_grace_until: Option<Instant>,
+    startup_cache_init_done: bool,
+    startup_bg_prep_started: bool,
+    hydration_rx: Option<Receiver<HydrationBundle>>,
+    hydration_in_flight: bool,
+    needs_hydration: bool,
+    hydration_force_reload: bool,
     had_active_prep: bool,
     prep_banner_dismissed: bool,
     prep_mode_cancelled: bool,
     prep_error: Option<String>,
+    migration_auto_started: bool,
+    migration_banner_had_activity: bool,
+    migration_banner_dismissed: bool,
     pending_watch_rescan: Option<Instant>,
     last_viewport_snapshot: Option<ViewportInteractionSnapshot>,
     app_icon_tex: Option<egui::TextureHandle>,
@@ -272,6 +309,8 @@ impl PicCraftApp {
         screenshot: Option<ScreenshotConfig>,
         diagnostics_enabled: bool,
     ) -> Self {
+        let t_new = Instant::now();
+        let diagnostics = DiagnosticsCollector::new(diagnostics_enabled && screenshot.is_none());
         apply_piccraft_style(&cc.egui_ctx);
         // Enable 2-pass layout so clicks that mutate selection, folder, or Inspector dock state
         // discard the stale first pass and immediately present the updated UI in the SAME frame
@@ -394,23 +433,14 @@ impl PicCraftApp {
             }
         }
 
-        let mut watch_service = FolderWatchService::new();
-        if screenshot.is_none() {
-            watch_service.sync_watched_folders(&config.watched_folders);
-        }
+        let watch_service = FolderWatchService::new();
+        // Watch-service directory registration is deferred until after Frame 0 paints so startup
+        // never performs synchronous OS watcher I/O before the window is visible.
 
         let status_message = if config.watched_folders.is_empty() {
             "Showing Sample Gallery — click '+ Add Folders' to watch your own photo folders.".into()
         } else if defer_initial_scan {
-            format!(
-                "Scanning {} watched folder{}...",
-                config.watched_folders.len(),
-                if config.watched_folders.len() == 1 {
-                    ""
-                } else {
-                    "s"
-                }
-            )
+            "Preparing library…".into()
         } else {
             format!(
                 "Loaded {} photos from {} watched folder{}.",
@@ -424,24 +454,19 @@ impl PicCraftApp {
             )
         };
 
+        let normal_mode = screenshot.is_none();
         let cache_cfg = if screenshot.is_some() {
             CacheConfig::in_memory_only(config.preview_max_edge)
         } else {
             CacheConfig::default_os_cache(config.preview_max_edge)
         };
-        let mut image_cache = ImageCache::new_with_ctx(cache_cfg, Some(cc.egui_ctx.clone()));
-        if screenshot.is_none() && !defer_initial_scan {
-            image_cache.recalculate_remaining(&photos, selected_folder_key.as_deref());
-            let indexed_kw = image_cache.indexed_embedded_keywords(&photos);
-            if !indexed_kw.is_empty() {
-                tag_store.set_embedded_keywords_batch(indexed_kw);
-            }
-            let indexed_people = image_cache.indexed_imported_people(&photos);
-            if !indexed_people.is_empty() {
-                tag_store.set_imported_people_batch(indexed_people);
-            }
-            image_cache.start_people_backfill(&photos);
-        }
+        let image_cache = if normal_mode {
+            // Non-blocking startup: defer loading library-index.json and scanning thumbs/ onto a
+            // low-priority background thread triggered right after Frame 0 paints.
+            ImageCache::new_async_with_ctx(cache_cfg, Some(cc.egui_ctx.clone()))
+        } else {
+            ImageCache::new_with_ctx(cache_cfg, Some(cc.egui_ctx.clone()))
+        };
 
         let sort_field = if screenshot.is_none() {
             config.last_sort_field.unwrap_or(SortField::Name)
@@ -561,14 +586,32 @@ impl PicCraftApp {
             repaint_ctx: cc.egui_ctx.clone(),
             scan_rx: None,
             is_scanning: false,
-            had_active_prep: false,
+            shutdown_cancel: Arc::new(AtomicBool::new(false)),
+            startup_first_frame_rendered: !normal_mode,
+            startup_pending_init: normal_mode,
+            startup_pending_prio_folder: if defer_initial_scan {
+                saved_selected_folder.map(PathBuf::from)
+            } else {
+                None
+            },
+            startup_grace_until: None,
+            startup_cache_init_done: !normal_mode,
+            startup_bg_prep_started: !normal_mode,
+            hydration_rx: None,
+            hydration_in_flight: false,
+            needs_hydration: false,
+            hydration_force_reload: false,
+            had_active_prep: defer_initial_scan,
             prep_banner_dismissed: false,
             prep_mode_cancelled: false,
             prep_error: None,
+            migration_auto_started: !normal_mode,
+            migration_banner_had_activity: false,
+            migration_banner_dismissed: false,
             pending_watch_rescan: None,
             last_viewport_snapshot: None,
             app_icon_tex,
-            diagnostics: DiagnosticsCollector::new(diagnostics_enabled && screenshot.is_none()),
+            diagnostics,
             status_message,
             screenshot,
             frame_count: 0,
@@ -576,13 +619,8 @@ impl PicCraftApp {
             screenshot_saved: false,
         };
         app.ensure_filtered_cache();
-        if defer_initial_scan {
-            let mut prio = Vec::new();
-            if let Some(last) = saved_selected_folder {
-                prio.push(PathBuf::from(last));
-            }
-            app.start_background_scan_prioritizing(&prio);
-        }
+        app.diagnostics
+            .mark_window_created(t_new.elapsed().as_secs_f64() * 1000.0);
         app
     }
 
@@ -653,6 +691,7 @@ impl PicCraftApp {
         }
         let include_samples = self.config.show_sample_gallery;
         let repaint_ctx = self.repaint_ctx.clone();
+        let cancel = Arc::clone(&self.shutdown_cancel);
         let (tx, rx) = mpsc::channel();
         self.scan_rx = Some(rx);
         self.is_scanning = true;
@@ -660,20 +699,127 @@ impl PicCraftApp {
         self.scan_batch_dirty = false;
         self.scan_metadata_loaded_count = self.photos.len();
         self.last_scan_batch_ui_update = Instant::now();
-        self.status_message = "Scanning watched folders...".into();
+        self.status_message = "Preparing library — scanning watched folders…".into();
 
         thread::spawn(move || {
             let tx_batch = tx.clone();
             let ctx_batch = repaint_ctx.clone();
-            let result = scan_library_streaming(&watched, include_samples, move |batch| {
-                if !batch.is_empty() {
-                    let _ = tx_batch.send(ScanMessage::Batch(batch));
-                    ctx_batch.request_repaint();
-                }
+            let result = scan_library_streaming_cancellable(
+                &watched,
+                include_samples,
+                &cancel,
+                move |batch| {
+                    if !batch.is_empty() {
+                        let _ = tx_batch.send(ScanMessage::Batch(batch));
+                        ctx_batch.request_repaint();
+                    }
+                },
+            );
+            if !cancel.load(Ordering::Acquire) {
+                let _ = tx.send(ScanMessage::Finished(result));
+                repaint_ctx.request_repaint();
+            }
+        });
+    }
+
+    /// Launches off-UI-thread hydration of the fast photo cache index, indexed embedded keywords,
+    /// imported people metadata, and `.piccraft.json` sidecars so applying a 91k-photo scan never
+    /// blocks window painting or user interaction.
+    fn start_async_hydration(&mut self) {
+        if self.hydration_in_flight || !self.startup_cache_init_done || self.is_scanning {
+            return;
+        }
+        self.needs_hydration = false;
+        let force_reload = self.hydration_force_reload;
+        self.hydration_force_reload = false;
+        self.hydration_in_flight = true;
+
+        let photos_gen = self.photos_generation;
+        let photos = self.photos.clone();
+        let disk_cache = self.image_cache.disk_cache_handle();
+        let cancel = Arc::clone(&self.shutdown_cancel);
+        let repaint_ctx = self.repaint_ctx.clone();
+        let (tx, rx) = mpsc::channel();
+        self.hydration_rx = Some(rx);
+
+        thread::spawn(move || {
+            if cancel.load(Ordering::Acquire) {
+                return;
+            }
+            let skipped_samples = photos
+                .iter()
+                .filter(|p| matches!(p.source, PhotoSource::Sample { .. }))
+                .count();
+            let indexed_photos = disk_cache.build_fast_photo_index(&photos);
+            if cancel.load(Ordering::Acquire) {
+                return;
+            }
+            let embedded_keywords = disk_cache.indexed_embedded_keywords(&photos);
+            if cancel.load(Ordering::Acquire) {
+                return;
+            }
+            let imported_people = disk_cache.indexed_imported_people(&photos);
+            if cancel.load(Ordering::Acquire) {
+                return;
+            }
+            let sidecars = preload_sidecars_for_photos(&photos, &cancel);
+            if cancel.load(Ordering::Acquire) {
+                return;
+            }
+            let _ = tx.send(HydrationBundle {
+                photos_generation: photos_gen,
+                force_reload_sidecars: force_reload,
+                indexed_photos,
+                skipped_samples,
+                embedded_keywords,
+                imported_people,
+                sidecars,
             });
-            let _ = tx.send(ScanMessage::Finished(result));
             repaint_ctx.request_repaint();
         });
+    }
+
+    fn poll_async_hydration(&mut self, ctx: &egui::Context) -> bool {
+        let Some(rx) = &self.hydration_rx else {
+            return false;
+        };
+        match rx.try_recv() {
+            Ok(bundle) => {
+                self.hydration_rx = None;
+                self.hydration_in_flight = false;
+                if bundle.photos_generation != self.photos_generation {
+                    // Another scan updated `self.photos` while hydrating; re-hydrate cleanly.
+                    self.needs_hydration = true;
+                    return false;
+                }
+                self.image_cache.apply_hydrated_photo_index(
+                    bundle.indexed_photos,
+                    bundle.skipped_samples,
+                    self.selected_folder_key.as_deref(),
+                );
+                self.tag_store
+                    .apply_preloaded_sidecars(bundle.sidecars, bundle.force_reload_sidecars);
+                if !bundle.embedded_keywords.is_empty() {
+                    self.tag_store
+                        .set_embedded_keywords_batch(bundle.embedded_keywords);
+                }
+                if !bundle.imported_people.is_empty() {
+                    self.tag_store
+                        .set_imported_people_batch(bundle.imported_people);
+                }
+                if self.screenshot.is_none() {
+                    self.start_async_search_snapshot_build();
+                }
+                ctx.request_repaint();
+                true
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.hydration_rx = None;
+                self.hydration_in_flight = false;
+                false
+            }
+        }
     }
 
     fn sync_persisted_view_state(&mut self) {
@@ -1193,6 +1339,23 @@ impl PicCraftApp {
     fn schedule_state_save(&mut self) {
         if self.screenshot.is_none() {
             self.pending_state_save = Some(Instant::now() + Duration::from_millis(800));
+        }
+    }
+
+    /// Single authoritative entry point for explicit user `Pause Caching` / `Resume Caching`.
+    /// Updates the shared manual-pause state across the banner, scheduler, workers, backfill,
+    /// index flushes, and counters, and records correlated lifecycle trace events.
+    fn apply_manual_pause_toggle(&mut self, pause: bool) {
+        if pause {
+            self.image_cache.set_manual_pause(true);
+            let p = self.image_cache.progress();
+            self.diagnostics
+                .mark_manual_pause_clicked(p.remaining_total, p.bg_in_flight);
+        } else {
+            self.image_cache.set_manual_pause(false);
+            let p = self.image_cache.progress();
+            self.diagnostics
+                .mark_manual_resume_clicked(p.remaining_total);
         }
     }
 
@@ -2214,6 +2377,52 @@ impl eframe::App for PicCraftApp {
         let mut up_count = 0usize;
         let mut gpu_up_ms = 0.0_f64;
         if pass_idx == 0 {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                self.shutdown_cancel.store(true, Ordering::Release);
+                self.image_cache.disk_cache_handle().cancel_init();
+            }
+
+            // Staged async startup: ONLY after Frame 0 has painted and presented the window do we
+            // launch background cache initialization, folder watching, and directory scanning.
+            if self.startup_first_frame_rendered && self.startup_pending_init {
+                self.startup_pending_init = false;
+                self.diagnostics.mark_cache_init_started();
+                self.image_cache.start_async_cache_init();
+                self.watch_service
+                    .sync_watched_folders(&self.config.watched_folders);
+                if !self.config.watched_folders.is_empty() {
+                    let prio: Vec<PathBuf> = self
+                        .startup_pending_prio_folder
+                        .take()
+                        .into_iter()
+                        .collect();
+                    self.diagnostics.mark_scan_started();
+                    self.start_background_scan_prioritizing(&prio);
+                } else if !self.photos.is_empty() {
+                    self.needs_hydration = true;
+                }
+                ctx.request_repaint_after(Duration::from_millis(30));
+            }
+
+            if !self.startup_cache_init_done && self.image_cache.is_cache_initialized() {
+                self.startup_cache_init_done = true;
+                self.diagnostics
+                    .mark_cache_init_completed(self.image_cache.cache_init_duration_ms());
+                if !self.is_scanning && !self.photos.is_empty() {
+                    self.needs_hydration = true;
+                }
+                ctx.request_repaint();
+            }
+
+            self.poll_async_hydration(ctx);
+            if self.needs_hydration
+                && self.startup_cache_init_done
+                && !self.is_scanning
+                && !self.hydration_in_flight
+            {
+                self.start_async_hydration();
+            }
+
             self.poll_cache_maintenance_workers(ctx);
             self.poll_search_snapshot_builder(ctx);
             self.poll_async_search_results(ctx);
@@ -2291,6 +2500,11 @@ impl eframe::App for PicCraftApp {
             if !new_imported_people.is_empty() {
                 self.tag_store.set_imported_people_batch(new_imported_people);
             }
+            if self.diagnostics.startup.first_thumbnail_displayed_ms.is_none()
+                && self.image_cache.has_any_displayed_thumbnail()
+            {
+                self.diagnostics.mark_first_thumbnail_displayed();
+            }
             let prog_now = self.image_cache.progress();
             if self.image_cache.is_background_paused() {
                 if polled || prog_now.visible_pending > 0 {
@@ -2346,24 +2560,12 @@ impl eframe::App for PicCraftApp {
                 self.is_scanning = false;
                 self.scan_batch_dirty = false;
                 self.scan_metadata_loaded_count = self.photos.len();
+                self.diagnostics.mark_scan_completed(self.photos.len());
                 self.rebuild_tree_structures();
                 self.pending_restore_selected_folder = None;
                 self.restoring_initial_expanded = false;
                 if self.config.show_sample_gallery {
                     self.tag_store.seed_sample_gallery_defaults(&self.photos);
-                }
-                self.tag_store.load_for_photos(&self.photos, true);
-                let indexed_kw = self.image_cache.indexed_embedded_keywords(&self.photos);
-                if !indexed_kw.is_empty() {
-                    self.tag_store.set_embedded_keywords_batch(indexed_kw);
-                }
-                let indexed_people = self.image_cache.indexed_imported_people(&self.photos);
-                if !indexed_people.is_empty() {
-                    self.tag_store.set_imported_people_batch(indexed_people);
-                }
-                if self.screenshot.is_none() {
-                    self.image_cache.start_people_backfill(&self.photos);
-                    self.start_async_search_snapshot_build();
                 }
                 self.status_message = format!(
                     "Indexed {} photos across {} watched folder{}.",
@@ -2384,8 +2586,14 @@ impl eframe::App for PicCraftApp {
                         self.selected_photo_key = self.selected_photo_keys.iter().next().cloned();
                     }
                 }
-                self.image_cache
-                    .recalculate_remaining(&self.photos, self.selected_folder_key.as_deref());
+                // Defer 91k-photo index hashing, embedded metadata loading, and .piccraft.json
+                // sidecar parsing to the off-UI-thread hydration worker so finishing a scan never
+                // stalls the UI thread.
+                self.needs_hydration = true;
+                self.hydration_force_reload = self.startup_bg_prep_started;
+                if self.startup_cache_init_done && !self.hydration_in_flight {
+                    self.start_async_hydration();
+                }
                 ctx.request_repaint();
             } else if self.scan_batch_dirty
                 && (!self.scan_batch_applied_once
@@ -2395,23 +2603,14 @@ impl eframe::App for PicCraftApp {
                 self.scan_batch_applied_once = true;
                 self.last_scan_batch_ui_update = Instant::now();
                 self.photos_generation = self.photos_generation.wrapping_add(1);
-                if self.scan_metadata_loaded_count < self.photos.len() {
-                    let newly_added = &self.photos[self.scan_metadata_loaded_count..];
-                    self.tag_store.load_for_photos(newly_added, false);
-                    let indexed_kw = self.image_cache.indexed_embedded_keywords(newly_added);
-                    if !indexed_kw.is_empty() {
-                        self.tag_store.set_embedded_keywords_batch(indexed_kw);
-                    }
-                    let indexed_people = self.image_cache.indexed_imported_people(newly_added);
-                    if !indexed_people.is_empty() {
-                        self.tag_store.set_imported_people_batch(indexed_people);
-                    }
-                    self.scan_metadata_loaded_count = self.photos.len();
-                }
+                // Keep scan-batch updates ultra-lightweight on the UI thread: update folder counts
+                // and visible thumbnails right away while deferring sidecar & full-index hydration
+                // to the background hydration worker when the scan completes.
                 self.rebuild_tree_structures();
-                self.image_cache
-                    .recalculate_remaining(&self.photos, self.selected_folder_key.as_deref());
-                self.status_message = format!("Scanning... ({} photos found)", self.photos.len());
+                self.status_message = format!(
+                    "Preparing library — scanning folders ({} photos found)…",
+                    self.photos.len()
+                );
                 ctx.request_repaint();
             } else {
                 ctx.request_repaint_after(Duration::from_millis(40));
@@ -2629,6 +2828,19 @@ impl eframe::App for PicCraftApp {
                             if ui
                                 .add_enabled(
                                     cache_dir_opt.is_some(),
+                                    egui::Button::new("Cache Layout & Reorganization..."),
+                                )
+                                .on_hover_text(
+                                    "View hash-sharded cache layout status, start/resume or defer reorganization, verify layout, or back up cache",
+                                )
+                                .clicked()
+                            {
+                                ui.close_menu();
+                                self.cache_maint_modal = Some(CacheMaintModal::Migration);
+                            }
+                            if ui
+                                .add_enabled(
+                                    cache_dir_opt.is_some(),
                                     egui::Button::new("Back Up Cache..."),
                                 )
                                 .clicked()
@@ -2699,10 +2911,27 @@ impl eframe::App for PicCraftApp {
                                 "Pause Background Caching"
                             };
                             if ui.button(pause_lbl).clicked() {
-                                self.image_cache.set_manual_pause(!manually_paused);
+                                self.apply_manual_pause_toggle(!manually_paused);
                                 ui_state_mutated = Some("toggle_manual_pause");
                                 ui.close_menu();
                             }
+                            ui.separator();
+                            ui.menu_button("Startup Grace Period", |ui| {
+                                for (secs, lbl) in [
+                                    (2.0_f32, "2 seconds"),
+                                    (3.0_f32, "3 seconds (Default)"),
+                                    (4.0_f32, "4 seconds"),
+                                    (5.0_f32, "5 seconds"),
+                                ] {
+                                    let selected =
+                                        (self.config.startup_grace_period_secs - secs).abs() < 0.1;
+                                    if ui.selectable_label(selected, lbl).clicked() {
+                                        self.config.startup_grace_period_secs = secs;
+                                        self.save_config_if_normal();
+                                        ui.close_menu();
+                                    }
+                                }
+                            });
                         });
                         ui.separator();
                         let mut sample_flag = self.config.show_sample_gallery;
@@ -2730,7 +2959,16 @@ impl eframe::App for PicCraftApp {
         // Compute live preparation state before toolbar/banner so fallback prep mode can cleanly
         // disable browsing controls while keeping the preparation progress screen responsive.
         let prep_prog = self.image_cache.progress();
+        let startup_initializing = self.screenshot.is_none()
+            && (!self.config.watched_folders.is_empty() || self.is_scanning)
+            && (self.startup_pending_init
+                || !self.startup_cache_init_done
+                || self.hydration_in_flight
+                || self.needs_hydration);
+        let in_startup_grace = self.screenshot.is_none()
+            && is_in_startup_grace(self.startup_grace_until, frame_start);
         let prep_active_now = self.is_scanning
+            || startup_initializing
             || prep_prog.remaining_total > 0
             || prep_prog.metadata_backfill_active;
         if prep_active_now {
@@ -2740,7 +2978,7 @@ impl eframe::App for PicCraftApp {
         let blocking_prep_mode = should_show_blocking_prep_screen(
             self.config.finish_prep_before_browsing,
             self.prep_mode_cancelled,
-            self.is_scanning,
+            self.is_scanning || startup_initializing,
             &prep_prog,
         );
 
@@ -3148,28 +3386,30 @@ impl eframe::App for PicCraftApp {
             }
         }
 
-        // 5c. Prominent, non-intrusive Top Library Preparation Warning Banner
+        // 5c. Authoritative Top Library Preparation Banner
         //     (shown whenever scanning, thumbnail caching, or metadata backfill is active/paused,
         //     or briefly in Completed/Failed state until dismissed).
         if self.screenshot.is_none() && !self.prep_banner_dismissed && !blocking_prep_mode {
-            if let Some(banner) = build_prep_banner_info(
+            if let Some(banner) = build_prep_banner_info_with_startup(
                 self.is_scanning,
+                startup_initializing,
+                in_startup_grace,
                 &prep_prog,
                 self.had_active_prep,
                 self.prep_error.as_deref(),
             ) {
                 let (bg, border, fg, bar_fill) = match banner.state {
-                    PrepBannerState::Active => (
+                    PrepBannerState::Active | PrepBannerState::PausedForInteraction => (
                         Color32::from_rgb(0xFF, 0xF7, 0xE6),
                         Color32::from_rgb(0xD4, 0x9A, 0x2A),
                         Color32::from_rgb(0x66, 0x43, 0x08),
                         Color32::from_rgb(0x25, 0x64, 0x8B),
                     ),
-                    PrepBannerState::Paused => (
-                        Color32::from_rgb(0xF1, 0xF3, 0xF6),
-                        Color32::from_rgb(0x7A, 0x8C, 0x9E),
-                        Color32::from_rgb(0x31, 0x42, 0x52),
-                        Color32::from_rgb(0x7A, 0x8C, 0x9E),
+                    PrepBannerState::PausedManually => (
+                        Color32::from_rgb(0xEE, 0xF2, 0xF7),
+                        Color32::from_rgb(0x52, 0x71, 0x8E),
+                        Color32::from_rgb(0x21, 0x39, 0x4F),
+                        Color32::from_rgb(0x52, 0x71, 0x8E),
                     ),
                     PrepBannerState::Completed => (
                         Color32::from_rgb(0xE8, 0xF5, 0xEC),
@@ -3187,6 +3427,13 @@ impl eframe::App for PicCraftApp {
                 let mut open_cache_maint = false;
                 let mut toggle_pause_target: Option<bool> = None;
                 let mut dismiss_banner = false;
+                let is_manually_paused = prep_prog.is_manually_paused;
+                let show_pause_control = matches!(
+                    banner.state,
+                    PrepBannerState::Active
+                        | PrepBannerState::PausedForInteraction
+                        | PrepBannerState::PausedManually
+                );
 
                 egui::TopBottomPanel::top("library_prep_banner")
                     .frame(
@@ -3196,119 +3443,148 @@ impl eframe::App for PicCraftApp {
                             .stroke(Stroke::new(1.0_f32, border)),
                     )
                     .show(ctx, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            ui.label(
-                                egui::RichText::new(&banner.headline)
-                                    .size(12.0)
-                                    .strong()
-                                    .color(fg),
-                            );
-                            if let Some(pct) = banner.completion_pct {
-                                let (bar_rect, _) = ui.allocate_exact_size(
-                                    Vec2::new(72.0, 8.0),
-                                    egui::Sense::hover(),
-                                );
-                                ui.painter().rect_filled(
-                                    bar_rect,
-                                    Rounding::same(4.0),
-                                    Color32::from_black_alpha(24),
-                                );
-                                let fill_w = (bar_rect.width() * (pct / 100.0).clamp(0.0, 1.0))
-                                    .max(if pct > 0.0 { 3.0 } else { 0.0 });
-                                if fill_w > 0.0 {
-                                    ui.painter().rect_filled(
-                                        egui::Rect::from_min_size(
-                                            bar_rect.min,
-                                            Vec2::new(fill_w, bar_rect.height()),
-                                        ),
-                                        Rounding::same(4.0),
-                                        bar_fill,
-                                    );
+                        // Reserve the right-side action strip FIRST so wrapped status text on the
+                        // left can NEVER overlap or swallow clicks on Pause Caching / Resume Caching.
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            if matches!(
+                                banner.state,
+                                PrepBannerState::Completed | PrepBannerState::Failed
+                            ) {
+                                if ui.small_button("Dismiss").clicked() {
+                                    dismiss_banner = true;
                                 }
                             }
-                            ui.label(
-                                egui::RichText::new(&banner.detail_line)
-                                    .size(11.5)
-                                    .color(fg),
-                            );
-
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if matches!(
-                                        banner.state,
-                                        PrepBannerState::Completed | PrepBannerState::Failed
-                                    ) {
-                                        if ui.small_button("Dismiss").clicked() {
-                                            dismiss_banner = true;
+                            if ui
+                                .small_button("Cache Maintenance")
+                                .on_hover_text("Open Cache Statistics & Maintenance tools")
+                                .clicked()
+                            {
+                                open_cache_maint = true;
+                            }
+                            if show_pause_control {
+                                // Driven SOLELY by authoritative `is_manually_paused` (never by
+                                // transient `PausedForInteraction`), with a stable widget ID so
+                                // mouse-down interaction pausing never swaps the button before release!
+                                ui.push_id("prep_banner_pause_resume_btn", |ui| {
+                                    if is_manually_paused {
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    egui::RichText::new("Resume Caching")
+                                                        .size(11.5)
+                                                        .color(Color32::WHITE),
+                                                )
+                                                .fill(palette::ALIST_SELECTED)
+                                                .rounding(Rounding::same(3.0)),
+                                            )
+                                            .on_hover_text(
+                                                "Resume background thumbnail caching and metadata backfill",
+                                            )
+                                            .clicked()
+                                        {
+                                            toggle_pause_target = Some(false);
                                         }
-                                    }
-                                    if ui
-                                        .small_button("Cache Maintenance")
-                                        .on_hover_text("Open Cache Statistics & Maintenance tools")
+                                    } else if ui
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new("Pause Caching")
+                                                    .size(11.5)
+                                                    .color(Color32::WHITE),
+                                            )
+                                            .fill(Color32::from_rgb(0x8C, 0x5A, 0x11))
+                                            .rounding(Rounding::same(3.0)),
+                                        )
+                                        .on_hover_text(
+                                            "Pause background thumbnail generation and metadata backfill until you explicitly click Resume Caching",
+                                        )
                                         .clicked()
                                     {
-                                        open_cache_maint = true;
+                                        toggle_pause_target = Some(true);
                                     }
-                                    match banner.state {
-                                        PrepBannerState::Active => {
-                                            if ui
-                                                .add(
-                                                    egui::Button::new(
-                                                        egui::RichText::new("Pause Caching")
-                                                            .size(11.5)
-                                                            .color(Color32::WHITE),
-                                                    )
-                                                    .fill(Color32::from_rgb(0x8C, 0x5A, 0x11))
-                                                    .rounding(Rounding::same(3.0)),
-                                                )
-                                                .on_hover_text(
-                                                    "Pause background thumbnail generation and metadata backfill until you click Resume Caching",
-                                                )
-                                                .clicked()
-                                            {
-                                                toggle_pause_target = Some(true);
+                                });
+                            }
+
+                            // Remaining left-side status content (headline, progress bar, details)
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 8.0;
+                                        ui.label(
+                                            egui::RichText::new(&banner.headline)
+                                                .size(12.0)
+                                                .strong()
+                                                .color(fg),
+                                        );
+                                        if let Some(bar_state) = banner.progress_bar {
+                                            let (bar_rect, _) = ui.allocate_exact_size(
+                                                Vec2::new(112.0, 9.0),
+                                                egui::Sense::hover(),
+                                            );
+                                            ui.painter().rect_filled(
+                                                bar_rect,
+                                                Rounding::same(4.5),
+                                                Color32::from_black_alpha(26),
+                                            );
+                                            match bar_state {
+                                                PrepProgressBar::Determinate(frac) => {
+                                                    let clamped = frac.clamp(0.0, 1.0);
+                                                    let fill_w = (bar_rect.width() * clamped)
+                                                        .max(if clamped > 0.0 { 3.0 } else { 0.0 });
+                                                    if fill_w > 0.0 {
+                                                        ui.painter().rect_filled(
+                                                            egui::Rect::from_min_size(
+                                                                bar_rect.min,
+                                                                Vec2::new(
+                                                                    fill_w,
+                                                                    bar_rect.height(),
+                                                                ),
+                                                            ),
+                                                            Rounding::same(4.5),
+                                                            bar_fill,
+                                                        );
+                                                    }
+                                                }
+                                                PrepProgressBar::Indeterminate => {
+                                                    // Calm sliding indeterminate bar while scanning (unknown total)
+                                                    let t = (ui.input(|i| i.time) * 0.65) as f32;
+                                                    let phase = t.fract();
+                                                    let seg_w = bar_rect.width() * 0.34;
+                                                    let travel = bar_rect.width() - seg_w;
+                                                    let pos = if (t as usize) % 2 == 0 {
+                                                        phase
+                                                    } else {
+                                                        1.0 - phase
+                                                    };
+                                                    let seg_rect = egui::Rect::from_min_size(
+                                                        egui::pos2(
+                                                            bar_rect.left() + travel * pos,
+                                                            bar_rect.top(),
+                                                        ),
+                                                        Vec2::new(seg_w, bar_rect.height()),
+                                                    );
+                                                    ui.painter().rect_filled(
+                                                        seg_rect,
+                                                        Rounding::same(4.5),
+                                                        bar_fill,
+                                                    );
+                                                }
                                             }
                                         }
-                                        PrepBannerState::Paused => {
-                                            if ui
-                                                .add(
-                                                    egui::Button::new(
-                                                        egui::RichText::new("Resume Caching")
-                                                            .size(11.5)
-                                                            .color(Color32::WHITE),
-                                                    )
-                                                    .fill(palette::ALIST_SELECTED)
-                                                    .rounding(Rounding::same(3.0)),
-                                                )
-                                                .on_hover_text(
-                                                    "Resume background thumbnail caching and metadata backfill",
-                                                )
-                                                .clicked()
-                                            {
-                                                toggle_pause_target = Some(false);
-                                            }
-                                            if !prep_prog.is_manually_paused
-                                                && ui
-                                                    .small_button("Keep Paused")
-                                                    .on_hover_text(
-                                                        "Stay paused even after you stop interacting",
-                                                    )
-                                                    .clicked()
-                                            {
-                                                toggle_pause_target = Some(true);
-                                            }
-                                        }
-                                        PrepBannerState::Completed | PrepBannerState::Failed => {}
-                                    }
+                                        ui.label(
+                                            egui::RichText::new(&banner.detail_line)
+                                                .size(11.5)
+                                                .color(fg),
+                                        );
+                                    });
                                 },
                             );
                         });
                     });
 
                 if let Some(pause_val) = toggle_pause_target {
-                    self.image_cache.set_manual_pause(pause_val);
+                    self.apply_manual_pause_toggle(pause_val);
                     ui_state_mutated = Some("banner_toggle_pause");
                 }
                 if open_cache_maint {
@@ -3322,12 +3598,152 @@ impl eframe::App for PicCraftApp {
             }
         }
 
+        // 5d. Dedicated Cache Layout Reorganization Banner (distinct maintenance styling so
+        //     reorganizing existing flat cache files into hash-sharded directories never looks
+        //     like photo thumbnail generation).
+        if self.screenshot.is_none() && !self.migration_banner_dismissed && !blocking_prep_mode {
+            let mig = self.image_cache.migration_status();
+            if mig.state == CacheLayoutMigrationState::InProgress {
+                self.migration_banner_had_activity = true;
+            }
+            if let Some(mig_banner) =
+                build_cache_migration_banner_info(&mig, self.migration_banner_had_activity)
+            {
+                let (bg, border, fg, bar_fill) = match mig.state {
+                    CacheLayoutMigrationState::Complete => (
+                        Color32::from_rgb(0xE8, 0xF5, 0xEC),
+                        Color32::from_rgb(0x2E, 0x7D, 0x47),
+                        Color32::from_rgb(0x1E, 0x56, 0x31),
+                        Color32::from_rgb(0x2E, 0x7D, 0x47),
+                    ),
+                    _ => (
+                        Color32::from_rgb(0xED, 0xF3, 0xFA),
+                        Color32::from_rgb(0x4E, 0x77, 0xA1),
+                        Color32::from_rgb(0x1E, 0x3A, 0x56),
+                        Color32::from_rgb(0x2E, 0x62, 0x91),
+                    ),
+                };
+                let mut open_mig_modal = false;
+                let mut defer_clicked = false;
+                let mut resume_clicked = false;
+                let mut dismiss_mig = false;
+                let is_running = mig.state == CacheLayoutMigrationState::InProgress;
+                let is_complete = mig.state == CacheLayoutMigrationState::Complete;
+
+                egui::TopBottomPanel::top("cache_migration_banner")
+                    .frame(
+                        egui::Frame::none()
+                            .fill(bg)
+                            .inner_margin(egui::Margin::symmetric(12.0, 5.0))
+                            .stroke(Stroke::new(1.0_f32, border)),
+                    )
+                    .show(ctx, |ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            if !is_running {
+                                if ui.small_button("Dismiss").clicked() {
+                                    dismiss_mig = true;
+                                }
+                            }
+                            if ui
+                                .small_button("Cache Maintenance")
+                                .on_hover_text("Open Cache Layout & Reorganization controls")
+                                .clicked()
+                            {
+                                open_mig_modal = true;
+                            }
+                            if is_running {
+                                if ui
+                                    .small_button("Defer")
+                                    .on_hover_text(
+                                        "Safely pause cache reorganization and resume later without losing progress",
+                                    )
+                                    .clicked()
+                                {
+                                    defer_clicked = true;
+                                }
+                            } else if !is_complete && mig.needs_migration() {
+                                if ui
+                                    .small_button("Resume")
+                                    .on_hover_text("Resume background cache reorganization")
+                                    .clicked()
+                                {
+                                    resume_clicked = true;
+                                }
+                            }
+
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 8.0;
+                                        ui.label(
+                                            egui::RichText::new(&mig_banner.headline)
+                                                .size(11.5)
+                                                .strong()
+                                                .color(fg),
+                                        );
+                                        let (bar_rect, _) = ui.allocate_exact_size(
+                                            Vec2::new(104.0, 8.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        ui.painter().rect_filled(
+                                            bar_rect,
+                                            Rounding::same(4.0),
+                                            Color32::from_black_alpha(24),
+                                        );
+                                        let frac = (mig_banner.percent as f32 / 100.0).clamp(0.0, 1.0);
+                                        let fill_w = (bar_rect.width() * frac)
+                                            .max(if frac > 0.0 { 3.0 } else { 0.0 });
+                                        if fill_w > 0.0 {
+                                            ui.painter().rect_filled(
+                                                egui::Rect::from_min_size(
+                                                    bar_rect.min,
+                                                    Vec2::new(fill_w, bar_rect.height()),
+                                                ),
+                                                Rounding::same(4.0),
+                                                bar_fill,
+                                            );
+                                        }
+                                        ui.label(
+                                            egui::RichText::new(&mig_banner.detail_line)
+                                                .size(11.0)
+                                                .color(fg),
+                                        );
+                                    });
+                                },
+                            );
+                        });
+                    });
+
+                if defer_clicked {
+                    self.image_cache.cancel_or_defer_cache_migration(true);
+                    ui_state_mutated = Some("migration_deferred");
+                }
+                if resume_clicked {
+                    self.migration_banner_had_activity = true;
+                    self.migration_banner_dismissed = false;
+                    self.image_cache.start_cache_layout_migration();
+                    ui_state_mutated = Some("migration_resumed");
+                }
+                if open_mig_modal {
+                    self.cache_maint_modal = Some(CacheMaintModal::Migration);
+                    ui_state_mutated = Some("open_migration_modal");
+                }
+                if dismiss_mig {
+                    self.migration_banner_dismissed = true;
+                    ui_state_mutated = Some("migration_banner_dismissed");
+                }
+            }
+        }
+
         // Keep cached filtered/sorted view up-to-date before Footer and CentralPanel render.
         let t_filter1 = Instant::now();
         self.ensure_filtered_cache();
         frame_sample.filter_sort_ms += t_filter1.elapsed().as_secs_f64() * 1000.0;
 
-        // 6. Bottom Status Bar (Prominent live caching activity pill, selected info, persistent Thumbnail cache size, slider)
+        // 6. Bottom Status Bar (Normal photo/file/folder info + Thumbnail slider / Viewer hint only;
+        //    all caching status lives exclusively in the top Library Preparation banner.)
         egui::TopBottomPanel::bottom("status_bar")
             .exact_height(30.0)
             .frame(
@@ -3337,7 +3753,6 @@ impl eframe::App for PicCraftApp {
                     .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT)),
             )
             .show(ctx, |ui| {
-                let prog = self.image_cache.progress();
                 let picked_photo = self.selected_photo_key.as_deref().and_then(|sel_key| {
                     let &idx = self.photo_index_by_key.get(sel_key)?;
                     let p = self.photos.get(idx)?;
@@ -3355,9 +3770,9 @@ impl eframe::App for PicCraftApp {
                     if in_folder { Some(p) } else { None }
                 });
 
-                let base_status = if self.is_scanning {
-                    "Scanning watched folders...".to_string()
-                } else if self.view_mode == ViewMode::Library && self.selected_photo_keys.len() > 1 {
+                let status_text = if self.view_mode == ViewMode::Library
+                    && self.selected_photo_keys.len() > 1
+                {
                     format!("{} photos selected", self.selected_photo_keys.len())
                 } else if let Some(p) = picked_photo {
                     let dims = self
@@ -3398,19 +3813,7 @@ impl eframe::App for PicCraftApp {
                     )
                 };
 
-                let activity_badge = if self.is_scanning {
-                    Some("Scanning folders...".to_string())
-                } else {
-                    format_caching_activity_badge(&prog)
-                };
-                // Avoid duplicating the remaining count in plain text when the prominent activity pill shows it.
-                let status_text = if activity_badge.is_some() {
-                    format_footer_status_compact(&base_status, &prog)
-                } else {
-                    format_footer_status(&base_status, &prog)
-                };
-
-                // Reserve right-side controls first so long status text never overlaps or pushes them off-screen.
+                // Reserve right-side controls first so long photo/file info never overlaps them.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.view_mode == ViewMode::Library {
                         let slider_resp = ui.add_enabled(
@@ -3440,116 +3843,6 @@ impl eframe::App for PicCraftApp {
                     ui.add_space(10.0);
 
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        if let Some(badge_text) = &activity_badge {
-                            let is_paused = !self.is_scanning
-                                && matches!(
-                                    prog.activity_state,
-                                    CachingActivityState::PausedForInteraction
-                                        | CachingActivityState::PausedManually
-                                );
-                            let is_resumed = !self.is_scanning
-                                && prog.activity_state == CachingActivityState::ResumedNotice;
-                            let (pill_fill, pill_stroke, pill_fg, bar_bg) = if is_paused {
-                                (
-                                    Color32::from_rgb(0xFB, 0xF1, 0xDB),
-                                    Color32::from_rgb(0xB8, 0x7A, 0x1E),
-                                    Color32::from_rgb(0x7A, 0x4E, 0x0B),
-                                    Color32::from_rgb(0xEC, 0xD6, 0xA8),
-                                )
-                            } else if is_resumed {
-                                (
-                                    Color32::from_rgb(0xE0, 0xF3, 0xE6),
-                                    Color32::from_rgb(0x2E, 0x7D, 0x47),
-                                    Color32::from_rgb(0x1E, 0x5B, 0x33),
-                                    Color32::from_rgb(0xB8, 0xE0, 0xC5),
-                                )
-                            } else {
-                                (
-                                    Color32::from_rgb(0xDC, 0xEB, 0xF5),
-                                    palette::ALIST_SELECTED,
-                                    palette::ALIST_SELECTED,
-                                    Color32::from_rgb(0xBD, 0xD6, 0xE8),
-                                )
-                            };
-                            egui::Frame::none()
-                                .fill(pill_fill)
-                                .stroke(Stroke::new(1.0_f32, pill_stroke))
-                                .rounding(Rounding::same(10.0))
-                                .inner_margin(egui::Margin::symmetric(7.0, 2.0))
-                                .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 5.0;
-                                        if is_paused {
-                                            ui.label(
-                                                egui::RichText::new("||")
-                                                    .size(10.5)
-                                                    .strong()
-                                                    .color(pill_fg),
-                                            );
-                                        } else {
-                                            // Calm low-frequency animated dot instead of `egui::Spinner`,
-                                            // which calls `request_repaint()` at 60 FPS continuously and
-                                            // drives high idle UI-thread CPU usage on large libraries.
-                                            let (dot_rect, _) = ui.allocate_exact_size(
-                                                Vec2::splat(10.0),
-                                                egui::Sense::hover(),
-                                            );
-                                            let phase = ((ui.input(|i| i.time) * 3.0) as usize) % 4;
-                                            let angle = (phase as f32) * std::f32::consts::FRAC_PI_2;
-                                            let c = dot_rect.center();
-                                            ui.painter().circle_stroke(
-                                                c,
-                                                4.0,
-                                                Stroke::new(1.4_f32, bar_bg),
-                                            );
-                                            let p = egui::Pos2::new(
-                                                c.x + angle.cos() * 4.0,
-                                                c.y + angle.sin() * 4.0,
-                                            );
-                                            ui.painter().circle_filled(p, 1.8, pill_fg);
-                                        }
-                                        if !self.is_scanning && prog.remaining_total > 0 {
-                                            let total = prog.completed + prog.remaining_total;
-                                            let frac = if total > 0 {
-                                                (prog.completed as f32 / total as f32).clamp(0.0, 1.0)
-                                            } else {
-                                                0.0
-                                            };
-                                            let (bar_rect, _) = ui.allocate_exact_size(
-                                                Vec2::new(48.0, 7.0),
-                                                egui::Sense::hover(),
-                                            );
-                                            ui.painter().rect_filled(
-                                                bar_rect,
-                                                Rounding::same(3.5),
-                                                bar_bg,
-                                            );
-                                            if frac > 0.0 {
-                                                let fill_rect = egui::Rect::from_min_size(
-                                                    bar_rect.min,
-                                                    Vec2::new(
-                                                        (bar_rect.width() * frac).max(3.0),
-                                                        bar_rect.height(),
-                                                    ),
-                                                );
-                                                ui.painter().rect_filled(
-                                                    fill_rect,
-                                                    Rounding::same(3.5),
-                                                    pill_stroke,
-                                                );
-                                            }
-                                        }
-                                        ui.label(
-                                            egui::RichText::new(badge_text)
-                                                .size(11.0)
-                                                .strong()
-                                                .color(pill_fg),
-                                        );
-                                    });
-                                });
-                            ui.add_space(6.0);
-                        }
-
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(&status_text)
@@ -3985,8 +4278,10 @@ impl eframe::App for PicCraftApp {
             }))
             .show(ctx, |ui| {
                 if blocking_prep_mode {
-                    let banner = build_prep_banner_info(
+                    let banner = build_prep_banner_info_with_startup(
                         self.is_scanning,
+                        startup_initializing,
+                        in_startup_grace,
                         &prep_prog,
                         true,
                         self.prep_error.as_deref(),
@@ -4015,15 +4310,24 @@ impl eframe::App for PicCraftApp {
                                             .color(palette::TEXT_PRIMARY),
                                     );
                                     ui.add_space(6.0);
-                                    let frac = b.completion_pct.unwrap_or(0.0) / 100.0;
-                                    ui.add(
-                                        egui::ProgressBar::new(frac.clamp(0.0, 1.0))
-                                            .desired_width(460.0)
-                                            .text(format!(
-                                                "{:.0}% complete",
-                                                b.completion_pct.unwrap_or(0.0)
-                                            )),
-                                    );
+                                    match b.progress_bar {
+                                        Some(PrepProgressBar::Determinate(frac)) => {
+                                            let pct_lbl = b.completion_pct.unwrap_or(0);
+                                            ui.add(
+                                                egui::ProgressBar::new(frac.clamp(0.0, 1.0))
+                                                    .desired_width(460.0)
+                                                    .text(format!("{}% complete", pct_lbl)),
+                                            );
+                                        }
+                                        Some(PrepProgressBar::Indeterminate) | None => {
+                                            ui.add(
+                                                egui::ProgressBar::new(0.25)
+                                                    .desired_width(460.0)
+                                                    .animate(true)
+                                                    .text("Scanning folders..."),
+                                            );
+                                        }
+                                    }
                                     ui.add_space(6.0);
                                     ui.label(
                                         egui::RichText::new(&b.detail_line)
@@ -4050,17 +4354,19 @@ impl eframe::App for PicCraftApp {
                                         ui_state_mutated = Some("cancel_prep_mode");
                                     }
                                     let paused = self.image_cache.is_manually_paused();
-                                    if ui
-                                        .button(if paused {
-                                            "Resume Caching"
-                                        } else {
-                                            "Pause Caching"
-                                        })
-                                        .clicked()
-                                    {
-                                        self.image_cache.set_manual_pause(!paused);
-                                        ui_state_mutated = Some("prep_screen_toggle_pause");
-                                    }
+                                    ui.push_id("prep_screen_pause_resume_btn", |ui| {
+                                        if ui
+                                            .button(if paused {
+                                                "Resume Caching"
+                                            } else {
+                                                "Pause Caching"
+                                            })
+                                            .clicked()
+                                        {
+                                            self.apply_manual_pause_toggle(!paused);
+                                            ui_state_mutated = Some("prep_screen_toggle_pause");
+                                        }
+                                    });
                                     if ui.button("Cache Maintenance").clicked() {
                                         self.start_cache_stats_scan(false);
                                     }
@@ -4693,6 +4999,7 @@ impl eframe::App for PicCraftApp {
                     let mut open = true;
                     let mut close_clicked = false;
                     let mut open_folder_clicked = false;
+                    let mut open_migration_clicked = false;
                     egui::Window::new("Cache Statistics")
                         .open(&mut open)
                         .collapsible(false)
@@ -4714,23 +5021,36 @@ impl eframe::App for PicCraftApp {
                                     .spacing([14.0, 4.0])
                                     .show(ui, |ui| {
                                         ui.label("Cache schema version:");
-                                        ui.strong(format!("v{}", s.cache_version));
+                                        ui.strong(format!(
+                                            "v{} (Layout v{}: {})",
+                                            s.cache_version,
+                                            s.layout_version,
+                                            if s.layout_version >= CACHE_LAYOUT_VERSION_SHARDED {
+                                                "Hash-Sharded"
+                                            } else {
+                                                "Transitioning Flat -> Sharded"
+                                            }
+                                        ));
                                         ui.end_row();
                                         ui.label("Total on-disk cache size:");
                                         ui.strong(format_bytes(s.total_bytes));
                                         ui.end_row();
                                         ui.label("Thumbnails:");
                                         ui.label(format!(
-                                            "{} files • {} (avg {})",
+                                            "{} files ({} sharded, {} flat) • {} (avg {})",
                                             s.thumb_count,
+                                            s.sharded_thumb_count,
+                                            s.flat_thumb_count,
                                             format_bytes(s.thumb_bytes),
                                             format_bytes(s.thumb_avg_bytes)
                                         ));
                                         ui.end_row();
                                         ui.label("Viewer previews:");
                                         ui.label(format!(
-                                            "{} files • {} (avg {})",
+                                            "{} files ({} sharded, {} flat) • {} (avg {})",
                                             s.preview_count,
+                                            s.sharded_preview_count,
+                                            s.flat_preview_count,
                                             format_bytes(s.preview_bytes),
                                             format_bytes(s.preview_avg_bytes)
                                         ));
@@ -4781,6 +5101,11 @@ impl eframe::App for PicCraftApp {
                                         close_clicked = true;
                                     }
                                     if s.cache_dir.is_some()
+                                        && ui.button("Cache Reorganization...").clicked()
+                                    {
+                                        open_migration_clicked = true;
+                                    }
+                                    if s.cache_dir.is_some()
                                         && ui.button("Open Cache Folder").clicked()
                                     {
                                         open_folder_clicked = true;
@@ -4795,7 +5120,9 @@ impl eframe::App for PicCraftApp {
                             let _ = platform::open_folder_in_file_manager(cdir);
                         }
                     }
-                    if open && !close_clicked {
+                    if open_migration_clicked {
+                        keep_modal = Some(CacheMaintModal::Migration);
+                    } else if open && !close_clicked {
                         keep_modal = Some(CacheMaintModal::Stats(stats_opt));
                     }
                 }
@@ -4808,13 +5135,24 @@ impl eframe::App for PicCraftApp {
                         .resizable(false)
                         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                         .show(ctx, |ui| {
-                            ui.set_min_width(430.0);
+                            ui.set_min_width(440.0);
                             if let Some(ref r) = rep_opt {
                                 ui.label(format!(
                                     "Index readable: {} (v{}, {} entries)",
                                     if r.index_readable { "Yes" } else { "No" },
                                     r.index_version,
                                     r.index_entries
+                                ));
+                                ui.label(format!(
+                                    "Cache layout: v{} — {} ({} sharded, {} legacy flat)",
+                                    r.layout_version,
+                                    r.layout_migration_state.label(),
+                                    r.sharded_files,
+                                    r.flat_files
+                                ));
+                                ui.label(format!(
+                                    "Misplaced shard files: {}",
+                                    r.misplaced_shard_files.len()
                                 ));
                                 ui.label(format!("Valid cached files verified: {}", r.valid_files));
                                 ui.label(format!("Missing referenced files: {}", r.missing_files.len()));
@@ -4836,6 +5174,135 @@ impl eframe::App for PicCraftApp {
                         });
                     if open && !close_clicked {
                         keep_modal = Some(CacheMaintModal::Verify(rep_opt));
+                    }
+                }
+                CacheMaintModal::Migration => {
+                    let mut open = true;
+                    let mut close_clicked = false;
+                    let mut start_or_resume = false;
+                    let mut defer_or_cancel = false;
+                    let mut run_verify = false;
+                    let mut open_backup = false;
+                    let mig = self.image_cache.migration_status();
+                    let is_running = mig.state == CacheLayoutMigrationState::InProgress;
+                    let can_start = mig.needs_migration() && !is_running;
+                    let pct = mig.percent();
+
+                    egui::Window::new("Cache Layout & Reorganization")
+                        .open(&mut open)
+                        .collapsible(false)
+                        .resizable(false)
+                        .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                        .show(ctx, |ui| {
+                            ui.set_min_width(470.0);
+                            ui.label(
+                                "PicCraft organizes cached thumbnails and previews into 256 hash-sharded subfolders (00–ff) using the first two characters of each existing cache hash without regenerating valid thumbnails.",
+                            );
+                            ui.add_space(8.0);
+                            egui::Grid::new("cache_migration_status_grid")
+                                .num_columns(2)
+                                .spacing([14.0, 4.0])
+                                .show(ui, |ui| {
+                                    ui.label("Layout version:");
+                                    ui.strong(if mig.layout_version >= CACHE_LAYOUT_VERSION_SHARDED {
+                                        "v2 (Hash-sharded)"
+                                    } else {
+                                        "v1 -> v2 (Migrating to hash-sharded)"
+                                    });
+                                    ui.end_row();
+                                    ui.label("Migration status:");
+                                    ui.strong(mig.state.label());
+                                    ui.end_row();
+                                    ui.label("Files processed:");
+                                    ui.label(format_count(mig.processed_files));
+                                    ui.end_row();
+                                    ui.label("Files remaining:");
+                                    ui.label(format_count(mig.remaining_files));
+                                    ui.end_row();
+                                    ui.label("Breakdown:");
+                                    ui.label(format!(
+                                        "{} moved • {} duplicates resolved • {} corrupt removed • {} failed",
+                                        format_count(mig.moved_files),
+                                        format_count(mig.duplicates_resolved),
+                                        format_count(mig.corrupt_removed),
+                                        format_count(mig.failed_files)
+                                    ));
+                                    ui.end_row();
+                                });
+                            ui.add_space(6.0);
+                            let bar_text = if mig.state == CacheLayoutMigrationState::Complete {
+                                "Complete (100%)".to_string()
+                            } else {
+                                format!("Reorganizing thumbnail cache: {}%", pct)
+                            };
+                            ui.add(
+                                egui::ProgressBar::new((pct as f32 / 100.0).clamp(0.0, 1.0))
+                                    .desired_width(450.0)
+                                    .text(bar_text),
+                            );
+                            if let Some(ref err) = mig.last_error {
+                                ui.add_space(4.0);
+                                ui.label(
+                                    egui::RichText::new(err)
+                                        .size(11.0)
+                                        .color(Color32::from_rgb(0xA6, 0x3A, 0x33)),
+                                );
+                            }
+                            ui.add_space(10.0);
+                            ui.horizontal(|ui| {
+                                if can_start {
+                                    let lbl = if mig.state == CacheLayoutMigrationState::Interrupted {
+                                        "Resume Reorganization"
+                                    } else {
+                                        "Start Reorganization"
+                                    };
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new(lbl).color(Color32::WHITE),
+                                            )
+                                            .fill(palette::ALIST_SELECTED),
+                                        )
+                                        .clicked()
+                                    {
+                                        start_or_resume = true;
+                                    }
+                                }
+                                if is_running && ui.button("Cancel / Defer").clicked() {
+                                    defer_or_cancel = true;
+                                }
+                                if ui.button("Verify Cache Layout").clicked() {
+                                    run_verify = true;
+                                }
+                                if ui.button("Back Up Cache...").clicked() {
+                                    open_backup = true;
+                                }
+                            });
+                            ui.add_space(6.0);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("Close").clicked() {
+                                    close_clicked = true;
+                                }
+                            });
+                        });
+
+                    if start_or_resume {
+                        self.migration_banner_had_activity = true;
+                        self.migration_banner_dismissed = false;
+                        self.image_cache.start_cache_layout_migration();
+                    }
+                    if defer_or_cancel {
+                        self.image_cache.cancel_or_defer_cache_migration(true);
+                    }
+                    if run_verify {
+                        self.start_cache_verify_scan();
+                    } else if open_backup {
+                        self.open_cache_backup_dialog();
+                    } else if open && !close_clicked {
+                        keep_modal = Some(CacheMaintModal::Migration);
+                    }
+                    if is_running {
+                        ctx.request_repaint_after(Duration::from_millis(120));
                     }
                 }
                 CacheMaintModal::Orphans(stats_opt) => {
@@ -5184,18 +5651,62 @@ impl eframe::App for PicCraftApp {
 
         // 10b. Lazily trickle uncached thumbnails AFTER tree selection and Visible/Nearby
         // viewport requests for this frame have been submitted. Never enqueue background
-        // warming while Adaptive Interaction Mode has paused background caching or on Pass 1.
+        // warming while startup initialization or the post-launch grace period is active,
+        // while Adaptive Interaction Mode or manual pause is active, or on Pass 1.
         if self.screenshot.is_none() && pass_idx == 0 && ui_state_mutated.is_none() {
-            if self.image_cache.is_background_paused() {
+            let now_bg = Instant::now();
+            let bg_allowed = can_start_background_preparation(
+                self.startup_first_frame_rendered && !self.startup_pending_init,
+                self.startup_cache_init_done,
+                self.is_scanning,
+                self.hydration_in_flight || self.needs_hydration,
+                self.startup_grace_until,
+                now_bg,
+            );
+            if !bg_allowed {
+                let p = self.image_cache.progress();
+                if p.visible_pending > 0 || p.nearby_pending > 0 {
+                    ctx.request_repaint_after(Duration::from_millis(16));
+                } else if let Some(deadline) = self.startup_grace_until {
+                    if now_bg < deadline {
+                        let rem = deadline.saturating_duration_since(now_bg);
+                        ctx.request_repaint_after(
+                            rem.clamp(Duration::from_millis(50), Duration::from_millis(250)),
+                        );
+                    } else if startup_initializing || self.is_scanning {
+                        ctx.request_repaint_after(Duration::from_millis(80));
+                    }
+                } else if startup_initializing || self.is_scanning {
+                    ctx.request_repaint_after(Duration::from_millis(80));
+                }
+            } else if self.image_cache.is_background_paused() {
                 let p = self.image_cache.progress();
                 if p.visible_pending > 0 {
                     ctx.request_repaint_after(Duration::from_millis(16));
-                } else if let Some(wait) = self.image_cache.time_until_resume(Instant::now()) {
+                } else if let Some(wait) = self.image_cache.time_until_resume(now_bg) {
                     ctx.request_repaint_after(
                         wait.clamp(Duration::from_millis(50), Duration::from_millis(250)),
                     );
                 }
             } else {
+                // Start low-priority flat -> hash-sharded cache reorganization strictly AFTER
+                // startup completes and the grace period elapses (never on the startup critical path).
+                if !self.migration_auto_started && !self.image_cache.is_cache_migration_running() {
+                    self.migration_auto_started = true;
+                    let ms = self.image_cache.migration_status();
+                    if ms.needs_migration() && !ms.deferred_by_user {
+                        self.migration_banner_had_activity = true;
+                        self.migration_banner_dismissed = false;
+                        self.image_cache.start_cache_layout_migration();
+                    }
+                }
+                if !self.startup_bg_prep_started {
+                    self.startup_bg_prep_started = true;
+                    self.diagnostics.mark_bg_prep_started();
+                    if !self.photos.is_empty() {
+                        self.image_cache.start_people_backfill(&self.photos);
+                    }
+                }
                 let more_warming = self.image_cache.trickle_background_thumbnails_fast(
                     &self.photos,
                     &self.photo_canon_folders,
@@ -5203,10 +5714,15 @@ impl eframe::App for PicCraftApp {
                     &mut self.selected_warm_cursor,
                     &mut self.bg_cache_cursor,
                 );
-                if more_warming || self.image_cache.is_loading() {
+                if more_warming
+                    || self.image_cache.is_loading()
+                    || self.image_cache.is_cache_migration_running()
+                {
                     let p = self.image_cache.progress();
                     let delay = if p.visible_pending > 0 || p.nearby_pending > 0 {
                         Duration::from_millis(16)
+                    } else if self.image_cache.is_cache_migration_running() {
+                        Duration::from_millis(120)
                     } else {
                         Duration::from_millis(80)
                     };
@@ -5333,6 +5849,17 @@ impl eframe::App for PicCraftApp {
             );
         }
 
+        // 10e. Record first usable UI frame milestone and start the post-launch grace timer
+        //      right after Frame 0 paints cleanly, then immediately request Frame 1 to kick off
+        //      deferred background cache init & scanning.
+        if !ctx.will_discard() && !self.startup_first_frame_rendered {
+            self.startup_first_frame_rendered = true;
+            self.diagnostics.mark_first_usable_frame();
+            self.startup_grace_until =
+                Some(Instant::now() + self.config.startup_grace_duration());
+            ctx.request_repaint();
+        }
+
         // 11. Handle `--screenshot <file.png>` capture & clean exit
         if !ctx.will_discard() {
             self.process_screenshot_lifecycle(ctx);
@@ -5340,11 +5867,16 @@ impl eframe::App for PicCraftApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Cooperatively cancel any active scan, cache initialization, hydration, or backfill
+        // before saving config and shutting down worker pools so closing during preparation never
+        // hangs or corrupts state.
+        self.shutdown_cancel.store(true, Ordering::Release);
         if self.screenshot.is_none() {
             self.tag_store.flush_registry_if_dirty();
             self.sync_persisted_view_state();
             self.save_config_if_normal();
         }
+        self.image_cache.shutdown_now();
     }
 }
 
@@ -5879,6 +6411,7 @@ pub fn format_eta(secs: u64) -> String {
 
 /// Formats the prominent live activity pill text when thumbnails are actively being generated,
 /// paused for user interaction, or freshly resumed — including remaining count, `img/s`, and ETA.
+#[allow(dead_code)]
 pub fn format_caching_activity_badge(prog: &CacheProgress) -> Option<String> {
     let remaining_segment = |prog: &CacheProgress| -> Option<String> {
         if prog.remaining_selected > 0 && prog.remaining_total > prog.remaining_selected {
@@ -5975,6 +6508,7 @@ pub fn format_caching_activity_badge(prog: &CacheProgress) -> Option<String> {
 
 /// Compact companion footer text used alongside the live caching activity pill (omits duplicate
 /// remaining counts since the pill already highlights them prominently).
+#[allow(dead_code)]
 pub fn format_footer_status_compact(base_status: &str, prog: &CacheProgress) -> String {
     let mut parts = Vec::with_capacity(5);
     if !base_status.is_empty() {
@@ -5999,6 +6533,7 @@ pub fn format_footer_status_compact(base_status: &str, prog: &CacheProgress) -> 
 
 /// Formats the footer status line combining active selection/folder context with the real
 /// persistent on-disk `Thumbnail cache` size (when enabled) and monotonic remaining uncached counts.
+#[allow(dead_code)]
 pub fn format_footer_status(base_status: &str, prog: &CacheProgress) -> String {
     let mut parts = Vec::with_capacity(6);
     if !base_status.is_empty() {
@@ -6038,13 +6573,65 @@ pub fn format_footer_status(base_status: &str, prog: &CacheProgress) -> String {
     parts.join(" | ")
 }
 
-/// High-level state of the top Library Preparation banner.
+/// High-level state of the authoritative top Library Preparation banner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrepBannerState {
     Active,
-    Paused,
+    PausedForInteraction,
+    PausedManually,
     Completed,
     Failed,
+}
+
+/// Progress-bar mode for the top Library Preparation banner.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PrepProgressBar {
+    /// Total workload is still unknown/changing (e.g. during initial folder scanning).
+    Indeterminate,
+    /// Determinate progress fraction in `0.0..=1.0` computed from actual work completed:
+    /// `completed / (completed + queued + currently_active)`, reaching `1.0` (100%) ONLY
+    /// when all preparation work is finished (`remaining == 0`).
+    Determinate(f32),
+}
+
+/// Computes the exact preparation progress bar state from real work counts:
+/// - While scanning (`is_scanning == true`), returns `Indeterminate` rather than a misleading %.
+/// - When `remaining == 0`, returns `Determinate(1.0)` (100%).
+/// - When `remaining > 0`, computes `completed / (completed + remaining)` and clamps strictly
+///   below `1.0` (`<= 0.999`, integer display `<= 99%`) so 100% is never shown prematurely.
+pub fn compute_prep_progress(
+    is_scanning: bool,
+    completed: usize,
+    remaining: usize,
+) -> (PrepProgressBar, Option<u8>) {
+    if is_scanning {
+        return (PrepProgressBar::Indeterminate, None);
+    }
+    if remaining == 0 {
+        return (PrepProgressBar::Determinate(1.0), Some(100));
+    }
+    let total = completed.saturating_add(remaining);
+    if total == 0 {
+        return (PrepProgressBar::Determinate(0.0), Some(0));
+    }
+    let raw = (completed as f64 / total as f64).clamp(0.0, 1.0);
+    // Never show 100% while queued/active work remains.
+    let frac = (raw as f32).min(0.999);
+    let pct = ((raw * 100.0).floor() as u8).min(99);
+    (PrepProgressBar::Determinate(frac), Some(pct))
+}
+
+fn format_count(n: usize) -> String {
+    let s = n.to_string();
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, &b) in bytes.iter().enumerate() {
+        if i > 0 && (bytes.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(b as char);
+    }
+    out
 }
 
 /// Structured, unit-testable content rendered in the top Library Preparation warning banner
@@ -6055,7 +6642,8 @@ pub struct PrepBannerInfo {
     pub headline: String,
     pub operation: String,
     pub detail_line: String,
-    pub completion_pct: Option<f32>,
+    pub progress_bar: Option<PrepProgressBar>,
+    pub completion_pct: Option<u8>,
 }
 
 /// Determines whether the optional fallback preparation mode (`Tools -> Performance ->
@@ -6072,11 +6660,107 @@ pub fn should_show_blocking_prep_screen(
     is_scanning || prog.remaining_total > 0 || prog.metadata_backfill_active
 }
 
+/// Structured, unit-testable content rendered in the dedicated Cache Layout Reorganization
+/// maintenance banner (strictly separate from photo thumbnail caching).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CacheMigrationBannerInfo {
+    pub headline: String,
+    pub detail_line: String,
+    pub percent: u8,
+}
+
+/// Computes the non-intrusive status banner for flat -> hash-sharded cache reorganization.
+/// Returns `None` when the cache is already sharded and no migration ran in this session.
+pub fn build_cache_migration_banner_info(
+    status: &CacheMigrationStatus,
+    had_session_activity: bool,
+) -> Option<CacheMigrationBannerInfo> {
+    let pct = status.percent();
+    match status.state {
+        CacheLayoutMigrationState::InProgress => Some(CacheMigrationBannerInfo {
+            headline: format!("Reorganizing thumbnail cache: {}%", pct),
+            detail_line: format!(
+                "{} processed • {} remaining",
+                format_count(status.processed_files),
+                format_count(status.remaining_files)
+            ),
+            percent: pct,
+        }),
+        CacheLayoutMigrationState::Interrupted if status.remaining_files > 0 => {
+            Some(CacheMigrationBannerInfo {
+                headline: format!("Thumbnail cache reorganization paused ({}%)", pct),
+                detail_line: format!(
+                    "{} processed • {} remaining",
+                    format_count(status.processed_files),
+                    format_count(status.remaining_files)
+                ),
+                percent: pct,
+            })
+        }
+        CacheLayoutMigrationState::Complete if had_session_activity => {
+            Some(CacheMigrationBannerInfo {
+                headline: "Thumbnail cache reorganization complete".to_string(),
+                detail_line: format!(
+                    "{} files organized into sharded cache",
+                    format_count(status.processed_files)
+                ),
+                percent: 100,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Returns true while the configurable post-launch startup grace period is still active.
+pub fn is_in_startup_grace(grace_until: Option<Instant>, now: Instant) -> bool {
+    grace_until.map(|deadline| now < deadline).unwrap_or(false)
+}
+
+/// Authoritative startup gate deciding whether low-priority background thumbnail caching and
+/// metadata backfill are allowed to start scheduling work.
+///
+/// Background preparation MUST NOT begin until:
+/// 1. The main window has rendered its first usable UI frame (`ui_ready`),
+/// 2. Deferred cache initialization has completed (`cache_initialized`),
+/// 3. Directory scanning and off-thread metadata hydration have finished, and
+/// 4. The configurable startup grace period has elapsed.
+pub fn can_start_background_preparation(
+    ui_ready: bool,
+    cache_initialized: bool,
+    is_scanning: bool,
+    is_hydrating: bool,
+    grace_until: Option<Instant>,
+    now: Instant,
+) -> bool {
+    ui_ready
+        && cache_initialized
+        && !is_scanning
+        && !is_hydrating
+        && !is_in_startup_grace(grace_until, now)
+}
+
 /// Computes the exact state and calm, accurate text for the top Library Preparation banner.
-/// Never claims caching is paused unless background scheduling is actually paused; clearly
-/// distinguishes queued remaining work from already-running in-flight jobs.
+/// Uses session-scoped `completed / (completed + remaining)` so pre-cached photos never inflate
+/// the bar to a misleading 95%+, switches to indeterminate while scanning or initializing, omits
+/// confusing internal "in flight" counts from the UI, and reaches 100% only when all work is done.
+#[allow(dead_code)]
 pub fn build_prep_banner_info(
     is_scanning: bool,
+    prog: &CacheProgress,
+    had_active_prep: bool,
+    prep_error: Option<&str>,
+) -> Option<PrepBannerInfo> {
+    build_prep_banner_info_with_startup(is_scanning, false, false, prog, had_active_prep, prep_error)
+}
+
+/// Startup-aware version of `build_prep_banner_info` that also displays a clear
+/// `"Preparing library…"` state with an indeterminate progress bar while initial scanning,
+/// cache opening, or metadata hydration has not yet determined the total workload, and transitions
+/// cleanly through the startup grace period into determinate background caching.
+pub fn build_prep_banner_info_with_startup(
+    is_scanning: bool,
+    startup_initializing: bool,
+    in_startup_grace: bool,
     prog: &CacheProgress,
     had_active_prep: bool,
     prep_error: Option<&str>,
@@ -6087,67 +6771,141 @@ pub fn build_prep_banner_info(
             headline: "Library preparation encountered an error.".to_string(),
             operation: "Preparation failed".to_string(),
             detail_line: err.to_string(),
+            progress_bar: None,
             completion_pct: None,
         });
     }
 
-    let is_paused = matches!(
-        prog.activity_state,
-        CachingActivityState::PausedManually | CachingActivityState::PausedForInteraction
-    );
+    let workload_unknown = is_scanning || startup_initializing;
     let has_thumb_work = prog.remaining_total > 0;
     let has_backfill_work = prog.metadata_backfill_active && prog.metadata_backfill_remaining > 0;
-    let active_work = is_scanning || has_thumb_work || has_backfill_work;
+    let active_work = workload_unknown || has_thumb_work || has_backfill_work;
 
-    let total_work = prog.completed + prog.remaining_total + prog.failed;
-    let completion_pct = if total_work > 0 {
-        Some(((prog.completed + prog.failed) as f32 / total_work as f32 * 100.0).clamp(0.0, 100.0))
-    } else if is_scanning {
-        Some(0.0)
+    // Session remaining already accounts for both queued and currently active items.
+    let effective_remaining = if prog.session_remaining > 0 {
+        prog.session_remaining
     } else {
-        None
+        prog.remaining_total
+            .saturating_add(if prog.metadata_backfill_active {
+                prog.metadata_backfill_remaining
+            } else {
+                0
+            })
     };
+    let (progress_bar, completion_pct) =
+        compute_prep_progress(workload_unknown, prog.session_completed, effective_remaining);
 
-    if active_work && is_paused && !is_scanning {
-        let operation = if has_thumb_work {
-            "Thumbnail caching (paused)".to_string()
+    // 1. Authoritative sticky manual pause takes precedence over interaction pause & active state.
+    if prog.is_manually_paused && (active_work || prog.bg_in_flight > 0) {
+        let operation = if workload_unknown {
+            "Preparing library (caching paused manually)".to_string()
+        } else if has_thumb_work {
+            "Thumbnail caching (paused manually)".to_string()
+        } else if has_backfill_work {
+            "Metadata backfill (paused manually)".to_string()
         } else {
-            "Metadata backfill (paused)".to_string()
+            "Caching paused manually".to_string()
         };
-        let headline = if prog.is_manually_paused {
-            "Library preparation paused — background caching is stopped until you resume."
-                .to_string()
+        let mut details = Vec::with_capacity(4);
+        if workload_unknown {
+            details.push("Preparing library…".to_string());
         } else {
-            "Library preparation paused for interaction — will resume automatically when idle."
-                .to_string()
-        };
-        let mut details = Vec::with_capacity(5);
-        details.push(operation.clone());
+            if has_thumb_work {
+                details.push(format!("{} queued", format_count(prog.remaining_total)));
+            }
+            if has_backfill_work {
+                details.push(format!(
+                    "{} metadata scans queued",
+                    format_count(prog.metadata_backfill_remaining)
+                ));
+            }
+            if let Some(pct) = completion_pct {
+                details.push(format!("{}% complete", pct));
+            }
+        }
+        return Some(PrepBannerInfo {
+            state: PrepBannerState::PausedManually,
+            headline: "Caching paused manually — click Resume Caching to continue.".to_string(),
+            operation,
+            detail_line: details.join(" • "),
+            progress_bar: Some(progress_bar),
+            completion_pct,
+        });
+    }
+
+    // 2. Startup preparation before total workload is known: show clear "Preparing library…"
+    //    state with an indeterminate progress bar (never a misleading percentage).
+    if startup_initializing && !is_scanning {
+        return Some(PrepBannerInfo {
+            state: PrepBannerState::Active,
+            headline: "Preparing library… — browsing and controls are ready while startup finishes."
+                .to_string(),
+            operation: "Preparing library…".to_string(),
+            detail_line: "Loading library index & metadata…".to_string(),
+            progress_bar: Some(PrepProgressBar::Indeterminate),
+            completion_pct: None,
+        });
+    }
+
+    // 3. Startup grace period after scan & cache init finished: total workload is known,
+    //    waiting briefly before starting low-priority background thumbnail caching.
+    if in_startup_grace && !workload_unknown && (has_thumb_work || has_backfill_work) {
+        let mut details = Vec::with_capacity(4);
         if has_thumb_work {
-            details.push(format!("{} queued", prog.remaining_total));
+            details.push(format!("{} queued", format_count(prog.remaining_total)));
         }
         if has_backfill_work {
             details.push(format!(
                 "{} metadata scans queued",
-                prog.metadata_backfill_remaining
-            ));
-        }
-        if prog.bg_in_flight > 0 {
-            details.push(format!("finishing {} in flight", prog.bg_in_flight));
-        } else if prog.in_flight_finished_while_paused > 0 {
-            details.push(format!(
-                "{} in-flight finished",
-                prog.in_flight_finished_while_paused
+                format_count(prog.metadata_backfill_remaining)
             ));
         }
         if let Some(pct) = completion_pct {
-            details.push(format!("{:.0}% complete", pct));
+            details.push(format!("{}%", pct));
+        }
+        details.push("Starting background caching shortly…".to_string());
+        return Some(PrepBannerInfo {
+            state: PrepBannerState::Active,
+            headline: "Preparing library… — background thumbnail caching will start shortly."
+                .to_string(),
+            operation: "Preparing library…".to_string(),
+            detail_line: details.join(" • "),
+            progress_bar: Some(progress_bar),
+            completion_pct,
+        });
+    }
+
+    // 4. Transient automatic pause during user interaction (keeps the Pause Caching button visible!).
+    if active_work
+        && !workload_unknown
+        && prog.activity_state == CachingActivityState::PausedForInteraction
+    {
+        let operation = if has_thumb_work {
+            "Thumbnail caching (paused for interaction)".to_string()
+        } else {
+            "Metadata backfill (paused for interaction)".to_string()
+        };
+        let mut details = Vec::with_capacity(4);
+        if has_thumb_work {
+            details.push(format!("{} queued", format_count(prog.remaining_total)));
+        }
+        if has_backfill_work {
+            details.push(format!(
+                "{} metadata scans queued",
+                format_count(prog.metadata_backfill_remaining)
+            ));
+        }
+        if let Some(pct) = completion_pct {
+            details.push(format!("{}% complete", pct));
         }
         return Some(PrepBannerInfo {
-            state: PrepBannerState::Paused,
-            headline,
+            state: PrepBannerState::PausedForInteraction,
+            headline:
+                "Library preparation paused for interaction — will resume automatically when idle."
+                    .to_string(),
             operation,
             detail_line: details.join(" • "),
+            progress_bar: Some(progress_bar),
             completion_pct,
         });
     }
@@ -6160,41 +6918,39 @@ pub fn build_prep_banner_info(
         } else {
             "Scanning people & keyword metadata".to_string()
         };
-        let mut details = Vec::with_capacity(6);
-        details.push(operation.clone());
-        if has_thumb_work {
-            details.push(format!("{} queued", prog.remaining_total));
-        }
-        if has_backfill_work {
-            details.push(format!(
-                "{} metadata scans left",
-                prog.metadata_backfill_remaining
-            ));
-        }
-        if prog.bg_in_flight > 0 || prog.in_flight > 0 {
-            details.push(format!(
-                "{} in flight",
-                prog.bg_in_flight.max(prog.in_flight)
-            ));
-        }
-        if let Some(pct) = completion_pct {
-            details.push(format!("{:.0}%", pct));
-        }
-        if let Some(rate) = prog.thumbs_per_sec {
-            if rate >= 10.0 {
-                details.push(format!("{:.0} img/s", rate));
-            } else {
-                details.push(format!("{:.1} img/s", rate));
+        let mut details = Vec::with_capacity(5);
+        if is_scanning {
+            details.push("Scanning folders...".to_string());
+        } else {
+            if has_thumb_work {
+                details.push(format!("{} queued", format_count(prog.remaining_total)));
             }
-        }
-        if let Some(eta) = prog.eta_secs {
-            details.push(format_eta(eta));
+            if has_backfill_work {
+                details.push(format!(
+                    "{} metadata scans queued",
+                    format_count(prog.metadata_backfill_remaining)
+                ));
+            }
+            if let Some(pct) = completion_pct {
+                details.push(format!("{}%", pct));
+            }
+            if let Some(rate) = prog.thumbs_per_sec {
+                if rate >= 10.0 {
+                    details.push(format!("{:.0} img/s", rate));
+                } else {
+                    details.push(format!("{:.1} img/s", rate));
+                }
+            }
+            if let Some(eta) = prog.eta_secs {
+                details.push(format_eta(eta));
+            }
         }
         return Some(PrepBannerInfo {
             state: PrepBannerState::Active,
             headline: "Library preparation in progress — PicCraft may respond slowly while thumbnails are cached.".to_string(),
             operation,
             detail_line: details.join(" • "),
+            progress_bar: Some(progress_bar),
             completion_pct,
         });
     }
@@ -6207,19 +6963,21 @@ pub fn build_prep_banner_info(
                     .to_string(),
                 operation: "Preparation failed".to_string(),
                 detail_line: format!("{} file{} failed", prog.failed, if prog.failed == 1 { "" } else { "s" }),
-                completion_pct: Some(100.0),
+                progress_bar: Some(PrepProgressBar::Determinate(1.0)),
+                completion_pct: Some(100),
             });
         }
-        let mut details = vec![format!("{} thumbnails ready", prog.completed)];
+        let mut details = vec![format!("{} thumbnails ready", format_count(prog.completed))];
         if prog.failed > 0 {
-            details.push(format!("{} failed/unreadable", prog.failed));
+            details.push(format!("{} failed/unreadable", format_count(prog.failed)));
         }
         return Some(PrepBannerInfo {
             state: PrepBannerState::Completed,
             headline: "Library preparation complete — thumbnails and metadata are ready.".to_string(),
             operation: "Complete".to_string(),
             detail_line: details.join(" • "),
-            completion_pct: Some(100.0),
+            progress_bar: Some(PrepProgressBar::Determinate(1.0)),
+            completion_pct: Some(100),
         });
     }
 
@@ -8355,51 +9113,109 @@ mod tests {
         // Default config NEVER enables the blocking preparation screen lockout.
         assert!(!AppConfig::default().finish_prep_before_browsing);
 
-        // 1. Active thumbnail caching state
+        // 1. Active thumbnail caching state (no visible "in flight" text; real session progress!)
         let active_prog = CacheProgress {
-            completed: 45_000,
-            remaining_total: 46_000,
+            completed: 87_000,
+            remaining_total: 4_000,
+            session_completed: 2_000,
+            session_remaining: 4_000,
             bg_in_flight: 2,
             thumbs_per_sec: Some(12.4),
-            eta_secs: Some(3710),
+            eta_secs: Some(323),
             activity_state: CachingActivityState::Active,
             ..Default::default()
         };
         let b_active = build_prep_banner_info(false, &active_prog, true, None).unwrap();
         assert_eq!(b_active.state, PrepBannerState::Active);
         assert!(b_active.headline.contains("Library preparation in progress"));
-        assert!(b_active.detail_line.contains("46000 queued"));
-        assert!(b_active.detail_line.contains("2 in flight"));
+        assert!(b_active.detail_line.contains("4,000 queued"));
+        assert!(
+            !b_active.detail_line.to_lowercase().contains("in flight")
+                && !b_active.detail_line.to_lowercase().contains("in-flight"),
+            "banner must not show confusing 'in flight' count: {}",
+            b_active.detail_line
+        );
         assert!(b_active.detail_line.contains("12 img/s"));
-        assert!(b_active.detail_line.contains("~1h 1m left"));
-        assert!((b_active.completion_pct.unwrap() - 49.45).abs() < 0.2);
+        assert!(b_active.detail_line.contains("~5m 23s left"));
+        assert_eq!(b_active.completion_pct, Some(33));
+        assert_eq!(
+            b_active.progress_bar,
+            Some(PrepProgressBar::Determinate(2000.0 / 6000.0))
+        );
 
-        // 2. Manually paused state — clearly reports paused + frozen queued + finishing in-flight
+        // 2. Manually paused state — clearly reports "Caching paused manually" + frozen queued (no "in flight")
         let paused_prog = CacheProgress {
-            completed: 45_000,
-            remaining_total: 46_000,
+            completed: 87_000,
+            remaining_total: 4_000,
+            session_completed: 2_000,
+            session_remaining: 4_000,
             bg_in_flight: 1,
             is_manually_paused: true,
             activity_state: CachingActivityState::PausedManually,
             ..Default::default()
         };
         let b_paused = build_prep_banner_info(false, &paused_prog, true, None).unwrap();
-        assert_eq!(b_paused.state, PrepBannerState::Paused);
-        assert!(b_paused.headline.contains("paused"));
-        assert!(b_paused.detail_line.contains("46000 queued"));
-        assert!(b_paused.detail_line.contains("finishing 1 in flight"));
+        assert_eq!(b_paused.state, PrepBannerState::PausedManually);
+        assert!(
+            b_paused.headline.contains("Caching paused manually"),
+            "manual pause banner must clearly display 'Caching paused manually', got: {}",
+            b_paused.headline
+        );
+        assert!(b_paused.detail_line.contains("4,000 queued"));
+        assert!(
+            !b_paused.detail_line.to_lowercase().contains("in flight")
+                && !b_paused.detail_line.to_lowercase().contains("in-flight")
+        );
 
-        // 3. Completed state
+        // 2b. Transient interaction pause stays distinct from manual pause so Pause Caching button never swaps on mouse-down
+        let inter_prog = CacheProgress {
+            completed: 87_000,
+            remaining_total: 4_000,
+            session_completed: 2_000,
+            session_remaining: 4_000,
+            bg_in_flight: 1,
+            is_manually_paused: false,
+            activity_state: CachingActivityState::PausedForInteraction,
+            ..Default::default()
+        };
+        let b_inter = build_prep_banner_info(false, &inter_prog, true, None).unwrap();
+        assert_eq!(b_inter.state, PrepBannerState::PausedForInteraction);
+        assert!(!inter_prog.is_manually_paused);
+        assert!(
+            !b_inter.detail_line.to_lowercase().contains("in flight")
+                && !b_inter.detail_line.to_lowercase().contains("in-flight")
+        );
+
+        // 2c. Event tracing records all 5 required manual pause/resume lifecycle events in order
+        let mut diag = DiagnosticsCollector::new(true);
+        diag.mark_manual_pause_clicked(4_000, 1);
+        diag.mark_manual_resume_clicked(3_999);
+        let stages: Vec<&str> = diag.event_trace.iter().map(|e| e.stage).collect();
+        assert_eq!(
+            stages,
+            vec![
+                "pause_clicked",
+                "manual_pause_state_changed",
+                "background_scheduler_stopped",
+                "resume_clicked",
+                "manual_pause_state_cleared",
+            ]
+        );
+
+        // 3. Completed state — reaches 100% ONLY when all work is done
         let done_prog = CacheProgress {
             completed: 91_000,
             remaining_total: 0,
+            session_completed: 4_000,
+            session_remaining: 0,
             activity_state: CachingActivityState::Idle,
             ..Default::default()
         };
         let b_done = build_prep_banner_info(false, &done_prog, true, None).unwrap();
         assert_eq!(b_done.state, PrepBannerState::Completed);
         assert!(b_done.headline.contains("complete"));
-        assert_eq!(b_done.completion_pct, Some(100.0));
+        assert_eq!(b_done.completion_pct, Some(100));
+        assert_eq!(b_done.progress_bar, Some(PrepProgressBar::Determinate(1.0)));
 
         // 4. Failed state
         let b_fail =
@@ -8414,6 +9230,79 @@ mod tests {
         assert!(!should_show_blocking_prep_screen(true, true, false, &active_prog));
         // When preparation completes, the blocking screen exits automatically.
         assert!(!should_show_blocking_prep_screen(true, false, false, &done_prog));
+    }
+
+    #[test]
+    fn prep_progress_calculation_changing_queues_indeterminate_and_exact_100_percent() {
+        // 1. Unknown/changing total during scanning -> Indeterminate, NO misleading percentage!
+        let (bar_scan, pct_scan) = compute_prep_progress(true, 10, 500);
+        assert_eq!(bar_scan, PrepProgressBar::Indeterminate);
+        assert_eq!(pct_scan, None);
+        let scan_banner = build_prep_banner_info(
+            true,
+            &CacheProgress {
+                completed: 87_000,
+                remaining_total: 500,
+                session_completed: 0,
+                session_remaining: 500,
+                ..Default::default()
+            },
+            true,
+            None,
+        )
+        .unwrap();
+        assert_eq!(scan_banner.progress_bar, Some(PrepProgressBar::Indeterminate));
+        assert_eq!(scan_banner.completion_pct, None);
+        assert!(!scan_banner.detail_line.contains('%'));
+
+        // 2. Pre-cached library (87k cached + 4,000 new queued) MUST start at 0%, NOT 95%!
+        let start_banner = build_prep_banner_info(
+            false,
+            &CacheProgress {
+                completed: 87_000,
+                remaining_total: 4_000,
+                session_completed: 0,
+                session_remaining: 4_000,
+                activity_state: CachingActivityState::Active,
+                ..Default::default()
+            },
+            true,
+            None,
+        )
+        .unwrap();
+        assert_eq!(start_banner.completion_pct, Some(0));
+        assert_eq!(start_banner.progress_bar, Some(PrepProgressBar::Determinate(0.0)));
+
+        // 3. Monotonic progress as tasks complete: 0 -> 10% -> 50% -> 99% (NEVER 100% while remaining > 0!)
+        assert_eq!(
+            compute_prep_progress(false, 400, 3_600),
+            (PrepProgressBar::Determinate(0.1), Some(10))
+        );
+        assert_eq!(
+            compute_prep_progress(false, 2_000, 2_000),
+            (PrepProgressBar::Determinate(0.5), Some(50))
+        );
+        let (bar_almost, pct_almost) = compute_prep_progress(false, 3_999, 1);
+        assert_eq!(pct_almost, Some(99), "must never show 100% while 1 task remains");
+        match bar_almost {
+            PrepProgressBar::Determinate(f) => assert!(f < 1.0),
+            _ => panic!("expected determinate bar"),
+        }
+
+        // 4. Changing queue size mid-session (e.g. adding 2,000 more uncached photos at 2,000/4,000)
+        //    recalculates cleanly: 2,000 / (2,000 + 4,000) = 33%!
+        let (bar_grown, pct_grown) = compute_prep_progress(false, 2_000, 4_000);
+        assert_eq!(pct_grown, Some(33));
+        match bar_grown {
+            PrepProgressBar::Determinate(f) => assert!((f - (1.0 / 3.0)).abs() < 1e-4),
+            _ => panic!("expected determinate bar"),
+        }
+
+        // 5. Reaches 100% ONLY when remaining == 0!
+        assert_eq!(
+            compute_prep_progress(false, 6_000, 0),
+            (PrepProgressBar::Determinate(1.0), Some(100))
+        );
     }
 
     #[test]
@@ -8799,5 +9688,187 @@ mod tests {
             legacy_cfg.search_folder_visibility,
             SearchFolderVisibility::MatchingFoldersOnly
         );
+    }
+
+    #[test]
+    fn startup_grace_period_banner_and_timing_diagnostics() {
+        let t0 = Instant::now();
+        let grace_deadline = t0 + Duration::from_secs(3);
+
+        // 1. Background preparation MUST NOT start until UI is ready, cache is initialized,
+        //    scan & hydration are complete, AND the startup grace period has elapsed.
+        assert!(!can_start_background_preparation(
+            false,
+            true,
+            false,
+            false,
+            Some(grace_deadline),
+            t0 + Duration::from_secs(4),
+        ));
+        assert!(!can_start_background_preparation(
+            true,
+            false,
+            false,
+            false,
+            Some(grace_deadline),
+            t0 + Duration::from_secs(4),
+        ));
+        assert!(!can_start_background_preparation(
+            true,
+            true,
+            true,
+            false,
+            Some(grace_deadline),
+            t0 + Duration::from_secs(4),
+        ));
+        assert!(!can_start_background_preparation(
+            true,
+            true,
+            false,
+            true,
+            Some(grace_deadline),
+            t0 + Duration::from_secs(4),
+        ));
+        assert!(!can_start_background_preparation(
+            true,
+            true,
+            false,
+            false,
+            Some(grace_deadline),
+            t0 + Duration::from_secs(1),
+        ));
+        assert!(can_start_background_preparation(
+            true,
+            true,
+            false,
+            false,
+            Some(grace_deadline),
+            t0 + Duration::from_secs(3),
+        ));
+
+        // 2. Startup grace period setting defaults to 3.0s, clamps safely, and round-trips JSON.
+        let mut cfg = AppConfig::default();
+        assert!((cfg.startup_grace_period_secs - 3.0).abs() < 0.01);
+        assert_eq!(cfg.startup_grace_duration(), Duration::from_secs(3));
+        cfg.startup_grace_period_secs = 5.0;
+        let json = serde_json::to_string(&cfg).unwrap();
+        let reloaded: AppConfig = serde_json::from_str(&json).unwrap();
+        assert!((reloaded.startup_grace_period_secs - 5.0).abs() < 0.01);
+        let legacy_cfg: AppConfig =
+            serde_json::from_str(r#"{"version":1,"watched_folders":[],"show_sample_gallery":true}"#)
+                .unwrap();
+        assert!((legacy_cfg.startup_grace_period_secs - 3.0).abs() < 0.01);
+
+        // 3. Banner during startup initialization shows "Preparing library…" + Indeterminate bar.
+        let empty_prog = CacheProgress::default();
+        let b_init = build_prep_banner_info_with_startup(false, true, true, &empty_prog, true, None)
+            .expect("startup init must display Preparing library banner");
+        assert_eq!(b_init.state, PrepBannerState::Active);
+        assert!(b_init.headline.contains("Preparing library"));
+        assert_eq!(b_init.progress_bar, Some(PrepProgressBar::Indeterminate));
+        assert_eq!(b_init.completion_pct, None);
+        assert!(!b_init.detail_line.to_lowercase().contains("in flight"));
+
+        // 4. Banner during startup grace period (after total is known) shows determinate 0% + queued.
+        let grace_prog = CacheProgress {
+            remaining_total: 420,
+            session_completed: 0,
+            session_remaining: 420,
+            ..CacheProgress::default()
+        };
+        let b_grace =
+            build_prep_banner_info_with_startup(false, false, true, &grace_prog, true, None)
+                .expect("grace period banner must be visible");
+        assert_eq!(b_grace.state, PrepBannerState::Active);
+        assert!(b_grace.headline.contains("Preparing library"));
+        assert_eq!(
+            b_grace.progress_bar,
+            Some(PrepProgressBar::Determinate(0.0))
+        );
+        assert_eq!(b_grace.completion_pct, Some(0));
+        assert!(b_grace.detail_line.contains("420 queued"));
+        assert!(!b_grace.detail_line.to_lowercase().contains("in flight"));
+
+        // 5. Manual pause clicked during startup stays sticky & clearly reports manual pause.
+        let paused_init = CacheProgress {
+            is_manually_paused: true,
+            ..grace_prog.clone()
+        };
+        let b_paused =
+            build_prep_banner_info_with_startup(false, false, true, &paused_init, true, None)
+                .expect("manual pause during startup must stay visible");
+        assert_eq!(b_paused.state, PrepBannerState::PausedManually);
+        assert!(b_paused.headline.contains("Caching paused manually"));
+
+        // 6. StartupTimings records all 7 startup milestones & formats them cleanly.
+        let mut diag = DiagnosticsCollector::new(true);
+        diag.mark_window_created(12.4);
+        diag.mark_first_usable_frame();
+        diag.mark_cache_init_started();
+        diag.mark_cache_init_completed(Some(185.0));
+        diag.mark_scan_started();
+        diag.mark_scan_completed(91_000);
+        diag.mark_first_thumbnail_displayed();
+        diag.mark_bg_prep_started();
+        assert_eq!(diag.startup.window_created_ms, Some(12.4));
+        assert!(diag.startup.first_usable_frame_ms.is_some());
+        assert!(diag.startup.cache_init_start_ms.is_some());
+        assert!(diag.startup.cache_init_complete_ms.is_some());
+        assert_eq!(diag.startup.cache_init_duration_ms, Some(185.0));
+        assert!(diag.startup.scan_start_ms.is_some());
+        assert!(diag.startup.scan_complete_ms.is_some());
+        assert!(diag.startup.first_thumbnail_displayed_ms.is_some());
+        assert!(diag.startup.bg_prep_start_ms.is_some());
+
+        let report = diag.format_summary_report(
+            &crate::diagnostics::CacheDiagnosticsSnapshot::default(),
+            &crate::diagnostics::ContentionMetrics::default().snapshot(),
+            91_000,
+            &crate::tags::PeopleImportStats::default(),
+        );
+        assert!(report.contains("Startup (ms):"));
+        assert!(report.contains("first_ui="));
+        assert!(report.contains("bg_prep="));
+    }
+
+    #[test]
+    fn cache_migration_banner_status_is_distinct_from_photo_caching() {
+        let in_prog = CacheMigrationStatus {
+            layout_version: crate::disk_cache::CACHE_LAYOUT_VERSION_FLAT,
+            state: CacheLayoutMigrationState::InProgress,
+            total_files: 1000,
+            processed_files: 420,
+            moved_files: 420,
+            remaining_files: 580,
+            ..CacheMigrationStatus::default()
+        };
+        let b_run = build_cache_migration_banner_info(&in_prog, true)
+            .expect("active cache reorganization must show banner");
+        assert_eq!(b_run.headline, "Reorganizing thumbnail cache: 42%");
+        assert_eq!(b_run.percent, 42);
+        assert!(b_run.detail_line.contains("420 processed"));
+        assert!(b_run.detail_line.contains("580 remaining"));
+
+        let paused = CacheMigrationStatus {
+            state: CacheLayoutMigrationState::Interrupted,
+            ..in_prog.clone()
+        };
+        let b_paused = build_cache_migration_banner_info(&paused, true).unwrap();
+        assert!(b_paused.headline.contains("paused"));
+        assert!(b_paused.headline.contains("42%"));
+
+        let done = CacheMigrationStatus {
+            layout_version: CACHE_LAYOUT_VERSION_SHARDED,
+            state: CacheLayoutMigrationState::Complete,
+            total_files: 1000,
+            processed_files: 1000,
+            moved_files: 1000,
+            remaining_files: 0,
+            ..CacheMigrationStatus::default()
+        };
+        assert!(build_cache_migration_banner_info(&done, false).is_none());
+        let b_done = build_cache_migration_banner_info(&done, true).unwrap();
+        assert_eq!(b_done.percent, 100);
+        assert!(b_done.headline.contains("complete"));
     }
 }

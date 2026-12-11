@@ -272,6 +272,20 @@ pub struct CacheDiagnosticsSnapshot {
     pub last_frame_upload_pixels: u64,
 }
 
+/// Milliseconds-since-launch timings for staged asynchronous startup diagnostics.
+#[derive(Debug, Clone, Default)]
+pub struct StartupTimings {
+    pub window_created_ms: Option<f64>,
+    pub first_usable_frame_ms: Option<f64>,
+    pub cache_init_start_ms: Option<f64>,
+    pub cache_init_complete_ms: Option<f64>,
+    pub cache_init_duration_ms: Option<f64>,
+    pub scan_start_ms: Option<f64>,
+    pub scan_complete_ms: Option<f64>,
+    pub first_thumbnail_displayed_ms: Option<f64>,
+    pub bg_prep_start_ms: Option<f64>,
+}
+
 /// Bounded rolling diagnostics recorder for UI frames, interaction latencies, cache state,
 /// and lock/IO contention.
 pub struct DiagnosticsCollector {
@@ -308,6 +322,9 @@ pub struct DiagnosticsCollector {
     pub pending_filter_completed_at: Option<Instant>,
     pub last_photos_examined: usize,
     pub last_search_locks_held: bool,
+
+    // Staged async startup timing diagnostics
+    pub startup: StartupTimings,
 }
 
 impl Default for DiagnosticsCollector {
@@ -348,6 +365,83 @@ impl DiagnosticsCollector {
             pending_filter_completed_at: None,
             last_photos_examined: 0,
             last_search_locks_held: false,
+            startup: StartupTimings::default(),
+        }
+    }
+
+    fn elapsed_since_launch_ms(&self) -> f64 {
+        self.started_at.elapsed().as_secs_f64() * 1000.0
+    }
+
+    pub fn mark_window_created(&mut self, dur_ms: f64) {
+        if self.startup.window_created_ms.is_none() {
+            self.startup.window_created_ms = Some(dur_ms);
+            self.log_event(0, "startup_window_created", format!("{:.2}ms", dur_ms));
+        }
+    }
+
+    pub fn mark_first_usable_frame(&mut self) {
+        if self.startup.first_usable_frame_ms.is_none() {
+            let ms = self.elapsed_since_launch_ms();
+            self.startup.first_usable_frame_ms = Some(ms);
+            self.log_event(0, "startup_first_usable_frame", format!("{:.2}ms", ms));
+        }
+    }
+
+    pub fn mark_cache_init_started(&mut self) {
+        if self.startup.cache_init_start_ms.is_none() {
+            let ms = self.elapsed_since_launch_ms();
+            self.startup.cache_init_start_ms = Some(ms);
+            self.log_event(0, "startup_cache_init_start", format!("{:.2}ms", ms));
+        }
+    }
+
+    pub fn mark_cache_init_completed(&mut self, duration_ms: Option<f64>) {
+        if self.startup.cache_init_complete_ms.is_none() {
+            let ms = self.elapsed_since_launch_ms();
+            self.startup.cache_init_complete_ms = Some(ms);
+            self.startup.cache_init_duration_ms = duration_ms;
+            self.log_event(
+                0,
+                "startup_cache_init_complete",
+                format!("{:.2}ms (dur={:?}ms)", ms, duration_ms),
+            );
+        }
+    }
+
+    pub fn mark_scan_started(&mut self) {
+        if self.startup.scan_start_ms.is_none() {
+            let ms = self.elapsed_since_launch_ms();
+            self.startup.scan_start_ms = Some(ms);
+            self.log_event(0, "startup_scan_start", format!("{:.2}ms", ms));
+        }
+    }
+
+    pub fn mark_scan_completed(&mut self, photo_count: usize) {
+        if self.startup.scan_complete_ms.is_none() {
+            let ms = self.elapsed_since_launch_ms();
+            self.startup.scan_complete_ms = Some(ms);
+            self.log_event(
+                0,
+                "startup_scan_complete",
+                format!("{:.2}ms ({} photos)", ms, photo_count),
+            );
+        }
+    }
+
+    pub fn mark_first_thumbnail_displayed(&mut self) {
+        if self.startup.first_thumbnail_displayed_ms.is_none() {
+            let ms = self.elapsed_since_launch_ms();
+            self.startup.first_thumbnail_displayed_ms = Some(ms);
+            self.log_event(0, "startup_first_thumb_displayed", format!("{:.2}ms", ms));
+        }
+    }
+
+    pub fn mark_bg_prep_started(&mut self) {
+        if self.startup.bg_prep_start_ms.is_none() {
+            let ms = self.elapsed_since_launch_ms();
+            self.startup.bg_prep_start_ms = Some(ms);
+            self.log_event(0, "startup_bg_prep_start", format!("{:.2}ms", ms));
         }
     }
 
@@ -411,6 +505,40 @@ impl DiagnosticsCollector {
         }
         let ev_id = self.active_event_id;
         self.log_event(ev_id, "repaint_requested", format!("{} ({})", kind, reason));
+    }
+
+    /// Records correlated event trace entries when the user explicitly clicks `Pause Caching`.
+    pub fn mark_manual_pause_clicked(&mut self, remaining_total: usize, bg_in_flight: usize) {
+        let ev_id = self.begin_interaction_event(
+            "pause_clicked",
+            format!("remaining={} in_flight={}", remaining_total, bg_in_flight),
+        );
+        self.log_event(
+            ev_id,
+            "manual_pause_state_changed",
+            "manual_pause=true (sticky until explicit Resume)",
+        );
+        self.log_event(
+            ev_id,
+            "background_scheduler_stopped",
+            format!(
+                "queued={} in_flight={} backfill_paused=true index_flush_paused=true",
+                remaining_total, bg_in_flight
+            ),
+        );
+    }
+
+    /// Records correlated event trace entries when the user explicitly clicks `Resume Caching`.
+    pub fn mark_manual_resume_clicked(&mut self, remaining_total: usize) {
+        let ev_id = self.begin_interaction_event(
+            "resume_clicked",
+            format!("remaining={}", remaining_total),
+        );
+        self.log_event(
+            ev_id,
+            "manual_pause_state_cleared",
+            format!("manual_pause=false remaining={}", remaining_total),
+        );
     }
 
     pub fn mark_inspector_rendered(&mut self, photo_key: Option<&str>, panel_open: bool) {
@@ -721,6 +849,7 @@ impl DiagnosticsCollector {
         };
         let mut report = format!(
             "PicCraft Performance Diagnostics ({} photos)\n\
+             Startup (ms): win_create={:?} first_ui={:?} cache_init={:?}->{:?}(dur {:?}) scan={:?}->{:?} first_thumb={:?} bg_prep={:?}\n\
              Frame avg={:.2}ms worst={:.2}ms latest={:.2}ms | slowest stage: {} ({:.2}ms)\n\
              Stages (latest ms): update={:.2} tree={:.2} filter={:.2} drain={:.2} gpu_up={:.2} idx_flush={:.2} sidebar={:.2} rp_sel={:.2} rp_recs={:.2} rp_ac={:.2} rp_ui={:.2} grid={:.2} filmstrip={:.2}\n\
              Interaction (ms): worst={:.2} sel_chg={:?} mut->frm={:?} clk->pres={:?} thumb_ready={:?} viewer_prev={:?} folder_sw={:?} dock_resize={:?}\n\
@@ -729,6 +858,15 @@ impl DiagnosticsCollector {
              People Import (read-only, no face coords): photos={} unique_people={} sources=[{}]\n\
              Contention: gen_w={} fast_w={} idx_wait={:.2}ms(max {:.2}ms, hold {:.2}ms, {}x) hash_wait={:.2}ms q_wait={:.2}ms(max {:.2}ms) fast_q_wait={:.2}ms(max {:.2}ms) idx_ser={:.2}ms idx_wr={:.2}ms({}) src_dec={:.2}ms({}) thumb_dec={:.2}ms({})",
             photo_count,
+            self.startup.window_created_ms,
+            self.startup.first_usable_frame_ms,
+            self.startup.cache_init_start_ms,
+            self.startup.cache_init_complete_ms,
+            self.startup.cache_init_duration_ms,
+            self.startup.scan_start_ms,
+            self.startup.scan_complete_ms,
+            self.startup.first_thumbnail_displayed_ms,
+            self.startup.bg_prep_start_ms,
             self.avg_frame_ms(),
             self.worst_frame_ms,
             latest.total_frame_ms,
@@ -872,6 +1010,22 @@ impl DiagnosticsCollector {
                         Color32::from_rgb(130, 225, 160)
                     })
                     .size(11.5),
+                );
+                ui.label(
+                    egui::RichText::new(format!(
+                        "Startup: win {} | 1st UI {} | cache {}→{} ({}) | scan {}→{} | 1st thumb {} | bg prep {}",
+                        fmt_opt_ms(self.startup.window_created_ms),
+                        fmt_opt_ms(self.startup.first_usable_frame_ms),
+                        fmt_opt_ms(self.startup.cache_init_start_ms),
+                        fmt_opt_ms(self.startup.cache_init_complete_ms),
+                        fmt_opt_ms(self.startup.cache_init_duration_ms),
+                        fmt_opt_ms(self.startup.scan_start_ms),
+                        fmt_opt_ms(self.startup.scan_complete_ms),
+                        fmt_opt_ms(self.startup.first_thumbnail_displayed_ms),
+                        fmt_opt_ms(self.startup.bg_prep_start_ms),
+                    ))
+                    .size(10.5)
+                    .color(Color32::from_rgb(175, 210, 240)),
                 );
                 ui.separator();
 

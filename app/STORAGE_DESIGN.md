@@ -79,12 +79,15 @@ Owned by **Milestone 1** (extended in future milestones only with backward-compa
 }
 ```
 
-### 5.2 Cache & Index Data — `cache_dir()/library-index.json` (Implemented: `version: 4`)
+### 5.2 Cache & Index Data — `cache_dir()/library-index.json` (Implemented: `version: 5`, Hash-Sharded Layout `v2`)
 
 Owned by **P0 (Persistent Thumbnail & Metadata Cache / EXIF & Picasa Metadata Reader)**. Strictly a derived, regenerable cache.
 
-- **Current schema (`version: 4`)**: Each entry stores `source_id`, `file_size`, `modified_secs`, `tier`, `max_edge`, `rel_path`, `original_dims`, `cached_dims`, `embedded_keywords`, `embedded_scanned`, plus read-only Picasa/XMP people fields (`imported_people`, `people_sources`, `people_scanned`).
-- **Non-destructive `v3 -> v4` migration**: Upgrading from `version: 3` to `version: 4` migrates `library-index.json` **in place** without deleting existing `thumbs/` or `previews/` files on disk (cache key hashes remain unchanged). Migrated entries default to `people_scanned: false` and are backfilled once off the UI thread via lightweight header-only XMP + per-folder `.picasa.ini` reads (pausing immediately during user interaction) without re-decoding image pixels. Legacy `version < 3` caches (which lacked EXIF orientation support) still rebuild cleanly.
+- **Current schema (`version: 5`, `layout_version: 2`)**: Each entry stores `source_id`, `file_size`, `modified_secs`, `tier`, `max_edge`, `rel_path`, `original_dims`, `cached_dims`, `embedded_keywords`, `embedded_scanned`, plus read-only Picasa/XMP people fields (`imported_people`, `people_sources`, `people_scanned`).
+- **Hash-Sharded Disk Layout (`layout_version: 2`)**:
+  - Thumbnails live at `cache_dir()/thumbs/<xx>/<full-hash>.jpg` and viewer previews live at `cache_dir()/previews/<xx>/<full-hash>.jpg`, where `<xx>` is strictly the first two lowercase hexadecimal characters (`00`..`ff`, max 256 shard directories per tier) of the unchanged cache hash (`compute_cache_key` is never altered).
+  - **Non-destructive resumable migration (`layout-state.json`)**: Existing flat `v3`/`v4` caches (`thumbs/<hash>.jpg`, `previews/<hash>.jpg`) migrate in place off the UI thread after startup and grace period without wiping or regenerating valid artifacts. During transition, lookups check the sharded path first and fall back to the legacy flat path while all new writes use the sharded path. A compact atomic `cache_dir()/layout-state.json` checkpoints `not_started`, `in_progress`, `complete`, and `interrupted` so crashes or user-deferred runs resume cleanly.
+- **Non-destructive `v3/v4 -> v5` migration**: Upgrading from `version: 3` or `version: 4` to `version: 5` migrates `library-index.json` **in place** without deleting existing `thumbs/` or `previews/` files on disk (cache key hashes remain unchanged). Migrated v3 entries default to `people_scanned: false` and are backfilled once off the UI thread via lightweight header-only XMP + per-folder `.picasa.ini` reads (pausing immediately during user interaction) without re-decoding image pixels. Legacy `version < 3` caches (which lacked EXIF orientation support) still rebuild cleanly.
 - **Supported read-only Picasa/XMP people formats**:
   - XMP MWG-RS face regions (`mwg-rs:RegionList` / `mwg-rs:Name` with `mwg-rs:Type="Face"`, source `"xmp-mwg-rs"`)
   - XMP Microsoft Photo regions (`MPReg:PersonDisplayName`, source `"xmp-mp"`)

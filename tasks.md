@@ -2,6 +2,23 @@
 
 This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained for Craft Anything implementation tracking inside the application area.
 
+## Product positioning and public documentation
+
+- [x] **Document PicCraft's differentiators and limitations**: Updated the root README to identify PicCraft as active-development alpha software, describe the transparent Library Preparation banner, search-aware folder-tree visibility, browsing-first large-library cache, read-only Picasa people import, and non-destructive organization workflows, and state current limitations including performance work, regenerable cache behavior, unsupported proprietary Picasa databases, incomplete editing/album/video/export features, and Windows-focused verification.
+- [ ] Carry the same concise feature/limitation summary into the future Quarto website when the website phase begins, keeping README and website claims aligned with `CHANGELOG.md` and the active application roadmap.
+
+## Preview release program
+
+- [x] Create a root `releases/` area for tester-facing release pages, download links, change summaries, focused test scenarios, known limitations, checksums, and reusable email copy.
+- [x] Document the initial Windows distribution policy: setup installer, not portable; default per-user location `%LocalAppData%\\Programs\\PicCraft`; installer must keep cache and library data outside the executable directory.
+- [ ] Choose the first preview version and publish its setup installer through a GitHub Release.
+- [ ] Confirm installer signing, upgrade/uninstall behavior, architecture targets, and whether a machine-wide `Program Files` option is needed.
+
+## Future cache codec investigation
+
+- [ ] **Benchmark compact cache formats**: Compare the current JPEG cache with JPEG XL, WebP, and AVIF using representative PicCraft thumbnail and viewer-preview workloads. Measure encode time, decode time, total cache-generation time, browsing latency, CPU use, disk size, startup scanning, and backup/maintenance behavior before choosing a format.
+- [ ] If the results justify a change, consider JPEG for small thumbnails and a more compact codec such as JPEG XL for larger previews. Keep the choice behind a versioned cache-codec setting, preserve read-only access to existing caches, and never modify original photos automatically.
+
 ## AlbumCraft comparative review — 2026-12-10
 
 Reviewed [kbarni/AlbumCraft](https://github.com/kbarni/AlbumCraft/tree/main) source at commit `6c868fe` (MIT OR Apache-2.0). AlbumCraft is a useful reference implementation, not a drop-in dependency: it uses a newer `egui/eframe` stack, Rust edition 2024, a larger workspace, and integrations PicCraft does not yet need.

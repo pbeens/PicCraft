@@ -41,3 +41,43 @@
 {"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:11:57Z","tool":"project_pins_list","ts":1797001917}
 {"caller":"ui","duration_ms":2276,"kind":"tool_call","ok":true,"params":{"project":"D:\\GitHub\\PicCraft"},"time":"2026-12-11T15:11:59Z","tool":"project_play","ts":1797001919}
 {"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:16:11Z","tool":"project_pins_list","ts":1797002171}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:17:11Z","tool":"project_pins_list","ts":1797002231}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:17:14Z","tool":"project_pins_list","ts":1797002234}
+{"caller":"ui","duration_ms":16,"kind":"tool_call","ok":true,"params":{"path":"C:\\Program Files (x86)\\Google\\Picasa3\\Picasa3.exe"},"time":"2026-12-11T15:17:14Z","tool":"core_target_open","ts":1797002234}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:20:39Z","tool":"project_pins_list","ts":1797002439}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:23:12Z","tool":"project_pins_list","ts":1797002592}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:23:18Z","tool":"project_pins_list","ts":1797002598}
+{"caller":"ui","duration_ms":2238,"kind":"tool_call","ok":true,"params":{"project":"D:\\GitHub\\PicCraft"},"time":"2026-12-11T15:23:21Z","tool":"project_play","ts":1797002601}
+{"caller":"ui","duration_ms":1,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:26:56Z","tool":"project_pins_list","ts":1797002816}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:26:58Z","tool":"project_pins_list","ts":1797002818}
+{"caller":"ui","duration_ms":17,"kind":"tool_call","ok":true,"params":{"path":"C:\\Program Files (x86)\\Google\\Picasa3\\Picasa3.exe"},"time":"2026-12-11T15:26:59Z","tool":"core_target_open","ts":1797002819}
+{"caller":"ui","duration_ms":1,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:29:57Z","tool":"project_pins_list","ts":1797002997}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:34:09Z","tool":"project_pins_list","ts":1797003249}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:35:04Z","tool":"project_pins_list","ts":1797003304}
+{"caller":"ui","duration_ms":2240,"kind":"tool_call","ok":true,"params":{"project":"D:\\GitHub\\PicCraft"},"time":"2026-12-11T15:35:07Z","tool":"project_play","ts":1797003307}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:45:00Z","tool":"project_pins_list","ts":1797003900}
+{"caller":"ui","duration_ms":2279,"kind":"tool_call","ok":true,"params":{"project":"D:\\GitHub\\PicCraft"},"time":"2026-12-11T15:45:02Z","tool":"project_play","ts":1797003902}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:45:35Z","tool":"project_pins_list","ts":1797003935}
+{"caller":"ui","duration_ms":2273,"kind":"tool_call","ok":true,"params":{"project":"D:\\GitHub\\PicCraft"},"time":"2026-12-11T15:45:37Z","tool":"project_play","ts":1797003937}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:49:10Z","tool":"project_pins_list","ts":1797004150}
+{"caller":"ui","duration_ms":1,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:49:14Z","tool":"project_pins_list","ts":1797004154}
+{"caller":"ui","duration_ms":15,"kind":"tool_call","ok":true,"params":{"path":"C:\\Program Files (x86)\\Google\\Picasa3\\Picasa3.exe"},"time":"2026-12-11T15:49:14Z","tool":"core_target_open","ts":1797004154}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T15:49:17Z","tool":"project_pins_list","ts":1797004157}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:02:09Z","tool":"project_pins_list","ts":1797004929}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:19:42Z","tool":"project_pins_list","ts":1797005982}
+{"caller":"ui","duration_ms":2275,"kind":"tool_call","ok":true,"params":{"project":"D:\\GitHub\\PicCraft"},"time":"2026-12-11T16:19:44Z","tool":"project_play","ts":1797005984}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:20:14Z","tool":"project_pins_list","ts":1797006014}
+{"caller":"ui","duration_ms":2263,"kind":"tool_call","ok":true,"params":{"project":"D:\\GitHub\\PicCraft"},"time":"2026-12-11T16:20:16Z","tool":"project_play","ts":1797006016}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:29:36Z","tool":"project_pins_list","ts":1797006576}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:29:40Z","tool":"project_pins_list","ts":1797006580}
+{"caller":"ui","duration_ms":11,"kind":"tool_call","ok":true,"params":{"path":"C:\\Program Files (x86)\\Google\\Picasa3\\Picasa3.exe"},"time":"2026-12-11T16:29:40Z","tool":"core_target_open","ts":1797006580}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:29:41Z","tool":"project_pins_list","ts":1797006581}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:30:24Z","tool":"project_pins_list","ts":1797006624}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:40:52Z","tool":"project_pins_list","ts":1797007252}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:41:30Z","tool":"project_pins_list","ts":1797007290}
+{"caller":"ui","duration_ms":2260,"kind":"tool_call","ok":true,"params":{"project":"D:\\GitHub\\PicCraft"},"time":"2026-12-11T16:41:32Z","tool":"project_play","ts":1797007292}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:42:43Z","tool":"project_pins_list","ts":1797007363}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:52:28Z","tool":"project_pins_list","ts":1797007948}
+{"caller":"ui","duration_ms":2274,"kind":"tool_call","ok":true,"params":{"project":"D:\\GitHub\\PicCraft"},"time":"2026-12-11T16:52:30Z","tool":"project_play","ts":1797007950}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:58:57Z","tool":"project_pins_list","ts":1797008337}
+{"caller":"ui","duration_ms":0,"kind":"tool_call","ok":true,"params":{},"time":"2026-12-11T16:59:07Z","tool":"project_pins_list","ts":1797008347}

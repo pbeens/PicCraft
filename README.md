@@ -4,6 +4,26 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Google 
 
 It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
 
+## Project status and scope
+
+PicCraft is an active-development alpha, not a production-ready photo-management system. It is useful for evaluating the browsing, caching, search, folder-management, and metadata-import workflows, but users should keep their original photo library and backups. Behavior, persistence formats, and performance policies may still change before a stable release.
+
+### What makes PicCraft distinctive
+
+- **Transparent library preparation:** a prominent preparation banner reports scanning, thumbnail caching, metadata backfill, queued and in-flight work, rate, ETA, and pause/resume state instead of hiding background work.
+- **Search-aware folder navigation:** the folder tree can show only folders containing matches, the complete folder tree, or the selected folder and its descendants. Empty folders and valid drag targets remain available during search.
+- **Large-library, browsing-first design:** thumbnails and viewer previews are generated through a persistent, prioritized cache so visible photos receive priority while background preparation yields to interaction.
+- **Read-only Picasa people import:** PicCraft can import supported Picasa/XMP people metadata without modifying original photos or Picasa files.
+- **Non-destructive organization:** PicCraft-managed tags and metadata are stored separately from original files, with explicit folder operations, conflict handling, cache maintenance, and move recovery.
+
+### Current limitations
+
+- The application is still alpha software and large-library responsiveness is actively being profiled and improved.
+- The cache is regenerable and should not be treated as the only copy of library metadata; use the cache backup command and maintain normal photo backups.
+- Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
+- Photo editing, captions, ratings, virtual albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned.
+- Cross-platform architecture is a goal, but current builds and UI verification are still concentrated on Windows.
+
 ## Project goals
 
 - Provide a fast, familiar desktop photo-library experience.
@@ -13,9 +33,96 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 - Reserve original-resolution loading for explicit inspection, editing, and export.
 - Eventually provide a public project website and downloads.
 
-## Current status
+## Current implementation
 
-The desktop application is under active development. The current build includes folder watching, hierarchical/flat/simplified folder views, library browsing, photo viewing, persistent thumbnail and preview caching, cache prioritization for the selected folder, and cross-platform path handling.
+The current build includes folder watching, hierarchical/flat/simplified folder views, library browsing, photo viewing, persistent thumbnail and preview caching, cache prioritization for the selected folder, search options and folder-tree visibility modes, Picasa people metadata import, cache maintenance, and cross-platform path handling. See [`CHANGELOG.md`](CHANGELOG.md) and [`app/tasks.md`](app/tasks.md) for implementation history and the active roadmap.
+
+## Feature list
+
+The following is the current feature inventory. Items described as planned or incomplete are intentionally listed separately in [Current limitations](#current-limitations).
+
+### Library and folder management
+
+- Add one or many watched folders through a native folder picker or path entry.
+- Choose continuous filesystem watching or one-time scanning for watched folders.
+- Remove folders from PicCraft without deleting anything from disk.
+- Browse folders in hierarchical Tree, Flat Folder, or Simplified Tree views.
+- Group watched folders under shared parent paths without duplicating the hierarchy.
+- Expand and collapse folders, with persisted selection and expansion state.
+- Display folder photo counts, matching-versus-total counts, empty-folder labels, and newly created-folder indicators.
+- Create and rename folders and subfolders from the application.
+- Drag photos into folders or subfolders, including undo and conflict handling.
+- Open folders in the operating system file manager or terminal, copy paths, rescan, refresh targeted thumbnails, and view native folder properties.
+
+### Search and filtering
+
+- Search by file name, folder name, full folder path, tags and keywords, people/person tags, file type or extension, and date metadata.
+- Use case-insensitive token-aware matching for people, tags, and keywords, so `Andy` does not match `Randy`.
+- Use normal filename and folder-name substring matching or opt into exact matching.
+- Filter results by selecting folders, tags, or people.
+- Show only folders containing search matches, show the complete folder tree, or show the selected folder and its descendants.
+- Keep empty folders, selected folders, newly created folders, and valid drag-and-drop targets available while searching.
+- Search asynchronously on large libraries so filtering does not block the interface.
+- Clear search cleanly and return to the complete library view.
+
+### Library preparation and caching
+
+- Show a prominent Library Preparation banner while scanning, caching, or importing metadata.
+- Display queued work, images per second, estimated time remaining, and an updating progress indicator.
+- Pause and resume background preparation manually; manual pause remains active until explicitly resumed.
+- Prioritize visible thumbnails, the selected folder, and nearby photos before general background warming.
+- Keep preparation work bounded and yield to user interaction.
+- Store thumbnails, viewer previews, and the library index in a persistent, regenerable disk cache.
+- Use separate thumbnail and preview sizes, memory limits, GPU texture eviction, and corrupt/unsupported-file handling.
+- Open Cache Maintenance tools, including cache inspection, backup, and targeted refresh operations.
+- Report cache and performance information through Performance Diagnostics.
+
+### Photo browsing and viewing
+
+- Browse photos in a responsive thumbnail grid with filename captions and selection highlighting.
+- Sort by name, date, or size in ascending or descending order.
+- Select multiple photos with Ctrl-click, Shift-click, and Ctrl+A.
+- Open a full-canvas Photo Viewer with Previous and Next navigation.
+- Use Fit, 100%, zoom in, zoom out, mouse-wheel zoom, and click-drag panning.
+- Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
+- Use a virtualized bottom filmstrip with resizable thumbnail height and left/right navigation controls.
+- Show a progressive cached preview and explicitly inspect the original-resolution file when needed.
+- Open files with the default operating-system application, reveal them in the file manager, copy their paths, or view native file properties.
+
+### Tags, metadata, and people
+
+- Maintain PicCraft-managed tags non-destructively in versioned JSON sidecars.
+- Add, remove, rename, and apply tags to one or many photos.
+- Browse tags in the sidebar and filter the library by tag.
+- Use persistent tag vocabulary, preferred capitalization, usage counts, autocomplete, and weighted tag recommendations.
+- Read embedded XMP, IPTC, and EXIF keywords without changing the original files.
+- Import supported Picasa people names from XMP face regions, standard person tags, and Picasa contact files.
+- Search and filter imported people names alongside other tags.
+- Display supported date-taken, camera, lens, exposure, and image-dimension metadata where available.
+- Keep imported metadata read-only while allowing separate PicCraft-managed edits and hidden-tag choices.
+
+### Interface and usability
+
+- Use a desktop menu and toolbar with File, View, Folder, Tools, and Help actions.
+- Resize, minimize, and restore sidebar sections for folders, tags, and the watch list.
+- Resize the thumbnail grid and filmstrip with persisted viewing preferences.
+- Dock or resize the Inspector/Photo Properties panel.
+- Persist window position, size, maximized state, selected folder, expanded folders, view mode, sort order, and thumbnail sizing.
+- Show clear empty states for empty folders, no-match folders, and folders that have not finished scanning.
+- Provide tooltips for major view and navigation controls.
+
+### Reliability, diagnostics, and development support
+
+- Use versioned JSON for configuration, indexes, cache metadata, albums, and PicCraft-managed folder data.
+- Write managed data separately from original photos and preserve unknown sidecar fields during migrations.
+- Use crash-safe and debounced persistence for configuration and cache indexes.
+- Provide a headless `--screenshot` check for automated visual verification.
+- Include unit and regression tests for search boundaries, folder visibility, caching, pause/resume, metadata import, persistence, and large-library behavior.
+- Record performance timings and diagnostic information for startup, searching, scanning, caching, and viewer loading.
+
+## Preview releases
+
+PicCraft preview builds are planned as setup installers rather than portable packages. Release-specific download links, improvements, tester scenarios, known limitations, and email drafts are maintained in [`releases/`](releases/). The initial Windows installer policy is a per-user installation under `%LocalAppData%\Programs\PicCraft`, with the option to choose another location.
 
 The first development phase is being carried out with Craft Anything and its selected Antigravity agent. Development may continue with other agents or environments, including Codex, Claude Code, or Antigravity.
 

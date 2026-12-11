@@ -2,6 +2,70 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-11T11:38:36-05:00 — Track future cache codec benchmarking
+
+Agent / device: Codex — XPS-8950
+
+Goal: Evaluate whether JPEG XL or another compact image format could reduce PicCraft's cache size or improve cache performance.
+
+Prompt summary: Asked to add a future task for investigating JPEG XL primarily as a cache format, with the decision based on measurements of size, encoding, decoding, browsing, startup, CPU, and maintenance performance rather than assumption.
+
+## 2026-12-11T11:29:43-05:00 — Non-destructive flat-to-hash-sharded thumbnail cache migration
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Migrate PicCraft's flat disk cache (`thumbs/<hash>.jpg`, `previews/<hash>.jpg`) to a 256-bucket hash-sharded layout (`thumbs/<xx>/<hash>.jpg`, `previews/<xx>/<hash>.jpg` using the first two hex characters of the unchanged cache hash) without wiping or regenerating valid thumbnails; add dual-layout lookups (sharded first, flat fallback) and sharded-only new writes; add cache layout schema versioning (`NotStarted`, `InProgress`, `Complete`, `Interrupted`) with crash-safe resumable checkpoints; run migration off the UI thread after startup and grace period while yielding to user interaction and visible thumbnails; update scanning, size accounting, targeted invalidation, Cache Maintenance statistics/verify/orphan-cleanup/backup, and add dedicated non-intrusive banner status + Cache Maintenance controls; verify with unit tests and a 20,000-file migration test.
+
+Prompt summary: Requested an internal, non-destructive migration from PicCraft's flat thumbnail/preview cache to a hash-sharded layout (`thumbs/<first-two-hex>/<hash>.jpg` and `previews/<first-two-hex>/<hash>.jpg`, max 256 shard directories) using the exact existing cache hash; keeping migration off the UI thread and out of the critical startup path; adding schema/layout state tracking (`NotStarted`, `InProgress`, `Complete`, `Interrupted`) with resumable, crash-safe file moves and deterministic duplicate/corrupt handling; supporting dual-layout lookups during transition with all new writes using sharded paths; updating cache scanning, size accounting, targeted refresh, verification, orphan cleanup, and backup; displaying distinct non-intrusive reorganization status (`Reorganizing thumbnail cache: XX%`) plus safe Cache Maintenance controls (Start/Resume, Status, Cancel/Defer, Verify Layout, Back Up Cache); and adding unit tests plus a representative multi-ten-thousand-file cache test confirming responsive startup, zero unnecessary decoding, and clean interrupt/resume.
+
+## 2026-12-11T10:49:18-05:00 — Separate application launch from library preparation for instant, non-blocking startup
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Eliminate >5 s startup hangs and Windows "Not Responding" states by rendering the main window and UI immediately, moving cache initialization (`library-index.json` loading and `thumbs/` scan), watched-folder scanning, metadata/sidecar hydration, and background thumbnail generation completely off the UI thread, displaying a clear `"Preparing library…"` banner with an indeterminate bar until total workload is known, adding a configurable 2–5 s post-launch startup grace period before background caching begins, prioritizing visible first-screen thumbnails, adding cooperative cancellation and clean shutdown without corrupting state, instrumenting all startup timing milestones, and verifying with automated tests.
+
+Prompt summary: Requested separating application launch from library preparation so PicCraft opens and renders its interactive UI immediately rather than taking >5 seconds or triggering Windows "Not Responding"; moving folder scanning, metadata loading, cache opening, indexing, and thumbnail generation off the UI thread; showing a clear `"Preparing library…"` state with an indeterminate progress bar until the workload is known; adding a configurable 2–5 second startup grace period after the interface becomes visible before starting low-priority background thumbnail caching while prioritizing visible first-screen thumbnails; ensuring startup never blocks window painting, minimize/maximize, folder expansion, search, thumbnail resizing, or closing; adding cooperative cancellation and clean shutdown during preparation; adding startup timing diagnostics (window creation, first usable UI frame, scan start/complete, cache init, first thumbnail displayed, background prep start); and adding automated tests verifying fast startup, grace-period gating, and clean shutdown.
+
+## 2026-12-11T10:35:00-05:00 — Expand README feature inventory
+
+Agent / device: Codex — XPS-8950
+
+Goal: Provide a comprehensive, user-facing feature list in the root README.
+
+Prompt summary: Requested a comprehensive README feature list covering PicCraft's implemented library, folder, search, caching, viewing, metadata, organization, interface, reliability, and diagnostic capabilities while keeping incomplete features identified separately.
+
+## 2026-12-11T10:30:00-05:00 — Prepare preview release materials and installer policy
+
+Agent / device: Codex — XPS-8950
+
+Goal: Prepare PicCraft for sharing with beta testers through executable setup downloads and release pages.
+
+Prompt summary: Asked to create a named release-materials area containing download instructions and URLs, improvements, tester scenarios, and email-composition information, while deciding the Windows installer’s default location and avoiding a portable distribution.
+
+## 2026-12-11T10:27:02-05:00 — Fix Library Preparation progress bar accuracy and remove visible "in flight" count
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Remove visible "in flight" counts from the Library Preparation banner UI; display queued remaining, `img/s`, ETA, and an accurate determinate progress bar computed from real completed work (`completed / (completed + remaining)`) updating per completed task (never inflating to ~95% from pre-cached photos and reaching 100% only at completion); use an indeterminate bar while scanning when totals are unknown/changing; freeze metrics on pause and continue on resume; and add automated tests.
+
+Prompt summary: Requested removing the confusing visible "in flight" count from the Library Preparation banner while keeping queued remaining, images/sec, ETA, and a live determinate progress bar computed from actual work completed (`completed / (completed + queued + currently active)`) that updates per task, never displays a misleading ~95% or premature 100%, uses an indeterminate progress bar while scanning until the total is known, freezes on pause and resumes cleanly, and is covered by automated tests.
+
+## 2026-12-11T10:22:12-05:00 — Document product differentiators and limitations
+
+Agent / device: Codex — XPS-8950
+
+Goal: Surface PicCraft's distinctive user-facing features and clearly describe its production status, capabilities, and limitations in the README and roadmap.
+
+Prompt summary: Asked to document features such as the caching banner and search-aware folder visibility for the future website and README, and to profile the program's current status, included capabilities, and remaining limitations near the front of the README.
+
+## 2026-12-11T10:17:17-05:00 — Consolidate caching status into top banner and fix sticky manual pause
+
+Agent / device: Craft Anything — XPS-8950
+
+Goal: Remove duplicate caching progress/activity indicators from the bottom status bar (keeping the bottom bar strictly for photo/file info and view controls), diagnose and fix sticky manual pause so clicking `Pause Caching` stays paused across timers, scrolling, clicks, folder/search changes, repaints, and worker completions until explicit `Resume Caching`, clearly show `Caching paused manually`, add lifecycle event tracing, and verify with multi-second regression tests.
+
+Prompt summary: Requested removing the caching progress/activity indicator (spinner, progress bar, remaining count, img/s, ETA) from the bottom status bar so the top Library Preparation banner is authoritative, diagnosing and fixing why `Pause Caching` resumed almost immediately by strictly separating sticky manual pause from automatic interaction pause with a single authoritative shared state, displaying `Caching paused manually` with a `Resume Caching` button, adding correlated event tracing (`pause_clicked`, `manual_pause_state_changed`, `background_scheduler_stopped`, `resume_clicked`, `manual_pause_state_cleared`), adding multi-second regression tests, and updating documentation.
+
 ## 2026-12-11T10:06:46-05:00 — Add Folder Tree Visibility modes to Search Options pop-up
 
 Agent / device: Craft Anything — XPS-8950

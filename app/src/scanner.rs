@@ -1,6 +1,7 @@
 use crate::model::{normalize_folder_key, PhotoItem, PhotoSource, WatchMode, WatchedFolder};
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
@@ -57,6 +58,21 @@ pub fn scan_library(watched: &[WatchedFolder], include_samples: bool) -> Vec<Pho
 pub fn scan_library_streaming<F>(
     watched: &[WatchedFolder],
     include_samples: bool,
+    on_batch: F,
+) -> Vec<PhotoItem>
+where
+    F: FnMut(Vec<PhotoItem>),
+{
+    let never_cancel = AtomicBool::new(false);
+    scan_library_streaming_cancellable(watched, include_samples, &never_cancel, on_batch)
+}
+
+/// Cancellable variant of `scan_library_streaming` that exits promptly if `cancel` is set
+/// (e.g. when the user closes PicCraft while startup scanning is still running).
+pub fn scan_library_streaming_cancellable<F>(
+    watched: &[WatchedFolder],
+    include_samples: bool,
+    cancel: &AtomicBool,
     mut on_batch: F,
 ) -> Vec<PhotoItem>
 where
@@ -76,6 +92,9 @@ where
     const BATCH_FLUSH_SIZE: usize = 250;
 
     for wf in watched {
+        if cancel.load(Ordering::Acquire) {
+            return photos;
+        }
         if !wf.path.exists() {
             continue;
         }
@@ -97,7 +116,12 @@ where
                 true
             });
 
+        let mut checked = 0usize;
         for entry in walker.flatten() {
+            checked += 1;
+            if checked.is_multiple_of(64) && cancel.load(Ordering::Acquire) {
+                return photos;
+            }
             if !entry.file_type().is_file() {
                 continue;
             }

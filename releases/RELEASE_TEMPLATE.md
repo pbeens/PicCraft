@@ -1,0 +1,67 @@
+# PicCraft [version] — [release channel]
+
+**Release date:** [YYYY-MM-DD]  
+**Platform:** Windows [architecture]  
+**Status:** [alpha / beta / preview]
+
+## Download
+
+- **Setup installer:** [download URL]
+- **Installer filename:** `[filename].exe`
+- **SHA-256:** `[checksum]`
+
+This release uses a setup installer rather than a portable build. The default per-user installation location is:
+
+```text
+%LocalAppData%\Programs\PicCraft
+```
+
+The installer should not modify the original photo files. PicCraft's cache, indexes, and managed metadata are stored separately in the user's application-data locations.
+
+## What changed
+
+- [Improvement or feature]
+- [Bug fix or performance improvement]
+- [Documentation or diagnostics change]
+
+## What to test
+
+Please focus on these scenarios:
+
+- [Scenario]
+- [Scenario]
+- [Scenario]
+
+When reporting a problem, include the steps to reproduce it, what you expected, what happened, and the approximate library size. Screenshots and diagnostic output are especially useful for performance issues.
+
+## Known limitations
+
+- [Known limitation]
+- [Known limitation]
+
+This is preview software. Keep the original photo library and normal backups. Do not treat the PicCraft cache as a backup.
+
+## Tester email draft
+
+Subject: PicCraft [version] is ready for testing
+
+Hi [name],
+
+I have a new PicCraft [alpha/beta/preview] build ready for testing:
+
+[download URL]
+
+This release focuses on:
+
+- [improvement]
+- [improvement]
+
+Please try these workflows:
+
+- [test scenario]
+- [test scenario]
+
+PicCraft is still preview software, so please keep your original photos and backups. If you find a problem, send me the steps you took, what you expected, what happened, and any screenshots or diagnostic information.
+
+Thanks,
+[sender]

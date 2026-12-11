@@ -1187,11 +1187,80 @@ impl TagRecommendationEngine {
 }
 
 #[derive(Clone)]
-struct LoadedFolderSidecar {
+pub struct LoadedFolderSidecar {
     folder_path: PathBuf,
     sidecar: FolderSidecar,
     /// When true, the sidecar on disk had a newer schema version; do not downgrade its version field.
     newer_schema_version: Option<u32>,
+}
+
+/// Off-UI-thread preloaded `.piccraft.json` folder sidecars ready to be applied cleanly on the UI
+/// thread without performing any synchronous filesystem reads during startup or post-scan hydration.
+#[derive(Clone, Default)]
+pub struct PreloadedSidecarBatch {
+    pub loaded: HashMap<String, LoadedFolderSidecar>,
+    pub malformed: Vec<(PathBuf, String)>,
+}
+
+/// Scans and parses `<folder>/.piccraft.json` files for all unique disk folders in `photos` on a
+/// background thread, checking `cancel` regularly so shutdown aborts immediately.
+pub fn preload_sidecars_for_photos(
+    photos: &[PhotoItem],
+    cancel: &std::sync::atomic::AtomicBool,
+) -> PreloadedSidecarBatch {
+    let mut unique_folders: HashMap<String, PathBuf> = HashMap::new();
+    for (idx, photo) in photos.iter().enumerate() {
+        if idx & 255 == 0 && cancel.load(std::sync::atomic::Ordering::Acquire) {
+            return PreloadedSidecarBatch::default();
+        }
+        if let PhotoSource::Disk(path) = &photo.source {
+            if let Some(parent) = path.parent() {
+                let norm = normalize_folder_key(parent);
+                let canon = canonical_folder_key(&norm);
+                unique_folders
+                    .entry(canon)
+                    .or_insert_with(|| parent.to_path_buf());
+            }
+        }
+    }
+
+    let mut batch = PreloadedSidecarBatch::default();
+    for (canon, folder_path) in unique_folders {
+        if cancel.load(std::sync::atomic::Ordering::Acquire) {
+            return PreloadedSidecarBatch::default();
+        }
+        let sidecar_path = folder_path.join(SIDECAR_FILENAME);
+        if !sidecar_path.is_file() {
+            continue;
+        }
+        match fs::read_to_string(&sidecar_path) {
+            Ok(raw) => match parse_and_migrate_sidecar(&raw) {
+                Ok((sidecar, outcome)) => {
+                    let newer_schema_version = match outcome {
+                        SidecarLoadOutcome::NewerVersion(v) => Some(v),
+                        _ => None,
+                    };
+                    batch.loaded.insert(
+                        canon,
+                        LoadedFolderSidecar {
+                            folder_path,
+                            sidecar,
+                            newer_schema_version,
+                        },
+                    );
+                }
+                Err(err) => {
+                    batch.malformed.push((sidecar_path, err));
+                }
+            },
+            Err(err) => {
+                batch
+                    .malformed
+                    .push((sidecar_path, format!("Read error: {}", err)));
+            }
+        }
+    }
+    batch
 }
 
 /// Aggregated diagnostic summary of read-only imported people metadata across the library
@@ -1773,6 +1842,40 @@ impl TagStore {
             if loaded_any {
                 self.save_registry();
                 self.registry_dirty = false;
+            }
+            self.bump_user_generation();
+        }
+    }
+
+    /// Applies `.piccraft.json` sidecars previously parsed on a background worker thread without
+    /// doing any disk I/O on the UI thread. Preserves any folder sidecars the user already edited
+    /// in-memory during startup when `force_reload` is false.
+    pub fn apply_preloaded_sidecars(&mut self, batch: PreloadedSidecarBatch, force_reload: bool) {
+        if force_reload {
+            self.malformed_sidecars.clear();
+        }
+        self.malformed_sidecars.extend(batch.malformed);
+        let mut loaded_any = false;
+        for (canon, loaded) in batch.loaded {
+            if !force_reload && self.folders.contains_key(&canon) {
+                continue;
+            }
+            for entry in loaded.sidecar.photos.values() {
+                for tag in &entry.tags {
+                    if let Some(ck) = canonical_tag_key(tag) {
+                        self.preferred_names
+                            .entry(ck.clone())
+                            .or_insert_with(|| tag.clone());
+                        *self.registry_counts.entry(ck).or_insert(0) += 1;
+                    }
+                }
+            }
+            self.folders.insert(canon, loaded);
+            loaded_any = true;
+        }
+        if loaded_any || force_reload {
+            if loaded_any {
+                self.registry_dirty = true;
             }
             self.bump_user_generation();
         }

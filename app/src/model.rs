@@ -451,6 +451,10 @@ pub struct AppConfig {
     // Disabled by default so normal browsing stays available with adaptive throttling and manual Pause Caching.
     #[serde(default)]
     pub finish_prep_before_browsing: bool,
+    // Configurable startup grace period (seconds, default 3.0s) after the first usable UI frame
+    // before background thumbnail caching begins so window painting, clicks, and browsing stay instant.
+    #[serde(default = "default_startup_grace_secs")]
+    pub startup_grace_period_secs: f32,
 }
 
 fn default_true() -> bool {
@@ -489,6 +493,10 @@ pub fn default_filmstrip_height() -> f32 {
     96.0
 }
 
+pub fn default_startup_grace_secs() -> f32 {
+    3.0
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -523,11 +531,22 @@ impl Default for AppConfig {
             search_folder_visibility: SearchFolderVisibility::default(),
             filmstrip_height: default_filmstrip_height(),
             finish_prep_before_browsing: false,
+            startup_grace_period_secs: default_startup_grace_secs(),
         }
     }
 }
 
 impl AppConfig {
+    /// Returns the sanitized startup grace period before background thumbnail caching begins.
+    pub fn startup_grace_duration(&self) -> std::time::Duration {
+        let secs = if self.startup_grace_period_secs.is_finite() {
+            self.startup_grace_period_secs.clamp(0.0, 15.0)
+        } else {
+            default_startup_grace_secs()
+        };
+        std::time::Duration::from_secs_f32(secs)
+    }
+
     /// Returns sanitized `(optional_position, inner_size, maximized)` for viewport startup,
     /// filtering out minimized/sentinel Windows coordinates (like `-32000`).
     pub fn sanitized_window_geometry(&self) -> (Option<[f32; 2]>, [f32; 2], bool) {

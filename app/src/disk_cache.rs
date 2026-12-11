@@ -104,26 +104,171 @@ pub struct DiskCacheEntry {
     pub people_scanned: bool,
 }
 
+/// Layout version 1 = legacy flat `thumbs/<hash>.jpg` & `previews/<hash>.jpg`.
+pub const CACHE_LAYOUT_VERSION_FLAT: u32 = 1;
+/// Layout version 2 = hash-sharded `thumbs/<xx>/<hash>.jpg` & `previews/<xx>/<hash>.jpg`.
+pub const CACHE_LAYOUT_VERSION_SHARDED: u32 = 2;
+pub const LAYOUT_STATE_FILENAME: &str = "layout-state.json";
+
+/// Resumable state of the non-destructive flat -> hash-sharded cache layout migration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CacheLayoutMigrationState {
+    #[default]
+    NotStarted,
+    InProgress,
+    Complete,
+    Interrupted,
+}
+
+impl CacheLayoutMigrationState {
+    pub fn label(self) -> &'static str {
+        match self {
+            CacheLayoutMigrationState::NotStarted => "Not started",
+            CacheLayoutMigrationState::InProgress => "In progress",
+            CacheLayoutMigrationState::Complete => "Complete",
+            CacheLayoutMigrationState::Interrupted => "Previously interrupted",
+        }
+    }
+}
+
+/// Small, crash-safe checkpoint file (`cache/layout-state.json`) persisted atomically so
+/// cache reorganization can checkpoint progress without rewriting the multi-megabyte
+/// `library-index.json` every batch, and cleanly detect interrupted migrations on next launch.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CacheLayoutStateFile {
+    #[serde(default = "default_layout_state_file_version")]
+    pub version: u32,
+    #[serde(default = "default_layout_version")]
+    pub layout_version: u32,
+    #[serde(default)]
+    pub migration_state: CacheLayoutMigrationState,
+    #[serde(default)]
+    pub total_files: usize,
+    #[serde(default)]
+    pub processed_files: usize,
+    #[serde(default)]
+    pub moved_files: usize,
+    #[serde(default)]
+    pub duplicates_resolved: usize,
+    #[serde(default)]
+    pub corrupt_removed: usize,
+    #[serde(default)]
+    pub failed_files: usize,
+    #[serde(default)]
+    pub remaining_files: usize,
+}
+
+fn default_layout_state_file_version() -> u32 {
+    1
+}
+
+/// Live snapshot of cache layout & flat -> sharded reorganization status for UI banners,
+/// Cache Maintenance dialogs, and automated tests.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CacheMigrationStatus {
+    pub layout_version: u32,
+    pub state: CacheLayoutMigrationState,
+    pub total_files: usize,
+    pub processed_files: usize,
+    pub moved_files: usize,
+    pub duplicates_resolved: usize,
+    pub corrupt_removed: usize,
+    pub failed_files: usize,
+    pub remaining_files: usize,
+    pub deferred_by_user: bool,
+    pub last_error: Option<String>,
+}
+
+impl Default for CacheMigrationStatus {
+    fn default() -> Self {
+        Self {
+            layout_version: CACHE_LAYOUT_VERSION_SHARDED,
+            state: CacheLayoutMigrationState::Complete,
+            total_files: 0,
+            processed_files: 0,
+            moved_files: 0,
+            duplicates_resolved: 0,
+            corrupt_removed: 0,
+            failed_files: 0,
+            remaining_files: 0,
+            deferred_by_user: false,
+            last_error: None,
+        }
+    }
+}
+
+impl CacheMigrationStatus {
+    /// Determinate completion percentage (`0..=100`), clamped strictly below 100% until all
+    /// legacy flat files have been migrated and state reaches `Complete`.
+    pub fn percent(&self) -> u8 {
+        if self.state == CacheLayoutMigrationState::Complete && self.remaining_files == 0 {
+            return 100;
+        }
+        let denom = self
+            .total_files
+            .max(self.processed_files.saturating_add(self.remaining_files));
+        if denom == 0 {
+            return 0;
+        }
+        let pct = ((self.processed_files as f64 / denom as f64) * 100.0).floor() as u8;
+        if self.remaining_files > 0 {
+            pct.min(99)
+        } else {
+            pct.min(100)
+        }
+    }
+
+    pub fn needs_migration(&self) -> bool {
+        self.remaining_files > 0 && self.state != CacheLayoutMigrationState::Complete
+    }
+
+    fn to_state_file(&self) -> CacheLayoutStateFile {
+        CacheLayoutStateFile {
+            version: default_layout_state_file_version(),
+            layout_version: self.layout_version,
+            migration_state: self.state,
+            total_files: self.total_files,
+            processed_files: self.processed_files,
+            moved_files: self.moved_files,
+            duplicates_resolved: self.duplicates_resolved,
+            corrupt_removed: self.corrupt_removed,
+            failed_files: self.failed_files,
+            remaining_files: self.remaining_files,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiskCacheIndex {
     #[serde(default = "default_index_version")]
     pub version: u32,
+    #[serde(default = "default_layout_version")]
+    pub layout_version: u32,
+    #[serde(default)]
+    pub layout_migration_state: CacheLayoutMigrationState,
     #[serde(default)]
     pub entries: HashMap<String, DiskCacheEntry>,
 }
 
-pub const CURRENT_CACHE_INDEX_VERSION: u32 = 4;
-/// v3 caches already have oriented thumbnails; migrate v3 -> v4 in place without deleting thumbnails.
+pub const CURRENT_CACHE_INDEX_VERSION: u32 = 5;
+/// v3/v4 caches already have oriented thumbnails; migrate v3/v4 -> v5 in place without deleting thumbnails.
 const MIN_MIGRATABLE_CACHE_INDEX_VERSION: u32 = 3;
 
 fn default_index_version() -> u32 {
     CURRENT_CACHE_INDEX_VERSION
 }
 
+fn default_layout_version() -> u32 {
+    CACHE_LAYOUT_VERSION_SHARDED
+}
+
 impl Default for DiskCacheIndex {
     fn default() -> Self {
         Self {
             version: default_index_version(),
+            layout_version: default_layout_version(),
+            layout_migration_state: CacheLayoutMigrationState::Complete,
             entries: HashMap::new(),
         }
     }
@@ -239,6 +384,192 @@ fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
     hash
 }
 
+/// Derives the 2-character lowercase hexadecimal shard directory (`00`..`ff`, max 256 directories)
+/// strictly from the first two hex characters of the existing cache hash.
+pub fn shard_prefix_for_hash(hash: &str) -> String {
+    let bytes = hash.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_hexdigit() && bytes[1].is_ascii_hexdigit() {
+        let mut s = String::with_capacity(2);
+        s.push((bytes[0] as char).to_ascii_lowercase());
+        s.push((bytes[1] as char).to_ascii_lowercase());
+        s
+    } else {
+        "00".to_string()
+    }
+}
+
+/// Returns true iff `name` is a valid 2-character hexadecimal shard directory (`00`..`ff`).
+pub fn is_valid_shard_dir_name(name: &str) -> bool {
+    name.len() == 2 && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub fn tier_subdir(tier: ImageTier) -> Option<&'static str> {
+    match tier {
+        ImageTier::Thumbnail => Some("thumbs"),
+        ImageTier::Preview => Some("previews"),
+        ImageTier::Original => None,
+    }
+}
+
+/// Relative index path for the hash-sharded cache layout: `<subdir>/<xx>/<hash>.jpg`.
+pub fn sharded_rel_path(subdir: &str, hash: &str) -> String {
+    format!("{}/{}/{}.jpg", subdir, shard_prefix_for_hash(hash), hash)
+}
+
+/// Relative index path for the legacy flat cache layout: `<subdir>/<hash>.jpg`.
+#[allow(dead_code)]
+pub fn legacy_flat_rel_path(subdir: &str, hash: &str) -> String {
+    format!("{}/{}.jpg", subdir, hash)
+}
+
+/// Absolute disk path for the hash-sharded layout: `<cache_dir>/<subdir>/<xx>/<hash>.jpg`.
+pub fn sharded_artifact_path(cache_dir: &Path, subdir: &str, hash: &str) -> PathBuf {
+    cache_dir
+        .join(subdir)
+        .join(shard_prefix_for_hash(hash))
+        .join(format!("{}.jpg", hash))
+}
+
+/// Absolute disk path for the legacy flat layout: `<cache_dir>/<subdir>/<hash>.jpg`.
+pub fn legacy_flat_artifact_path(cache_dir: &Path, subdir: &str, hash: &str) -> PathBuf {
+    cache_dir.join(subdir).join(format!("{}.jpg", hash))
+}
+
+/// Dual-layout cache lookup: checks the hash-sharded path first, then falls back to the legacy
+/// flat path so existing flat caches remain 100% usable before and during migration.
+pub fn resolve_existing_artifact_path(
+    cache_dir: &Path,
+    subdir: &str,
+    hash: &str,
+) -> Option<PathBuf> {
+    let sharded = sharded_artifact_path(cache_dir, subdir, hash);
+    if sharded.is_file() {
+        return Some(sharded);
+    }
+    let flat = legacy_flat_artifact_path(cache_dir, subdir, hash);
+    if flat.is_file() {
+        return Some(flat);
+    }
+    None
+}
+
+/// Lightweight validation for cached JPEG artifacts (non-empty file with valid JPEG SOI header
+/// `0xFF 0xD8`), avoiding full pixel decode overhead during large-cache reorganization while
+/// reliably catching 0-byte or corrupt files.
+pub fn is_valid_jpeg_cache_file(path: &Path) -> bool {
+    let Ok(mut f) = fs::File::open(path) else {
+        return false;
+    };
+    let Ok(meta) = f.metadata() else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() < 4 {
+        return false;
+    }
+    use std::io::Read;
+    let mut header = [0u8; 2];
+    if f.read_exact(&mut header).is_err() {
+        return false;
+    }
+    header == [0xFF, 0xD8]
+}
+
+pub fn read_layout_state_file(cache_dir: &Path) -> Option<CacheLayoutStateFile> {
+    let path = cache_dir.join(LAYOUT_STATE_FILENAME);
+    let raw = fs::read_to_string(&path).ok()?;
+    serde_json::from_str::<CacheLayoutStateFile>(&raw).ok()
+}
+
+pub fn write_layout_state_file_atomic(
+    cache_dir: &Path,
+    state: &CacheLayoutStateFile,
+) -> std::io::Result<()> {
+    fs::create_dir_all(cache_dir)?;
+    let target = cache_dir.join(LAYOUT_STATE_FILENAME);
+    let tmp = cache_dir.join(format!("{}.tmp.{}", LAYOUT_STATE_FILENAME, std::process::id()));
+    let json = serde_json::to_string_pretty(state)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+    fs::write(&tmp, json)?;
+    if target.exists() {
+        let _ = fs::remove_file(&target);
+    }
+    match fs::rename(&tmp, &target) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
+}
+
+/// Determines the startup layout migration state from the on-disk checkpoint (if any) and the
+/// actual count of remaining legacy flat `.jpg` files found in `thumbs/` and `previews/`.
+fn resolve_initial_migration_status(
+    cache_dir: &Path,
+    legacy_flat_count: usize,
+) -> CacheMigrationStatus {
+    let saved = read_layout_state_file(cache_dir);
+    if legacy_flat_count == 0 {
+        let (moved, dups, corrupt) = saved
+            .as_ref()
+            .map(|s| (s.moved_files, s.duplicates_resolved, s.corrupt_removed))
+            .unwrap_or((0, 0, 0));
+        let processed = saved.as_ref().map(|s| s.processed_files).unwrap_or(0);
+        let total = saved.as_ref().map(|s| s.total_files).unwrap_or(processed);
+        return CacheMigrationStatus {
+            layout_version: CACHE_LAYOUT_VERSION_SHARDED,
+            state: CacheLayoutMigrationState::Complete,
+            total_files: total,
+            processed_files: processed,
+            moved_files: moved,
+            duplicates_resolved: dups,
+            corrupt_removed: corrupt,
+            failed_files: 0,
+            remaining_files: 0,
+            deferred_by_user: false,
+            last_error: None,
+        };
+    }
+
+    if let Some(prev) = saved {
+        if matches!(
+            prev.migration_state,
+            CacheLayoutMigrationState::InProgress | CacheLayoutMigrationState::Interrupted
+        ) {
+            let total = prev
+                .total_files
+                .max(prev.processed_files.saturating_add(legacy_flat_count));
+            return CacheMigrationStatus {
+                layout_version: CACHE_LAYOUT_VERSION_FLAT,
+                state: CacheLayoutMigrationState::Interrupted,
+                total_files: total,
+                processed_files: prev.processed_files,
+                moved_files: prev.moved_files,
+                duplicates_resolved: prev.duplicates_resolved,
+                corrupt_removed: prev.corrupt_removed,
+                failed_files: 0,
+                remaining_files: legacy_flat_count,
+                deferred_by_user: false,
+                last_error: None,
+            };
+        }
+    }
+
+    CacheMigrationStatus {
+        layout_version: CACHE_LAYOUT_VERSION_FLAT,
+        state: CacheLayoutMigrationState::NotStarted,
+        total_files: legacy_flat_count,
+        processed_files: 0,
+        moved_files: 0,
+        duplicates_resolved: 0,
+        corrupt_removed: 0,
+        failed_files: 0,
+        remaining_files: legacy_flat_count,
+        deferred_by_user: false,
+        last_error: None,
+    }
+}
+
 /// Thread-safe persistent disk cache storing thumbnails and medium-resolution previews
 /// strictly separated from original photo sources.
 pub struct DiskCache {
@@ -256,10 +587,20 @@ pub struct DiskCache {
     dirty_writes: AtomicUsize,
     last_index_flush: Mutex<Instant>,
     pause_index_flushes: AtomicBool,
+    /// True once `library-index.json` and `thumbs/`/`previews/` startup scan have finished.
+    /// When `false` (async deferred startup in progress), `flush_index()` is a no-op so closing
+    /// the app mid-startup can NEVER overwrite the on-disk index with incomplete data.
+    initialized: Arc<AtomicBool>,
+    init_cancel: Arc<AtomicBool>,
+    init_duration_us: Arc<AtomicU64>,
+    /// Live flat -> hash-sharded reorganization status & cooperative cancellation/running flags.
+    migration_status: Mutex<CacheMigrationStatus>,
+    migration_cancel: Arc<AtomicBool>,
+    migration_running: Arc<AtomicBool>,
     /// Persistent on-disk byte total of PicCraft-owned files inside `cache_dir`
-    /// (`thumbs/*.jpg`, `previews/*.jpg`, and `library-index.json`), maintained incrementally
-    /// on writes/removals/clears without scanning the directory every UI frame.
-    /// Completely separate from in-memory / GPU texture memory.
+    /// (`thumbs/*.jpg`, `thumbs/<xx>/*.jpg`, `previews/*.jpg`, `previews/<xx>/*.jpg`,
+    /// and `library-index.json`), maintained incrementally on writes/removals/clears without
+    /// scanning the directory every UI frame. Completely separate from in-memory / GPU texture memory.
     disk_bytes: AtomicU64,
     pub disk_hits: AtomicUsize,
     pub source_decodes: AtomicUsize,
@@ -273,16 +614,22 @@ impl DiskCache {
     }
 
     pub fn new_with_metrics(config: CacheConfig, contention: Arc<ContentionMetrics>) -> Self {
+        let t0 = Instant::now();
         let index = config
             .cache_dir
             .as_deref()
             .map(load_or_reset_disk_index)
             .unwrap_or_default();
-        let (initial_bytes, thumb_hashes, preview_hashes) = config
+        let (initial_bytes, thumb_hashes, preview_hashes, legacy_flat_count) = config
             .cache_dir
             .as_deref()
-            .map(scan_owned_disk_cache)
-            .unwrap_or_else(|| (0, HashSet::new(), HashSet::new()));
+            .map(|d| scan_owned_disk_cache_cancellable(d, None))
+            .unwrap_or_else(|| (0, HashSet::new(), HashSet::new(), 0));
+        let initial_migration = config
+            .cache_dir
+            .as_deref()
+            .map(|d| resolve_initial_migration_status(d, legacy_flat_count))
+            .unwrap_or_default();
 
         Self {
             config: Mutex::new(config),
@@ -293,12 +640,535 @@ impl DiskCache {
             dirty_writes: AtomicUsize::new(0),
             last_index_flush: Mutex::new(Instant::now()),
             pause_index_flushes: AtomicBool::new(false),
+            initialized: Arc::new(AtomicBool::new(true)),
+            init_cancel: Arc::new(AtomicBool::new(false)),
+            init_duration_us: Arc::new(AtomicU64::new(t0.elapsed().as_micros() as u64)),
+            migration_status: Mutex::new(initial_migration),
+            migration_cancel: Arc::new(AtomicBool::new(false)),
+            migration_running: Arc::new(AtomicBool::new(false)),
             disk_bytes: AtomicU64::new(initial_bytes),
             disk_hits: AtomicUsize::new(0),
             source_decodes: AtomicUsize::new(0),
             original_tier_loads: AtomicUsize::new(0),
             contention,
         }
+    }
+
+    /// Creates a `DiskCache` handle in <1 ms on the UI thread WITHOUT synchronously parsing
+    /// `library-index.json` or walking `thumbs/` on disk. Call `run_deferred_init()` from a
+    /// background thread after the first UI frame paints so window startup never blocks.
+    pub fn new_deferred(config: CacheConfig, contention: Arc<ContentionMetrics>) -> Self {
+        let immediately_ready = config.cache_dir.is_none();
+        Self {
+            config: Mutex::new(config),
+            index: RwLock::new(DiskCacheIndex::default()),
+            cached_thumb_hashes: Mutex::new(HashSet::new()),
+            cached_preview_hashes: Mutex::new(HashSet::new()),
+            picasa_folder_cache: Mutex::new(HashMap::new()),
+            dirty_writes: AtomicUsize::new(0),
+            last_index_flush: Mutex::new(Instant::now()),
+            pause_index_flushes: AtomicBool::new(false),
+            initialized: Arc::new(AtomicBool::new(immediately_ready)),
+            init_cancel: Arc::new(AtomicBool::new(false)),
+            init_duration_us: Arc::new(AtomicU64::new(0)),
+            migration_status: Mutex::new(CacheMigrationStatus::default()),
+            migration_cancel: Arc::new(AtomicBool::new(false)),
+            migration_running: Arc::new(AtomicBool::new(false)),
+            disk_bytes: AtomicU64::new(0),
+            disk_hits: AtomicUsize::new(0),
+            source_decodes: AtomicUsize::new(0),
+            original_tier_loads: AtomicUsize::new(0),
+            contention,
+        }
+    }
+
+    /// Returns true once persistent cache index and file hashes have finished loading.
+    pub fn is_initialized(&self) -> bool {
+        self.initialized.load(Ordering::Acquire)
+    }
+
+    /// Returns the measured duration of persistent cache initialization in milliseconds once complete.
+    pub fn init_duration_ms(&self) -> Option<f64> {
+        if self.is_initialized() {
+            Some(self.init_duration_us.load(Ordering::Relaxed) as f64 / 1000.0)
+        } else {
+            None
+        }
+    }
+
+    /// Signals any in-progress background cache initialization to abort cleanly on shutdown.
+    pub fn cancel_init(&self) {
+        self.init_cancel.store(true, Ordering::Release);
+    }
+
+    /// Performs persistent disk-cache initialization off the UI thread (`library-index.json` load
+    /// + owned cache file scan), merging cleanly with any visible thumbnails already decoded
+    /// while startup was running. Returns `true` if initialization completed (false if cancelled).
+    pub fn run_deferred_init(&self) -> bool {
+        if self.is_initialized() {
+            return true;
+        }
+        let Some(root) = self.cache_dir() else {
+            self.initialized.store(true, Ordering::Release);
+            return true;
+        };
+        if self.init_cancel.load(Ordering::Acquire) {
+            return false;
+        }
+        let t0 = Instant::now();
+        let loaded_index = load_or_reset_disk_index(&root);
+        if self.init_cancel.load(Ordering::Acquire) {
+            return false;
+        }
+        let (scanned_bytes, thumb_hashes, preview_hashes, legacy_flat_count) =
+            scan_owned_disk_cache_cancellable(&root, Some(&self.init_cancel));
+        if self.init_cancel.load(Ordering::Acquire) {
+            return false;
+        }
+        let initial_migration = resolve_initial_migration_status(&root, legacy_flat_count);
+
+        if let Ok(mut idx) = self.index.write() {
+            // Merge loaded entries while preserving any fresher entries written by fast-lane visible loads.
+            for (k, v) in loaded_index.entries {
+                idx.entries.entry(k).or_insert(v);
+            }
+            idx.version = loaded_index.version;
+            idx.layout_version = initial_migration.layout_version;
+            idx.layout_migration_state = initial_migration.state;
+        }
+        if let Ok(mut ms) = self.migration_status.lock() {
+            *ms = initial_migration;
+        }
+        if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
+            hashes.extend(thumb_hashes);
+        }
+        if let Ok(mut hashes) = self.cached_preview_hashes.lock() {
+            hashes.extend(preview_hashes);
+        }
+        self.disk_bytes.store(scanned_bytes, Ordering::Relaxed);
+        self.init_duration_us
+            .store(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
+        self.initialized.store(true, Ordering::Release);
+        true
+    }
+
+    pub fn migration_status(&self) -> CacheMigrationStatus {
+        self.migration_status
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn is_migration_running(&self) -> bool {
+        self.migration_running.load(Ordering::Acquire)
+    }
+
+    /// Cooperatively cancels or defers an active cache reorganization without blocking the UI.
+    /// Leaves any remaining legacy flat files intact so the next run resumes seamlessly.
+    pub fn cancel_or_defer_migration(&self, deferred_by_user: bool) {
+        self.migration_cancel.store(true, Ordering::Release);
+        if let Ok(mut ms) = self.migration_status.lock() {
+            if deferred_by_user {
+                ms.deferred_by_user = true;
+            }
+            if ms.remaining_files > 0 && ms.state != CacheLayoutMigrationState::Complete {
+                ms.state = CacheLayoutMigrationState::Interrupted;
+                if let Some(root) = self.cache_dir() {
+                    let _ = write_layout_state_file_atomic(&root, &ms.to_state_file());
+                }
+            }
+        }
+    }
+
+    /// Waits briefly for a cancelled migration worker to exit cleanly during shutdown or Rebuild Cache.
+    pub fn wait_for_migration_stop(&self, timeout: Duration) {
+        self.migration_cancel.store(true, Ordering::Release);
+        let deadline = Instant::now() + timeout;
+        while self.migration_running.load(Ordering::Acquire) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Executes the non-destructive, resumable, crash-safe flat -> hash-sharded migration.
+    ///
+    /// - Moves `thumbs/<hash>.jpg` -> `thumbs/<xx>/<hash>.jpg` and `previews/<hash>.jpg` -> `previews/<xx>/<hash>.jpg`
+    ///   strictly using the first two hex characters of the existing cache hash.
+    /// - Never overwrites a valid sharded destination file; deduplicates valid duplicates cleanly,
+    ///   replaces corrupt destination files atomically, removes corrupt flat files safely, and
+    ///   leaves source files intact if a filesystem move fails.
+    /// - Yields cooperatively whenever `yield_flag` is set (user interaction / visible thumbnails)
+    ///   and checkpoints progress to `layout-state.json` so interruption or crash resumes cleanly.
+    pub fn run_layout_migration(
+        &self,
+        cancel: &AtomicBool,
+        yield_flag: Option<&AtomicBool>,
+        throttle_between_batches: bool,
+        on_progress: Option<&dyn Fn(&CacheMigrationStatus)>,
+    ) -> CacheMigrationStatus {
+        let Some(root) = self.cache_dir() else {
+            return CacheMigrationStatus::default();
+        };
+        if self
+            .migration_running
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return self.migration_status();
+        }
+        self.migration_cancel.store(false, Ordering::Release);
+
+        // Guard ensuring `migration_running` always resets even on early return.
+        struct RunningGuard<'a>(&'a AtomicBool);
+        impl Drop for RunningGuard<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::Release);
+            }
+        }
+        let _guard = RunningGuard(&self.migration_running);
+
+        // 1. Collect remaining legacy flat `.jpg` files in `thumbs/` and `previews/` (top-level only).
+        let mut flat_items: Vec<(&'static str, String, PathBuf)> = Vec::new();
+        for subdir in ["thumbs", "previews"] {
+            if cancel.load(Ordering::Acquire) || self.migration_cancel.load(Ordering::Acquire) {
+                break;
+            }
+            let dir_path = root.join(subdir);
+            let Ok(entries) = fs::read_dir(&dir_path) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                if cancel.load(Ordering::Acquire) || self.migration_cancel.load(Ordering::Acquire) {
+                    break;
+                }
+                let path = entry.path();
+                let Ok(ft) = entry.file_type() else {
+                    continue;
+                };
+                if !ft.is_file() {
+                    continue;
+                }
+                let is_jpg = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|ext| ext.eq_ignore_ascii_case("jpg"))
+                    .unwrap_or(false);
+                if !is_jpg {
+                    continue;
+                }
+                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                    if !stem.is_empty() {
+                        flat_items.push((subdir, stem.to_string(), path));
+                    }
+                }
+            }
+        }
+
+        let mut status = self.migration_status();
+        status.deferred_by_user = false;
+        status.last_error = None;
+        status.failed_files = 0;
+
+        if cancel.load(Ordering::Acquire) || self.migration_cancel.load(Ordering::Acquire) {
+            status.remaining_files = flat_items.len();
+            if status.remaining_files > 0 {
+                status.state = CacheLayoutMigrationState::Interrupted;
+                status.layout_version = CACHE_LAYOUT_VERSION_FLAT;
+            }
+            let _ = write_layout_state_file_atomic(&root, &status.to_state_file());
+            if let Ok(mut ms) = self.migration_status.lock() {
+                *ms = status.clone();
+            }
+            return status;
+        }
+
+        if flat_items.is_empty() {
+            status.state = CacheLayoutMigrationState::Complete;
+            status.layout_version = CACHE_LAYOUT_VERSION_SHARDED;
+            status.remaining_files = 0;
+            let updated_index = self.normalize_index_paths_to_sharded(&root);
+            let _ = write_layout_state_file_atomic(&root, &status.to_state_file());
+            if let Ok(mut ms) = self.migration_status.lock() {
+                *ms = status.clone();
+            }
+            if updated_index {
+                self.flush_index();
+            }
+            if let Some(cb) = on_progress {
+                cb(&status);
+            }
+            return status;
+        }
+
+        // Preserve cumulative progress across interrupted/resumed runs.
+        status.state = CacheLayoutMigrationState::InProgress;
+        status.layout_version = CACHE_LAYOUT_VERSION_FLAT;
+        status.remaining_files = flat_items.len();
+        status.total_files = status
+            .total_files
+            .max(status.processed_files.saturating_add(flat_items.len()));
+        let _ = write_layout_state_file_atomic(&root, &status.to_state_file());
+        if let Ok(mut ms) = self.migration_status.lock() {
+            *ms = status.clone();
+        }
+        if let Some(cb) = on_progress {
+            cb(&status);
+        }
+
+        let mut created_shard_dirs: HashSet<(&'static str, String)> = HashSet::with_capacity(512);
+        let mut pending_index_updates: Vec<(String, String)> = Vec::with_capacity(128);
+        let mut cancelled_mid_run = false;
+
+        for (i, (subdir, hash, src_path)) in flat_items.iter().enumerate() {
+            if cancel.load(Ordering::Acquire) || self.migration_cancel.load(Ordering::Acquire) {
+                cancelled_mid_run = true;
+                break;
+            }
+            // Yield cooperatively whenever user interaction or visible thumbnail loads are active.
+            if let Some(yf) = yield_flag {
+                while yf.load(Ordering::Acquire) {
+                    if cancel.load(Ordering::Acquire)
+                        || self.migration_cancel.load(Ordering::Acquire)
+                    {
+                        cancelled_mid_run = true;
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                if cancelled_mid_run {
+                    break;
+                }
+            }
+
+            let shard = shard_prefix_for_hash(hash);
+            let dest_dir = root.join(subdir).join(&shard);
+            if !created_shard_dirs.contains(&(*subdir, shard.clone())) {
+                if let Err(e) = fs::create_dir_all(&dest_dir) {
+                    status.failed_files += 1;
+                    status.last_error = Some(format!(
+                        "Could not create shard directory {}: {}",
+                        dest_dir.display(),
+                        e
+                    ));
+                    continue;
+                }
+                created_shard_dirs.insert((*subdir, shard.clone()));
+            }
+            let dest_path = dest_dir.join(format!("{}.jpg", hash));
+            let new_rel = sharded_rel_path(subdir, hash);
+
+            if !src_path.is_file() {
+                // Already moved or removed concurrently.
+                status.remaining_files = status.remaining_files.saturating_sub(1);
+                continue;
+            }
+
+            let src_len = fs::metadata(src_path).map(|m| m.len()).unwrap_or(0);
+            let src_valid = is_valid_jpeg_cache_file(src_path);
+
+            if dest_path.is_file() {
+                let dest_valid = is_valid_jpeg_cache_file(&dest_path);
+                if dest_valid {
+                    // Deterministic rule: never overwrite a valid sharded destination file;
+                    // safely remove the redundant legacy flat duplicate.
+                    if fs::remove_file(src_path).is_ok() {
+                        self.apply_disk_byte_delta(src_len, 0);
+                        status.duplicates_resolved += 1;
+                        status.processed_files += 1;
+                        status.remaining_files = status.remaining_files.saturating_sub(1);
+                        pending_index_updates.push((hash.clone(), new_rel));
+                    } else {
+                        status.failed_files += 1;
+                    }
+                } else if src_valid {
+                    // Destination is corrupt/0-byte while source is valid: safely swap without
+                    // risking loss of source if rename fails.
+                    let dest_len = fs::metadata(&dest_path).map(|m| m.len()).unwrap_or(0);
+                    let corrupt_bak = dest_path.with_extension("jpg.corrupt.tmp");
+                    let _ = fs::remove_file(&corrupt_bak);
+                    if fs::rename(&dest_path, &corrupt_bak).is_ok() {
+                        match fs::rename(src_path, &dest_path) {
+                            Ok(()) => {
+                                let _ = fs::remove_file(&corrupt_bak);
+                                self.apply_disk_byte_delta(dest_len, 0);
+                                status.moved_files += 1;
+                                status.processed_files += 1;
+                                status.remaining_files = status.remaining_files.saturating_sub(1);
+                                pending_index_updates.push((hash.clone(), new_rel));
+                            }
+                            Err(e) => {
+                                // Restore backup and leave source intact.
+                                let _ = fs::rename(&corrupt_bak, &dest_path);
+                                status.failed_files += 1;
+                                status.last_error = Some(format!(
+                                    "Could not replace corrupt cache file {}: {}",
+                                    dest_path.display(),
+                                    e
+                                ));
+                            }
+                        }
+                    } else {
+                        status.failed_files += 1;
+                    }
+                } else {
+                    // Both source and destination are corrupt/0-byte: remove both so PicCraft
+                    // regenerates a clean sharded artifact on demand.
+                    let dest_len = fs::metadata(&dest_path).map(|m| m.len()).unwrap_or(0);
+                    let mut removed_any = false;
+                    if fs::remove_file(src_path).is_ok() {
+                        self.apply_disk_byte_delta(src_len, 0);
+                        removed_any = true;
+                    }
+                    if fs::remove_file(&dest_path).is_ok() {
+                        self.apply_disk_byte_delta(dest_len, 0);
+                    }
+                    if removed_any {
+                        self.remove_hash_from_memory(subdir, hash);
+                        status.corrupt_removed += 1;
+                        status.processed_files += 1;
+                        status.remaining_files = status.remaining_files.saturating_sub(1);
+                    } else {
+                        status.failed_files += 1;
+                    }
+                }
+            } else if !src_valid {
+                // Corrupt or 0-byte legacy flat file: remove safely rather than migrating garbage.
+                if fs::remove_file(src_path).is_ok() {
+                    self.apply_disk_byte_delta(src_len, 0);
+                    self.remove_hash_from_memory(subdir, hash);
+                    status.corrupt_removed += 1;
+                    status.processed_files += 1;
+                    status.remaining_files = status.remaining_files.saturating_sub(1);
+                } else {
+                    status.failed_files += 1;
+                }
+            } else {
+                // Fast, same-volume atomic rename; leaves source completely intact on error.
+                match fs::rename(src_path, &dest_path) {
+                    Ok(()) => {
+                        status.moved_files += 1;
+                        status.processed_files += 1;
+                        status.remaining_files = status.remaining_files.saturating_sub(1);
+                        pending_index_updates.push((hash.clone(), new_rel));
+                    }
+                    Err(e) => {
+                        status.failed_files += 1;
+                        status.last_error = Some(format!(
+                            "Could not move {}: {}",
+                            src_path.display(),
+                            e
+                        ));
+                    }
+                }
+            }
+
+            if pending_index_updates.len() >= 128 {
+                self.apply_index_rel_path_updates(&mut pending_index_updates);
+            }
+            if (i + 1) % 64 == 0 {
+                if let Ok(mut ms) = self.migration_status.lock() {
+                    *ms = status.clone();
+                }
+                if let Some(cb) = on_progress {
+                    cb(&status);
+                }
+                if throttle_between_batches {
+                    std::thread::sleep(Duration::from_millis(1));
+                } else {
+                    std::thread::yield_now();
+                }
+            }
+            if (i + 1) % 500 == 0 {
+                let _ = write_layout_state_file_atomic(&root, &status.to_state_file());
+            }
+        }
+
+        let mut index_dirty = !pending_index_updates.is_empty();
+        self.apply_index_rel_path_updates(&mut pending_index_updates);
+
+        if cancelled_mid_run || status.remaining_files > 0 || status.failed_files > 0 {
+            status.state = CacheLayoutMigrationState::Interrupted;
+            status.layout_version = CACHE_LAYOUT_VERSION_FLAT;
+            if let Ok(mut idx) = self.index.write() {
+                idx.layout_version = CACHE_LAYOUT_VERSION_FLAT;
+                idx.layout_migration_state = CacheLayoutMigrationState::Interrupted;
+            }
+        } else {
+            status.state = CacheLayoutMigrationState::Complete;
+            status.layout_version = CACHE_LAYOUT_VERSION_SHARDED;
+            status.remaining_files = 0;
+            if self.normalize_index_paths_to_sharded(&root) {
+                index_dirty = true;
+            }
+        }
+
+        let _ = write_layout_state_file_atomic(&root, &status.to_state_file());
+        if let Ok(mut ms) = self.migration_status.lock() {
+            let deferred = ms.deferred_by_user;
+            *ms = status.clone();
+            ms.deferred_by_user = deferred;
+        }
+        if index_dirty && self.is_initialized() {
+            self.flush_index();
+        }
+        if let Some(cb) = on_progress {
+            cb(&status);
+        }
+        status
+    }
+
+    fn remove_hash_from_memory(&self, subdir: &str, hash: &str) {
+        if subdir == "thumbs" {
+            if let Ok(mut h) = self.cached_thumb_hashes.lock() {
+                h.remove(hash);
+            }
+        } else if subdir == "previews" {
+            if let Ok(mut h) = self.cached_preview_hashes.lock() {
+                h.remove(hash);
+            }
+        }
+    }
+
+    fn apply_index_rel_path_updates(&self, updates: &mut Vec<(String, String)>) {
+        if updates.is_empty() {
+            return;
+        }
+        if let Ok(mut idx) = self.index.write() {
+            for (hash, new_rel) in updates.drain(..) {
+                if let Some(entry) = idx.entries.get_mut(&hash) {
+                    entry.rel_path = new_rel;
+                }
+            }
+        } else {
+            updates.clear();
+        }
+    }
+
+    fn normalize_index_paths_to_sharded(&self, root: &Path) -> bool {
+        let mut changed = false;
+        if let Ok(mut idx) = self.index.write() {
+            if idx.layout_version != CACHE_LAYOUT_VERSION_SHARDED
+                || idx.layout_migration_state != CacheLayoutMigrationState::Complete
+            {
+                idx.layout_version = CACHE_LAYOUT_VERSION_SHARDED;
+                idx.layout_migration_state = CacheLayoutMigrationState::Complete;
+                changed = true;
+            }
+            for (hash, entry) in idx.entries.iter_mut() {
+                let subdir = if entry.tier == "preview" {
+                    "previews"
+                } else {
+                    "thumbs"
+                };
+                let expected = sharded_rel_path(subdir, hash);
+                if entry.rel_path != expected
+                    && sharded_artifact_path(root, subdir, hash).is_file()
+                {
+                    entry.rel_path = expected;
+                    changed = true;
+                }
+            }
+        }
+        changed
     }
 
     /// Defers periodic background `library-index.json` serialization/writes during active UI interaction.
@@ -700,7 +1570,9 @@ impl DiskCache {
         self.config.lock().ok().and_then(|c| c.cache_dir.clone())
     }
 
-    /// Returns the expected disk path for a cached thumbnail or preview artifact.
+    /// Returns the canonical hash-sharded disk path for writing a thumbnail or preview artifact:
+    /// `<cache_dir>/<thumbs|previews>/<xx>/<hash>.jpg`.
+    #[allow(dead_code)]
     pub fn artifact_path_for(
         &self,
         photo: &PhotoDescriptor,
@@ -709,13 +1581,27 @@ impl DiskCache {
         let cfg = self.config.lock().ok()?.clone();
         let max_edge = cfg.max_edge_for_tier(tier)?;
         let root = cfg.cache_dir?;
+        let subdir = tier_subdir(tier)?;
         let hash = compute_cache_key(photo, tier, max_edge);
-        let subdir = match tier {
-            ImageTier::Thumbnail => "thumbs",
-            ImageTier::Preview => "previews",
-            ImageTier::Original => return None,
-        };
-        Some((hash.clone(), root.join(subdir).join(format!("{}.jpg", hash)), max_edge))
+        let path = sharded_artifact_path(&root, subdir, &hash);
+        Some((hash, path, max_edge))
+    }
+
+    /// Dual-layout lookup for an already-cached artifact on disk (sharded path first,
+    /// legacy flat path fallback).
+    #[allow(dead_code)]
+    pub fn existing_artifact_path_for(
+        &self,
+        photo: &PhotoDescriptor,
+        tier: ImageTier,
+    ) -> Option<(String, PathBuf, u32)> {
+        let cfg = self.config.lock().ok()?.clone();
+        let max_edge = cfg.max_edge_for_tier(tier)?;
+        let root = cfg.cache_dir?;
+        let subdir = tier_subdir(tier)?;
+        let hash = compute_cache_key(photo, tier, max_edge);
+        let path = resolve_existing_artifact_path(&root, subdir, &hash)?;
+        Some((hash, path, max_edge))
     }
 
     /// Fast O(1) in-memory check whether a thumbnail is already known to exist in the
@@ -763,17 +1649,16 @@ impl DiskCache {
         }
     }
 
-    /// Fast non-decoding check whether a valid cached artifact already exists on disk.
+    /// Fast non-decoding check whether a valid cached artifact already exists on disk
+    /// in either the sharded layout or the legacy flat layout.
     pub fn has_cached_artifact(&self, photo: &PhotoDescriptor, tier: ImageTier) -> bool {
         if matches!(photo.source, PhotoSource::Sample { .. }) || tier == ImageTier::Original {
             return false;
         }
-        if tier == ImageTier::Thumbnail && self.is_likely_disk_hit(photo, tier) {
+        if self.is_likely_disk_hit(photo, tier) {
             return true;
         }
-        self.artifact_path_for(photo, tier)
-            .map(|(_, path, _)| path.is_file())
-            .unwrap_or(false)
+        self.existing_artifact_path_for(photo, tier).is_some()
     }
 
     /// Loads a thumbnail, medium preview, or (explicitly requested) original image.
@@ -853,6 +1738,7 @@ impl DiskCache {
         }
 
         // 3. Browsing tiers (Thumbnail / Preview): try persistent disk cache FIRST!
+        //    Dual-layout lookup checks the hash-sharded path first, then falls back to legacy flat.
         let max_edge = cfg.max_edge_for_tier(tier).unwrap_or(DEFAULT_THUMB_MAX_EDGE);
         let cache_lookup = cfg.cache_dir.as_ref().map(|root| {
             let hash = compute_cache_key(photo, tier, max_edge);
@@ -861,11 +1747,13 @@ impl DiskCache {
             } else {
                 "previews"
             };
-            (hash.clone(), root.join(subdir).join(format!("{}.jpg", hash)), max_edge)
+            let sharded_path = sharded_artifact_path(root, subdir, &hash);
+            let existing_path = resolve_existing_artifact_path(root, subdir, &hash);
+            (hash, subdir, sharded_path, existing_path, max_edge)
         });
 
-        if let Some((hash, cache_path, _)) = &cache_lookup {
-            if cache_path.is_file() {
+        if let Some((hash, _subdir, sharded_path, existing_opt, _)) = &cache_lookup {
+            if let Some(cache_path) = existing_opt.as_ref() {
                 if !need_pixels {
                     self.disk_hits.fetch_add(1, Ordering::Relaxed);
                     let (indexed_orig_dims, cached_dims, cached_kw, cached_people) = self
@@ -903,8 +1791,17 @@ impl DiskCache {
                 }
 
                 // Decode the small cached JPEG directly without holding any mutex!
+                // If concurrent migration moved the legacy flat file to `sharded_path` right
+                // between lookup and open, transparently retry `sharded_path` once.
                 let t_thumb = Instant::now();
-                if let Ok(cached_img) = decode_cached_file(cache_path, &cfg) {
+                let decoded_cached = decode_cached_file(cache_path, &cfg).or_else(|err| {
+                    if cache_path != sharded_path && sharded_path.is_file() {
+                        decode_cached_file(sharded_path, &cfg)
+                    } else {
+                        Err(err)
+                    }
+                });
+                if let Ok(cached_img) = decoded_cached {
                     let td = t_thumb.elapsed();
                     self.contention.record_disk_read(td);
                     self.contention.record_cached_thumb_decode(td);
@@ -970,12 +1867,17 @@ impl DiskCache {
                         imported_people: cached_people,
                     });
                 }
-                // Corrupt cached artifact: remove it, deduct its size, and regenerate safely.
+                // Corrupt cached artifact: remove it, deduct its size, and regenerate safely
+                // into the sharded layout.
                 let removed_len = fs::metadata(cache_path).map(|m| m.len()).unwrap_or(0);
                 if fs::remove_file(cache_path).is_ok() {
                     self.apply_disk_byte_delta(removed_len, 0);
                     if tier == ImageTier::Thumbnail {
                         if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
+                            hashes.remove(hash);
+                        }
+                    } else if tier == ImageTier::Preview {
+                        if let Ok(mut hashes) = self.cached_preview_hashes.lock() {
                             hashes.remove(hash);
                         }
                     }
@@ -1007,14 +1909,15 @@ impl DiskCache {
         let cached_dims = (resized.width(), resized.height());
 
         let mut newly_cached_thumb = false;
-        if let Some((hash, cache_path, _)) = cache_lookup {
+        if let Some((hash, subdir, sharded_path, _, _)) = cache_lookup {
             let quality = match tier {
                 ImageTier::Thumbnail => 84,
                 ImageTier::Preview => 90,
                 ImageTier::Original => 95,
             };
+            // Always write newly generated thumbnails & previews into the hash-sharded layout!
             let t_wr = Instant::now();
-            if let Ok((old_len, new_len)) = save_jpeg_atomic(&resized, &cache_path, quality) {
+            if let Ok((old_len, new_len)) = save_jpeg_atomic(&resized, &sharded_path, quality) {
                 self.contention.record_disk_write(t_wr.elapsed());
                 self.apply_disk_byte_delta(old_len, new_len);
                 if tier == ImageTier::Thumbnail {
@@ -1027,15 +1930,7 @@ impl DiskCache {
                     }
                 }
                 if let Some(root) = &cfg.cache_dir {
-                    let rel_path = format!(
-                        "{}/{}.jpg",
-                        if tier == ImageTier::Thumbnail {
-                            "thumbs"
-                        } else {
-                            "previews"
-                        },
-                        hash
-                    );
+                    let rel_path = sharded_rel_path(subdir, &hash);
                     let entry = DiskCacheEntry {
                         source_id: canonical_folder_key(&source_path.to_string_lossy()),
                         file_size: photo.file_size,
@@ -1129,6 +2024,10 @@ impl DiskCache {
     }
 
     pub fn flush_index(&self) {
+        if !self.is_initialized() {
+            // Never overwrite on-disk `library-index.json` if startup cache init has not completed.
+            return;
+        }
         if let Some(root) = self.cache_dir() {
             let t_lock = Instant::now();
             let (json, ser_dur) = match self.index.read() {
@@ -1198,12 +2097,18 @@ impl DiskCache {
                 (ImageTier::Preview, "previews", cfg.preview_max_edge),
             ] {
                 let hash = compute_cache_key(&desc, tier, edge);
-                let path = root.join(subdir).join(format!("{}.jpg", hash));
-                if path.is_file() {
-                    let old_len = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-                    if fs::remove_file(&path).is_ok() {
-                        self.apply_disk_byte_delta(old_len, 0);
-                        removed_files += 1;
+                // Remove from BOTH sharded and legacy flat locations so targeted refresh never
+                // leaves a stale artifact behind during or after migration.
+                for path in [
+                    sharded_artifact_path(root, subdir, &hash),
+                    legacy_flat_artifact_path(root, subdir, &hash),
+                ] {
+                    if path.is_file() {
+                        let old_len = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                        if fs::remove_file(&path).is_ok() {
+                            self.apply_disk_byte_delta(old_len, 0);
+                            removed_files += 1;
+                        }
                     }
                 }
                 if tier == ImageTier::Thumbnail {
@@ -1241,11 +2146,13 @@ impl DiskCache {
     }
 
     pub fn clear_disk_cache(&self) {
+        self.wait_for_migration_stop(Duration::from_secs(2));
         if let Some(root) = self.cache_dir() {
             let _ = fs::remove_dir_all(root.join("thumbs"));
             let _ = fs::remove_dir_all(root.join("previews"));
             let _ = fs::remove_file(root.join("library-index.json"));
             let _ = fs::remove_file(root.join("library-index.json.tmp"));
+            let _ = fs::remove_file(root.join(LAYOUT_STATE_FILENAME));
             self.disk_bytes.store(0, Ordering::Relaxed);
         }
         if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
@@ -1259,16 +2166,29 @@ impl DiskCache {
         }
         if let Ok(mut idx) = self.index.write() {
             idx.entries.clear();
+            idx.version = CURRENT_CACHE_INDEX_VERSION;
+            idx.layout_version = CACHE_LAYOUT_VERSION_SHARDED;
+            idx.layout_migration_state = CacheLayoutMigrationState::Complete;
+        }
+        if let Ok(mut ms) = self.migration_status.lock() {
+            *ms = CacheMigrationStatus::default();
         }
     }
 }
 
-/// Scans PicCraft-owned persistent cache files inside `cache_dir` ONCE at startup,
-/// returning `(owned_bytes, cached_thumb_hashes, cached_preview_hashes)`.
-fn scan_owned_disk_cache(cache_dir: &Path) -> (u64, HashSet<String>, HashSet<String>) {
+/// Scans PicCraft-owned persistent cache files inside `cache_dir` ONCE at startup across BOTH
+/// the legacy flat layout (`thumbs/<hash>.jpg`, `previews/<hash>.jpg`) AND the hash-sharded
+/// layout (`thumbs/<xx>/<hash>.jpg`, `previews/<xx>/<hash>.jpg`), returning
+/// `(owned_bytes, cached_thumb_hashes, cached_preview_hashes, legacy_flat_count)`.
+/// Checks `cancel` periodically so closing the app mid-startup aborts immediately.
+fn scan_owned_disk_cache_cancellable(
+    cache_dir: &Path,
+    cancel: Option<&AtomicBool>,
+) -> (u64, HashSet<String>, HashSet<String>, usize) {
     let mut total: u64 = 0;
     let mut thumb_hashes = HashSet::new();
     let mut preview_hashes = HashSet::new();
+    let mut legacy_flat_count = 0usize;
 
     if let Ok(meta) = fs::metadata(cache_dir.join("library-index.json")) {
         if meta.is_file() {
@@ -1276,25 +2196,82 @@ fn scan_owned_disk_cache(cache_dir: &Path) -> (u64, HashSet<String>, HashSet<Str
         }
     }
 
+    let mut visited = 0usize;
     for subdir in ["thumbs", "previews"] {
+        if cancel.map(|c| c.load(Ordering::Acquire)).unwrap_or(false) {
+            return (0, HashSet::new(), HashSet::new(), 0);
+        }
         let dir_path = cache_dir.join(subdir);
         if let Ok(entries) = fs::read_dir(dir_path) {
             for entry in entries.flatten() {
+                visited += 1;
+                if visited.is_multiple_of(256)
+                    && cancel.map(|c| c.load(Ordering::Acquire)).unwrap_or(false)
+                {
+                    return (0, HashSet::new(), HashSet::new(), 0);
+                }
                 let path = entry.path();
-                let is_owned_jpg = path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|ext| ext.eq_ignore_ascii_case("jpg"))
-                    .unwrap_or(false);
-                if is_owned_jpg {
-                    if let Ok(meta) = entry.metadata() {
-                        if meta.is_file() {
-                            total = total.saturating_add(meta.len());
-                            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                                if subdir == "thumbs" {
-                                    thumb_hashes.insert(stem.to_string());
-                                } else {
-                                    preview_hashes.insert(stem.to_string());
+                let Ok(ft) = entry.file_type() else {
+                    continue;
+                };
+                if ft.is_file() {
+                    let is_owned_jpg = path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|ext| ext.eq_ignore_ascii_case("jpg"))
+                        .unwrap_or(false);
+                    if is_owned_jpg {
+                        if let Ok(meta) = entry.metadata() {
+                            if meta.is_file() {
+                                total = total.saturating_add(meta.len());
+                                legacy_flat_count += 1;
+                                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                                    if subdir == "thumbs" {
+                                        thumb_hashes.insert(stem.to_string());
+                                    } else {
+                                        preview_hashes.insert(stem.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if ft.is_dir() {
+                    // Only descend into valid 2-hex-char shard subdirectories (`00`..`ff`).
+                    let dir_name = entry.file_name();
+                    let Some(name_str) = dir_name.to_str() else {
+                        continue;
+                    };
+                    if !is_valid_shard_dir_name(name_str) {
+                        continue;
+                    }
+                    if let Ok(shard_entries) = fs::read_dir(&path) {
+                        for se in shard_entries.flatten() {
+                            visited += 1;
+                            if visited.is_multiple_of(256)
+                                && cancel.map(|c| c.load(Ordering::Acquire)).unwrap_or(false)
+                            {
+                                return (0, HashSet::new(), HashSet::new(), 0);
+                            }
+                            let spath = se.path();
+                            let is_owned_jpg = spath
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .map(|ext| ext.eq_ignore_ascii_case("jpg"))
+                                .unwrap_or(false);
+                            if is_owned_jpg {
+                                if let Ok(meta) = se.metadata() {
+                                    if meta.is_file() {
+                                        total = total.saturating_add(meta.len());
+                                        if let Some(stem) =
+                                            spath.file_stem().and_then(|s| s.to_str())
+                                        {
+                                            if subdir == "thumbs" {
+                                                thumb_hashes.insert(stem.to_string());
+                                            } else {
+                                                preview_hashes.insert(stem.to_string());
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1304,16 +2281,15 @@ fn scan_owned_disk_cache(cache_dir: &Path) -> (u64, HashSet<String>, HashSet<Str
         }
     }
 
-    (total, thumb_hashes, preview_hashes)
+    (total, thumb_hashes, preview_hashes, legacy_flat_count)
 }
 
-/// Counts total bytes of PicCraft-owned persistent cache files inside `cache_dir` ONLY:
-/// - `thumbs/*.jpg`
-/// - `previews/*.jpg`
-/// - `library-index.json`
+/// Counts total bytes of PicCraft-owned persistent cache files inside `cache_dir` ONLY across
+/// both legacy flat (`thumbs/*.jpg`, `previews/*.jpg`) and sharded (`thumbs/<xx>/*.jpg`,
+/// `previews/<xx>/*.jpg`) layouts plus `library-index.json`.
 /// Unrelated files or subdirectories placed in `cache_dir` are ignored.
 pub fn measure_owned_disk_cache_bytes(cache_dir: &Path) -> u64 {
-    scan_owned_disk_cache(cache_dir).0
+    scan_owned_disk_cache_cancellable(cache_dir, None).0
 }
 
 fn decode_limits(cfg: &CacheConfig) -> Limits {
@@ -2528,6 +3504,647 @@ mod tests {
         // Source image and `.picasa.ini` remain 100% untouched (read-only).
         assert_eq!(fs::read(&jpg_path).unwrap(), with_xmp);
         assert_eq!(fs::read_to_string(&ini_path).unwrap(), ini_content);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn deferred_disk_cache_init_is_non_blocking_and_cancels_without_corrupting_index() {
+        let root = std::env::temp_dir().join(format!(
+            "piccraft_deferred_init_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let cache_dir = root.join("cache");
+        let photo_dir = root.join("photos");
+        fs::create_dir_all(&photo_dir).unwrap();
+
+        let jpg_path = photo_dir.join("sunrise.jpg");
+        let img = image::RgbaImage::from_fn(96, 64, |x, y| {
+            image::Rgba([(x * 2) as u8, (y * 3) as u8, 120, 255])
+        });
+        image::DynamicImage::ImageRgba8(img)
+            .to_rgb8()
+            .save_with_format(&jpg_path, image::ImageFormat::Jpeg)
+            .unwrap();
+        let meta = fs::metadata(&jpg_path).unwrap();
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let photo = PhotoItem {
+            key: jpg_path.to_string_lossy().to_string(),
+            source: PhotoSource::Disk(jpg_path.clone()),
+            filename: "sunrise.jpg".to_string(),
+            folder_key: photo_dir.to_string_lossy().to_string(),
+            folder_name: "photos".to_string(),
+            file_size: meta.len(),
+            modified_secs: mtime,
+            format_label: "JPG".to_string(),
+            dimensions: Some((96, 64)),
+        };
+        let desc = PhotoDescriptor::from_item(&photo);
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+
+        // 1. Seed a real persistent cache + library-index.json on disk.
+        {
+            let seeded = DiskCache::new(cfg.clone());
+            seeded
+                .load_or_generate(&desc, ImageTier::Thumbnail, 0, false)
+                .unwrap();
+            seeded.flush_index();
+        }
+        let index_path = cache_dir.join("library-index.json");
+        let original_index_bytes = fs::read(&index_path).expect("library-index.json must exist");
+        assert!(original_index_bytes.len() > 20);
+
+        // 2. Closing/cancelling a deferred DiskCache BEFORE init completes MUST NOT hang or
+        //    overwrite/corrupt the existing on-disk library-index.json!
+        {
+            let t0 = Instant::now();
+            let deferred_cancel =
+                DiskCache::new_deferred(cfg.clone(), Arc::new(ContentionMetrics::default()));
+            assert!(
+                t0.elapsed() < Duration::from_millis(100),
+                "DiskCache::new_deferred must return immediately off-disk"
+            );
+            assert!(!deferred_cancel.is_initialized());
+            deferred_cancel.cancel_init();
+            assert!(!deferred_cancel.run_deferred_init());
+            assert!(!deferred_cancel.is_initialized());
+            deferred_cancel.flush_index();
+        }
+        assert_eq!(
+            fs::read(&index_path).unwrap(),
+            original_index_bytes,
+            "Cancelling startup mid-init must never overwrite or corrupt library-index.json"
+        );
+
+        // 3. Normal async deferred init loads all cached thumbnails & index entries cleanly.
+        let deferred =
+            DiskCache::new_deferred(cfg.clone(), Arc::new(ContentionMetrics::default()));
+        assert!(!deferred.is_initialized());
+        assert!(deferred.run_deferred_init());
+        assert!(deferred.is_initialized());
+        assert!(deferred.init_duration_ms().is_some());
+        assert!(deferred.has_cached_artifact(&desc, ImageTier::Thumbnail));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn sharded_layout_calculation_dual_lookup_new_writes_and_cache_key_stability() {
+        // 1. Shard calculation derives strictly from first 2 hex characters (00..ff).
+        assert_eq!(shard_prefix_for_hash("a1b2c3d4e5f6"), "a1");
+        assert_eq!(shard_prefix_for_hash("FF00112233"), "ff");
+        assert_eq!(shard_prefix_for_hash("09abcdef"), "09");
+        assert_eq!(shard_prefix_for_hash("zz"), "00");
+        assert!(is_valid_shard_dir_name("00"));
+        assert!(is_valid_shard_dir_name("af"));
+        assert!(is_valid_shard_dir_name("FF"));
+        assert!(!is_valid_shard_dir_name("a"));
+        assert!(!is_valid_shard_dir_name("abc"));
+        assert!(!is_valid_shard_dir_name("gh"));
+
+        let root = std::env::temp_dir().join(format!(
+            "piccraft_sharded_dual_lookup_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let cache_dir = root.join("cache");
+        let photo_dir = root.join("photos");
+        fs::create_dir_all(&photo_dir).unwrap();
+
+        let make_photo = |name: &str, r: u8| {
+            let p = photo_dir.join(name);
+            let img = image::RgbaImage::from_fn(120, 80, |x, y| {
+                image::Rgba([r, (x * 2) as u8, (y * 3) as u8, 255])
+            });
+            image::DynamicImage::ImageRgba8(img)
+                .to_rgb8()
+                .save_with_format(&p, image::ImageFormat::Jpeg)
+                .unwrap();
+            let meta = fs::metadata(&p).unwrap();
+            PhotoItem {
+                key: p.to_string_lossy().to_string(),
+                source: PhotoSource::Disk(p.clone()),
+                filename: name.to_string(),
+                folder_key: photo_dir.to_string_lossy().to_string(),
+                folder_name: "photos".to_string(),
+                file_size: meta.len(),
+                modified_secs: 1_700_000_000,
+                format_label: "JPG".to_string(),
+                dimensions: Some((120, 80)),
+            }
+        };
+
+        let p_new = make_photo("new_write.jpg", 200);
+        let p_flat = make_photo("legacy_flat.jpg", 40);
+        let desc_new = PhotoDescriptor::from_item(&p_new);
+        let desc_flat = PhotoDescriptor::from_item(&p_flat);
+
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+
+        // 2. Cache key stays identical before and after sharding.
+        let key_before_thumb = compute_cache_key(&desc_flat, ImageTier::Thumbnail, 320);
+        let key_before_prev = compute_cache_key(&desc_flat, ImageTier::Preview, 1024);
+        assert_eq!(key_before_thumb.len(), 32);
+        assert_eq!(key_before_prev.len(), 32);
+
+        // 3. New writes ALWAYS land in the hash-sharded path for both thumbs & previews.
+        let dc = DiskCache::new(cfg.clone());
+        let art_t = dc
+            .load_or_generate(&desc_new, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        assert!(!art_t.was_disk_hit);
+        let art_p = dc
+            .load_or_generate(&desc_new, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert!(!art_p.was_disk_hit);
+
+        let new_thumb_hash = compute_cache_key(&desc_new, ImageTier::Thumbnail, 320);
+        let new_prev_hash = compute_cache_key(&desc_new, ImageTier::Preview, 1024);
+        let expected_sharded_t = sharded_artifact_path(&cache_dir, "thumbs", &new_thumb_hash);
+        let expected_sharded_p = sharded_artifact_path(&cache_dir, "previews", &new_prev_hash);
+        assert!(expected_sharded_t.is_file());
+        assert!(expected_sharded_p.is_file());
+        assert!(!legacy_flat_artifact_path(&cache_dir, "thumbs", &new_thumb_hash).exists());
+        assert!(!legacy_flat_artifact_path(&cache_dir, "previews", &new_prev_hash).exists());
+        {
+            let idx = dc.index.read().unwrap();
+            assert_eq!(
+                idx.entries.get(&new_thumb_hash).unwrap().rel_path,
+                sharded_rel_path("thumbs", &new_thumb_hash)
+            );
+            assert_eq!(
+                idx.entries.get(&new_prev_hash).unwrap().rel_path,
+                sharded_rel_path("previews", &new_prev_hash)
+            );
+        }
+
+        // 4. Seed a legacy flat thumbnail & preview directly on disk, open a fresh DiskCache,
+        //    and verify dual-layout lookup serves BOTH from disk with ZERO source decodes.
+        let flat_t_path = legacy_flat_artifact_path(&cache_dir, "thumbs", &key_before_thumb);
+        let flat_p_path = legacy_flat_artifact_path(&cache_dir, "previews", &key_before_prev);
+        fs::create_dir_all(cache_dir.join("thumbs")).unwrap();
+        fs::create_dir_all(cache_dir.join("previews")).unwrap();
+        fs::copy(&expected_sharded_t, &flat_t_path).unwrap();
+        fs::copy(&expected_sharded_p, &flat_p_path).unwrap();
+
+        let dc2 = DiskCache::new(cfg.clone());
+        assert_eq!(dc2.migration_status().state, CacheLayoutMigrationState::NotStarted);
+        assert_eq!(dc2.migration_status().remaining_files, 2);
+        assert!(dc2.has_cached_artifact(&desc_flat, ImageTier::Thumbnail));
+        assert!(dc2.has_cached_artifact(&desc_flat, ImageTier::Preview));
+        assert_eq!(
+            resolve_existing_artifact_path(&cache_dir, "thumbs", &key_before_thumb),
+            Some(flat_t_path.clone())
+        );
+        let hit_t = dc2
+            .load_or_generate(&desc_flat, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        let hit_p = dc2
+            .load_or_generate(&desc_flat, ImageTier::Preview, 0, true)
+            .unwrap();
+        assert!(hit_t.was_disk_hit);
+        assert!(hit_p.was_disk_hit);
+        assert_eq!(dc2.source_decodes.load(Ordering::Relaxed), 0);
+
+        // 5. Sharded lookup takes priority when BOTH sharded and flat exist.
+        let sharded_flat_t = sharded_artifact_path(&cache_dir, "thumbs", &key_before_thumb);
+        fs::create_dir_all(sharded_flat_t.parent().unwrap()).unwrap();
+        fs::copy(&expected_sharded_t, &sharded_flat_t).unwrap();
+        assert_eq!(
+            resolve_existing_artifact_path(&cache_dir, "thumbs", &key_before_thumb),
+            Some(sharded_flat_t.clone())
+        );
+
+        // 6. Targeted invalidation cleans BOTH sharded and legacy flat paths.
+        let removed = dc2.invalidate_photos(&[&p_flat]);
+        assert!(removed >= 3); // sharded thumb + flat thumb + flat preview
+        assert!(!sharded_flat_t.exists());
+        assert!(!flat_t_path.exists());
+        assert!(!flat_p_path.exists());
+        assert_eq!(
+            compute_cache_key(&desc_flat, ImageTier::Thumbnail, 320),
+            key_before_thumb
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn migration_handles_interrupt_resume_duplicates_corrupt_missing_separate_dirs_and_size_accounting()
+    {
+        let root = std::env::temp_dir().join(format!(
+            "piccraft_sharded_mig_rules_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let cache_dir = root.join("cache");
+        let thumbs_dir = cache_dir.join("thumbs");
+        let previews_dir = cache_dir.join("previews");
+        fs::create_dir_all(&thumbs_dir).unwrap();
+        fs::create_dir_all(&previews_dir).unwrap();
+
+        // Produce one real small JPEG payload for valid test artifacts.
+        let sample_img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(32, 24, |x, y| {
+            image::Rgba([(x * 5) as u8, (y * 7) as u8, 160, 255])
+        }));
+        let mut valid_jpg_bytes = Vec::new();
+        {
+            let rgb = sample_img.to_rgb8();
+            let mut enc = JpegEncoder::new_with_quality(&mut valid_jpg_bytes, 80);
+            enc.encode(
+                rgb.as_raw(),
+                rgb.width(),
+                rgb.height(),
+                image::ExtendedColorType::Rgb8,
+            )
+            .unwrap();
+        }
+        let mut valid_jpg_bytes_alt = Vec::new();
+        {
+            let rgb = image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(40, 24, |_, _| {
+                image::Rgba([25, 180, 90, 255])
+            }))
+            .to_rgb8();
+            let mut enc = JpegEncoder::new_with_quality(&mut valid_jpg_bytes_alt, 82);
+            enc.encode(
+                rgb.as_raw(),
+                rgb.width(),
+                rgb.height(),
+                image::ExtendedColorType::Rgb8,
+            )
+            .unwrap();
+        }
+
+        // Seed 200 valid flat thumbnails + 20 valid flat previews across distinct shards.
+        let mut idx = DiskCacheIndex {
+            version: 4,
+            layout_version: CACHE_LAYOUT_VERSION_FLAT,
+            layout_migration_state: CacheLayoutMigrationState::NotStarted,
+            entries: HashMap::new(),
+        };
+        let mut thumb_hashes = Vec::new();
+        for i in 0..200u32 {
+            let h = format!("{:02x}{:030x}", (i % 256) as u8, i + 1);
+            fs::write(thumbs_dir.join(format!("{}.jpg", h)), &valid_jpg_bytes).unwrap();
+            idx.entries.insert(
+                h.clone(),
+                DiskCacheEntry {
+                    source_id: format!("d:/p/t_{}.jpg", i),
+                    file_size: 1000,
+                    modified_secs: 10,
+                    tier: "thumb".into(),
+                    max_edge: 320,
+                    rel_path: format!("thumbs/{}.jpg", h),
+                    original_dims: Some((400, 300)),
+                    cached_dims: (32, 24),
+                    embedded_keywords: Vec::new(),
+                    embedded_scanned: true,
+                    imported_people: Vec::new(),
+                    people_sources: Vec::new(),
+                    people_scanned: true,
+                },
+            );
+            thumb_hashes.push(h);
+        }
+        let mut preview_hashes = Vec::new();
+        for i in 0..20u32 {
+            let h = format!("{:02x}f0{:028x}", ((i * 7) % 256) as u8, i + 1000);
+            fs::write(previews_dir.join(format!("{}.jpg", h)), &valid_jpg_bytes).unwrap();
+            idx.entries.insert(
+                h.clone(),
+                DiskCacheEntry {
+                    source_id: format!("d:/p/p_{}.jpg", i),
+                    file_size: 2000,
+                    modified_secs: 20,
+                    tier: "preview".into(),
+                    max_edge: 2048,
+                    rel_path: format!("previews/{}.jpg", h),
+                    original_dims: Some((2000, 1500)),
+                    cached_dims: (32, 24),
+                    embedded_keywords: Vec::new(),
+                    embedded_scanned: true,
+                    imported_people: Vec::new(),
+                    people_sources: Vec::new(),
+                    people_scanned: true,
+                },
+            );
+            preview_hashes.push(h);
+        }
+
+        // Edge case A: Valid sharded destination ALREADY exists -> must NOT overwrite valid dest;
+        // must remove redundant flat duplicate cleanly.
+        let dup_hash = "ab000000000000000000000000000001";
+        let dup_flat = legacy_flat_artifact_path(&cache_dir, "thumbs", dup_hash);
+        let dup_sharded = sharded_artifact_path(&cache_dir, "thumbs", dup_hash);
+        fs::create_dir_all(dup_sharded.parent().unwrap()).unwrap();
+        fs::write(&dup_sharded, &valid_jpg_bytes_alt).unwrap();
+        fs::write(&dup_flat, &valid_jpg_bytes).unwrap();
+
+        // Edge case B: Corrupt (0-byte) sharded destination + valid flat source -> replace safely.
+        let corrupt_dest_hash = "cd000000000000000000000000000002";
+        let cd_flat = legacy_flat_artifact_path(&cache_dir, "thumbs", corrupt_dest_hash);
+        let cd_sharded = sharded_artifact_path(&cache_dir, "thumbs", corrupt_dest_hash);
+        fs::create_dir_all(cd_sharded.parent().unwrap()).unwrap();
+        fs::write(&cd_sharded, b"").unwrap();
+        fs::write(&cd_flat, &valid_jpg_bytes).unwrap();
+
+        // Edge case C: Corrupt 0-byte flat file & non-JPEG garbage flat file -> remove safely.
+        let zero_flat = legacy_flat_artifact_path(&cache_dir, "thumbs", "ef000000000000000000000000000003");
+        let garbage_flat = legacy_flat_artifact_path(&cache_dir, "previews", "12000000000000000000000000000004");
+        fs::write(&zero_flat, b"").unwrap();
+        fs::write(&garbage_flat, b"NOT_A_VALID_JPEG_STREAM").unwrap();
+
+        // Edge case D: Index entry whose file is completely missing on disk -> migration handles gracefully.
+        idx.entries.insert(
+            "99000000000000000000000000000005".into(),
+            DiskCacheEntry {
+                source_id: "d:/p/missing.jpg".into(),
+                file_size: 100,
+                modified_secs: 1,
+                tier: "thumb".into(),
+                max_edge: 320,
+                rel_path: "thumbs/99000000000000000000000000000005.jpg".into(),
+                original_dims: None,
+                cached_dims: (32, 24),
+                embedded_keywords: Vec::new(),
+                embedded_scanned: true,
+                imported_people: Vec::new(),
+                people_sources: Vec::new(),
+                people_scanned: true,
+            },
+        );
+        fs::write(
+            cache_dir.join("library-index.json"),
+            serde_json::to_string(&idx).unwrap(),
+        )
+        .unwrap();
+
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+
+        // 1. First launch detects NotStarted with all 224 legacy flat files counted & accurate disk_bytes.
+        let dc1 = DiskCache::new(cfg.clone());
+        assert_eq!(dc1.migration_status().state, CacheLayoutMigrationState::NotStarted);
+        assert_eq!(dc1.migration_status().remaining_files, 224);
+        assert_eq!(
+            dc1.persistent_disk_bytes().unwrap(),
+            measure_owned_disk_cache_bytes(&cache_dir)
+        );
+
+        // 2. Interrupt migration mid-way after the first progress batch (>= 64 files).
+        let cancel = AtomicBool::new(false);
+        let interrupt_cb = |st: &CacheMigrationStatus| {
+            if st.processed_files >= 64 {
+                cancel.store(true, Ordering::Release);
+            }
+        };
+        let mid = dc1.run_layout_migration(&cancel, None, false, Some(&interrupt_cb));
+        assert_eq!(mid.state, CacheLayoutMigrationState::Interrupted);
+        assert!(mid.processed_files >= 64);
+        assert!(mid.remaining_files > 0);
+        assert_eq!(
+            dc1.persistent_disk_bytes().unwrap(),
+            measure_owned_disk_cache_bytes(&cache_dir)
+        );
+
+        // 3. Simulate app restart: fresh DiskCache detects Previously Interrupted and resumes!
+        drop(dc1);
+        let dc2 = DiskCache::new(cfg.clone());
+        assert_eq!(
+            dc2.migration_status().state,
+            CacheLayoutMigrationState::Interrupted
+        );
+        assert_eq!(dc2.migration_status().remaining_files, mid.remaining_files);
+        assert_eq!(
+            dc2.persistent_disk_bytes().unwrap(),
+            measure_owned_disk_cache_bytes(&cache_dir)
+        );
+
+        let no_cancel = AtomicBool::new(false);
+        let done = dc2.run_layout_migration(&no_cancel, None, false, None);
+        assert_eq!(done.state, CacheLayoutMigrationState::Complete);
+        assert_eq!(done.layout_version, CACHE_LAYOUT_VERSION_SHARDED);
+        assert_eq!(done.remaining_files, 0);
+        assert_eq!(done.failed_files, 0);
+        assert_eq!(done.duplicates_resolved, 1);
+        assert_eq!(done.corrupt_removed, 2);
+
+        // Verify valid sharded destination was NOT overwritten by the flat duplicate!
+        assert!(!dup_flat.exists());
+        assert_eq!(fs::read(&dup_sharded).unwrap(), valid_jpg_bytes_alt);
+        // Verify corrupt sharded destination was atomically replaced with valid flat source!
+        assert!(!cd_flat.exists());
+        assert_eq!(fs::read(&cd_sharded).unwrap(), valid_jpg_bytes);
+        // Verify corrupt flat files were removed safely rather than moved!
+        assert!(!zero_flat.exists());
+        assert!(!garbage_flat.exists());
+        // Verify all 200 thumbs & 20 previews now live in their separate sharded dirs!
+        for h in &thumb_hashes {
+            assert!(sharded_artifact_path(&cache_dir, "thumbs", h).is_file());
+            assert!(!legacy_flat_artifact_path(&cache_dir, "thumbs", h).exists());
+        }
+        for h in &preview_hashes {
+            assert!(sharded_artifact_path(&cache_dir, "previews", h).is_file());
+            assert!(!legacy_flat_artifact_path(&cache_dir, "previews", h).exists());
+        }
+        // Verify exact disk-byte accounting across the completed sharded cache + index!
+        assert_eq!(
+            dc2.persistent_disk_bytes().unwrap(),
+            measure_owned_disk_cache_bytes(&cache_dir)
+        );
+        // Verify zero image decodes occurred during migration!
+        assert_eq!(dc2.source_decodes.load(Ordering::Relaxed), 0);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn large_cache_20000_files_non_blocking_startup_interrupt_resume_and_zero_regeneration() {
+        let root = std::env::temp_dir().join(format!(
+            "piccraft_large_20k_mig_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let cache_dir = root.join("cache");
+        let thumbs_dir = cache_dir.join("thumbs");
+        let previews_dir = cache_dir.join("previews");
+        let photo_dir = root.join("photos");
+        fs::create_dir_all(&thumbs_dir).unwrap();
+        fs::create_dir_all(&previews_dir).unwrap();
+        fs::create_dir_all(&photo_dir).unwrap();
+
+        // Create 2 real photos so we can verify browsing/decoding works before, during, and after
+        // migration with ZERO source decodes.
+        let make_real_photo = |name: &str| {
+            let p = photo_dir.join(name);
+            let img = image::RgbaImage::from_fn(48, 32, |x, y| {
+                image::Rgba([(x * 4) as u8, (y * 6) as u8, 130, 255])
+            });
+            image::DynamicImage::ImageRgba8(img)
+                .to_rgb8()
+                .save_with_format(&p, image::ImageFormat::Jpeg)
+                .unwrap();
+            let meta = fs::metadata(&p).unwrap();
+            PhotoItem {
+                key: p.to_string_lossy().to_string(),
+                source: PhotoSource::Disk(p.clone()),
+                filename: name.to_string(),
+                folder_key: photo_dir.to_string_lossy().to_string(),
+                folder_name: "photos".to_string(),
+                file_size: meta.len(),
+                modified_secs: 1_700_000_123,
+                format_label: "JPG".to_string(),
+                dimensions: Some((48, 32)),
+            }
+        };
+        let real_a = make_real_photo("browse_a.jpg");
+        let real_b = make_real_photo("browse_b.jpg");
+        let desc_a = PhotoDescriptor::from_item(&real_a);
+        let desc_b = PhotoDescriptor::from_item(&real_b);
+        let real_jpg_bytes = fs::read(photo_dir.join("browse_a.jpg")).unwrap();
+
+        let hash_a = compute_cache_key(&desc_a, ImageTier::Thumbnail, 320);
+        let hash_b = compute_cache_key(&desc_b, ImageTier::Thumbnail, 320);
+        fs::write(thumbs_dir.join(format!("{}.jpg", hash_a)), &real_jpg_bytes).unwrap();
+        fs::write(thumbs_dir.join(format!("{}.jpg", hash_b)), &real_jpg_bytes).unwrap();
+
+        // Populate 20,000 total legacy flat cache files (19,800 thumbs + 200 previews) spanning
+        // all 256 hex shards `00..ff`!
+        const TOTAL_THUMBS: usize = 19_800;
+        const TOTAL_PREVIEWS: usize = 200;
+        let tiny_valid_jpeg: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0xFF, 0xD9];
+        for i in 0..(TOTAL_THUMBS - 2) {
+            let h = format!("{:02x}{:030x}", (i % 256) as u8, i + 10);
+            fs::write(thumbs_dir.join(format!("{}.jpg", h)), tiny_valid_jpeg).unwrap();
+        }
+        for i in 0..TOTAL_PREVIEWS {
+            let h = format!("{:02x}ee{:028x}", ((i * 5) % 256) as u8, i + 100_000);
+            fs::write(previews_dir.join(format!("{}.jpg", h)), tiny_valid_jpeg).unwrap();
+        }
+
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+
+        // 1. Non-blocking deferred startup on a 20,000-file flat cache returns in < 50 ms!
+        let t_deferred = Instant::now();
+        let dc = DiskCache::new_deferred(cfg.clone(), Arc::new(ContentionMetrics::default()));
+        let deferred_ms = t_deferred.elapsed().as_secs_f64() * 1000.0;
+        assert!(
+            deferred_ms < 50.0,
+            "Deferred startup must never block UI thread (took {:.2} ms)",
+            deferred_ms
+        );
+
+        let t_init = Instant::now();
+        assert!(dc.run_deferred_init());
+        let init_ms = t_init.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(dc.migration_status().state, CacheLayoutMigrationState::NotStarted);
+        assert_eq!(dc.migration_status().remaining_files, TOTAL_THUMBS + TOTAL_PREVIEWS);
+
+        // 2. Existing flat thumbnails are immediately usable BEFORE migration (0 source decodes).
+        let before_a = dc.load_or_generate(&desc_a, ImageTier::Thumbnail, 0, true).unwrap();
+        assert!(before_a.was_disk_hit);
+        assert_eq!(dc.source_decodes.load(Ordering::Relaxed), 0);
+
+        // 3. Interrupt mid-migration after ~5,000 files, confirm browsing works across mixed layout!
+        let cancel = AtomicBool::new(false);
+        let t_p1 = Instant::now();
+        let mid = dc.run_layout_migration(
+            &cancel,
+            None,
+            false,
+            Some(&|st| {
+                if st.processed_files >= 5_000 {
+                    cancel.store(true, Ordering::Release);
+                }
+            }),
+        );
+        let p1_ms = t_p1.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(mid.state, CacheLayoutMigrationState::Interrupted);
+        assert!(mid.processed_files >= 5_000);
+        assert!(mid.remaining_files > 0);
+        let mid_b = dc.load_or_generate(&desc_b, ImageTier::Thumbnail, 0, true).unwrap();
+        assert!(mid_b.was_disk_hit);
+        assert_eq!(dc.source_decodes.load(Ordering::Relaxed), 0);
+
+        // 4. Restart a fresh DiskCache instance, confirm it detects Interrupted, and resume to 100%!
+        drop(dc);
+        let dc_resumed = DiskCache::new(cfg);
+        assert_eq!(
+            dc_resumed.migration_status().state,
+            CacheLayoutMigrationState::Interrupted
+        );
+        let no_cancel = AtomicBool::new(false);
+        let t_p2 = Instant::now();
+        let final_st = dc_resumed.run_layout_migration(&no_cancel, None, false, None);
+        let p2_ms = t_p2.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(final_st.state, CacheLayoutMigrationState::Complete);
+        assert_eq!(final_st.layout_version, CACHE_LAYOUT_VERSION_SHARDED);
+        assert_eq!(final_st.remaining_files, 0);
+        assert_eq!(final_st.failed_files, 0);
+        assert_eq!(final_st.moved_files, TOTAL_THUMBS + TOTAL_PREVIEWS);
+
+        // Confirm <= 256 top-level shard dirs and 0 remaining legacy flat `.jpg` files.
+        let mut top_dirs = 0usize;
+        let mut flat_left = 0usize;
+        for entry in fs::read_dir(&thumbs_dir).unwrap().flatten() {
+            let ft = entry.file_type().unwrap();
+            if ft.is_dir() {
+                top_dirs += 1;
+            } else if ft.is_file() {
+                flat_left += 1;
+            }
+        }
+        assert!(top_dirs <= 256 && top_dirs == 256);
+        assert_eq!(flat_left, 0);
+
+        // Confirm thumbnails remain usable after migration with ZERO source decodes!
+        let after_a = dc_resumed
+            .load_or_generate(&desc_a, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        let after_b = dc_resumed
+            .load_or_generate(&desc_b, ImageTier::Thumbnail, 0, true)
+            .unwrap();
+        assert!(after_a.was_disk_hit);
+        assert!(after_b.was_disk_hit);
+        assert_eq!(dc_resumed.source_decodes.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            dc_resumed.persistent_disk_bytes().unwrap(),
+            measure_owned_disk_cache_bytes(&cache_dir)
+        );
+
+        println!(
+            "[20K SHARD MIGRATION] deferred_open={:.2}ms | async_init={:.1}ms | part1(5k)={:.1}ms | part2(15k)={:.1}ms | shards={} | source_decodes=0",
+            deferred_ms, init_ms, p1_ms, p2_ms, top_dirs
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

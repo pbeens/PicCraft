@@ -1,4 +1,8 @@
-use crate::disk_cache::{DiskCacheIndex, CURRENT_CACHE_INDEX_VERSION};
+use crate::disk_cache::{
+    is_valid_shard_dir_name, read_layout_state_file, resolve_existing_artifact_path,
+    shard_prefix_for_hash, CacheLayoutMigrationState, DiskCacheIndex, CACHE_LAYOUT_VERSION_FLAT,
+    CACHE_LAYOUT_VERSION_SHARDED, CURRENT_CACHE_INDEX_VERSION, LAYOUT_STATE_FILENAME,
+};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -8,15 +12,91 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
+struct OwnedCacheFile {
+    rel_path: String,
+    full_path: PathBuf,
+    file_name: String,
+    byte_len: u64,
+    is_sharded: bool,
+    shard_dir: Option<String>,
+}
+
+/// Walks PicCraft-owned files inside `root/<subdir>` across BOTH the legacy flat layout
+/// (`<subdir>/<file>`) and the hash-sharded layout (`<subdir>/<xx>/<file>` where `<xx>` is a
+/// valid 2-hex-char shard directory). Ignores unrelated nested subdirectories.
+fn walk_owned_cache_subdir_files(root: &Path, subdir: &str) -> Vec<OwnedCacheFile> {
+    let mut out = Vec::new();
+    let dir = root.join(subdir);
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_file() {
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            let fname = entry.file_name().to_string_lossy().to_string();
+            out.push(OwnedCacheFile {
+                rel_path: format!("{}/{}", subdir, fname),
+                full_path: path,
+                file_name: fname,
+                byte_len: meta.len(),
+                is_sharded: false,
+                shard_dir: None,
+            });
+        } else if ft.is_dir() {
+            let dir_name = entry.file_name();
+            let Some(shard_str) = dir_name.to_str() else {
+                continue;
+            };
+            if !is_valid_shard_dir_name(shard_str) {
+                continue;
+            }
+            let shard_lower = shard_str.to_ascii_lowercase();
+            let Ok(shard_entries) = fs::read_dir(&path) else {
+                continue;
+            };
+            for se in shard_entries.flatten() {
+                let spath = se.path();
+                let Ok(smeta) = se.metadata() else {
+                    continue;
+                };
+                if !smeta.is_file() {
+                    continue;
+                }
+                let fname = se.file_name().to_string_lossy().to_string();
+                out.push(OwnedCacheFile {
+                    rel_path: format!("{}/{}/{}", subdir, shard_str, fname),
+                    full_path: spath,
+                    file_name: fname,
+                    byte_len: smeta.len(),
+                    is_sharded: true,
+                    shard_dir: Some(shard_lower.clone()),
+                });
+            }
+        }
+    }
+    out
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct CacheStatistics {
     pub cache_dir: Option<PathBuf>,
     pub cache_version: u32,
+    pub layout_version: u32,
     pub total_bytes: u64,
     pub thumb_count: usize,
+    pub flat_thumb_count: usize,
+    pub sharded_thumb_count: usize,
     pub thumb_bytes: u64,
     pub thumb_avg_bytes: u64,
     pub preview_count: usize,
+    pub flat_preview_count: usize,
+    pub sharded_preview_count: usize,
     pub preview_bytes: u64,
     pub preview_avg_bytes: u64,
     pub index_bytes: u64,
@@ -39,8 +119,13 @@ pub struct CacheVerifyReport {
     pub cache_dir: Option<PathBuf>,
     pub index_readable: bool,
     pub index_version: u32,
+    pub layout_version: u32,
+    pub layout_migration_state: CacheLayoutMigrationState,
     pub index_entries: usize,
     pub valid_files: usize,
+    pub sharded_files: usize,
+    pub flat_files: usize,
+    pub misplaced_shard_files: Vec<String>,
     pub missing_files: Vec<String>,
     pub corrupt_zero_files: Vec<String>,
     pub orphan_count: usize,
@@ -72,6 +157,7 @@ struct BackupManifest {
     piccraft_backup_version: u32,
     created_utc: String,
     cache_index_version: u32,
+    cache_layout_version: u32,
     note: &'static str,
     files_archived: usize,
     source_bytes: u64,
@@ -90,16 +176,26 @@ pub fn compute_cache_statistics(
     let mut stats = CacheStatistics {
         cache_dir: cache_dir.map(|p| p.to_path_buf()),
         cache_version: index.version.max(CURRENT_CACHE_INDEX_VERSION),
+        layout_version: index.layout_version.max(CACHE_LAYOUT_VERSION_FLAT),
         index_entry_count: index.entries.len(),
         disk_hits,
         source_decodes,
         ..Default::default()
     };
 
-    // Build set of normalized relative paths referenced by `library-index.json`.
+    // Build sets of normalized relative paths AND `(subdir, hash)` pairs referenced by
+    // `library-index.json` so valid files are recognized across both flat and sharded layouts.
     let mut indexed_rels: HashSet<String> = HashSet::with_capacity(index.entries.len());
-    for entry in index.entries.values() {
+    let mut indexed_hashes: HashSet<(&'static str, String)> =
+        HashSet::with_capacity(index.entries.len());
+    for (hash, entry) in &index.entries {
         indexed_rels.insert(entry.rel_path.replace('\\', "/").to_lowercase());
+        let subdir = if entry.tier == "preview" {
+            "previews"
+        } else {
+            "thumbs"
+        };
+        indexed_hashes.insert((subdir, hash.to_ascii_lowercase()));
         if !entry.imported_people.is_empty() {
             stats.people_photo_count += 1;
             stats.people_name_records += entry.imported_people.len();
@@ -130,40 +226,52 @@ pub fn compute_cache_statistics(
     }
 
     for (subdir, is_thumb) in [("thumbs", true), ("previews", false)] {
-        let dir = root.join(subdir);
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            if !meta.is_file() {
-                continue;
-            }
-            let len = meta.len();
-            let fname = entry.file_name().to_string_lossy().to_string();
-            let lower_name = fname.to_lowercase();
-            let rel_lower = format!("{}/{}", subdir, lower_name);
+        for f in walk_owned_cache_subdir_files(root, subdir) {
+            let lower_name = f.file_name.to_ascii_lowercase();
+            let rel_lower = f.rel_path.to_ascii_lowercase();
             let is_temp = lower_name.ends_with(".tmp");
-            let is_indexed = !is_temp && indexed_rels.contains(&rel_lower);
+            let stem_lower = f
+                .full_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            let is_indexed = !is_temp
+                && (indexed_rels.contains(&rel_lower)
+                    || indexed_hashes.contains(&(subdir, stem_lower)));
 
-            stats.total_bytes += len;
+            stats.total_bytes += f.byte_len;
             if is_thumb {
                 stats.thumb_count += 1;
-                stats.thumb_bytes += len;
+                if f.is_sharded {
+                    stats.sharded_thumb_count += 1;
+                } else {
+                    stats.flat_thumb_count += 1;
+                }
+                stats.thumb_bytes += f.byte_len;
             } else {
                 stats.preview_count += 1;
-                stats.preview_bytes += len;
+                if f.is_sharded {
+                    stats.sharded_preview_count += 1;
+                } else {
+                    stats.flat_preview_count += 1;
+                }
+                stats.preview_bytes += f.byte_len;
             }
             if !is_indexed {
                 stats.orphan_count += 1;
-                stats.orphan_bytes += len;
-                stats.orphan_paths.push(path);
+                stats.orphan_bytes += f.byte_len;
+                stats.orphan_paths.push(f.full_path);
             }
         }
     }
+
+    let total_flat = stats.flat_thumb_count + stats.flat_preview_count;
+    stats.layout_version = if total_flat == 0 {
+        CACHE_LAYOUT_VERSION_SHARDED
+    } else {
+        CACHE_LAYOUT_VERSION_FLAT
+    };
 
     if stats.thumb_count > 0 {
         stats.thumb_avg_bytes = stats.thumb_bytes / stats.thumb_count as u64;
@@ -226,11 +334,23 @@ pub fn verify_cache_integrity(cache_dir: Option<&Path>) -> CacheVerifyReport {
     };
 
     let mut indexed_rels: HashSet<String> = HashSet::with_capacity(idx.entries.len());
-    for entry in idx.entries.values() {
+    let mut indexed_hashes: HashSet<(&'static str, String)> =
+        HashSet::with_capacity(idx.entries.len());
+    for (hash, entry) in &idx.entries {
         let norm_rel = entry.rel_path.replace('\\', "/");
         indexed_rels.insert(norm_rel.to_lowercase());
-        let full = root.join(&norm_rel);
-        match fs::metadata(&full) {
+        let subdir = if entry.tier == "preview" {
+            "previews"
+        } else {
+            "thumbs"
+        };
+        indexed_hashes.insert((subdir, hash.to_ascii_lowercase()));
+
+        // Support dual-layout verification: check sharded path first, then flat fallback,
+        // and finally the literal `entry.rel_path`.
+        let resolved = resolve_existing_artifact_path(root, subdir, hash)
+            .unwrap_or_else(|| root.join(&norm_rel));
+        match fs::metadata(&resolved) {
             Ok(m) if m.is_file() && m.len() > 0 => {
                 report.valid_files += 1;
             }
@@ -244,33 +364,61 @@ pub fn verify_cache_integrity(cache_dir: Option<&Path>) -> CacheVerifyReport {
     }
 
     for subdir in ["thumbs", "previews"] {
-        let Ok(entries) = fs::read_dir(root.join(subdir)) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            if !meta.is_file() {
-                continue;
+        for f in walk_owned_cache_subdir_files(root, subdir) {
+            if f.is_sharded {
+                report.sharded_files += 1;
+                if let (Some(shard_dir), Some(stem)) =
+                    (&f.shard_dir, f.full_path.file_stem().and_then(|s| s.to_str()))
+                {
+                    if !f.file_name.to_ascii_lowercase().ends_with(".tmp")
+                        && shard_prefix_for_hash(stem) != *shard_dir
+                    {
+                        report.misplaced_shard_files.push(f.rel_path.clone());
+                    }
+                }
+            } else if !f.file_name.to_ascii_lowercase().ends_with(".tmp") {
+                report.flat_files += 1;
             }
-            let rel_lower = format!(
-                "{}/{}",
-                subdir,
-                entry.file_name().to_string_lossy().to_lowercase()
-            );
-            if !indexed_rels.contains(&rel_lower) {
+            let rel_lower = f.rel_path.to_ascii_lowercase();
+            let stem_lower = f
+                .full_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            let is_temp = f.file_name.to_ascii_lowercase().ends_with(".tmp");
+            let is_indexed = !is_temp
+                && (indexed_rels.contains(&rel_lower)
+                    || indexed_hashes.contains(&(subdir, stem_lower)));
+            if !is_indexed {
                 report.orphan_count += 1;
-                report.orphan_bytes += meta.len();
+                report.orphan_bytes += f.byte_len;
             }
         }
+    }
+
+    let saved_layout = read_layout_state_file(root);
+    if report.flat_files == 0 {
+        report.layout_version = CACHE_LAYOUT_VERSION_SHARDED;
+        report.layout_migration_state = CacheLayoutMigrationState::Complete;
+    } else {
+        report.layout_version = CACHE_LAYOUT_VERSION_FLAT;
+        report.layout_migration_state = saved_layout
+            .map(|s| match s.migration_state {
+                CacheLayoutMigrationState::InProgress | CacheLayoutMigrationState::Interrupted => {
+                    CacheLayoutMigrationState::Interrupted
+                }
+                other => other,
+            })
+            .unwrap_or(CacheLayoutMigrationState::NotStarted);
     }
 
     report
 }
 
-/// Safely removes ONLY verified orphaned files located strictly inside `cache_dir/thumbs` or
-/// `cache_dir/previews`. Never deletes `library-index.json` or any indexed cache file.
+/// Safely removes ONLY verified orphaned files located strictly inside `cache_dir/thumbs`,
+/// `cache_dir/previews`, `cache_dir/thumbs/<xx>`, or `cache_dir/previews/<xx>` (where `<xx>` is
+/// a valid 2-hex-char shard directory). Never deletes `library-index.json` or any indexed file.
 pub fn remove_orphaned_cache_files(
     cache_dir: &Path,
     orphan_paths: &[PathBuf],
@@ -282,8 +430,24 @@ pub fn remove_orphaned_cache_files(
     let mut errors = Vec::new();
 
     for p in orphan_paths {
-        let parent = p.parent();
-        let allowed = parent == Some(thumbs_dir.as_path()) || parent == Some(previews_dir.as_path());
+        let allowed = match p.parent() {
+            Some(parent) if parent == thumbs_dir.as_path() || parent == previews_dir.as_path() => {
+                true
+            }
+            Some(parent) => {
+                let is_shard = parent
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(is_valid_shard_dir_name)
+                    .unwrap_or(false);
+                let grandparent_ok = parent
+                    .parent()
+                    .map(|gp| gp == thumbs_dir.as_path() || gp == previews_dir.as_path())
+                    .unwrap_or(false);
+                is_shard && grandparent_ok
+            }
+            None => false,
+        };
         if !allowed {
             errors.push(format!(
                 "Skipped path outside cache subdirectories: {}",
@@ -492,34 +656,25 @@ pub fn verify_zip_backup(zip_path: &Path) -> Result<usize, String> {
     Ok(cd_entries.len())
 }
 
-/// Collects all PicCraft-owned files inside `cache_dir` (`library-index.json`, `thumbs/*`,
-/// `previews/*`) without modifying or deleting the active cache.
+/// Collects all PicCraft-owned files inside `cache_dir` (`library-index.json`,
+/// `layout-state.json`, legacy flat `thumbs/*` & `previews/*`, and sharded `thumbs/<xx>/*` &
+/// `previews/<xx>/*`) without modifying or deleting the active cache.
 pub fn collect_backup_files(cache_dir: &Path) -> Vec<(String, PathBuf, u64)> {
     let mut files = Vec::new();
-    let idx = cache_dir.join("library-index.json");
-    if let Ok(m) = fs::metadata(&idx) {
-        if m.is_file() {
-            files.push(("library-index.json".to_string(), idx, m.len()));
+    for top_file in ["library-index.json", LAYOUT_STATE_FILENAME] {
+        let p = cache_dir.join(top_file);
+        if let Ok(m) = fs::metadata(&p) {
+            if m.is_file() {
+                files.push((top_file.to_string(), p, m.len()));
+            }
         }
     }
     for subdir in ["thumbs", "previews"] {
-        let dir = cache_dir.join(subdir);
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            if !meta.is_file() {
+        for f in walk_owned_cache_subdir_files(cache_dir, subdir) {
+            if f.file_name.to_ascii_lowercase().ends_with(".tmp") {
                 continue;
             }
-            let fname = entry.file_name().to_string_lossy().to_string();
-            if fname.ends_with(".tmp") {
-                continue;
-            }
-            files.push((format!("{}/{}", subdir, fname), path, meta.len()));
+            files.push((f.rel_path, f.full_path, f.byte_len));
         }
     }
     files
@@ -631,10 +786,14 @@ pub fn backup_cache_to_zip(
         }
     }
 
+    let cache_layout_version = read_layout_state_file(cache_dir)
+        .map(|s| s.layout_version)
+        .unwrap_or(CACHE_LAYOUT_VERSION_SHARDED);
     let manifest = BackupManifest {
         piccraft_backup_version: 1,
         created_utc: chrono::Utc::now().to_rfc3339(),
         cache_index_version: CURRENT_CACHE_INDEX_VERSION,
+        cache_layout_version,
         note: "PicCraft cache is regenerable from original photos; this backup preserves generated thumbnails, previews, and cached keyword/people index metadata.",
         files_archived: cd_entries.len(),
         source_bytes: bytes_done,
@@ -948,5 +1107,145 @@ mod tests {
         assert!(sz_256_q80 < sz_320_q82);
         assert!(sz_320_q82 < sz_320_webp, "built-in pure-Rust WebP is lossless and larger than JPEG");
         assert!(sz_prev_2048_q82 < sz_prev_2048_q88);
+    }
+
+    #[test]
+    fn maintenance_stats_verify_orphan_cleanup_and_backup_understand_both_flat_and_sharded_layouts()
+    {
+        let dir = temp_cache_dir("sharded_maint");
+        let thumbs_dir = dir.join("thumbs");
+        let previews_dir = dir.join("previews");
+        let shard_aa = thumbs_dir.join("aa");
+        let shard_bb = previews_dir.join("bb");
+        let shard_ff = thumbs_dir.join("ff");
+        fs::create_dir_all(&shard_aa).unwrap();
+        fs::create_dir_all(&shard_bb).unwrap();
+        fs::create_dir_all(&shard_ff).unwrap();
+
+        // 1. Mixed layout: sharded thumb (aa...), legacy flat thumb (cc...), sharded preview (bb...),
+        //    sharded orphan (aa/aa999999.jpg), flat orphan (dd888888.jpg), misplaced shard (ff/aa777777.jpg).
+        let sharded_thumb = shard_aa.join("aa111111111111111111111111111111.jpg");
+        let flat_thumb = thumbs_dir.join("cc222222222222222222222222222222.jpg");
+        let sharded_prev = shard_bb.join("bb333333333333333333333333333333.jpg");
+        let sharded_orphan = shard_aa.join("aa999999999999999999999999999999.jpg");
+        let flat_orphan = thumbs_dir.join("dd888888888888888888888888888888.jpg");
+        let misplaced_shard = shard_ff.join("aa777777777777777777777777777777.jpg");
+        let external_file = dir.join("unrelated.txt");
+
+        fs::write(&sharded_thumb, vec![0xFF; 4_000]).unwrap();
+        fs::write(&flat_thumb, vec![0xEE; 3_000]).unwrap();
+        fs::write(&sharded_prev, vec![0xDD; 20_000]).unwrap();
+        fs::write(&sharded_orphan, vec![0xCC; 1_200]).unwrap();
+        fs::write(&flat_orphan, vec![0xBB; 1_500]).unwrap();
+        fs::write(&misplaced_shard, vec![0xAA; 1_100]).unwrap();
+        fs::write(&external_file, b"keep-me").unwrap();
+
+        let mut idx = DiskCacheIndex::default();
+        idx.entries.insert(
+            "aa111111111111111111111111111111".into(),
+            crate::disk_cache::DiskCacheEntry {
+                source_id: "d:/photos/s1.jpg".into(),
+                file_size: 1000,
+                modified_secs: 1,
+                tier: "thumb".into(),
+                max_edge: 320,
+                // Deliberately still referencing legacy flat rel_path to prove hash-based
+                // dual-layout lookup never flags migrated sharded files as orphans!
+                rel_path: "thumbs/aa111111111111111111111111111111.jpg".into(),
+                original_dims: Some((400, 300)),
+                cached_dims: (320, 240),
+                embedded_keywords: Vec::new(),
+                embedded_scanned: true,
+                imported_people: Vec::new(),
+                people_sources: Vec::new(),
+                people_scanned: true,
+            },
+        );
+        idx.entries.insert(
+            "cc222222222222222222222222222222".into(),
+            crate::disk_cache::DiskCacheEntry {
+                source_id: "d:/photos/f1.jpg".into(),
+                file_size: 1000,
+                modified_secs: 2,
+                tier: "thumb".into(),
+                max_edge: 320,
+                rel_path: "thumbs/cc222222222222222222222222222222.jpg".into(),
+                original_dims: Some((400, 300)),
+                cached_dims: (320, 240),
+                embedded_keywords: Vec::new(),
+                embedded_scanned: true,
+                imported_people: Vec::new(),
+                people_sources: Vec::new(),
+                people_scanned: true,
+            },
+        );
+        idx.entries.insert(
+            "bb333333333333333333333333333333".into(),
+            crate::disk_cache::DiskCacheEntry {
+                source_id: "d:/photos/s1.jpg".into(),
+                file_size: 1000,
+                modified_secs: 1,
+                tier: "preview".into(),
+                max_edge: 2048,
+                rel_path: "previews/bb/bb333333333333333333333333333333.jpg".into(),
+                original_dims: Some((400, 300)),
+                cached_dims: (400, 300),
+                embedded_keywords: Vec::new(),
+                embedded_scanned: true,
+                imported_people: Vec::new(),
+                people_sources: Vec::new(),
+                people_scanned: true,
+            },
+        );
+        fs::write(
+            dir.join("library-index.json"),
+            serde_json::to_string(&idx).unwrap(),
+        )
+        .unwrap();
+
+        // 2. Statistics count BOTH flat and sharded accurately and find the 3 unindexed orphans.
+        let stats = compute_cache_statistics(Some(&dir), &idx, 5, 1, 10, Some(20.0));
+        assert_eq!(stats.thumb_count, 5);
+        assert_eq!(stats.sharded_thumb_count, 3);
+        assert_eq!(stats.flat_thumb_count, 2);
+        assert_eq!(stats.preview_count, 1);
+        assert_eq!(stats.sharded_preview_count, 1);
+        assert_eq!(stats.flat_preview_count, 0);
+        assert_eq!(stats.orphan_count, 3);
+        assert_eq!(stats.layout_version, CACHE_LAYOUT_VERSION_FLAT);
+
+        // 3. Verify checks both layouts cleanly and flags the misplaced shard file.
+        let rep = verify_cache_integrity(Some(&dir));
+        assert!(rep.index_readable);
+        assert_eq!(rep.valid_files, 3);
+        assert!(rep.missing_files.is_empty());
+        assert_eq!(rep.sharded_files, 4);
+        assert_eq!(rep.flat_files, 2);
+        assert_eq!(rep.misplaced_shard_files.len(), 1);
+        assert_eq!(rep.orphan_count, 3);
+
+        // 4. Backup archives and verifies BOTH sharded and flat files + library-index.json.
+        let zip_path = dir.join("backup_sharded.zip");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let bres = backup_cache_to_zip(&dir, &zip_path, false, &cancel, None);
+        assert!(bres.error.is_none(), "backup error: {:?}", bres.error);
+        assert!(bres.files_archived >= 7); // 6 cache files + library-index.json
+        assert_eq!(verify_zip_backup(&zip_path).unwrap(), bres.verified_entries);
+
+        // 5. Safe orphan cleanup deletes BOTH sharded and flat orphans while rejecting external files!
+        let mut to_remove = stats.orphan_paths.clone();
+        to_remove.push(external_file.clone());
+        let (removed_n, _, errs) = remove_orphaned_cache_files(&dir, &to_remove);
+        assert_eq!(removed_n, 3);
+        assert_eq!(errs.len(), 1);
+        assert!(external_file.is_file());
+        assert!(sharded_thumb.is_file());
+        assert!(flat_thumb.is_file());
+        assert!(sharded_prev.is_file());
+        assert!(!sharded_orphan.exists());
+        assert!(!flat_orphan.exists());
+        assert!(!misplaced_shard.exists());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
