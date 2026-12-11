@@ -492,6 +492,51 @@ pub fn show_library_view(
                             }
                         }
 
+                        // Rating / pick / reject marks in the top-left corner of the thumbnail
+                        let (mark_rating, mark_flag) = params.tag_store.rating_and_flag(photo);
+                        if mark_rating > 0 || mark_flag != crate::tags::PhotoFlag::None {
+                            let mut x = img_area.left() + 5.0;
+                            let top = img_area.top() + 5.0;
+                            if mark_flag != crate::tags::PhotoFlag::None {
+                                let (letter, col) = if mark_flag == crate::tags::PhotoFlag::Picked {
+                                    ("P", Color32::from_rgb(0x2E, 0x8B, 0x57))
+                                } else {
+                                    ("X", Color32::from_rgb(0xB0, 0x3A, 0x33))
+                                };
+                                let chip = Rect::from_min_size(Pos2::new(x, top), Vec2::splat(15.0));
+                                painter.rect_filled(chip, Rounding::same(3.0), col);
+                                painter.text(
+                                    chip.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    letter,
+                                    egui::FontId::proportional(10.0),
+                                    Color32::WHITE,
+                                );
+                                x += 18.0;
+                            }
+                            if mark_rating > 0 {
+                                let chip = Rect::from_min_size(Pos2::new(x, top), Vec2::new(30.0, 15.0));
+                                painter.rect_filled(
+                                    chip,
+                                    Rounding::same(3.0),
+                                    Color32::from_rgba_unmultiplied(0x1E, 0x20, 0x24, 200),
+                                );
+                                crate::ui::photo_viewer::paint_star(
+                                    &painter,
+                                    Pos2::new(chip.left() + 8.5, chip.center().y),
+                                    5.5,
+                                    Color32::from_rgb(0xF2, 0xB7, 0x2D),
+                                );
+                                painter.text(
+                                    Pos2::new(chip.left() + 16.0, chip.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    format!("{}", mark_rating),
+                                    egui::FontId::proportional(10.0),
+                                    Color32::WHITE,
+                                );
+                            }
+                        }
+
                         // Subtle unobtrusive tag count badge on tagged thumbnails
                         if !photo_tags.is_empty() {
                             let badge_text = if photo_tags.len() == 1 {

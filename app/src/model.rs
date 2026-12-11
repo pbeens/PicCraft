@@ -107,6 +107,9 @@ pub enum SortField {
     Name,
     Date,
     Size,
+    /// Star rating, highest first. Applied after the normal filter/sort (see
+    /// `PicCraftApp::apply_marks_filter`); ties keep name order.
+    Rating,
 }
 
 impl SortField {
@@ -115,6 +118,16 @@ impl SortField {
             SortField::Name => "Name",
             SortField::Date => "Date",
             SortField::Size => "Size",
+            SortField::Rating => "Rating",
+        }
+    }
+
+    /// The sort the generic filter/search engine performs. Rating is layered on top afterwards,
+    /// so the engine sorts by name and the rating pass keeps that order for equal ratings.
+    pub fn underlying(self) -> SortField {
+        match self {
+            SortField::Rating => SortField::Name,
+            other => other,
         }
     }
 }
@@ -501,6 +514,12 @@ pub struct AppConfig {
     // Persisted Photo Viewer bottom filmstrip height (clamped safely on restore)
     #[serde(default = "default_filmstrip_height")]
     pub filmstrip_height: f32,
+    /// Photo Viewer: move to the next photo after rating or flagging one.
+    #[serde(default)]
+    pub viewer_auto_advance: bool,
+    /// Move photos dragged onto a watched folder immediately, without the confirmation dialog.
+    #[serde(default)]
+    pub auto_confirm_moves: bool,
     // Optional fallback preparation mode (`Tools -> Performance -> Finish library preparation before browsing`).
     // Disabled by default so normal browsing stays available with adaptive throttling and manual Pause Caching.
     #[serde(default)]
@@ -584,6 +603,8 @@ impl Default for AppConfig {
             search_options: SearchOptions::default(),
             search_folder_visibility: SearchFolderVisibility::default(),
             filmstrip_height: default_filmstrip_height(),
+            viewer_auto_advance: false,
+            auto_confirm_moves: false,
             finish_prep_before_browsing: false,
             startup_grace_period_secs: default_startup_grace_secs(),
         }

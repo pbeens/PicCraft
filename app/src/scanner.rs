@@ -101,6 +101,13 @@ where
         }
         let root_path = wf.path.clone();
         let user_excluded: Vec<String> = wf.excluded.iter().map(|p| normalize_folder_key(p)).collect();
+        // Lower-cased final folder names of the exclusions: lets the walker skip the (allocating)
+        // full-path comparison for the vast majority of directories on huge libraries.
+        let excluded_names: Vec<String> = wf
+            .excluded
+            .iter()
+            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()))
+            .collect();
         let walker = WalkDir::new(&root_path)
             .follow_links(false)
             .into_iter()
@@ -116,9 +123,19 @@ where
                     }
                     // Folders the user excluded from this watched root are never entered.
                     if !user_excluded.is_empty() {
-                        let key = normalize_folder_key(entry.path());
-                        if user_excluded.iter().any(|ex| folder_keys_equal(&key, ex)) {
-                            return false;
+                        let name_matches = entry
+                            .file_name()
+                            .to_str()
+                            .map(|n| {
+                                let lower = n.to_lowercase();
+                                excluded_names.iter().any(|ex| *ex == lower)
+                            })
+                            .unwrap_or(true);
+                        if name_matches {
+                            let key = normalize_folder_key(entry.path());
+                            if user_excluded.iter().any(|ex| folder_keys_equal(&key, ex)) {
+                                return false;
+                            }
                         }
                     }
                 }

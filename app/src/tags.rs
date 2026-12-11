@@ -184,6 +184,10 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+fn is_zero_u8(n: &u8) -> bool {
+    *n == 0
+}
+
 /// Folder-level metadata inside `<folder>/.piccraft.json` (`STORAGE_DESIGN.md` §5.4).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FolderMetadata {
@@ -199,6 +203,91 @@ impl FolderMetadata {
     }
 }
 
+/// Culling flag for a photo. Stored in the `.piccraft.json` sidecar (never in the image).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PhotoFlag {
+    #[default]
+    None,
+    Picked,
+    Rejected,
+}
+
+impl PhotoFlag {
+    pub fn is_none(&self) -> bool {
+        *self == PhotoFlag::None
+    }
+}
+
+/// Highest star rating a photo can have.
+pub const MAX_RATING: u8 = 5;
+
+/// Which flag states the Library filter keeps.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FlagFilter {
+    #[default]
+    Any,
+    Picked,
+    Rejected,
+    Unflagged,
+    HideRejected,
+}
+
+impl FlagFilter {
+    pub fn label(self) -> &'static str {
+        match self {
+            FlagFilter::Any => "Any flag",
+            FlagFilter::Picked => "Picked",
+            FlagFilter::Rejected => "Rejected",
+            FlagFilter::Unflagged => "Unflagged",
+            FlagFilter::HideRejected => "Hide rejected",
+        }
+    }
+}
+
+/// Library filter on star rating and pick/reject flag (session-only; never persisted).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MarksFilter {
+    /// Keep photos rated at least this many stars (`0` = no rating requirement).
+    pub min_rating: u8,
+    pub flag: FlagFilter,
+}
+
+impl MarksFilter {
+    pub fn is_active(&self) -> bool {
+        self.min_rating > 0 || self.flag != FlagFilter::Any
+    }
+
+    pub fn matches(&self, rating: u8, flag: PhotoFlag) -> bool {
+        if rating < self.min_rating {
+            return false;
+        }
+        match self.flag {
+            FlagFilter::Any => true,
+            FlagFilter::Picked => flag == PhotoFlag::Picked,
+            FlagFilter::Rejected => flag == PhotoFlag::Rejected,
+            FlagFilter::Unflagged => flag == PhotoFlag::None,
+            FlagFilter::HideRejected => flag != PhotoFlag::Rejected,
+        }
+    }
+
+    /// Short description for the toolbar button, e.g. `3+ stars · Picked`.
+    pub fn summary(&self) -> String {
+        let mut parts = Vec::new();
+        if self.min_rating > 0 {
+            parts.push(if self.min_rating >= MAX_RATING {
+                format!("{} stars", MAX_RATING)
+            } else {
+                format!("{}+ stars", self.min_rating)
+            });
+        }
+        if self.flag != FlagFilter::Any {
+            parts.push(self.flag.label().to_string());
+        }
+        parts.join(" · ")
+    }
+}
+
 /// Per-photo metadata entry keyed by bare filename inside `<folder>/.piccraft.json`.
 /// Strictly stores PicCraft-managed metadata — never mutates original files or EXIF/IPTC/XMP.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -207,6 +296,12 @@ pub struct PhotoSidecarEntry {
     pub starred: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub caption: String,
+    /// Star rating `1..=5`; `0` (the default) means unrated and is never written.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub rating: u8,
+    /// Picked / rejected culling flag; omitted when unflagged.
+    #[serde(default, skip_serializing_if = "PhotoFlag::is_none")]
+    pub flag: PhotoFlag,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     /// Embedded file keywords explicitly hidden/removed by the user in PicCraft without ever
@@ -222,6 +317,8 @@ pub struct PhotoSidecarEntry {
 impl PhotoSidecarEntry {
     pub fn is_empty(&self) -> bool {
         !self.starred
+            && self.rating == 0
+            && self.flag.is_none()
             && self.caption.trim().is_empty()
             && self.tags.is_empty()
             && self.hidden_tags.is_empty()
@@ -285,6 +382,7 @@ impl FolderSidecar {
                 continue;
             }
             entry.normalize_tags();
+            entry.rating = entry.rating.min(MAX_RATING);
             if entry.is_empty() {
                 continue;
             }
@@ -309,6 +407,12 @@ fn bare_filename_only(raw: &str) -> String {
 
 fn merge_photo_entries(target: &mut PhotoSidecarEntry, incoming: PhotoSidecarEntry) {
     target.starred = target.starred || incoming.starred;
+    if target.rating == 0 {
+        target.rating = incoming.rating;
+    }
+    if target.flag.is_none() {
+        target.flag = incoming.flag;
+    }
     if target.caption.is_empty() && !incoming.caption.is_empty() {
         target.caption = incoming.caption;
     }
@@ -1282,6 +1386,10 @@ pub struct TagStore {
     folders: HashMap<String, LoadedFolderSidecar>,
     /// In-memory tags for synthetic built-in sample photos (never written to disk).
     sample_tags: HashMap<String, Vec<String>>,
+    /// In-memory rating/flag for built-in sample photos (never written to disk).
+    sample_marks: HashMap<String, (u8, PhotoFlag)>,
+    /// Increments whenever any rating or flag changes (used by the Library marks filter).
+    pub marks_generation: u64,
     /// Read-only embedded XMP/IPTC/EXIF keywords extracted during thumbnail/preview generation
     /// (keyed by `PhotoItem::key`), strictly separate from PicCraft `.piccraft.json` tags.
     embedded_keywords: HashMap<String, Vec<String>>,
@@ -1334,6 +1442,8 @@ impl TagStore {
         let mut store = Self {
             folders: HashMap::new(),
             sample_tags: HashMap::new(),
+            sample_marks: HashMap::new(),
+            marks_generation: 0,
             embedded_keywords: HashMap::new(),
             imported_people: HashMap::new(),
             people_sources: HashMap::new(),
@@ -2054,6 +2164,75 @@ impl TagStore {
 
     /// Returns the PicCraft user-managed tags for `photo` (empty `Vec` if untagged).
     /// Fast-paths in O(1) with zero path parsing when no disk sidecars are loaded.
+    /// Returns the photo's `(rating 0..=5, flag)`; `(0, None)` when unrated and unflagged.
+    pub fn rating_and_flag(&self, photo: &PhotoItem) -> (u8, PhotoFlag) {
+        match &photo.source {
+            PhotoSource::Sample { .. } => self
+                .sample_marks
+                .get(&photo.key)
+                .copied()
+                .unwrap_or((0, PhotoFlag::None)),
+            PhotoSource::Disk(_) => {
+                if self.folders.is_empty() {
+                    return (0, PhotoFlag::None);
+                }
+                let canon = canonical_folder_key(&photo.folder_key);
+                self.folders
+                    .get(&canon)
+                    .and_then(|loaded| find_photo_entry(&loaded.sidecar, &photo.filename))
+                    .map(|e| (e.rating.min(MAX_RATING), e.flag))
+                    .unwrap_or((0, PhotoFlag::None))
+            }
+        }
+    }
+
+    /// Sets a photo's rating and/or flag (`None` leaves that part unchanged) and persists the
+    /// folder sidecar. Returns `true` if anything changed. Does not touch tag indexes.
+    pub fn set_rating_and_flag(
+        &mut self,
+        photo: &PhotoItem,
+        rating: Option<u8>,
+        flag: Option<PhotoFlag>,
+    ) -> bool {
+        let (cur_rating, cur_flag) = self.rating_and_flag(photo);
+        let new_rating = rating.map(|r| r.min(MAX_RATING)).unwrap_or(cur_rating);
+        let new_flag = flag.unwrap_or(cur_flag);
+        if (new_rating, new_flag) == (cur_rating, cur_flag) {
+            return false;
+        }
+        self.marks_generation = self.marks_generation.wrapping_add(1);
+        match &photo.source {
+            PhotoSource::Sample { .. } => {
+                if (new_rating, new_flag) == (0, PhotoFlag::None) {
+                    self.sample_marks.remove(&photo.key);
+                } else {
+                    self.sample_marks
+                        .insert(photo.key.clone(), (new_rating, new_flag));
+                }
+            }
+            PhotoSource::Disk(path) => {
+                let Some(parent) = path.parent() else {
+                    return false;
+                };
+                let canon = canonical_folder_key(&normalize_folder_key(parent));
+                let loaded = self
+                    .folders
+                    .entry(canon.clone())
+                    .or_insert_with(|| LoadedFolderSidecar {
+                        folder_path: parent.to_path_buf(),
+                        sidecar: FolderSidecar::default(),
+                        newer_schema_version: None,
+                    });
+                let key_name = resolve_or_insert_filename_key(&loaded.sidecar, &photo.filename);
+                let entry = loaded.sidecar.photos.entry(key_name).or_default();
+                entry.rating = new_rating;
+                entry.flag = new_flag;
+                let _ = self.save_folder_sidecar(&canon);
+            }
+        }
+        true
+    }
+
     pub fn tags_for_photo(&self, photo: &PhotoItem) -> Vec<String> {
         match &photo.source {
             PhotoSource::Sample { .. } => {
@@ -3188,6 +3367,54 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rating_and_flag_persist_in_sidecar_survive_reload_and_clear_cleanly() {
+        let root = temp_test_dir("rating_flag");
+        let photo = make_disk_photo(&root, "IMG_9.jpg");
+        let other = make_disk_photo(&root, "IMG_10.jpg");
+
+        let mut store = TagStore::new(true);
+        assert_eq!(store.rating_and_flag(&photo), (0, PhotoFlag::None));
+        assert!(store.set_rating_and_flag(&photo, Some(4), None));
+        assert!(!store.set_rating_and_flag(&photo, Some(4), None), "no-op must report unchanged");
+        assert!(store.set_rating_and_flag(&photo, None, Some(PhotoFlag::Picked)));
+        assert!(store.set_rating_and_flag(&photo, Some(9), None), "ratings clamp to 5");
+        assert_eq!(store.rating_and_flag(&photo), (5, PhotoFlag::Picked));
+        assert_eq!(store.rating_and_flag(&other), (0, PhotoFlag::None));
+
+        let raw = fs::read_to_string(root.join(SIDECAR_FILENAME)).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(json["photos"]["IMG_9.jpg"]["rating"], 5);
+        assert_eq!(json["photos"]["IMG_9.jpg"]["flag"], "picked");
+
+        let mut reloaded = TagStore::new(true);
+        reloaded.load_for_photos(&[photo.clone()], true);
+        assert_eq!(reloaded.rating_and_flag(&photo), (5, PhotoFlag::Picked));
+
+        // Tags survive and clearing both fields removes the entry entirely.
+        reloaded.add_tags_to_photos(&[&photo], &["Keep".to_string()]);
+        assert!(reloaded.set_rating_and_flag(&photo, Some(0), Some(PhotoFlag::Rejected)));
+        assert_eq!(reloaded.rating_and_flag(&photo), (0, PhotoFlag::Rejected));
+        assert_eq!(reloaded.tags_for_photo(&photo), vec!["Keep".to_string()]);
+        assert!(reloaded.set_rating_and_flag(&photo, None, Some(PhotoFlag::None)));
+        let raw = fs::read_to_string(root.join(SIDECAR_FILENAME)).unwrap();
+        assert!(!raw.contains("rating") && !raw.contains("flag"), "defaults must not be written");
+
+        // Library filter semantics.
+        let f = MarksFilter { min_rating: 3, flag: FlagFilter::HideRejected };
+        assert!(f.is_active() && f.matches(4, PhotoFlag::None) && f.matches(3, PhotoFlag::Picked));
+        assert!(!f.matches(2, PhotoFlag::None) && !f.matches(5, PhotoFlag::Rejected));
+        assert!(!MarksFilter::default().is_active() && MarksFilter::default().matches(0, PhotoFlag::Rejected));
+        let u = MarksFilter { min_rating: 0, flag: FlagFilter::Unflagged };
+        assert!(u.matches(0, PhotoFlag::None) && !u.matches(0, PhotoFlag::Picked));
+        assert_eq!(f.summary(), "3+ stars · Hide rejected");
+
+        // Older sidecars without the new fields load as unrated / unflagged.
+        let legacy: PhotoSidecarEntry = serde_json::from_str(r#"{"tags":["A"]}"#).unwrap();
+        assert_eq!((legacy.rating, legacy.flag), (0, PhotoFlag::None));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

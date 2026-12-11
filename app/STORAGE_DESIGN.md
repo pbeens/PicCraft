@@ -151,6 +151,7 @@ Owned by **P1 (Virtual Albums & Collections)**. Groups photos across multiple wa
 
 Owned incrementally by:
 - **P0 Item 3 (Starred Photos)**: creates `.piccraft.json` lazily (only when a user stars a photo in that folder) with `"starred": true`.
+- **Ratings & flags**: optional per-photo `"rating"` (integer 1–5, omitted when unrated) and `"flag"` (`"picked"` or `"rejected"`, omitted when unflagged). Older files without them load as unrated/unflagged; clearing both removes the fields (and the entry, if nothing else is stored).
 - **P1 Items 8–10 & 12 (Sidecar Edits, Basic Fixes, Tuning, Tags & Captions)**: adds `"caption"`, `"tags"`, and `"edits"` fields under the same per-photo entry.
 
 ```json
@@ -162,6 +163,8 @@ Owned incrementally by:
   "photos": {
     "Alpine_Sunrise.png": {
       "starred": true,
+      "rating": 4,
+      "flag": "picked",
       "caption": "First light over the ridge",
       "tags": ["mountains", "sunrise"],
       "edits": {

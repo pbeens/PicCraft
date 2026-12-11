@@ -6,17 +6,27 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- **Random library rescans:** PicCraft no longer rescans watched folders for changes that cannot affect the library (file access and metadata changes, `.DS_Store`, `Thumbs.db`, `._*` files, PicCraft's own sidecars, temp files, and anything inside an excluded folder). This stops the Library Preparation banner from reappearing on its own, especially on external drives.
+- **Sort by rating:** the toolbar Sort menu (and View menu) has a new **Rating** option that lists the highest-rated photos first, keeping name order within each rating. The reverse toggle lists the lowest-rated first. It combines with the Marks filter.
+- **Automatic moves:** **Tools → Move photos without confirmation** moves photos dragged onto a watched folder immediately. Sidecar data (tags, ratings, flags, captions) moves with them and name conflicts are renamed, never overwritten. Moves to folders that are not watched still ask first, and Undo (Ctrl/Cmd+Z) still works.
+- **Marks filter:** a **Marks** menu in the toolbar filters the Library by minimum star rating (any, 1+ … 5) and by flag (any, Picked, Rejected, Unflagged, Hide rejected), with a highlighted button and **Clear filter**. The filter is per session. While culling in the Photo Viewer the list does not reshuffle; it refreshes when you return to the grid. Folder and tag counts in the sidebar do not yet reflect the filter.
+- **Camera in Photo Info:** the Inspector shows the camera make and model (for example `Canon EOS R5`) read from EXIF, alongside Date Taken.
+- **Ratings and Picked/Rejected flags:** the Photo Viewer has a new bottom bar with clickable 1–5 stars, Pick / Reject / Unflag buttons that show their keyboard shortcuts (`1`–`5` rate, `0` clear, `P`, `X`, `U`), and an **Auto-advance** checkbox (remembered between sessions) that moves to the next photo after each mark. Marks appear as badges on grid thumbnails. They are stored per photo as optional `rating` and `flag` fields in `.piccraft.json` (older files load unchanged) and travel with photos when moved. Original images are never modified.
+- **Exclude folders from the Watch List:** right-click any subfolder of a watched folder and choose **Exclude from Watch List** to stop scanning and showing it and its subfolders while keeping the rest of the watched parent (for example, to skip a folder of corrupted pictures). Nothing is deleted from disk. Excluded folders are listed under **Folder Manager → Excluded Folders**, where **Restore** brings them back. Exclusions are stored per watched folder as an optional `excluded` list in `watchedfolders.json`; existing files load unchanged.
 
 ### Changed
 
+- Photo Viewer **Fit** no longer enlarges small photos beyond 200%. For small photos the zoom slider now only grows from Fit up to 400% instead of shrinking to 100% first, and the zoom label shows the real percentage at every slider position.
+- The Library Preparation banner button that opened Cache Statistics is now labelled **Cache Statistics**, and a **Failed Files (N)** button appears next to it whenever PicCraft has photos it could not read, opening the failed/unreadable list directly.
+- Faster scanning of very large libraries when folders are excluded: the scanner now compares folder names before doing a full path comparison. Development builds also optimize JSON and directory-walking dependencies.
+- Photo Viewer zoom shortcuts moved so `0`–`5` can rate photos: **F** now fits to window and **Z** shows 1:1 (also Ctrl/Cmd+0 and Ctrl/Cmd+1).
 - The Folder Manager watch list now grows and shrinks with the window instead of being fixed at a small height, so long watch lists need less scrolling.
 
-### Added
+### Fixed
 
-- **Exclude folders from the Watch List:** right-click any subfolder of a watched folder and choose **Exclude from Watch List** to stop scanning and showing it and its subfolders while keeping the rest of the watched parent (for example, to skip a folder of corrupted pictures). Nothing is deleted from disk. Excluded folders are listed under **Folder Manager → Excluded Folders**, where **Restore** brings them back. Exclusions are stored per watched folder as an optional `excluded` list in `watchedfolders.json`; existing files load unchanged.
+- **Transparent PNGs:** thumbnails and previews of images with transparency no longer turn black where they were transparent; they are composited over a light background. Existing cached thumbnails keep their old look until refreshed (right-click a folder → Refresh Thumbnails).
+- **Random library rescans:** PicCraft no longer rescans watched folders for changes that cannot affect the library (file access and metadata changes, `.DS_Store`, `Thumbs.db`, `._*` files, PicCraft's own sidecars, temp files, and anything inside an excluded folder). This stops the Library Preparation banner from reappearing on its own, especially on external drives.
 
 ## [0.1.0-beta.1] - 2026-12-11
 

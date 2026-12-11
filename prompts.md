@@ -10,6 +10,58 @@ Goal: Review the Windows-built PicCraft and determine what is needed to run it o
 
 Prompt summary: Asked for a review of the existing project and an assessment of the work needed to adapt it for Macintosh, with a firm requirement not to break the PC version.
 
+## 2026-12-11T20:50:00-05:00 — Sort by rating
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Add sorting by star rating and clarify the Marks filter semantics.
+
+Prompt summary: Asked whether the rating/flag filter is an OR or an AND (it is an AND with a minimum rating), then asked for sorting by rating.
+
+## 2026-12-11T20:30:00-05:00 — Zoom slider behavior for small photos
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Make the Photo Viewer zoom slider grow monotonically for photos smaller than the window.
+
+Prompt summary: Asked whether the viewer's zoom slider first shrinks a small photo before enlarging it; it did, so the mapping was changed.
+
+## 2026-12-11T20:10:00-05:00 — Fit cap, transparent PNGs, automatic moves
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Cap Fit enlargement for small photos, fix transparent PNG thumbnails, add an automatic-move option, and queue Picasa.ini move support.
+
+Prompt summary: Approved capping Fit at 200% and fixing transparent PNGs. Asked for a Tools option that makes photo moves automatic, with sidecar data moving along. Asked for Picasa.ini entries to travel with moved photos, deferred to the task list until sample files from the PC are available.
+
+## 2026-12-11T19:40:00-05:00 — Banner button wiring and startup grace period question
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Make the preparation banner lead to the failed-files list, and explain the Startup Grace Period setting.
+
+Prompt summary: Noted that the banner's Cache Maintenance button opens Cache Statistics rather than the failed-files list and asked whether that is right; asked what the Startup Grace Period menu does.
+
+## 2026-12-11T19:15:00-05:00 — Marks filter, camera info, startup and Fit reports
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Add filtering by rating and flag; address slow startup, the viewer Fit sizing, and missing camera information in Photo Info; provide the optimized-build command.
+
+Prompt summary: Asked for filtering by ratings and flags. Reported slow startup that seems to rescan everything, a Fit mode that is too tall vertically, and a missing camera field in Photo Info; confirmed tagging and auto-advance work well. Asked for the optimized-build command and to add it to the README.
+
+Technical context: Added `MarksFilter` toolbar menu, EXIF Make/Model extraction, scanner exclusion fast path, and release-build instructions.
+
+## 2026-12-11T18:30:00-05:00 — Implement ratings and picked/rejected flags
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Build ratings and flags first, then captions and the update checker in separate, user-tested steps.
+
+Prompt summary: Set the work order: ratings and flags together first, then wait for testing; then captions and testing; then the update checker and testing.
+
+Technical context: Added `rating`/`flag` sidecar fields, a Photo Viewer bar with Auto-advance, keyboard shortcuts (zoom keys moved to F/Z), and grid badges.
+
 ## 2026-12-11T17:40:00-05:00 — Plan ratings/flags, update checking, and fix spurious rescans
 
 Agent / device: Claude Code — m4-mini

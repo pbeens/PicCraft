@@ -23,7 +23,8 @@ use crate::scanner::{
 use crate::search_engine::{AsyncSearchWorker, SearchIndexSnapshot, SearchRequest};
 use crate::tags::{
     canonical_tag_key, preload_sidecars_for_photos, AutocompleteSuggestion, CoOccurrenceIndex,
-    PreloadedSidecarBatch, RecommendationContext, TagRecommendation, TagStore, TagSummary,
+    FlagFilter, MarksFilter, PhotoFlag, PreloadedSidecarBatch, RecommendationContext, TagRecommendation, TagStore,
+    TagSummary,
 };
 use crate::theme::{apply_piccraft_style, metrics, palette};
 use crate::ui::folder_manager::{FolderManagerAction, FolderManagerDialog};
@@ -61,6 +62,10 @@ struct FilterCacheKey {
     search_options: SearchOptions,
     sort_field: SortField,
     sort_reverse: bool,
+    marks_filter: MarksFilter,
+    /// Tracks rating/flag edits only while the filter is active and the Library grid is shown,
+    /// so culling in the Photo Viewer never reshuffles the list under the viewer.
+    marks_generation: u64,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -188,6 +193,8 @@ pub struct PicCraftApp {
     photo_index_by_key: HashMap<String, usize>,
     photos_generation: u64,
     filter_cache_key: Option<FilterCacheKey>,
+    /// Session-only Library filter by star rating and pick/reject flag.
+    marks_filter: MarksFilter,
     cached_filtered_indices: Vec<usize>,
     /// Cached per-folder search result counts (computed once per search change, never per UI frame).
     search_counts_cache_key: Option<SearchCountsCacheKey>,
@@ -499,6 +506,7 @@ impl PicCraftApp {
 
         let initial_search_options = config.search_options;
         let initial_filmstrip_height = config.filmstrip_height;
+        let initial_auto_advance = config.viewer_auto_advance;
         let mut app = Self {
             config,
             photos,
@@ -506,6 +514,7 @@ impl PicCraftApp {
             photo_index_by_key,
             photos_generation: 1,
             filter_cache_key: None,
+            marks_filter: MarksFilter::default(),
             cached_filtered_indices: Vec::new(),
             search_counts_cache_key: None,
             cached_search_counts: None,
@@ -574,6 +583,7 @@ impl PicCraftApp {
             show_about: false,
             viewer: ViewerState {
                 filmstrip_height: initial_filmstrip_height,
+                auto_advance: initial_auto_advance,
                 ..ViewerState::default()
             },
             folder_manager: FolderManagerDialog::default(),
@@ -876,7 +886,7 @@ impl PicCraftApp {
             return;
         }
         let dest_is_watched = self.is_folder_watched(&dest_dir);
-        self.move_photos_dialog = Some(MovePhotosDialog {
+        let dialog = MovePhotosDialog {
             source_paths,
             source_folders,
             dest_dir,
@@ -885,7 +895,15 @@ impl PicCraftApp {
             migrate_sidecar: true,
             conflict_policy: MoveConflictPolicy::RenameAutomatically,
             error: None,
-        });
+        };
+        // Automatic mode skips the prompt only when the destination is already watched (photos
+        // stay in the library) and uses the safe defaults: sidecar data moves with the photo and
+        // name conflicts are renamed, never overwritten. Anything else still asks.
+        if self.config.auto_confirm_moves && dest_is_watched {
+            self.execute_confirmed_photo_move(dialog);
+        } else {
+            self.move_photos_dialog = Some(dialog);
+        }
     }
 
     fn execute_confirmed_photo_move(&mut self, mut dialog: MovePhotosDialog) -> bool {
@@ -1625,6 +1643,7 @@ impl PicCraftApp {
 
         // Publish filtered results, folder counts, and tag summaries atomically in one coherent frame.
         self.cached_filtered_indices = bundle.filtered_indices;
+        self.apply_marks_filter();
         self.cached_search_counts = bundle.folder_search_counts;
         if let Some(tags) = bundle.search_tag_summaries {
             self.cached_tag_summaries = tags;
@@ -1666,6 +1685,30 @@ impl PicCraftApp {
         true
     }
 
+    /// Drops photos that do not satisfy the Library rating/flag filter from the filtered list.
+    fn apply_marks_filter(&mut self) {
+        if self.marks_filter.is_active() {
+            let filter = self.marks_filter;
+            let photos = &self.photos;
+            let store = &self.tag_store;
+            self.cached_filtered_indices.retain(|&idx| {
+                let (rating, flag) = store.rating_and_flag(&photos[idx]);
+                filter.matches(rating, flag)
+            });
+        }
+        if self.sort_field == SortField::Rating {
+            // Stable sort: equal ratings keep the underlying name order. Highest rating first;
+            // the reverse toggle lists the lowest-rated first.
+            let photos = &self.photos;
+            let store = &self.tag_store;
+            let reverse = self.sort_reverse;
+            self.cached_filtered_indices.sort_by_cached_key(|&idx| {
+                let rating = store.rating_and_flag(&photos[idx]).0 as i32;
+                if reverse { rating } else { -rating }
+            });
+        }
+    }
+
     fn ensure_filtered_cache(&mut self) {
         // Only invalidate the filtered/sorted list on tag changes when a tag filter or search
         // query is actually active — prevents re-sorting 50,000+ photos during background caching!
@@ -1684,6 +1727,14 @@ impl PicCraftApp {
             search_options: self.config.search_options,
             sort_field: self.sort_field,
             sort_reverse: self.sort_reverse,
+            marks_filter: self.marks_filter,
+            marks_generation: if (self.marks_filter.is_active() || self.sort_field == SortField::Rating)
+                && self.view_mode == ViewMode::Library
+            {
+                self.tag_store.marks_generation
+            } else {
+                0
+            },
         };
         if self.filter_cache_key.as_ref() == Some(&key) {
             return;
@@ -1709,7 +1760,7 @@ impl PicCraftApp {
                 selected_tag_key: self.selected_tag_key.clone(),
                 search_query: self.search_query.clone(),
                 search_options: self.config.search_options,
-                sort_field: self.sort_field,
+                sort_field: self.sort_field.underlying(),
                 sort_reverse: self.sort_reverse,
                 submitted_at: now,
             };
@@ -1735,10 +1786,11 @@ impl PicCraftApp {
             &self.search_query,
             self.config.search_options,
             Some(self.image_cache.date_taken_map()),
-            self.sort_field,
+            self.sort_field.underlying(),
             self.sort_reverse,
             &self.tag_store,
         );
+        self.apply_marks_filter();
         if search_active {
             self.diagnostics.mark_search_filter_completed(
                 t0.elapsed().as_secs_f64() * 1000.0,
@@ -2252,6 +2304,37 @@ impl PicCraftApp {
         }
     }
 
+    /// Applies a rating and/or flag to the photo open in the Photo Viewer, then moves to the
+    /// next photo when Auto-advance is on.
+    fn mark_current_photo(&mut self, rating: Option<u8>, flag: Option<PhotoFlag>) {
+        let Some(cur_idx) = self
+            .selected_photo_key
+            .as_deref()
+            .and_then(|k| {
+                self.cached_filtered_indices
+                    .iter()
+                    .position(|&idx| self.photos[idx].key == k)
+            })
+        else {
+            return;
+        };
+        let photo = self.photos[self.cached_filtered_indices[cur_idx]].clone();
+        if self.tag_store.set_rating_and_flag(&photo, rating, flag) {
+            let (r, f) = self.tag_store.rating_and_flag(&photo);
+            let flag_txt = match f {
+                PhotoFlag::Picked => ", picked",
+                PhotoFlag::Rejected => ", rejected",
+                PhotoFlag::None => "",
+            };
+            self.status_message = format!("{}: {} star{}{}", photo.filename, r, if r == 1 { "" } else { "s" }, flag_txt);
+        }
+        if self.viewer.auto_advance && cur_idx + 1 < self.cached_filtered_indices.len() {
+            let target_idx = self.cached_filtered_indices[cur_idx + 1];
+            self.set_single_photo_selection(Some(self.photos[target_idx].key.clone()));
+            self.viewer.reset_view();
+        }
+    }
+
     fn handle_keyboard(&mut self, ctx: &egui::Context, suppress_keys_from_search: bool) -> bool {
         if ctx.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::F)) {
             self.search_options_open = !self.search_options_open;
@@ -2314,11 +2397,49 @@ impl PicCraftApp {
             } else if ctx.input(|i| i.key_pressed(egui::Key::Minus)) {
                 self.viewer.step_zoom(-0.125);
                 mutated = true;
-            } else if ctx.input(|i| i.key_pressed(egui::Key::Num0)) {
+            } else if ctx.input(|i| {
+                i.key_pressed(egui::Key::F) || (i.modifiers.command && i.key_pressed(egui::Key::Num0))
+            }) {
                 self.viewer.set_fit();
                 mutated = true;
-            } else if ctx.input(|i| i.key_pressed(egui::Key::Num1)) {
+            } else if ctx.input(|i| {
+                i.key_pressed(egui::Key::Z) || (i.modifiers.command && i.key_pressed(egui::Key::Num1))
+            }) {
                 self.viewer.set_1to1();
+                mutated = true;
+            } else if let Some(rating) = ctx.input(|i| {
+                if i.modifiers.command || i.modifiers.alt {
+                    return None;
+                }
+                [
+                    (egui::Key::Num0, 0u8),
+                    (egui::Key::Num1, 1),
+                    (egui::Key::Num2, 2),
+                    (egui::Key::Num3, 3),
+                    (egui::Key::Num4, 4),
+                    (egui::Key::Num5, 5),
+                ]
+                .into_iter()
+                .find(|(k, _)| i.key_pressed(*k))
+                .map(|(_, r)| r)
+            }) {
+                self.mark_current_photo(Some(rating), None);
+                mutated = true;
+            } else if let Some(flag) = ctx.input(|i| {
+                if i.modifiers.command || i.modifiers.alt {
+                    return None;
+                }
+                if i.key_pressed(egui::Key::P) {
+                    Some(PhotoFlag::Picked)
+                } else if i.key_pressed(egui::Key::X) {
+                    Some(PhotoFlag::Rejected)
+                } else if i.key_pressed(egui::Key::U) {
+                    Some(PhotoFlag::None)
+                } else {
+                    None
+                }
+            }) {
+                self.mark_current_photo(None, Some(flag));
                 mutated = true;
             }
         } else if self.view_mode == ViewMode::Library {
@@ -2805,7 +2926,7 @@ impl eframe::App for PicCraftApp {
                             ui_state_mutated = Some("undo_move");
                         }
                         ui.separator();
-                        for field in [SortField::Name, SortField::Date, SortField::Size] {
+                        for field in [SortField::Name, SortField::Date, SortField::Size, SortField::Rating] {
                             if ui
                                 .selectable_label(
                                     self.sort_field == field,
@@ -2972,6 +3093,18 @@ impl eframe::App for PicCraftApp {
                             });
                         });
                         ui.separator();
+                        if ui
+                            .checkbox(
+                                &mut self.config.auto_confirm_moves,
+                                "Move photos without confirmation",
+                            )
+                            .on_hover_text(
+                                "Dragging photos onto a watched folder moves them immediately. Tags, ratings, and captions move with them, and name conflicts are renamed, never overwritten. Moves to folders that are not watched still ask first. Undo with Ctrl+Z.",
+                            )
+                            .changed()
+                        {
+                            self.save_config_if_normal();
+                        }
                         let mut sample_flag = self.config.show_sample_gallery;
                         if ui
                             .checkbox(&mut sample_flag, "Show Built-in Sample Gallery")
@@ -3240,6 +3373,66 @@ impl eframe::App for PicCraftApp {
                             self.sort_reverse = !self.sort_reverse;
                         }
 
+                        // Rating / flag filter menu
+                        {
+                            let active = self.marks_filter.is_active();
+                            let label = if active {
+                                format!("Marks: {}", self.marks_filter.summary())
+                            } else {
+                                "Marks".to_string()
+                            };
+                            let mut btn = egui::Button::new(egui::RichText::new(label).color(
+                                if active { Color32::WHITE } else { palette::TEXT_PRIMARY },
+                            ));
+                            if active {
+                                btn = btn.fill(palette::ALIST_SELECTED);
+                            }
+                            egui::menu::menu_custom_button(ui, btn, |ui| {
+                                ui.label(egui::RichText::new("Minimum rating").strong().size(12.0));
+                                for (n, txt) in [
+                                    (0u8, "Any rating"),
+                                    (1, "1+ stars"),
+                                    (2, "2+ stars"),
+                                    (3, "3+ stars"),
+                                    (4, "4+ stars"),
+                                    (5, "5 stars"),
+                                ] {
+                                    if ui
+                                        .selectable_label(self.marks_filter.min_rating == n, txt)
+                                        .clicked()
+                                    {
+                                        self.marks_filter.min_rating = n;
+                                    }
+                                }
+                                ui.separator();
+                                ui.label(egui::RichText::new("Flag").strong().size(12.0));
+                                for f in [
+                                    FlagFilter::Any,
+                                    FlagFilter::Picked,
+                                    FlagFilter::Rejected,
+                                    FlagFilter::Unflagged,
+                                    FlagFilter::HideRejected,
+                                ] {
+                                    if ui
+                                        .selectable_label(self.marks_filter.flag == f, f.label())
+                                        .clicked()
+                                    {
+                                        self.marks_filter.flag = f;
+                                    }
+                                }
+                                ui.separator();
+                                if ui
+                                    .add_enabled(active, egui::Button::new("Clear filter"))
+                                    .clicked()
+                                {
+                                    self.marks_filter = MarksFilter::default();
+                                    ui.close_menu();
+                                }
+                            })
+                            .response
+                            .on_hover_text("Show only photos with a minimum star rating and/or a Picked / Rejected flag");
+                        }
+
                         // Sort dropdown
                         egui::ComboBox::from_id_salt("toolbar_sort")
                             .selected_text(format!("Sort: {}", self.sort_field.label()))
@@ -3248,6 +3441,7 @@ impl eframe::App for PicCraftApp {
                                 ui.selectable_value(&mut self.sort_field, SortField::Name, "Name");
                                 ui.selectable_value(&mut self.sort_field, SortField::Date, "Date");
                                 ui.selectable_value(&mut self.sort_field, SortField::Size, "Size");
+                                ui.selectable_value(&mut self.sort_field, SortField::Rating, "Rating");
                             });
                     });
                 });
@@ -3472,6 +3666,8 @@ impl eframe::App for PicCraftApp {
                     ),
                 };
                 let mut open_cache_maint = false;
+                let mut open_failed_files = false;
+                let failed_file_count = self.image_cache.unreadable_count();
                 let mut toggle_pause_target: Option<bool> = None;
                 let mut dismiss_banner = false;
                 let is_manually_paused = prep_prog.is_manually_paused;
@@ -3503,11 +3699,23 @@ impl eframe::App for PicCraftApp {
                                 }
                             }
                             if ui
-                                .small_button("Cache Maintenance")
-                                .on_hover_text("Open Cache Statistics & Maintenance tools")
+                                .small_button("Cache Statistics")
+                                .on_hover_text(
+                                    "Open Cache Statistics. More tools: Tools > Cache Maintenance.",
+                                )
                                 .clicked()
                             {
                                 open_cache_maint = true;
+                            }
+                            if failed_file_count > 0
+                                && ui
+                                    .small_button(format!("Failed Files ({})", failed_file_count))
+                                    .on_hover_text(
+                                        "Show the photos PicCraft could not read, with options to reveal or retry them",
+                                    )
+                                    .clicked()
+                            {
+                                open_failed_files = true;
                             }
                             if show_pause_control {
                                 // Driven SOLELY by authoritative `is_manually_paused` (never by
@@ -3637,6 +3845,12 @@ impl eframe::App for PicCraftApp {
                 if open_cache_maint {
                     self.start_cache_stats_scan(false);
                     ui_state_mutated = Some("banner_open_cache_maint");
+                }
+                if open_failed_files {
+                    self.cache_maint_modal = Some(CacheMaintModal::Unreadable(Some(
+                        self.image_cache.unreadable_files(),
+                    )));
+                    ui_state_mutated = Some("banner_open_failed_files");
                 }
                 if dismiss_banner {
                     self.prep_banner_dismissed = true;
@@ -4087,6 +4301,10 @@ impl eframe::App for PicCraftApp {
                     .image_cache
                     .date_taken_for_photo(p)
                     .map(|s| s.to_string());
+                let camera = self
+                    .image_cache
+                    .camera_for_photo(p)
+                    .map(|s| s.to_string());
                 let display_tier_label = if self.view_mode == ViewMode::Viewer {
                     Some(if self.viewer.inspect_original {
                         "Original (Full Resolution)".to_string()
@@ -4103,6 +4321,7 @@ impl eframe::App for PicCraftApp {
                     photo: p,
                     dimensions_label: dims,
                     date_taken,
+                    camera,
                     display_tier_label,
                 }
             });
@@ -4335,6 +4554,10 @@ impl eframe::App for PicCraftApp {
                             &mut self.viewer,
                             self.config.right_panel_open,
                             &mut self.image_cache,
+                            visible_photos
+                                .get(cur_idx)
+                                .map(|p| self.tag_store.rating_and_flag(p))
+                                .unwrap_or((0, PhotoFlag::None)),
                         );
                         frame_sample.filmstrip_render_ms +=
                             t_center.elapsed().as_secs_f64() * 1000.0;
@@ -4464,6 +4687,16 @@ impl eframe::App for PicCraftApp {
                         self.set_single_photo_selection(Some(self.photos[target_idx].key.clone()));
                         self.viewer.reset_view();
                     }
+                }
+                ViewerAction::SetRating(rating) => {
+                    self.mark_current_photo(Some(rating), None);
+                }
+                ViewerAction::SetFlag(flag) => {
+                    self.mark_current_photo(None, Some(flag));
+                }
+                ViewerAction::AutoAdvanceChanged(on) => {
+                    self.config.viewer_auto_advance = on;
+                    self.save_config_if_normal();
                 }
                 ViewerAction::ToggleRightPanel => {
                     self.image_cache.notify_user_interaction(Instant::now());
@@ -6341,7 +6574,7 @@ fn filter_and_sort_indices_fast(
         let a = &photos[ia];
         let b = &photos[ib];
         let ord = match sort_field {
-            SortField::Name => cmp_ascii_ignore_case(&a.filename, &b.filename),
+            SortField::Name | SortField::Rating => cmp_ascii_ignore_case(&a.filename, &b.filename),
             SortField::Date => b.modified_secs.cmp(&a.modified_secs),
             SortField::Size => b.file_size.cmp(&a.file_size),
         };

@@ -795,6 +795,14 @@ impl DiskCache {
         }
     }
 
+    /// Number of remembered failed/unreadable files (cheap; no cloning).
+    pub fn unreadable_count(&self) -> usize {
+        self.index
+            .read()
+            .map(|idx| idx.unreadable_files.len())
+            .unwrap_or(0)
+    }
+
     pub fn unreadable_files(&self) -> Vec<UnreadableFileRecord> {
         let mut records = self
             .index
@@ -2586,6 +2594,24 @@ fn decode_cached_file(path: &Path, cfg: &CacheConfig) -> Result<DynamicImage, De
         .map_err(|e| DecodeError::UnsupportedOrCorrupt(e.to_string()))
 }
 
+/// Converts to RGB for JPEG output. Images with transparency are composited over a light
+/// neutral background instead of simply dropping alpha (which turns transparent areas black).
+fn flatten_onto_light_background(img: &DynamicImage) -> image::RgbImage {
+    if !img.color().has_alpha() {
+        return img.to_rgb8();
+    }
+    const BG: u32 = 0xF0;
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let mut out = image::RgbImage::new(w, h);
+    for (src, dst) in rgba.pixels().zip(out.pixels_mut()) {
+        let a = src[3] as u32;
+        let blend = |c: u8| ((c as u32 * a + BG * (255 - a) + 127) / 255) as u8;
+        *dst = image::Rgb([blend(src[0]), blend(src[1]), blend(src[2])]);
+    }
+    out
+}
+
 fn save_jpeg_atomic(
     img: &DynamicImage,
     target_path: &Path,
@@ -2599,7 +2625,7 @@ fn save_jpeg_atomic(
     {
         let file = fs::File::create(&tmp_path)?;
         let writer = BufWriter::new(file);
-        let rgb = img.to_rgb8();
+        let rgb = flatten_onto_light_background(img);
         let mut encoder = JpegEncoder::new_with_quality(writer, quality);
         encoder
             .encode(
@@ -2888,6 +2914,18 @@ fn sample_nordic_palette(nx: f32, ny: f32) -> (f32, f32, f32) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn transparent_pixels_flatten_to_light_background_not_black() {
+        let mut img = image::RgbaImage::new(2, 1);
+        img.put_pixel(0, 0, image::Rgba([0, 0, 0, 0])); // fully transparent black
+        img.put_pixel(1, 0, image::Rgba([200, 10, 10, 255])); // opaque red stays
+        let out = flatten_onto_light_background(&DynamicImage::ImageRgba8(img));
+        assert_eq!(out.get_pixel(0, 0).0, [0xF0, 0xF0, 0xF0]);
+        assert_eq!(out.get_pixel(1, 0).0, [200, 10, 10]);
+        let opaque = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(1, 1, image::Rgb([1, 2, 3])));
+        assert_eq!(flatten_onto_light_background(&opaque).get_pixel(0, 0).0, [1, 2, 3]);
+    }
+
     use super::*;
     use crate::ui::photo_viewer::ViewerState;
     use std::sync::atomic::AtomicU64;

@@ -31,6 +31,8 @@ pub struct EmbeddedPhotoMetadata {
     /// Formatted capture date/time from EXIF (`DateTimeOriginal` / `DateTimeDigitized` / `DateTime`)
     /// or XMP (`exif:DateTimeOriginal` / `photoshop:DateCreated` / `xmp:CreateDate`).
     pub date_taken: Option<String>,
+    /// Camera make and model from EXIF IFD0 (`Make` 0x010F, `Model` 0x0110), e.g. `Canon EOS R5`.
+    pub camera: Option<String>,
 }
 
 impl EmbeddedPhotoMetadata {
@@ -94,6 +96,7 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
     let mut exif_orientation = None;
     let mut xmp_orientation = None;
     let mut exif_date_taken = None;
+    let mut exif_camera = None;
     let mut xmp_date_taken = None;
     if magic[0] == 0xFF && magic[1] == 0xD8 {
         extract_from_jpeg(
@@ -104,6 +107,7 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
             &mut exif_orientation,
             &mut xmp_orientation,
             &mut exif_date_taken,
+            &mut exif_camera,
             &mut xmp_date_taken,
         );
     } else if n >= 8 && &magic[0..8] == b"\x89PNG\r\n\x1a\n" {
@@ -115,6 +119,7 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
             &mut exif_orientation,
             &mut xmp_orientation,
             &mut exif_date_taken,
+            &mut exif_camera,
             &mut xmp_date_taken,
         );
     } else if n >= 12 && &magic[0..4] == b"RIFF" && &magic[8..12] == b"WEBP" {
@@ -126,6 +131,7 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
             &mut exif_orientation,
             &mut xmp_orientation,
             &mut exif_date_taken,
+            &mut exif_camera,
             &mut xmp_date_taken,
         );
     } else if (&magic[0..4] == b"II*\0") || (&magic[0..4] == b"MM\0*") {
@@ -137,6 +143,7 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
             &mut exif_orientation,
             &mut xmp_orientation,
             &mut exif_date_taken,
+            &mut exif_camera,
             &mut xmp_date_taken,
         );
     }
@@ -148,6 +155,7 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
         exif_orientation,
         xmp_orientation,
         date_taken: exif_date_taken.or(xmp_date_taken),
+        camera: exif_camera,
     }
 }
 
@@ -187,6 +195,7 @@ fn extract_from_jpeg<R: Read + Seek>(
     exif_orientation: &mut Option<u8>,
     xmp_orientation: &mut Option<u8>,
     exif_date_taken: &mut Option<String>,
+    exif_camera: &mut Option<String>,
     xmp_date_taken: &mut Option<String>,
 ) {
     let mut soi = [0u8; 2];
@@ -262,7 +271,7 @@ fn extract_from_jpeg<R: Read + Seek>(
                         *xmp_date_taken = parse_xmp_date_taken(xmp_bytes);
                     }
                 } else if let Some(tiff_bytes) = strip_exif_tiff_header(&payload) {
-                    parse_exif_ifd0(tiff_bytes, out, exif_orientation, exif_date_taken);
+                    parse_exif_ifd0(tiff_bytes, out, exif_orientation, exif_date_taken, exif_camera);
                 }
             } else if marker == 0xED {
                 parse_iptc_app13(&payload, out);
@@ -286,6 +295,7 @@ fn extract_from_png<R: Read + Seek>(
     exif_orientation: &mut Option<u8>,
     xmp_orientation: &mut Option<u8>,
     exif_date_taken: &mut Option<String>,
+    exif_camera: &mut Option<String>,
     xmp_date_taken: &mut Option<String>,
 ) {
     if file.seek(SeekFrom::Start(8)).is_err() {
@@ -311,7 +321,7 @@ fn extract_from_png<R: Read + Seek>(
             let _ = file.seek(SeekFrom::Current(4)); // skip CRC
             total_read += chunk_len as u64 + 4;
             if let Some(tiff_bytes) = strip_exif_tiff_header(&data) {
-                parse_exif_ifd0(tiff_bytes, out, exif_orientation, exif_date_taken);
+                parse_exif_ifd0(tiff_bytes, out, exif_orientation, exif_date_taken, exif_camera);
             }
         } else if chunk_type == b"iTXt" && chunk_len > 20 && chunk_len <= 512 * 1024 {
             let mut data = vec![0u8; chunk_len];
@@ -357,6 +367,7 @@ fn extract_from_webp<R: Read + Seek>(
     exif_orientation: &mut Option<u8>,
     xmp_orientation: &mut Option<u8>,
     exif_date_taken: &mut Option<String>,
+    exif_camera: &mut Option<String>,
     xmp_date_taken: &mut Option<String>,
 ) {
     if file.seek(SeekFrom::Start(12)).is_err() {
@@ -391,7 +402,7 @@ fn extract_from_webp<R: Read + Seek>(
                     *xmp_date_taken = parse_xmp_date_taken(&data);
                 }
             } else if let Some(tiff_slice) = strip_exif_tiff_header(&data) {
-                parse_exif_ifd0(tiff_slice, out, exif_orientation, exif_date_taken);
+                parse_exif_ifd0(tiff_slice, out, exif_orientation, exif_date_taken, exif_camera);
             }
         } else {
             if file.seek(SeekFrom::Current(padded as i64)).is_err() {
@@ -412,12 +423,13 @@ fn extract_from_tiff<R: Read + Seek>(
     exif_orientation: &mut Option<u8>,
     xmp_orientation: &mut Option<u8>,
     exif_date_taken: &mut Option<String>,
+    exif_camera: &mut Option<String>,
     xmp_date_taken: &mut Option<String>,
 ) {
     let mut buf = Vec::new();
     let mut limited = file.take(MAX_HEADER_SCAN_BYTES);
     if limited.read_to_end(&mut buf).is_ok() {
-        parse_exif_ifd0(&buf, out, exif_orientation, exif_date_taken);
+        parse_exif_ifd0(&buf, out, exif_orientation, exif_date_taken, exif_camera);
         if let Some(pos) = find_subsequence(&buf, b"<x:xmpmeta")
             .or_else(|| find_subsequence(&buf, b"<rdf:RDF"))
         {
@@ -1304,6 +1316,7 @@ fn parse_exif_ifd0(
     out: &mut Vec<String>,
     exif_orientation: &mut Option<u8>,
     exif_date_taken: &mut Option<String>,
+    exif_camera: &mut Option<String>,
 ) {
     if tiff.len() < 8 {
         return;
@@ -1352,6 +1365,8 @@ fn parse_exif_ifd0(
 
     let mut exif_sub_ifd_off: Option<usize> = None;
     let mut ifd0_datetime: Option<String> = None;
+    let mut cam_make: Option<String> = None;
+    let mut cam_model: Option<String> = None;
 
     for idx in 0..entry_count.min(256) {
         let entry_off = ifd0_off + 2 + idx * 12;
@@ -1390,6 +1405,34 @@ fn parse_exif_ifd0(
             if let Some(off) = read_u32(entry_off + 8).map(|v| v as usize) {
                 if off < tiff.len() {
                     exif_sub_ifd_off = Some(off);
+                }
+            }
+            continue;
+        }
+
+        // Camera Make = 0x010F, Model = 0x0110 (ASCII)
+        if tag_id == 0x010F || tag_id == 0x0110 {
+            let field_type = read_u16(entry_off + 2).unwrap_or(0);
+            let count = read_u32(entry_off + 4).unwrap_or(0) as usize;
+            if field_type == 2 && (1..=128).contains(&count) {
+                let raw: Option<&[u8]> = if count <= 4 {
+                    tiff.get(entry_off + 8..entry_off + 8 + count)
+                } else {
+                    read_u32(entry_off + 8)
+                        .map(|v| v as usize)
+                        .and_then(|off| tiff.get(off..off.saturating_add(count)))
+                };
+                if let Some(raw) = raw {
+                    let text = String::from_utf8_lossy(raw)
+                        .trim_matches(|c: char| c == '\0' || c.is_whitespace())
+                        .to_string();
+                    if !text.is_empty() {
+                        if tag_id == 0x010F {
+                            cam_make.get_or_insert(text);
+                        } else {
+                            cam_model.get_or_insert(text);
+                        }
+                    }
                 }
             }
             continue;
@@ -1436,6 +1479,10 @@ fn parse_exif_ifd0(
         }
     }
 
+    if exif_camera.is_none() {
+        *exif_camera = combine_camera_make_model(cam_make.as_deref(), cam_model.as_deref());
+    }
+
     // Parse EXIF Sub-IFD for DateTimeOriginal (0x9003) and DateTimeDigitized (0x9004).
     if exif_date_taken.is_none() {
         let mut dt_original: Option<String> = None;
@@ -1462,12 +1509,29 @@ fn parse_exif_ifd0(
     }
 }
 
+/// Joins camera make and model for display, avoiding repeats such as `Canon Canon EOS R5`.
+pub fn combine_camera_make_model(make: Option<&str>, model: Option<&str>) -> Option<String> {
+    match (make.map(str::trim), model.map(str::trim)) {
+        (Some(mk), Some(md)) if !mk.is_empty() && !md.is_empty() => {
+            if md.to_lowercase().starts_with(&mk.to_lowercase()) {
+                Some(md.to_string())
+            } else {
+                Some(format!("{} {}", mk, md))
+            }
+        }
+        (_, Some(md)) if !md.is_empty() => Some(md.to_string()),
+        (Some(mk), _) if !mk.is_empty() => Some(mk.to_string()),
+        _ => None,
+    }
+}
+
 /// Parses TIFF/EXIF IFD0 for Windows `XPKeywords` (tag `0x9C9E`, UTF-16LE semicolon-separated).
 #[allow(dead_code)]
 pub fn parse_exif_xpkeywords(tiff: &[u8], out: &mut Vec<String>) {
     let mut ignored_orient = None;
     let mut ignored_date = None;
-    parse_exif_ifd0(tiff, out, &mut ignored_orient, &mut ignored_date);
+    let mut ignored_camera = None;
+    parse_exif_ifd0(tiff, out, &mut ignored_orient, &mut ignored_date, &mut ignored_camera);
 }
 
 fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -1479,6 +1543,39 @@ fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn exif_camera_make_and_model_are_read_and_combined_without_repeats() {
+        // Minimal little-endian TIFF: IFD0 with Make ("Canon") and Model ("Canon EOS R5").
+        let make = b"Canon\0";
+        let model = b"Canon EOS R5\0";
+        let ifd_off = 8u32;
+        let data_start = ifd_off + 2 + 2 * 12 + 4;
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(b"II*\0");
+        tiff.extend_from_slice(&ifd_off.to_le_bytes());
+        tiff.extend_from_slice(&2u16.to_le_bytes());
+        for (tag, len, off) in [
+            (0x010Fu16, make.len() as u32, data_start),
+            (0x0110u16, model.len() as u32, data_start + make.len() as u32),
+        ] {
+            tiff.extend_from_slice(&tag.to_le_bytes());
+            tiff.extend_from_slice(&2u16.to_le_bytes());
+            tiff.extend_from_slice(&len.to_le_bytes());
+            tiff.extend_from_slice(&off.to_le_bytes());
+        }
+        tiff.extend_from_slice(&0u32.to_le_bytes());
+        tiff.extend_from_slice(make);
+        tiff.extend_from_slice(model);
+
+        let (mut kw, mut orient, mut date, mut camera) = (Vec::new(), None, None, None);
+        parse_exif_ifd0(&tiff, &mut kw, &mut orient, &mut date, &mut camera);
+        assert_eq!(camera.as_deref(), Some("Canon EOS R5"));
+
+        assert_eq!(combine_camera_make_model(Some("SONY"), Some("ILCE-7M4")).as_deref(), Some("SONY ILCE-7M4"));
+        assert_eq!(combine_camera_make_model(None, Some("Pixel 8")).as_deref(), Some("Pixel 8"));
+        assert_eq!(combine_camera_make_model(None, None), None);
+    }
+
     use super::*;
     use image::codecs::jpeg::JpegEncoder;
 

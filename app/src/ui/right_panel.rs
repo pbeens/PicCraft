@@ -15,6 +15,8 @@ pub struct SinglePhotoInfo<'a> {
     pub photo: &'a PhotoItem,
     pub dimensions_label: String,
     pub date_taken: Option<String>,
+    /// Camera make and model from EXIF, when the file has them.
+    pub camera: Option<String>,
     pub display_tier_label: Option<String>,
 }
 
@@ -440,6 +442,9 @@ fn render_photo_info_body(
                 info_row(ui, "File Size", &info.photo.display_size());
                 if let Some(dt) = &info.date_taken {
                     info_row(ui, "Date Taken", dt);
+                }
+                if let Some(cam) = &info.camera {
+                    info_row(ui, "Camera", cam);
                 }
                 info_row(ui, "Modified", &info.photo.display_date());
                 info_row(ui, "Folder", &info.photo.folder_name);

@@ -20,6 +20,10 @@ directories = "5.0"
 # thumbnail caching and cached JPEG decoding stay fast while keeping PicCraft rebuilds quick.
 [profile.dev.package.image]
 opt-level = 3
+[profile.dev.package.serde_json]
+opt-level = 3
+[profile.dev.package.walkdir]
+opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
 [profile.dev.package.zune-core]

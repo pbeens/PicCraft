@@ -383,7 +383,7 @@ pub fn execute_search(
         let a = &records[ia];
         let b = &records[ib];
         let ord = match req.sort_field {
-            SortField::Name => a.filename_lower.cmp(&b.filename_lower),
+            SortField::Name | SortField::Rating => a.filename_lower.cmp(&b.filename_lower),
             SortField::Date => b.modified_secs.cmp(&a.modified_secs),
             SortField::Size => b.file_size.cmp(&a.file_size),
         };

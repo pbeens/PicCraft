@@ -625,7 +625,8 @@ pub struct ImageCache {
     /// Dedicated non-blocking background channel for EXIF/XMP Date Taken header reads so
     /// clicking an already-cached thumbnail NEVER performs synchronous file I/O on the UI thread.
     meta_tx: Option<mpsc::Sender<(String, std::path::PathBuf)>>,
-    meta_rx: Option<Receiver<(String, Option<String>)>>,
+    meta_rx: Option<Receiver<(String, Option<String>, Option<String>)>>,
+    camera_cache: HashMap<String, Option<String>>,
     /// Low-priority, interaction-pause-aware background backfill for migrated v3 -> v4 cache entries.
     people_backfill_rx: Option<Receiver<Vec<(String, Vec<String>, Vec<String>)>>>,
     people_backfill_pause: Arc<AtomicBool>,
@@ -903,12 +904,12 @@ impl ImageCache {
         );
 
         let (meta_tx, meta_req_rx) = mpsc::channel::<(String, std::path::PathBuf)>();
-        let (meta_res_tx, meta_rx) = mpsc::channel::<(String, Option<String>)>();
+        let (meta_res_tx, meta_rx) = mpsc::channel::<(String, Option<String>, Option<String>)>();
         let meta_ctx = repaint_ctx.clone();
         thread::spawn(move || {
             while let Ok((key, path)) = meta_req_rx.recv() {
-                let dt = crate::embedded_keywords::extract_embedded_metadata(&path).date_taken;
-                if meta_res_tx.send((key, dt)).is_err() {
+                let meta = crate::embedded_keywords::extract_embedded_metadata(&path);
+                if meta_res_tx.send((key, meta.date_taken, meta.camera)).is_err() {
                     break;
                 }
                 if let Some(ctx) = &meta_ctx {
@@ -944,6 +945,7 @@ impl ImageCache {
             discovered_embedded_keywords: Vec::new(),
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
+            camera_cache: HashMap::new(),
             meta_tx: Some(meta_tx),
             meta_rx: Some(meta_rx),
             people_backfill_rx: None,
@@ -1404,6 +1406,12 @@ impl ImageCache {
             .and_then(|opt| opt.as_deref())
     }
 
+    /// Cached camera make/model for `photo` (filled by the same background header read as Date
+    /// Taken; `None` until that read finishes or when the file has no camera EXIF).
+    pub fn camera_for_photo(&self, photo: &PhotoItem) -> Option<&str> {
+        self.camera_cache.get(&photo.key).and_then(|c| c.as_deref())
+    }
+
     /// Zero-I/O read-only reference to the cached EXIF/XMP Date Taken map for optional date search.
     pub fn date_taken_map(&self) -> &HashMap<String, Option<String>> {
         &self.date_taken_cache
@@ -1598,7 +1606,8 @@ impl ImageCache {
         let mut upload_pixels_this_frame = 0u64;
         let mut updated = false;
         if let Some(rx) = &self.meta_rx {
-            while let Ok((photo_key, date_taken)) = rx.try_recv() {
+            while let Ok((photo_key, date_taken, camera)) = rx.try_recv() {
+                self.camera_cache.insert(photo_key.clone(), camera);
                 self.date_taken_cache.insert(photo_key, date_taken);
                 updated = true;
             }
@@ -1966,6 +1975,7 @@ impl ImageCache {
         self.failed_thumb_photos.clear();
         self.pending.clear();
         self.date_taken_cache.clear();
+        self.camera_cache.clear();
         if let Ok(mut q) = self.fast_queue.0.lock() {
             q.clear_pending();
         }
@@ -1996,6 +2006,10 @@ impl ImageCache {
     /// Returns a cloned snapshot of `DiskCacheIndex` for Cache Maintenance statistics/verify.
     pub fn index_snapshot(&self) -> crate::disk_cache::DiskCacheIndex {
         self.disk_cache.index_snapshot()
+    }
+
+    pub fn unreadable_count(&self) -> usize {
+        self.disk_cache.unreadable_count()
     }
 
     pub fn unreadable_files(&self) -> Vec<crate::disk_cache::UnreadableFileRecord> {
@@ -2475,6 +2489,7 @@ mod tests {
             discovered_embedded_keywords: Vec::new(),
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
+            camera_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
@@ -3244,6 +3259,7 @@ mod tests {
             discovered_embedded_keywords: Vec::new(),
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
+            camera_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
@@ -3400,6 +3416,7 @@ mod tests {
             discovered_embedded_keywords: Vec::new(),
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
+            camera_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
@@ -3525,6 +3542,7 @@ mod tests {
             discovered_embedded_keywords: Vec::new(),
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
+            camera_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
@@ -3649,6 +3667,7 @@ mod tests {
             discovered_embedded_keywords: Vec::new(),
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
+            camera_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
@@ -3868,6 +3887,7 @@ mod tests {
             discovered_embedded_keywords: Vec::new(),
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
+            camera_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,

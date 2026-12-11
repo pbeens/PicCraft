@@ -25,7 +25,7 @@ PicCraft is an active-development beta, not a production-ready photo-management 
 - The application is still beta software and large-library responsiveness is actively being profiled and improved.
 - The cache is regenerable and should not be treated as the only copy of library metadata; use the cache backup command and maintain normal photo backups.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
-- Photo editing, captions, ratings, virtual albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned.
+- Photo editing, captions, virtual albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned. Star ratings and Picked/Rejected flags are available.
 - PicCraft runs on Windows and macOS. Windows has had the most hands-on testing; the macOS build is new and has had far less. Linux builds from source but is not yet packaged or verified.
 
 ## Project goals
@@ -58,7 +58,8 @@ The following is the current feature inventory. Items described as planned or in
 - Create and rename folders and subfolders from the application.
 - Drag photos into folders or subfolders, including undo and conflict handling.
 - Collapse or expand all subfolders at once, refresh the library, and refresh thumbnails without deleting original photos.
-- Sort library results by name, date, or size in either direction, and undo the most recent photo move.
+- Sort library results by name, date, size, or rating in either direction, and undo the most recent photo move.
+- Optionally move dragged photos without a confirmation prompt (Tools menu); tags, ratings, flags, and captions move with them.
 - Open folders in the operating system file manager or terminal, copy paths, rescan, refresh targeted thumbnails, and view native folder properties.
 
 ### Search and filtering
@@ -67,6 +68,7 @@ The following is the current feature inventory. Items described as planned or in
 - Use case-insensitive token-aware matching for people, tags, and keywords, so `Andy` does not match `Randy`.
 - Use normal filename and folder-name substring matching or opt into exact matching.
 - Filter results by selecting folders, tags, or people.
+- Filter by minimum star rating and by flag (Picked, Rejected, Unflagged, or hide rejected) from the **Marks** menu in the toolbar, and sort by rating.
 - Show only folders containing search matches, show the complete folder tree, or show the selected folder and its descendants.
 - Keep empty folders, selected folders, newly created folders, and valid drag-and-drop targets available while searching.
 - Search asynchronously on large libraries so filtering does not block the interface.
@@ -91,11 +93,14 @@ The following is the current feature inventory. Items described as planned or in
 ### Photo browsing and viewing
 
 - Browse photos in a responsive thumbnail grid with filename captions and selection highlighting.
-- Sort by name, date, or size in ascending or descending order.
-- Select multiple photos with Ctrl-click, Shift-click, and Ctrl+A.
+- Sort by name, date, size, or rating in ascending or descending order.
+- Select multiple photos with Ctrl-click (Cmd-click on macOS), Shift-click, and Ctrl/Cmd+A.
 - Open a full-canvas Photo Viewer with Previous and Next navigation.
 - Use Fit, 100%, zoom in, zoom out, mouse-wheel zoom, and click-drag panning.
 - Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
+- Rate photos 1–5 stars and mark them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each mark. Ratings and flags are saved in the `.piccraft.json` sidecar and shown as badges on thumbnails; original files are never modified.
+- Photo Info shows the camera make and model when the photo has EXIF camera data.
+- Use Fit (F) and 1:1 (Z) keys in the viewer, in addition to the toolbar buttons.
 - Use a virtualized bottom filmstrip with resizable thumbnail height and left/right navigation controls.
 - Show a progressive cached preview and explicitly inspect the original-resolution file when needed.
 - Choose the viewer-preview long-edge resolution from the available presets: 1600, 2048, or 3072 pixels.
@@ -110,7 +115,7 @@ The following is the current feature inventory. Items described as planned or in
 - Read embedded XMP, IPTC, and EXIF keywords without changing the original files.
 - Import supported Picasa people names from XMP face regions, standard person tags, and Picasa contact files.
 - Search and filter imported people names alongside other tags.
-- Display supported date-taken, camera, lens, exposure, and image-dimension metadata where available.
+- Display supported date-taken, camera make and model, and image-dimension metadata where available.
 - Keep imported metadata read-only while allowing separate PicCraft-managed edits and hidden-tag choices.
 
 ### Interface and usability
@@ -147,6 +152,12 @@ From the repository root:
 
 ```bash
 cargo run --manifest-path app/Cargo.toml
+```
+
+For everyday use, run the optimized build. It starts and scans much faster than the default debug build, which is noticeably slow on large libraries:
+
+```bash
+cargo run --release --manifest-path app/Cargo.toml
 ```
 
 Run the test suite with:

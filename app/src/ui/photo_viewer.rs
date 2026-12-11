@@ -2,6 +2,7 @@ use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
 use crate::model::{PhotoItem, PhotoSource};
 use crate::platform;
+use crate::tags::{PhotoFlag, MAX_RATING};
 use crate::theme::palette;
 use crate::ui::library_view::fit_rect_inside;
 use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
@@ -9,6 +10,8 @@ use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
 pub const MIN_FILMSTRIP_HEIGHT: f32 = 76.0;
 pub const MAX_FILMSTRIP_HEIGHT: f32 = 260.0;
 pub const DEFAULT_FILMSTRIP_HEIGHT: f32 = 96.0;
+/// Largest scale "Fit" may enlarge a small photo to (200%).
+pub const MAX_FIT_SCALE: f32 = 2.0;
 
 /// Safely clamps the bottom filmstrip height against sensible absolute bounds and the current
 /// viewport height so resizing the window or changing display resolution never hides the canvas.
@@ -46,6 +49,13 @@ pub struct ViewerState {
     /// cached `Preview` tier and never loads the full-resolution original.
     /// Set to true only when the user explicitly clicks "Inspect Original".
     pub inspect_original: bool,
+    /// After rating or flagging a photo, move on to the next one.
+    pub auto_advance: bool,
+    /// Scale that "Fit" resolved to on the last drawn frame (used to label the zoom button).
+    pub last_fit_scale: f32,
+    /// Small photos (Fit >= 100%) show exactly 100% after the 1:1 button/key, because the slider
+    /// itself only grows from Fit upward for them.
+    pub exact_one_to_one: bool,
     /// Tracks the last photo index auto-scrolled into view in the horizontal filmstrip so
     /// keyboard/Prev/Next navigation centers the active photo without fighting manual scrolling.
     pub last_auto_scrolled_idx: Option<usize>,
@@ -60,6 +70,9 @@ impl Default for ViewerState {
             show_filmstrip: true,
             filmstrip_height: DEFAULT_FILMSTRIP_HEIGHT,
             inspect_original: false,
+            auto_advance: false,
+            last_fit_scale: 1.0,
+            exact_one_to_one: false,
             last_auto_scrolled_idx: None,
         }
     }
@@ -71,6 +84,7 @@ impl ViewerState {
         self.pan_offset = Vec2::ZERO;
         self.rotation_steps = 0;
         self.inspect_original = false;
+        self.exact_one_to_one = false;
         self.last_auto_scrolled_idx = None;
     }
 
@@ -89,16 +103,19 @@ impl ViewerState {
     }
 
     pub fn set_fit(&mut self) {
+        self.exact_one_to_one = false;
         self.zoom_slider = 0.0;
         self.pan_offset = Vec2::ZERO;
     }
 
     pub fn set_1to1(&mut self) {
+        self.exact_one_to_one = true;
         self.zoom_slider = 0.5;
         self.pan_offset = Vec2::ZERO;
     }
 
     pub fn step_zoom(&mut self, delta_slider: f32) {
+        self.exact_one_to_one = false;
         self.zoom_slider = (self.zoom_slider + delta_slider).clamp(0.0, 1.0);
         if self.is_fit() {
             self.pan_offset = Vec2::ZERO;
@@ -109,6 +126,15 @@ impl ViewerState {
     /// piecewise exponential formula from Picasa 3 (`0x00A601BC`..`0x00A60225`).
     pub fn effective_scale(&self, fit_scale: f32) -> f32 {
         let s = self.zoom_slider.clamp(0.0, 1.0);
+        if fit_scale >= 1.0 {
+            // Small photo: Fit is already at or above 100%, so the slider simply grows from Fit
+            // up to 400% and never shrinks first.
+            return if self.exact_one_to_one {
+                1.0
+            } else {
+                fit_scale * (4.0 / fit_scale).powf(s)
+            };
+        }
         if s <= 0.0 {
             fit_scale
         } else if s < 0.5 {
@@ -138,6 +164,137 @@ pub enum ViewerAction {
     OpenOsProperties(String),
     CopyFilePath(String),
     RefreshThumbnail(String),
+    /// Set the current photo's star rating (`0` clears it).
+    SetRating(u8),
+    SetFlag(PhotoFlag),
+    AutoAdvanceChanged(bool),
+}
+
+/// Height of the rating / flag bar along the bottom of the Photo Viewer.
+const MARK_BAR_H: f32 = 34.0;
+
+/// Paints a filled 5-point star (triangle fan from its center, which is valid for stars).
+pub fn paint_star(painter: &egui::Painter, center: Pos2, outer: f32, color: Color32) {
+    let inner = outer * 0.42;
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(center, color);
+    for i in 0..10 {
+        let r = if i % 2 == 0 { outer } else { inner };
+        let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+        mesh.colored_vertex(Pos2::new(center.x + r * a.cos(), center.y + r * a.sin()), color);
+    }
+    for i in 0..10u32 {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % 10);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+/// Bottom bar with clickable rating stars, Pick / Reject / Unflag buttons (each showing its
+/// keyboard shortcut), and the Auto-advance checkbox. Returns the action the user triggered.
+fn show_mark_bar(
+    ui: &mut Ui,
+    rect: Rect,
+    rating: u8,
+    flag: PhotoFlag,
+    auto_advance: &mut bool,
+) -> Option<ViewerAction> {
+    let mut action = None;
+    ui.painter().rect_filled(rect, Rounding::ZERO, palette::VIEWER_BAR_BG);
+    let inner = Rect::from_min_max(
+        Pos2::new(rect.left() + 12.0, rect.top() + 3.0),
+        Pos2::new(rect.right() - 12.0, rect.bottom() - 3.0),
+    );
+    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner), |ui| {
+        ui.horizontal_centered(|ui| {
+            let muted = Color32::from_rgb(0xA8, 0xAD, 0xB5);
+            let gold = Color32::from_rgb(0xF2, 0xB7, 0x2D);
+            ui.label(egui::RichText::new("Rating 1-5").size(12.0).color(muted));
+            for n in 1..=MAX_RATING {
+                let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+                let filled = n <= rating;
+                let hovered = resp.hovered();
+                let col = if filled {
+                    gold
+                } else if hovered {
+                    Color32::from_rgb(0x8A, 0x8F, 0x98)
+                } else {
+                    Color32::from_rgb(0x4A, 0x4E, 0x56)
+                };
+                paint_star(ui.painter(), r.center(), 9.5, col);
+                if resp
+                    .on_hover_text(format!(
+                        "{} star{} (press {}). Click the current rating again to clear it.",
+                        n,
+                        if n == 1 { "" } else { "s" },
+                        n
+                    ))
+                    .clicked()
+                {
+                    action = Some(ViewerAction::SetRating(if n == rating { 0 } else { n }));
+                }
+            }
+            if ui
+                .add(egui::Button::new(egui::RichText::new("Clear  0").size(11.5).color(muted)).frame(false))
+                .on_hover_text("Remove the star rating (press 0)")
+                .clicked()
+            {
+                action = Some(ViewerAction::SetRating(0));
+            }
+
+            ui.add_space(12.0);
+            ui.separator();
+            ui.add_space(6.0);
+
+            let flag_btn = |ui: &mut Ui, label: &str, hint: &str, active: bool, fill: Color32| {
+                let btn = egui::Button::new(
+                    egui::RichText::new(label).size(12.0).color(Color32::WHITE),
+                )
+                .fill(if active { fill } else { Color32::from_rgb(0x3B, 0x3F, 0x46) })
+                .rounding(Rounding::same(4.0));
+                ui.add(btn).on_hover_text(hint).clicked()
+            };
+            if flag_btn(
+                ui,
+                "Pick  P",
+                "Mark as picked (press P)",
+                flag == PhotoFlag::Picked,
+                Color32::from_rgb(0x2E, 0x8B, 0x57),
+            ) {
+                action = Some(ViewerAction::SetFlag(PhotoFlag::Picked));
+            }
+            if flag_btn(
+                ui,
+                "Reject  X",
+                "Mark as rejected (press X)",
+                flag == PhotoFlag::Rejected,
+                Color32::from_rgb(0xB0, 0x3A, 0x33),
+            ) {
+                action = Some(ViewerAction::SetFlag(PhotoFlag::Rejected));
+            }
+            if flag_btn(
+                ui,
+                "Unflag  U",
+                "Remove the pick/reject flag (press U)",
+                false,
+                Color32::from_rgb(0x3B, 0x3F, 0x46),
+            ) {
+                action = Some(ViewerAction::SetFlag(PhotoFlag::None));
+            }
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let before = *auto_advance;
+                ui.checkbox(
+                    auto_advance,
+                    egui::RichText::new("Auto-advance").size(12.0).color(Color32::WHITE),
+                )
+                .on_hover_text("Move to the next photo after rating or flagging");
+                if *auto_advance != before {
+                    action = Some(ViewerAction::AutoAdvanceChanged(*auto_advance));
+                }
+            });
+        });
+    });
+    action
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -148,6 +305,7 @@ pub fn show_photo_viewer(
     viewer: &mut ViewerState,
     right_panel_open: bool,
     cache: &mut ImageCache,
+    marks: (u8, PhotoFlag),
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -328,12 +486,17 @@ pub fn show_photo_viewer(
                         viewer.step_zoom(0.125);
                     }
 
-                    ui.add(
-                        egui::Slider::new(&mut viewer.zoom_slider, 0.0..=1.0)
-                            .show_value(false)
-                            .fixed_decimals(2),
-                    )
-                    .on_hover_text("Zoom slider: Fit (left) -> 1:1 (center) -> 400% (right)");
+                    if ui
+                        .add(
+                            egui::Slider::new(&mut viewer.zoom_slider, 0.0..=1.0)
+                                .show_value(false)
+                                .fixed_decimals(2),
+                        )
+                        .on_hover_text("Zoom slider: Fit (left) -> 1:1 (center) -> 400% (right)")
+                        .changed()
+                    {
+                        viewer.exact_one_to_one = false;
+                    }
 
                     if ui
                         .add(
@@ -348,16 +511,13 @@ pub fn show_photo_viewer(
 
                     let zoom_lbl = if viewer.is_fit() {
                         "Fit".to_string()
-                    } else if (viewer.zoom_slider - 0.5).abs() < 0.01 {
-                        "1:1 (100%)".to_string()
                     } else {
-                        let pct = if viewer.zoom_slider >= 0.5 {
-                            2.0_f32.powf((viewer.zoom_slider - 0.5) * 4.0) * 100.0
+                        let pct = viewer.effective_scale(viewer.last_fit_scale) * 100.0;
+                        if (pct - 100.0).abs() < 1.0 {
+                            "1:1 (100%)".to_string()
                         } else {
-                            // Approximate display while between Fit and 1:1
-                            (viewer.zoom_slider * 2.0) * 100.0
-                        };
-                        format!("{:.0}%", pct)
+                            format!("{:.0}%", pct)
+                        }
                     };
                     if ui
                         .add(
@@ -369,7 +529,7 @@ pub fn show_photo_viewer(
                             .fill(Color32::from_rgb(0x3B, 0x3F, 0x46))
                             .min_size(Vec2::new(66.0, 22.0)),
                         )
-                        .on_hover_text("Toggle Fit / 1:1 (100%)")
+                        .on_hover_text("Toggle Fit / 1:1 (100%). Keys: F = fit, Z = 1:1")
                         .clicked()
                     {
                         if viewer.is_fit() {
@@ -382,7 +542,16 @@ pub fn show_photo_viewer(
             });
         });
 
-    let total_rect = ui.available_rect_before_wrap();
+    let full_rect = ui.available_rect_before_wrap();
+    let mark_bar_top = (full_rect.bottom() - MARK_BAR_H).max(full_rect.top() + 120.0);
+    let mark_bar_rect = Rect::from_min_max(
+        Pos2::new(full_rect.left(), mark_bar_top),
+        full_rect.max,
+    );
+    let total_rect = Rect::from_min_max(
+        full_rect.min,
+        Pos2::new(full_rect.right(), mark_bar_top),
+    );
     let filmstrip_h = if viewer.show_filmstrip {
         clamp_filmstrip_height(viewer.filmstrip_height, total_rect.height())
     } else {
@@ -526,11 +695,14 @@ pub fn show_photo_viewer(
             TextureLookup::Ready(tex) => {
                 let tex_size = tex.size_vec2();
                 let fit_bounds = canvas_rect.shrink(20.0);
+                // Fit never enlarges a photo beyond 200% so small images are not blown up soft.
                 let fit_scale = (fit_bounds.width() / tex_size.x.max(1.0))
-                    .min(fit_bounds.height() / tex_size.y.max(1.0));
+                    .min(fit_bounds.height() / tex_size.y.max(1.0))
+                    .min(MAX_FIT_SCALE);
+                viewer.last_fit_scale = fit_scale;
                 let scale = viewer.effective_scale(fit_scale);
                 let draw_rect = if viewer.is_fit() {
-                    fit_rect_inside(fit_bounds, tex_size).translate(viewer.pan_offset)
+                    Rect::from_center_size(fit_bounds.center() + viewer.pan_offset, tex_size * fit_scale)
                 } else {
                     Rect::from_center_size(canvas_rect.center() + viewer.pan_offset, tex_size * scale)
                 };
@@ -904,6 +1076,10 @@ pub fn show_photo_viewer(
         });
     }
 
+    if let Some(mark_action) = show_mark_bar(ui, mark_bar_rect, marks.0, marks.1, &mut viewer.auto_advance) {
+        action = Some(mark_action);
+    }
+
     action
 }
 
@@ -924,6 +1100,30 @@ fn filmstrip_visible_range(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn zoom_slider_never_shrinks_a_small_photo_and_still_offers_exact_1to1() {
+        let mut v = ViewerState::default();
+        for fit in [1.0_f32, 1.5, 2.0] {
+            let mut prev = 0.0;
+            for step in 0..=20 {
+                v.zoom_slider = step as f32 / 20.0;
+                let scale = v.effective_scale(fit);
+                assert!(scale >= prev - 1e-4, "slider shrank at fit={fit} step={step}");
+                prev = scale;
+            }
+            assert!((v.effective_scale(fit) - 4.0).abs() < 1e-3, "max zoom stays 400%");
+        }
+        v.set_1to1();
+        assert_eq!(v.effective_scale(2.0), 1.0);
+        v.step_zoom(0.125);
+        assert!(v.effective_scale(2.0) > 2.0);
+        // Large photos keep the original Fit -> 1:1 -> 400% mapping.
+        v.set_1to1();
+        assert!((v.effective_scale(0.25) - 1.0).abs() < 1e-4);
+        v.set_fit();
+        assert_eq!(v.effective_scale(0.25), 0.25);
+    }
+
     use super::*;
 
     #[test]
