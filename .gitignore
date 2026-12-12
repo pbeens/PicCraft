@@ -42,3 +42,6 @@ releases/**/*.zip
 releases/**/*.AppImage
 releases/**/*.deb
 releases/**/*.rpm
+
+# Private notes repo, cloned here locally and synced separately
+PicCraft-notes/

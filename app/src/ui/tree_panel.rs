@@ -49,8 +49,12 @@ pub enum TreeAction {
     CopyFolderPath(String),
     OpenFolderOsProperties(String),
     RefreshFolderThumbnails(String),
+    /// Restore the Sample Gallery's tags, ratings, flags, captions and rotation to how they ship.
+    ResetSampleGallery,
     RescanFolder(String),
     SetFolderWatchMode(String, WatchMode),
+    /// Hide (`true`) or show a watched root folder.
+    SetFolderHidden(String, bool),
     AddFolderToWatchList(String),
     RequestRemoveFromWatchList(String),
     ExcludeFolderFromWatchList(String),
@@ -135,6 +139,8 @@ pub struct TreePanelState<'a> {
     pub watch_list_expanded: &'a mut bool,
     pub tags_height: &'a mut f32,
     pub watch_list_height: &'a mut f32,
+    /// Quick filter text for the Watch List panel (session only).
+    pub watch_filter: &'a mut String,
     pub renaming_tag_key: &'a mut Option<String>,
     pub rename_tag_buf: &'a mut String,
     pub is_dragging_photos: bool,
@@ -610,6 +616,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 &resp,
                                 &entry.key,
                                 entry.watch_mode,
+                                false,
                                 entry.is_sample,
                                 false,
                                 &mut action,
@@ -875,10 +882,27 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
         ui.add_space(2.0);
         ui.vertical(|ui| {
         ui.set_width(ui.available_width());
+        // Quick filter, for long Watch Lists (for example type "1975").
+        let show_filter = state.watched_folders.len() > 1;
+        if show_filter {
+            ui.horizontal(|ui| {
+                ui.add_space(8.0);
+                ui.add(
+                    egui::TextEdit::singleline(state.watch_filter)
+                        .hint_text("Filter watched folders...")
+                        .desired_width((ui.available_width() - 30.0).max(60.0)),
+                );
+                if !state.watch_filter.is_empty() && ui.small_button("x").on_hover_text("Clear filter").clicked() {
+                    state.watch_filter.clear();
+                }
+            });
+        }
+        let list_h = if show_filter { (watch_h - 24.0).max(40.0) } else { watch_h };
+        let filter_text = state.watch_filter.clone();
         egui::ScrollArea::vertical()
             .id_salt("watch_list_mini_scroll")
-            .min_scrolled_height(watch_h)
-            .max_height(watch_h)
+            .min_scrolled_height(list_h)
+            .max_height(list_h)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if state.watched_folders.is_empty() {
@@ -897,7 +921,13 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             );
                         });
                 } else {
-                    for wf in state.watched_folders {
+                    let mut shown = 0usize;
+                    for wf in state
+                        .watched_folders
+                        .iter()
+                        .filter(|w| crate::model::watched_folder_matches_filter(w, &filter_text))
+                    {
+                        shown += 1;
                         ui.horizontal(|ui| {
                             ui.add_space(8.0);
                             let dot_col = match wf.mode {
@@ -913,32 +943,64 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 .file_name()
                                 .map(|n| n.to_string_lossy().to_string())
                                 .unwrap_or_else(|| wf.path.to_string_lossy().to_string());
-                            let resp = ui
-                                .add(
-                                    egui::Label::new(
-                                        egui::RichText::new(short)
-                                            .size(12.0)
-                                            .color(palette::TEXT_PRIMARY),
-                                    )
-                                    .truncate()
-                                    .sense(Sense::click()),
+                            let mut text = egui::RichText::new(short).size(12.0);
+                            text = if wf.hidden {
+                                text.italics().color(palette::TEXT_MUTED)
+                            } else {
+                                text.color(palette::TEXT_PRIMARY)
+                            };
+                            let status = if wf.hidden {
+                                format!("{}, Hidden", wf.mode.label())
+                            } else {
+                                wf.mode.label().to_string()
+                            };
+                            let hover = if wf.hidden {
+                                format!(
+                                    "{} ({})\nHidden: still scanned and thumbnailed, but not shown in the folder list, grid, or search.\nRight-click and untick Watch List > Hide to show it.",
+                                    wf.path.display(),
+                                    status
                                 )
-                                .on_hover_text(format!(
+                            } else {
+                                format!(
                                     "{} ({})\nRight-click for folder actions",
                                     wf.path.display(),
-                                    wf.mode.label()
-                                ));
+                                    status
+                                )
+                            };
+                            let resp = ui
+                                .add(egui::Label::new(text).truncate().sense(Sense::click()))
+                                .on_hover_text(hover);
+                            if wf.hidden {
+                                ui.label(
+                                    egui::RichText::new("hidden")
+                                        .size(10.5)
+                                        .color(palette::TEXT_MUTED),
+                                );
+                            }
                             let wf_key = normalize_folder_key(&wf.path);
-                            if resp.clicked() {
+                            // A hidden folder has nothing to browse, so clicking does not select it.
+                            if resp.clicked() && !wf.hidden {
                                 action = Some(TreeAction::SelectFolder(wf_key.clone()));
                             }
                             attach_folder_context_menu(
                                 &resp,
                                 &wf_key,
                                 Some(wf.mode),
+                                wf.hidden,
                                 false,
                                 true,
                                 &mut action,
+                            );
+                        });
+                    }
+                    if shown == 0 {
+                        ui.horizontal(|ui| {
+                            ui.add_space(8.0);
+                            ui.label(
+                                egui::RichText::new("No watched folders match the filter.")
+                                    .size(11.5)
+                                    .italics()
+                                    .color(palette::TEXT_MUTED),
                             );
                         });
                     }
@@ -1498,6 +1560,7 @@ fn render_folder_node(
         &resp,
         &node.key,
         node.watch_mode,
+        false,
         node.is_sample,
         has_visible_children,
         action,
@@ -1527,6 +1590,7 @@ fn attach_folder_context_menu(
     response: &egui::Response,
     folder_key: &str,
     watch_mode: Option<WatchMode>,
+    hidden: bool,
     is_sample: bool,
     has_children: bool,
     action: &mut Option<TreeAction>,
@@ -1556,6 +1620,17 @@ fn attach_folder_context_menu(
             ui.separator();
             if ui.button("Refresh Thumbnails").clicked() {
                 *action = Some(TreeAction::RefreshFolderThumbnails(key.clone()));
+                ui.close_menu();
+            }
+            ui.separator();
+            if ui
+                .button("Reset Sample Gallery")
+                .on_hover_text(
+                    "Undo every change you made to the sample photos (tags, ratings, picks, captions, rotation). Your own photos are not affected.",
+                )
+                .clicked()
+            {
+                *action = Some(TreeAction::ResetSampleGallery);
                 ui.close_menu();
             }
             return;
@@ -1625,27 +1700,40 @@ fn attach_folder_context_menu(
 
         match watch_mode {
             Some(mode) => {
-                let next_mode = match mode {
-                    WatchMode::ScanAlways => WatchMode::ScanOnce,
-                    WatchMode::ScanOnce => WatchMode::ScanAlways,
-                };
-                if ui
-                    .button(format!("Switch to {}", next_mode.label()))
-                    .clicked()
-                {
-                    *action = Some(TreeAction::SetFolderWatchMode(key.clone(), next_mode));
-                    ui.close_menu();
-                }
-                if ui
-                    .button(
-                        egui::RichText::new("Remove from Watch List...")
-                            .color(Color32::from_rgb(0xA6, 0x3A, 0x33)),
-                    )
-                    .clicked()
-                {
-                    *action = Some(TreeAction::RequestRemoveFromWatchList(key.clone()));
-                    ui.close_menu();
-                }
+                ui.menu_button("Watch List", |ui| {
+                    ui.set_min_width(190.0);
+                    for m in [WatchMode::ScanAlways, WatchMode::ScanOnce] {
+                        if ui.radio(mode == m, m.label()).clicked() {
+                            if mode != m {
+                                *action = Some(TreeAction::SetFolderWatchMode(key.clone(), m));
+                            }
+                            ui.close_menu();
+                        }
+                    }
+                    ui.separator();
+                    let mut hide_checked = hidden;
+                    if ui
+                        .checkbox(&mut hide_checked, "Hide")
+                        .on_hover_text(
+                            "Keep scanning this folder and preparing its thumbnails, but leave it out of the folder list, grid, and search. Untick to show it again.",
+                        )
+                        .clicked()
+                    {
+                        *action = Some(TreeAction::SetFolderHidden(key.clone(), !hidden));
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui
+                        .button(
+                            egui::RichText::new("Remove from Watch List...")
+                                .color(Color32::from_rgb(0xA6, 0x3A, 0x33)),
+                        )
+                        .clicked()
+                    {
+                        *action = Some(TreeAction::RequestRemoveFromWatchList(key.clone()));
+                        ui.close_menu();
+                    }
+                });
             }
             None => {
                 if ui.button("Add to Watch List (Scan Always)").clicked() {

@@ -289,85 +289,35 @@ where
     photos
 }
 
-/// Built-in procedural sample gallery (8 original generated images) so new users
-/// can explore the Tree View, Thumbnail Grid, and Photo Viewer immediately.
+/// Built-in Sample Gallery: original pictures drawn in code (see `sample_gallery.rs`), so new
+/// users can explore every main feature, and demos can be filmed, without a real library.
 pub fn build_sample_photos() -> Vec<PhotoItem> {
-    let specs: &[(&str, &str, &str, u64, i64)] = &[
-        (
-            "Alpine_Sunrise.png",
-            "sample://Sample Gallery/Landscapes",
-            "Landscapes",
-            482_140,
-            1_732_001_200,
-        ),
-        (
-            "Coastal_Horizon.png",
-            "sample://Sample Gallery/Landscapes",
-            "Landscapes",
-            518_900,
-            1_732_087_600,
-        ),
-        (
-            "Desert_Dunes.png",
-            "sample://Sample Gallery/Landscapes",
-            "Landscapes",
-            441_320,
-            1_732_174_000,
-        ),
-        (
-            "Evening_Fjord.png",
-            "sample://Sample Gallery/Landscapes",
-            "Landscapes",
-            529_610,
-            1_732_260_400,
-        ),
-        (
-            "Atrium_Geometry.png",
-            "sample://Sample Gallery/Architecture",
-            "Architecture",
-            395_800,
-            1_732_346_800,
-        ),
-        (
-            "Glass_Pavilion.png",
-            "sample://Sample Gallery/Architecture",
-            "Architecture",
-            412_450,
-            1_732_433_200,
-        ),
-        (
-            "Warm_Spectrum.png",
-            "sample://Sample Gallery/Color Studies",
-            "Color Studies",
-            364_200,
-            1_732_519_600,
-        ),
-        (
-            "Nordic_Palette.png",
-            "sample://Sample Gallery/Color Studies",
-            "Color Studies",
-            378_900,
-            1_732_606_000,
-        ),
-    ];
-
-    specs
+    crate::sample_gallery::SAMPLES
         .iter()
         .enumerate()
-        .map(|(id, (filename, folder_key, folder_name, size, ts))| PhotoItem {
-            key: format!("sample://{}/{}", folder_name, filename),
+        .map(|(id, spec)| PhotoItem {
+            key: spec.key(),
             source: PhotoSource::Sample {
                 id,
-                title: filename.trim_end_matches(".png").replace('_', " "),
-                virtual_folder: (*folder_name).to_string(),
+                title: spec
+                    .file
+                    .rsplit_once('.')
+                    .map(|(stem, _)| stem)
+                    .unwrap_or(spec.file)
+                    .replace('_', " "),
+                virtual_folder: spec.folder_name().to_string(),
             },
-            filename: (*filename).to_string(),
-            folder_key: (*folder_key).to_string(),
-            folder_name: (*folder_name).to_string(),
-            file_size: *size,
-            modified_secs: *ts,
-            format_label: "PNG".to_string(),
-            dimensions: Some((1280, 860)),
+            filename: spec.file.to_string(),
+            folder_key: spec.folder_key(),
+            folder_name: spec.folder_name().to_string(),
+            file_size: spec.file_size(id),
+            modified_secs: spec.taken_secs(),
+            format_label: spec
+                .file
+                .rsplit_once('.')
+                .map(|(_, ext)| ext.to_ascii_uppercase())
+                .unwrap_or_else(|| "IMG".to_string()),
+            dimensions: Some(spec.dimensions()),
         })
         .collect()
 }
@@ -543,7 +493,7 @@ mod tests {
         fs::write(root.join("project").join("target").join(CACHEDIR_TAG), b"Signature: 8a477f597d28d172789f06886806bc55").unwrap();
         fs::write(build.join("generated.png"), b"stub").unwrap();
         fs::write(root.join("project").join("photo.jpg"), b"stub").unwrap();
-        let wf = WatchedFolder { path: root.clone(), mode: WatchMode::ScanAlways, excluded: Vec::new() };
+        let wf = WatchedFolder { path: root.clone(), mode: WatchMode::ScanAlways, excluded: Vec::new(), hidden: false };
         let names: Vec<String> = scan_library(std::slice::from_ref(&wf), false)
             .into_iter()
             .map(|p| p.filename)
@@ -574,6 +524,7 @@ mod tests {
             path: root.clone(),
             mode: WatchMode::ScanAlways,
             excluded: Vec::new(),
+            hidden: false,
         };
 
         set_scan_inside_app_bundles(false);
@@ -649,11 +600,13 @@ mod tests {
                 path: dir_a.clone(),
                 mode: WatchMode::ScanAlways,
                 excluded: Vec::new(),
+            hidden: false,
             },
             WatchedFolder {
                 path: dir_b.clone(),
                 mode: WatchMode::ScanAlways,
                 excluded: Vec::new(),
+            hidden: false,
             },
         ];
 
@@ -725,6 +678,7 @@ mod tests {
             path: root.clone(),
             mode: WatchMode::ScanAlways,
             excluded: Vec::new(),
+            hidden: false,
         };
         assert_eq!(scan_library(&[wf.clone()], false).len(), 4);
         wf.excluded.push(bad.clone());
@@ -743,7 +697,7 @@ mod tests {
         for name in ["keep.jpg", "hide.jpg"] {
             std::fs::write(root.join(name), b"x").unwrap();
         }
-        let mut wf = WatchedFolder { path: root.clone(), mode: WatchMode::ScanAlways, excluded: Vec::new() };
+        let mut wf = WatchedFolder { path: root.clone(), mode: WatchMode::ScanAlways, excluded: Vec::new(), hidden: false };
         let mut list = vec![wf.clone()];
         crate::model::exclude_folder_from_watch_list(
             &mut list,

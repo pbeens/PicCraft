@@ -27,6 +27,11 @@ pub struct WatchedFolder {
     /// older `watchedfolders.json` files simply omit this field.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excluded: Vec<PathBuf>,
+    /// Hidden folders are still scanned (per `mode`) and their thumbnails are cached, but
+    /// they and their photos stay out of the folder tree, grid, and search until shown again.
+    /// Backward-compatible: omitted from `watchedfolders.json` unless `true`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 impl WatchedFolder {
@@ -40,6 +45,80 @@ impl WatchedFolder {
             .iter()
             .any(|ex| folder_key_is_within(&key, &normalize_folder_key(ex)))
     }
+}
+
+/// Decides whether a photo folder belongs to a hidden watched root. The deepest watched root
+/// containing the folder decides, so a visible root nested inside a hidden one stays visible
+/// and a hidden root nested inside a visible one is hidden.
+#[derive(Debug, Clone, Default)]
+pub struct HiddenRootFilter {
+    /// (canonical root key, hidden), deepest roots first. Empty when nothing is hidden.
+    roots: Vec<(String, bool)>,
+}
+
+impl HiddenRootFilter {
+    pub fn new(watched: &[WatchedFolder]) -> Self {
+        if !watched.iter().any(|wf| wf.hidden) {
+            return Self::default();
+        }
+        let mut roots: Vec<(String, bool)> = watched
+            .iter()
+            .map(|wf| (canonical_folder_key(&normalize_folder_key(&wf.path)), wf.hidden))
+            .collect();
+        roots.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        Self { roots }
+    }
+
+    /// `true` when no watched root is hidden (every photo is visible).
+    pub fn is_empty(&self) -> bool {
+        self.roots.is_empty()
+    }
+
+    /// `canon_folder` must come from `canonical_folder_key`.
+    pub fn is_hidden_canon(&self, canon_folder: &str) -> bool {
+        self.roots
+            .iter()
+            .find(|(root, _)| canonical_key_is_within(canon_folder, root))
+            .map(|(_, hidden)| *hidden)
+            .unwrap_or(false)
+    }
+
+    pub fn is_hidden_folder(&self, folder_key: &str) -> bool {
+        !self.is_empty() && self.is_hidden_canon(&canonical_folder_key(folder_key))
+    }
+}
+
+/// Splits scanned photos into (visible, hidden) using the watched roots' `hidden` flags.
+pub fn partition_hidden_photos(
+    photos: Vec<PhotoItem>,
+    watched: &[WatchedFolder],
+) -> (Vec<PhotoItem>, Vec<PhotoItem>) {
+    let filter = HiddenRootFilter::new(watched);
+    if filter.is_empty() {
+        return (photos, Vec::new());
+    }
+    photos
+        .into_iter()
+        .partition(|p| !filter.is_hidden_canon(&canonical_folder_key(&p.folder_key)))
+}
+
+/// Quick filter for Watch List views: every space-separated word in `query` must appear in the
+/// folder's full path (case-insensitive). An empty query matches everything.
+pub fn watched_folder_matches_filter(wf: &WatchedFolder, query: &str) -> bool {
+    let query = query.trim();
+    if query.is_empty() {
+        return true;
+    }
+    let path = wf.path.to_string_lossy().to_lowercase();
+    query
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| path.contains(word))
+}
+
+/// The watched roots that should appear in the folder tree.
+pub fn visible_watched_folders(watched: &[WatchedFolder]) -> Vec<WatchedFolder> {
+    watched.iter().filter(|wf| !wf.hidden).cloned().collect()
 }
 
 /// Excludes `folder_key` from the watched root that contains it (the deepest such root).
@@ -1003,6 +1082,56 @@ pub fn normalize_folder_key(path: &Path) -> String {
     normalize_folder_key_str(&path.to_string_lossy())
 }
 
+/// Builds the Sample Gallery branch of the folder tree from per-folder photo counts, keeping
+/// the folder order of `sample_gallery::SAMPLES`. Returns `None` when no sample photos are shown.
+fn build_sample_tree(sample_counts: &BTreeMap<String, usize>) -> Option<FolderNode> {
+    fn node(key: String, name: &str) -> FolderNode {
+        FolderNode {
+            full_path_display: key.trim_start_matches("sample://").replace('/', " / "),
+            key,
+            name: name.to_string(),
+            direct_photo_count: 0,
+            total_photo_count: 0,
+            watch_mode: None,
+            is_sample: true,
+            children: Vec::new(),
+        }
+    }
+    fn insert(parent: &mut FolderNode, parts: &[&str], count: usize) {
+        parent.total_photo_count += count;
+        let Some((first, rest)) = parts.split_first() else {
+            parent.direct_photo_count += count;
+            return;
+        };
+        let key = format!("{}/{}", parent.key, first);
+        let idx = match parent.children.iter().position(|c| c.key == key) {
+            Some(i) => i,
+            None => {
+                parent.children.push(node(key, first));
+                parent.children.len() - 1
+            }
+        };
+        insert(&mut parent.children[idx], rest, count);
+    }
+
+    let mut root = node(crate::sample_gallery::SAMPLE_ROOT.to_string(), "Sample Gallery");
+    root.full_path_display = "Built-in Sample Gallery (Demo)".into();
+    let mut seen = std::collections::HashSet::new();
+    for spec in crate::sample_gallery::SAMPLES {
+        let key = spec.folder_key();
+        if !seen.insert(key.clone()) {
+            continue;
+        }
+        let count = sample_counts.get(&key).copied().unwrap_or(0);
+        if count == 0 {
+            continue;
+        }
+        let parts: Vec<&str> = spec.folder.split('/').collect();
+        insert(&mut root, &parts, count);
+    }
+    (root.total_photo_count > 0).then_some(root)
+}
+
 /// Normalizes a folder key string (preserving `sample://` virtual paths untouched).
 pub fn normalize_folder_key_str(raw: &str) -> String {
     if raw.starts_with("sample://") {
@@ -1225,59 +1354,8 @@ pub fn build_folder_tree_with_extra_folders(
     let mut roots: Vec<FolderNode> = Vec::new();
 
     if include_samples {
-        let landscapes_count = *sample_counts
-            .get("sample://Sample Gallery/Landscapes")
-            .unwrap_or(&0);
-        let architecture_count = *sample_counts
-            .get("sample://Sample Gallery/Architecture")
-            .unwrap_or(&0);
-        let studio_count = *sample_counts
-            .get("sample://Sample Gallery/Color Studies")
-            .unwrap_or(&0);
-        let total = landscapes_count + architecture_count + studio_count;
-        if total > 0 {
-            let children = vec![
-                FolderNode {
-                    key: "sample://Sample Gallery/Landscapes".into(),
-                    name: "Landscapes".into(),
-                    full_path_display: "Sample Gallery / Landscapes".into(),
-                    direct_photo_count: landscapes_count,
-                    total_photo_count: landscapes_count,
-                    watch_mode: None,
-                    is_sample: true,
-                    children: Vec::new(),
-                },
-                FolderNode {
-                    key: "sample://Sample Gallery/Architecture".into(),
-                    name: "Architecture".into(),
-                    full_path_display: "Sample Gallery / Architecture".into(),
-                    direct_photo_count: architecture_count,
-                    total_photo_count: architecture_count,
-                    watch_mode: None,
-                    is_sample: true,
-                    children: Vec::new(),
-                },
-                FolderNode {
-                    key: "sample://Sample Gallery/Color Studies".into(),
-                    name: "Color Studies".into(),
-                    full_path_display: "Sample Gallery / Color Studies".into(),
-                    direct_photo_count: studio_count,
-                    total_photo_count: studio_count,
-                    watch_mode: None,
-                    is_sample: true,
-                    children: Vec::new(),
-                },
-            ];
-            roots.push(FolderNode {
-                key: "sample://Sample Gallery".into(),
-                name: "Sample Gallery".into(),
-                full_path_display: "Built-in Sample Gallery (Demo)".into(),
-                direct_photo_count: 0,
-                total_photo_count: total,
-                watch_mode: None,
-                is_sample: true,
-                children,
-            });
+        if let Some(root) = build_sample_tree(&sample_counts) {
+            roots.push(root);
         }
     }
 
@@ -1515,11 +1593,13 @@ pub fn build_flat_folders_with_extra(
 
 /// Adds or updates multiple watched folders in one batch, deduplicating case-insensitively
 /// on Windows (and across slash/trailing-separator variants). Returns normalized keys for
-/// all processed folders in insertion order.
+/// all processed folders in insertion order. Folders already on the list take the new `mode`
+/// and `hidden` setting, so adding a folder again (for example to show it) updates it.
 pub fn merge_watched_folders(
     watched: &mut Vec<WatchedFolder>,
     paths: Vec<PathBuf>,
     mode: WatchMode,
+    hidden: bool,
 ) -> Vec<String> {
     let mut processed = Vec::new();
     let mut seen_batch = std::collections::HashSet::new();
@@ -1538,14 +1618,125 @@ pub fn merge_watched_folders(
             .find(|wf| folder_keys_equal(&normalize_folder_key(&wf.path), &norm))
         {
             existing.mode = mode;
+            existing.hidden = hidden;
             processed.push(normalize_folder_key(&existing.path));
         } else {
-            watched.push(WatchedFolder { path, mode, excluded: Vec::new(), });
+            watched.push(WatchedFolder { path, mode, excluded: Vec::new(), hidden });
             processed.push(norm);
         }
     }
 
     processed
+}
+
+/// A folder that was already in the Watch List when it was added again, with the settings
+/// it had before, so the status bar can say what changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReaddedFolder {
+    pub name: String,
+    pub mode: WatchMode,
+    pub hidden: bool,
+}
+
+/// Finds which of `paths` are already watched, before `merge_watched_folders` changes them.
+pub fn find_readded_folders(watched: &[WatchedFolder], paths: &[PathBuf]) -> Vec<ReaddedFolder> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for path in paths {
+        let norm = normalize_folder_key(path);
+        if norm.is_empty() || !seen.insert(canonical_folder_key(&norm)) {
+            continue;
+        }
+        if let Some(existing) = watched
+            .iter()
+            .find(|wf| folder_keys_equal(&normalize_folder_key(&wf.path), &norm))
+        {
+            let name = existing
+                .path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| existing.path.display().to_string());
+            out.push(ReaddedFolder { name, mode: existing.mode, hidden: existing.hidden });
+        }
+    }
+    out
+}
+
+/// Status-bar text after adding folders to the Watch List with `mode` and `hidden`.
+/// `new_count` folders were new and `readded` were already listed. Returns `None` when every
+/// folder was new and visible, because selecting the new folder already shows what happened.
+pub fn watch_list_add_message(
+    new_count: usize,
+    readded: &[ReaddedFolder],
+    mode: WatchMode,
+    hidden: bool,
+) -> Option<String> {
+    let plural = |n: usize| if n == 1 { "" } else { "s" };
+    if readded.is_empty() {
+        return hidden.then(|| {
+            format!(
+                "Added {} hidden folder{}. Thumbnails will be prepared in the background.",
+                new_count,
+                plural(new_count)
+            )
+        });
+    }
+
+    let shown = readded.iter().filter(|r| r.hidden && !hidden).count();
+    let now_hidden = readded.iter().filter(|r| !r.hidden && hidden).count();
+    let switched = readded.iter().filter(|r| r.mode != mode).count();
+
+    if new_count == 0 && readded.len() == 1 {
+        let r = &readded[0];
+        let mut changes = Vec::new();
+        if shown > 0 {
+            changes.push("shown again".to_string());
+        }
+        if now_hidden > 0 {
+            changes.push("now hidden (its thumbnails are still prepared)".to_string());
+        }
+        if switched > 0 {
+            changes.push(format!("switched to {}", mode.label()));
+        }
+        return Some(if changes.is_empty() {
+            format!("\"{}\" is already in the Watch List. Nothing changed.", r.name)
+        } else {
+            format!("\"{}\" was already in the Watch List: {}.", r.name, changes.join(" and "))
+        });
+    }
+
+    let mut msg = String::new();
+    if new_count > 0 {
+        msg.push_str(&format!(
+            "Added {} new{} folder{}. ",
+            new_count,
+            if hidden { " hidden" } else { "" },
+            plural(new_count)
+        ));
+    }
+    let n = readded.len();
+    msg.push_str(&format!(
+        "{} folder{} {} already in the Watch List",
+        n,
+        plural(n),
+        if n == 1 { "was" } else { "were" }
+    ));
+    let mut changes = Vec::new();
+    if shown > 0 {
+        changes.push(format!("{} shown again", shown));
+    }
+    if now_hidden > 0 {
+        changes.push(format!("{} now hidden", now_hidden));
+    }
+    if switched > 0 {
+        changes.push(format!("{} switched to {}", switched, mode.label()));
+    }
+    if changes.is_empty() {
+        msg.push_str(" (no changes).");
+    } else {
+        msg.push_str(&format!(" ({}).", changes.join(", ")));
+    }
+    Some(msg)
 }
 
 /// Returns the deepest common ancestor folder key shared by `keys` (or the sole key if
@@ -1766,11 +1957,115 @@ mod tests {
         assert_eq!(round.excluded, vec![PathBuf::from("/pics/bad")]);
     }
 
+    #[test]
+    fn hidden_flag_is_backward_compatible() {
+        let old: WatchedFolder = serde_json::from_str(r#"{"path":"/pics","mode":"ScanOnce"}"#).unwrap();
+        assert!(!old.hidden);
+        let json = serde_json::to_string(&old).unwrap();
+        assert!(!json.contains("hidden"), "visible folders must not change the file format");
+        let mut h = old.clone();
+        h.hidden = true;
+        let round: WatchedFolder = serde_json::from_str(&serde_json::to_string(&h).unwrap()).unwrap();
+        assert!(round.hidden);
+    }
+
+    #[test]
+    fn hidden_roots_partition_photos_by_deepest_root() {
+        let mut outer = make_watched(r"D:\Pictures", WatchMode::ScanAlways);
+        outer.hidden = true;
+        let inner = make_watched(r"D:\Pictures\Show", WatchMode::ScanAlways);
+        let mut nested_hidden = make_watched(r"D:\Visible\Secret", WatchMode::ScanOnce);
+        nested_hidden.hidden = true;
+        let visible_root = make_watched(r"D:\Visible", WatchMode::ScanAlways);
+        let watched = vec![outer, inner, visible_root, nested_hidden];
+
+        let photos = vec![
+            make_photo(r"D:\Pictures\2015", "a.jpg"),
+            make_photo(r"D:\Pictures\Show\x", "b.jpg"),
+            make_photo(r"D:\Visible", "c.jpg"),
+            make_photo(r"D:\Visible\Secret\deep", "d.jpg"),
+            make_photo(r"D:\PicturesOther", "e.jpg"),
+        ];
+        let (visible, hidden) = partition_hidden_photos(photos, &watched);
+        let names = |v: &[PhotoItem]| v.iter().map(|p| p.filename.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&visible), vec!["b.jpg", "c.jpg", "e.jpg"]);
+        assert_eq!(names(&hidden), vec!["a.jpg", "d.jpg"]);
+
+        let shown = visible_watched_folders(&watched);
+        assert_eq!(shown.len(), 2);
+        assert!(shown.iter().all(|wf| !wf.hidden));
+    }
+
+    #[test]
+    fn watch_list_filter_matches_all_words_case_insensitively() {
+        let wf = make_watched(r"D:\Pictures\1975xx Scanned", WatchMode::ScanOnce);
+        assert!(watched_folder_matches_filter(&wf, ""));
+        assert!(watched_folder_matches_filter(&wf, "1975"));
+        assert!(watched_folder_matches_filter(&wf, "  scanned 1975 "));
+        assert!(watched_folder_matches_filter(&wf, "PICTURES"));
+        assert!(!watched_folder_matches_filter(&wf, "1973"));
+        assert!(!watched_folder_matches_filter(&wf, "1975 doug"));
+    }
+
+    #[test]
+    fn no_hidden_roots_keeps_every_photo_visible() {
+        let watched = vec![make_watched(r"D:\Pictures", WatchMode::ScanAlways)];
+        let photos = vec![make_photo(r"D:\Pictures", "a.jpg")];
+        let (visible, hidden) = partition_hidden_photos(photos, &watched);
+        assert_eq!(visible.len(), 1);
+        assert!(hidden.is_empty());
+        assert!(HiddenRootFilter::new(&watched).is_empty());
+    }
+
+    #[test]
+    fn readding_a_watched_folder_says_what_changed() {
+        let mut hidden_one = make_watched("D:/Pictures/1975", WatchMode::ScanAlways);
+        hidden_one.hidden = true;
+        let watched = vec![hidden_one, make_watched("D:/Pictures/2017", WatchMode::ScanAlways)];
+
+        let readded = find_readded_folders(
+            &watched,
+            &[PathBuf::from("D:/Pictures/1975"), PathBuf::from("D:/Pictures/New")],
+        );
+        assert_eq!(
+            readded,
+            vec![ReaddedFolder { name: "1975".into(), mode: WatchMode::ScanAlways, hidden: true }]
+        );
+
+        // One hidden folder added again, visible: it is shown again.
+        assert_eq!(
+            watch_list_add_message(0, &readded, WatchMode::ScanAlways, false).as_deref(),
+            Some("\"1975\" was already in the Watch List: shown again.")
+        );
+        // Same folder, also switching mode.
+        assert_eq!(
+            watch_list_add_message(0, &readded, WatchMode::ScanOnce, false).as_deref(),
+            Some("\"1975\" was already in the Watch List: shown again and switched to Scan Once.")
+        );
+        // Same settings as before: nothing changed.
+        assert_eq!(
+            watch_list_add_message(0, &readded, WatchMode::ScanAlways, true).as_deref(),
+            Some("\"1975\" is already in the Watch List. Nothing changed.")
+        );
+        // A mix of new and existing folders.
+        assert_eq!(
+            watch_list_add_message(1, &readded, WatchMode::ScanAlways, false).as_deref(),
+            Some("Added 1 new folder. 1 folder was already in the Watch List (1 shown again).")
+        );
+        // Only new, visible folders: no message, as before.
+        assert_eq!(watch_list_add_message(2, &[], WatchMode::ScanAlways, false), None);
+        assert_eq!(
+            watch_list_add_message(2, &[], WatchMode::ScanAlways, true).as_deref(),
+            Some("Added 2 hidden folders. Thumbnails will be prepared in the background.")
+        );
+    }
+
     fn make_watched(path: &str, mode: WatchMode) -> WatchedFolder {
         WatchedFolder {
             path: PathBuf::from(path),
             mode,
             excluded: Vec::new(),
+            hidden: false,
         }
     }
 
@@ -2060,6 +2355,7 @@ mod tests {
                 PathBuf::from(r"D:\Pictures\1978xx Scanned"),
             ],
             WatchMode::ScanAlways,
+            false,
         );
 
         assert_eq!(added.len(), 3);

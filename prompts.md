@@ -2,6 +2,90 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-12T11:35:00-05:00 — Describe non-destructive as current, not permanent
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Avoid defining PicCraft as a non-editor, and record the plan for writing to files.
+
+Prompt summary: Asked not to call PicCraft "not an editor", because editing is planned soon. The README should stress that PicCraft is non-destructive at this time. Planned order: once the program is trusted, first embed ratings, tags and keywords in the files; then edit photos, always saving the originals in a hidden folder as Picasa did.
+
+## 2026-12-12T11:25:00-05:00 — Put the non-destructive promise up front in the README
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Make it obvious early in the README that PicCraft is an organizer, not an editor, and never changes photo files.
+
+Prompt summary: Asked for the README to emphasize near the top that everything PicCraft does is non-destructive: it manages photos rather than editing them, and tagging, ratings and similar changes are stored in the `.piccraft.json` sidecar file.
+
+## 2026-12-12T11:12:00-05:00 — Expand the Sample Gallery, fix exit hang, trim README limitations
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Make the built-in Sample Gallery able to demonstrate most features, fix a hang on exit, and correct the README limitations.
+
+Prompt summary: Asked to hold beta 4 for one more change: expand the built-in Sample Gallery (studying the features, adding photos with tags, ratings and picks) so demo videos can use only the gallery. Asked for a way to reset the gallery to how it ships so people can practise, and for a future built-in tutorial and a downloadable real-photo sample gallery to be added to the task list. Reported that closing PicCraft with X while a new watch folder was being added hung the program. Asked to remove inaccurate items from the README's current limitations (profiling note, cache backup, ratings/flags/captions, macOS testing note) and say only that Linux has no installer and must be built from source.
+
+Technical context: new sample_gallery.rs table (37 drawn photos, nested folders, presets), TagStore::reset_sample_gallery, sample rotation; exit now flushes the index once, logs timings to shutdown.log and exits promptly.
+
+## 2026-12-12T11:05:00-05:00 — Say what happens when a watched folder is added again
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Make re-adding an already-watched folder visible to the user, and list it as a feature.
+
+Prompt summary: Asked what happens when a folder that is already watched and hidden is added again (it is updated, not duplicated, using the chosen mode and Hidden setting). Asked for a status-bar message saying what changed, for it to be listed among the program's features in the README and later the website, and to rebuild beta 4.
+
+Technical context: model::find_readded_folders and model::watch_list_add_message (unit-tested) used by add_watched_folders.
+
+## 2026-12-12T10:50:00-05:00 — Prepare the 0.1.0-beta.4 release
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Check that beta 4 is ready, build the Windows installer, and write the final release notes.
+
+Prompt summary: Asked for a last check that everything is ready for the 0.1.0-beta.4 release, then to build the setup file and create the release notes. While that ran, asked to fix the compiler warnings so people building the source don't see them.
+
+Technical context: removed unused methods and marked test-only helpers `#[cfg(test)]` (zero warnings in release, debug and test builds); About box summary updated; Inno Setup installer and SHA-256 in `releases/0.1.0-beta.4/`; README, CHANGELOG and task lists updated; macOS DMG still to build on the Mac.
+
+## 2026-12-12T10:00:00-05:00 — Private notes for release announcements
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Keep social media release notes synchronized between computers without publishing them.
+
+Prompt summary: Asked where to keep social media notes for releases so they sync between computers without drawing attention; chose a separate private GitHub repository, created it, and asked for it to be set up with a template and beta 4 drafts.
+
+## 2026-12-12T08:45:00-05:00 — Larger thumbnails and slider hint
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Let thumbnails grow large enough to fill a big monitor and explain the slider double-click.
+
+Prompt summary: Reported that double-clicking the thumbnail slider for a 12-photo folder only filled about half of a 38-inch screen and asked whether the PC algorithm differs from the Mac; found the slider was already at its 288 px maximum. Asked to raise the maximum to 576 px, and for a hover hint on the slider about double-clicking. Also asked for Ctrl+scroll in the thumbnail view to change the thumbnail size (moving the slider), mentioned in the slider's hover text.
+
+Technical context: metrics::THUMB_SLIDER_MAX = 1.5 on the same Picasa curve; grid tiles over 340 px use the Preview tier when at most 12 are on screen, falling back to thumbnails; slider tooltip.
+
+## 2026-12-12T08:15:00-05:00 — Keep hidden folders in the Watch List; Watch List filter
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Keep hidden folders visible in the Watch List with their status, and make long Watch Lists searchable.
+
+Prompt summary: Reported that a folder hidden from the right-click menu disappeared from the sidebar Watch List; asked for every watched folder to stay listed with its hidden status shown. Asked for a quick search to filter watched folders (for example "1975"). Asked whether the Folder Manager intro should also say that hiding a folder does not remove its thumbnails.
+
+Technical context: sidebar Watch List lists hidden rows greyed with the Hide item checked in the Watch List submenu; model::watched_folder_matches_filter used by the sidebar and Folder Manager filters; Folder Manager intro text extended.
+
+## 2026-12-12T07:45:00-05:00 — Hidden watched folders, multi-select, Watch List menu
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Let watched folders be hidden while their thumbnails are still prepared, and make the Watch List easier to manage at scale.
+
+Prompt summary: Asked for a "Hide" option for watched folders alongside Scan Once and Scan Always: hidden folders keep getting thumbnails but do not appear in the left-hand folder list, can be added hidden from the start, and can be shown at any time. Asked to select several watched folders at once to change them together, and for a right-click Watch List submenu in the left panel with Scan Once, Scan Always, and Hide (current setting checked). Reported that Folder Manager grows taller than the screen with about 95 watched folders and needs to scroll. Asked for the README and beta 4 release notes to be updated.
+
+Technical context: WatchedFolder::hidden (optional JSON field); model::HiddenRootFilter and partition_hidden_photos; hidden_photos warmed after the visible library; Folder Manager multi-select and pinned footer; TreeAction::SetFolderHidden.
+
 ## 2026-12-12T00:50:00-05:00 — Build the beta 3 Windows installer
 
 Agent / device: Claude Code — XPS-8950

@@ -615,6 +615,9 @@ pub struct ImageCache {
     /// Precomputed per-photo canonical folder keys & thumbnail hashes (rebuilt once per scan)
     /// so clicking a folder across 50,000+ photos recomputes remaining counts in <1 ms.
     indexed_photos: Vec<IndexedPhotoFast>,
+    /// Same table for photos in hidden watched folders. They are not browsable, but their
+    /// thumbnails are still prepared, so they count toward the preparation totals.
+    hidden_indexed_photos: Vec<IndexedPhotoFast>,
     /// Sliding window of recent task completion timestamps (thumbnails or metadata backfill)
     /// for accurate live `img/s` & ETA.
     recent_thumb_completions: VecDeque<Instant>,
@@ -942,6 +945,7 @@ impl ImageCache {
             active_selected_folder: None,
             active_selected_folder_canon: None,
             indexed_photos: Vec::new(),
+            hidden_indexed_photos: Vec::new(),
             recent_thumb_completions: VecDeque::new(),
             gen_burst_started: None,
             last_observed_backfill_completed: 0,
@@ -1028,9 +1032,24 @@ impl ImageCache {
         self.recalculate_remaining_for_folder(selected_folder);
     }
 
+    /// Replaces the hidden-folder photo table (built off the UI thread) and refreshes totals.
+    pub fn set_hidden_photo_index(
+        &mut self,
+        indexed: Vec<IndexedPhotoFast>,
+        selected_folder: Option<&str>,
+    ) {
+        self.hidden_indexed_photos = indexed;
+        self.recalculate_remaining_for_folder(selected_folder);
+    }
+
     /// Cancels all startup/background work and shuts down worker pools cleanly without hanging
     /// or writing an uninitialized index.
     pub fn shutdown_now(&mut self) {
+        // Already shut down (on_exit runs this, then Drop runs it again): don't serialize and
+        // write the whole library index a second time.
+        if self.fast_queue.0.lock().map(|q| q.shutdown).unwrap_or(false) {
+            return;
+        }
         self.disk_cache.cancel_init();
         self.people_backfill_cancel.store(true, Ordering::Release);
         self.people_backfill_active.store(false, Ordering::Release);
@@ -1553,11 +1572,20 @@ impl ImageCache {
     pub fn recalculate_remaining_for_folder(&mut self, selected_folder: Option<&str>) {
         self.active_selected_folder = selected_folder.map(|s| s.to_string());
         self.active_selected_folder_canon = selected_folder.map(canonical_folder_key);
-        let (ready_tot, rem_sel, rem_tot) = self.disk_cache.count_thumb_cache_totals_fast(
+        let (mut ready_tot, rem_sel, mut rem_tot) = self.disk_cache.count_thumb_cache_totals_fast(
             &self.indexed_photos,
             selected_folder,
             &self.failed_thumb_photos,
         );
+        if !self.hidden_indexed_photos.is_empty() {
+            let (hidden_ready, _, hidden_rem) = self.disk_cache.count_thumb_cache_totals_fast(
+                &self.hidden_indexed_photos,
+                None,
+                &self.failed_thumb_photos,
+            );
+            ready_tot += hidden_ready;
+            rem_tot += hidden_rem;
+        }
         let prev_remaining = self.remaining_total;
         self.ready_total = ready_tot;
         self.remaining_selected = rem_sel;
@@ -2012,10 +2040,6 @@ impl ImageCache {
         self.disk_cache.index_snapshot()
     }
 
-    pub fn unreadable_count(&self) -> usize {
-        self.disk_cache.unreadable_count()
-    }
-
     /// `(all failed files, of which too large to decode safely)`.
     pub fn unreadable_counts(&self) -> (usize, usize) {
         self.disk_cache.unreadable_counts()
@@ -2095,11 +2119,6 @@ impl ImageCache {
         } else {
             self.user_rotation.insert(photo_key.to_string(), steps % 4);
         }
-    }
-
-    /// Returns a photo's saved rotation (`0..=3`).
-    pub fn user_rotation_for(&self, photo_key: &str) -> u8 {
-        self.user_rotation.get(photo_key).copied().unwrap_or(0)
     }
 
     /// Read-only GPU texture lookup (does not enqueue work). Used by Photo Viewer to show
@@ -2519,6 +2538,7 @@ mod tests {
             active_selected_folder: None,
             active_selected_folder_canon: None,
             indexed_photos: Vec::new(),
+            hidden_indexed_photos: Vec::new(),
             recent_thumb_completions: VecDeque::new(),
             gen_burst_started: None,
             last_observed_backfill_completed: 0,
@@ -3290,6 +3310,7 @@ mod tests {
             active_selected_folder: None,
             active_selected_folder_canon: None,
             indexed_photos: Vec::new(),
+            hidden_indexed_photos: Vec::new(),
             recent_thumb_completions: VecDeque::new(),
             gen_burst_started: None,
             last_observed_backfill_completed: 0,
@@ -3448,6 +3469,7 @@ mod tests {
             active_selected_folder: Some(r"D:\Pictures\Trip".into()),
             active_selected_folder_canon: Some(canonical_folder_key(r"D:\Pictures\Trip")),
             indexed_photos: Vec::new(),
+            hidden_indexed_photos: Vec::new(),
             recent_thumb_completions: VecDeque::new(),
             gen_burst_started: None,
             last_observed_backfill_completed: 0,
@@ -3575,6 +3597,7 @@ mod tests {
             active_selected_folder: None,
             active_selected_folder_canon: None,
             indexed_photos: Vec::new(),
+            hidden_indexed_photos: Vec::new(),
             recent_thumb_completions: VecDeque::new(),
             gen_burst_started: None,
             last_observed_backfill_completed: 0,
@@ -3701,6 +3724,7 @@ mod tests {
             active_selected_folder: Some(r"D:\Pictures\A".into()),
             active_selected_folder_canon: Some(canonical_folder_key(r"D:\Pictures\A")),
             indexed_photos: Vec::new(),
+            hidden_indexed_photos: Vec::new(),
             recent_thumb_completions: VecDeque::new(),
             gen_burst_started: None,
             last_observed_backfill_completed: 0,
@@ -3922,6 +3946,7 @@ mod tests {
             active_selected_folder: None,
             active_selected_folder_canon: None,
             indexed_photos: Vec::new(),
+            hidden_indexed_photos: Vec::new(),
             recent_thumb_completions: VecDeque::new(),
             gen_burst_started: None,
             last_observed_backfill_completed: 0,
@@ -4072,6 +4097,7 @@ mod tests {
             path: photo_dir.clone(),
             mode: crate::model::WatchMode::ScanAlways,
             excluded: Vec::new(),
+            hidden: false,
         }];
         let cancelled_res = crate::scanner::scan_library_streaming_cancellable(
             &watched,

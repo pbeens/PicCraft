@@ -56,10 +56,15 @@ pub mod metrics {
     pub const THUMB_BASE_PX: f32 = 72.0; // Base width at s=0.0; 4:1 range (72..288 px) via 2^(2*s) from 0x005D1E20
     pub const THUMB_SLIDER_DEFAULT: f32 = 0.57; // ~158 px default
 
+    /// Slider maximum. Picasa's curve stops at `s = 1.0` (288 px); PicCraft extends the same
+    /// curve to 1.5 (576 px) for large monitors, so saved slider positions keep their size.
+    pub const THUMB_SLIDER_MAX: f32 = 1.5;
+
     /// Picasa 3 exponential thumbnail scale curve (`0x005D1E20` & `0x005D1CD0`):
-    /// `thumb_scale = pow(2.0, 2.0 * s) * 256.0` (1x..4x base size for s in 0..=1).
+    /// `thumb_scale = pow(2.0, 2.0 * s) * 256.0` (1x..4x base size for s in 0..=1), extended
+    /// to 8x at `THUMB_SLIDER_MAX`.
     pub fn thumb_size_from_slider(s: f32) -> f32 {
-        let clamped = s.clamp(0.0, 1.0);
+        let clamped = s.clamp(0.0, THUMB_SLIDER_MAX);
         THUMB_BASE_PX * 2.0_f32.powf(2.0 * clamped)
     }
 }

@@ -11,6 +11,7 @@ mod icon;
 mod image_loader;
 mod model;
 mod platform;
+mod sample_gallery;
 mod scanner;
 mod search_query;
 mod search_engine;

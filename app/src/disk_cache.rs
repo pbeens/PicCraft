@@ -4,7 +4,7 @@ use egui::ColorImage;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageReader, Limits, Rgba, RgbaImage};
+use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -222,30 +222,8 @@ impl Default for CacheMigrationStatus {
 }
 
 impl CacheMigrationStatus {
-    /// Determinate completion percentage (`0..=100`), clamped strictly below 100% until all
-    /// legacy flat files have been migrated and state reaches `Complete`.
-    pub fn percent(&self) -> u8 {
-        if self.state == CacheLayoutMigrationState::Complete && self.remaining_files == 0 {
-            return 100;
-        }
-        let denom = self
-            .total_files
-            .max(self.processed_files.saturating_add(self.remaining_files));
-        if denom == 0 {
-            return 0;
-        }
-        let pct = ((self.processed_files as f64 / denom as f64) * 100.0).floor() as u8;
-        if self.remaining_files > 0 {
-            pct.min(99)
-        } else {
-            pct.min(100)
-        }
-    }
 
-    pub fn needs_migration(&self) -> bool {
-        self.remaining_files > 0 && self.state != CacheLayoutMigrationState::Complete
-    }
-
+    #[cfg(test)]
     fn to_state_file(&self) -> CacheLayoutStateFile {
         CacheLayoutStateFile {
             version: default_layout_state_file_version(),
@@ -489,6 +467,7 @@ pub fn resolve_existing_artifact_path(
 /// Lightweight validation for cached JPEG artifacts (non-empty file with valid JPEG SOI header
 /// `0xFF 0xD8`), avoiding full pixel decode overhead during large-cache reorganization while
 /// reliably catching 0-byte or corrupt files.
+#[cfg(test)]
 pub fn is_valid_jpeg_cache_file(path: &Path) -> bool {
     let Ok(mut f) = fs::File::open(path) else {
         return false;
@@ -513,6 +492,7 @@ pub fn read_layout_state_file(cache_dir: &Path) -> Option<CacheLayoutStateFile> 
     serde_json::from_str::<CacheLayoutStateFile>(&raw).ok()
 }
 
+#[cfg(test)]
 pub fn write_layout_state_file_atomic(
     cache_dir: &Path,
     state: &CacheLayoutStateFile,
@@ -813,14 +793,6 @@ impl DiskCache {
         }
     }
 
-    /// Number of remembered failed/unreadable files (cheap; no cloning).
-    pub fn unreadable_count(&self) -> usize {
-        self.index
-            .read()
-            .map(|idx| idx.unreadable_files.len())
-            .unwrap_or(0)
-    }
-
     /// `(all failed files, of which too large to decode safely)`; cheap, no cloning.
     pub fn unreadable_counts(&self) -> (usize, usize) {
         self.index
@@ -894,32 +866,12 @@ impl DiskCache {
         true
     }
 
+    #[cfg(test)]
     pub fn migration_status(&self) -> CacheMigrationStatus {
         self.migration_status
             .lock()
             .map(|g| g.clone())
             .unwrap_or_default()
-    }
-
-    pub fn is_migration_running(&self) -> bool {
-        self.migration_running.load(Ordering::Acquire)
-    }
-
-    /// Cooperatively cancels or defers an active cache reorganization without blocking the UI.
-    /// Leaves any remaining legacy flat files intact so the next run resumes seamlessly.
-    pub fn cancel_or_defer_migration(&self, deferred_by_user: bool) {
-        self.migration_cancel.store(true, Ordering::Release);
-        if let Ok(mut ms) = self.migration_status.lock() {
-            if deferred_by_user {
-                ms.deferred_by_user = true;
-            }
-            if ms.remaining_files > 0 && ms.state != CacheLayoutMigrationState::Complete {
-                ms.state = CacheLayoutMigrationState::Interrupted;
-                if let Some(root) = self.cache_dir() {
-                    let _ = write_layout_state_file_atomic(&root, &ms.to_state_file());
-                }
-            }
-        }
     }
 
     /// Waits briefly for a cancelled migration worker to exit cleanly during shutdown or Rebuild Cache.
@@ -940,6 +892,7 @@ impl DiskCache {
     ///   leaves source files intact if a filesystem move fails.
     /// - Yields cooperatively whenever `yield_flag` is set (user interaction / visible thumbnails)
     ///   and checkpoints progress to `layout-state.json` so interruption or crash resumes cleanly.
+    #[cfg(test)]
     pub fn run_layout_migration(
         &self,
         cancel: &AtomicBool,
@@ -1258,6 +1211,7 @@ impl DiskCache {
         status
     }
 
+    #[cfg(test)]
     fn remove_hash_from_memory(&self, subdir: &str, hash: &str) {
         if subdir == "thumbs" {
             if let Ok(mut h) = self.cached_thumb_hashes.lock() {
@@ -1270,6 +1224,7 @@ impl DiskCache {
         }
     }
 
+    #[cfg(test)]
     fn apply_index_rel_path_updates(&self, updates: &mut Vec<(String, String)>) {
         if updates.is_empty() {
             return;
@@ -1285,6 +1240,7 @@ impl DiskCache {
         }
     }
 
+    #[cfg(test)]
     fn normalize_index_paths_to_sharded(&self, root: &Path) -> bool {
         let mut changed = false;
         if let Ok(mut idx) = self.index.write() {
@@ -1832,7 +1788,7 @@ impl DiskCache {
                     (1280, 860)
                 }
             };
-            let mut img = DynamicImage::ImageRgba8(render_sample_image(*id, w, h));
+            let mut img = DynamicImage::ImageRgba8(crate::sample_gallery::render_sample_image(*id, w.max(h)));
             img = apply_rotation(img, rotation_steps);
             let out_dims = (img.width(), img.height());
             let color_img = if need_pixels {
@@ -2327,12 +2283,20 @@ impl DiskCache {
     /// Moves the in-memory "last opened" times into the index and saves it. Called when the app is
     /// idle and on exit, never per photo.
     pub fn commit_preview_touches(&self) {
+        if self.record_preview_touches() {
+            self.flush_index();
+        }
+    }
+
+    /// Moves pending "last opened" preview times into the in-memory index without writing it.
+    /// Returns `true` if anything changed (the caller is then responsible for flushing).
+    pub fn record_preview_touches(&self) -> bool {
         let drained: HashMap<String, i64> = match self.preview_touched.lock() {
             Ok(mut m) => std::mem::take(&mut *m),
-            Err(_) => return,
+            Err(_) => return false,
         };
         if drained.is_empty() {
-            return;
+            return false;
         }
         let mut changed = false;
         if let Ok(mut idx) = self.index.write() {
@@ -2343,9 +2307,7 @@ impl DiskCache {
                 }
             }
         }
-        if changed {
-            self.flush_index();
-        }
+        changed
     }
 
     /// Keeps the viewer previews under `limit_bytes` by removing the least recently opened ones
@@ -2954,192 +2916,6 @@ fn dynamic_to_color_image(img: DynamicImage) -> ColorImage {
     ColorImage::from_rgba_unmultiplied(size, &rgba.into_raw())
 }
 
-/// Generates clean, original procedural landscapes and geometric studies for the
-/// built-in Sample Gallery (no external assets or copied photography).
-pub fn render_sample_image(id: usize, width: u32, height: u32) -> RgbaImage {
-    let mut img = RgbaImage::new(width, height);
-    let wf = width.max(1) as f32;
-    let hf = height.max(1) as f32;
-
-    for y in 0..height {
-        let ny = y as f32 / hf;
-        for x in 0..width {
-            let nx = x as f32 / wf;
-            let (r, g, b) = match id % 8 {
-                0 => sample_alpine_sunrise(nx, ny),
-                1 => sample_coastal_horizon(nx, ny),
-                2 => sample_desert_dunes(nx, ny),
-                3 => sample_evening_fjord(nx, ny),
-                4 => sample_atrium_geometry(nx, ny),
-                5 => sample_glass_pavilion(nx, ny),
-                6 => sample_warm_spectrum(nx, ny),
-                _ => sample_nordic_palette(nx, ny),
-            };
-            img.put_pixel(
-                x,
-                y,
-                Rgba([
-                    (r.clamp(0.0, 1.0) * 255.0) as u8,
-                    (g.clamp(0.0, 1.0) * 255.0) as u8,
-                    (b.clamp(0.0, 1.0) * 255.0) as u8,
-                    255,
-                ]),
-            );
-        }
-    }
-    img
-}
-
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t.clamp(0.0, 1.0)
-}
-
-fn lerp_rgb(a: (f32, f32, f32), b: (f32, f32, f32), t: f32) -> (f32, f32, f32) {
-    (lerp(a.0, b.0, t), lerp(a.1, b.1, t), lerp(a.2, b.2, t))
-}
-
-fn sample_alpine_sunrise(nx: f32, ny: f32) -> (f32, f32, f32) {
-    let sky = lerp_rgb((0.18, 0.28, 0.48), (0.96, 0.66, 0.44), (ny * 1.45).min(1.0));
-    let sun_dist = ((nx - 0.68).powi(2) * 1.8 + (ny - 0.34).powi(2)).sqrt();
-    let sun_glow = (1.0 - sun_dist * 3.8).max(0.0).powi(2);
-    let mut col = lerp_rgb(sky, (1.0, 0.94, 0.78), sun_glow * 0.9);
-
-    let ridge1 = 0.56 - 0.14 * (nx * 4.2).sin().abs() - 0.06 * (nx * 11.0 + 0.8).sin();
-    let ridge2 = 0.68 - 0.11 * (nx * 3.1 + 1.2).cos().abs() - 0.04 * (nx * 9.0).sin();
-    let ridge3 = 0.80 - 0.07 * (nx * 5.0 + 2.0).sin();
-
-    if ny > ridge3 {
-        col = lerp_rgb((0.12, 0.18, 0.24), (0.08, 0.12, 0.16), (ny - ridge3) * 4.0);
-    } else if ny > ridge2 {
-        col = lerp_rgb((0.23, 0.31, 0.42), (0.16, 0.22, 0.31), (ny - ridge2) * 3.5);
-    } else if ny > ridge1 {
-        col = lerp_rgb((0.46, 0.48, 0.58), (0.31, 0.36, 0.47), (ny - ridge1) * 3.0);
-    }
-    col
-}
-
-fn sample_coastal_horizon(nx: f32, ny: f32) -> (f32, f32, f32) {
-    let horizon = 0.54;
-    if ny < horizon {
-        let t = ny / horizon;
-        let sky = lerp_rgb((0.24, 0.55, 0.78), (0.82, 0.91, 0.95), t);
-        let cloud = ((nx * 9.0).sin() * (ny * 14.0).cos()).max(0.0);
-        lerp_rgb(sky, (0.97, 0.98, 1.0), cloud * 0.22 * (1.0 - t * 0.5))
-    } else {
-        let t = (ny - horizon) / (1.0 - horizon);
-        let sea = lerp_rgb((0.12, 0.42, 0.56), (0.07, 0.24, 0.36), t);
-        let ripple = ((nx * 28.0 + ny * 60.0).sin() * 0.5 + 0.5).powi(4);
-        if ny > 0.84 + 0.03 * (nx * 7.0).sin() {
-            lerp_rgb((0.84, 0.77, 0.64), (0.72, 0.64, 0.50), (ny - 0.84) * 6.0)
-        } else {
-            lerp_rgb(sea, (0.65, 0.86, 0.92), ripple * 0.18 * (1.0 - t * 0.5))
-        }
-    }
-}
-
-fn sample_desert_dunes(nx: f32, ny: f32) -> (f32, f32, f32) {
-    let sky = lerp_rgb((0.22, 0.45, 0.72), (0.92, 0.79, 0.62), (ny * 1.7).min(1.0));
-    let d1 = 0.52 + 0.08 * (nx * 3.5 + 0.5).sin();
-    let d2 = 0.66 + 0.07 * (nx * 4.8 + 2.3).sin();
-    let d3 = 0.80 + 0.06 * (nx * 6.0 + 4.1).sin();
-    if ny > d3 {
-        let shade = 0.5 + 0.5 * (nx * 6.0 + 4.1).cos();
-        lerp_rgb((0.68, 0.38, 0.19), (0.86, 0.56, 0.30), shade)
-    } else if ny > d2 {
-        let shade = 0.5 + 0.5 * (nx * 4.8 + 2.3).cos();
-        lerp_rgb((0.76, 0.48, 0.26), (0.91, 0.66, 0.39), shade)
-    } else if ny > d1 {
-        lerp_rgb((0.84, 0.61, 0.39), (0.75, 0.51, 0.31), (ny - d1) * 4.0)
-    } else {
-        sky
-    }
-}
-
-fn sample_evening_fjord(nx: f32, ny: f32) -> (f32, f32, f32) {
-    let horizon = 0.56;
-    let mut col = if ny < horizon {
-        let t = ny / horizon;
-        let base = lerp_rgb((0.08, 0.14, 0.24), (0.28, 0.46, 0.58), t);
-        let aurora = ((nx * 5.0 + ny * 3.0).sin() * 0.5 + 0.5).powi(3) * (1.0 - t);
-        lerp_rgb(base, (0.32, 0.85, 0.66), aurora * 0.45)
-    } else {
-        let t = (ny - horizon) / (1.0 - horizon);
-        let water = lerp_rgb((0.18, 0.31, 0.42), (0.06, 0.11, 0.18), t);
-        let glint = ((nx * 24.0).sin() * (ny * 80.0).cos()).abs();
-        lerp_rgb(water, (0.35, 0.72, 0.64), glint * 0.14 * (1.0 - t))
-    };
-
-    let left_cliff = 0.32 + 0.42 * nx + 0.04 * (nx * 18.0).sin();
-    let right_cliff = 0.36 + 0.46 * (1.0 - nx) + 0.03 * (nx * 15.0).cos();
-    if ny < horizon && (ny > left_cliff || ny > right_cliff) {
-        col = (0.09, 0.13, 0.19);
-    }
-    col
-}
-
-fn sample_atrium_geometry(nx: f32, ny: f32) -> (f32, f32, f32) {
-    let base = lerp_rgb((0.91, 0.90, 0.88), (0.75, 0.78, 0.82), ny);
-    let gx = (nx * 8.0).fract();
-    let gy = (ny * 5.0).fract();
-    if gx < 0.045 || gy < 0.055 {
-        return (0.20, 0.24, 0.29);
-    }
-    let diag = ((nx * 1.15 - ny * 0.85) + 0.4).clamp(0.0, 1.0);
-    if (nx - 0.5).abs() < 0.24 && (ny - 0.5).abs() < 0.28 {
-        lerp_rgb((0.15, 0.39, 0.55), (0.38, 0.65, 0.78), diag)
-    } else {
-        lerp_rgb(base, (0.98, 0.95, 0.90), diag * 0.35)
-    }
-}
-
-fn sample_glass_pavilion(nx: f32, ny: f32) -> (f32, f32, f32) {
-    let bg = lerp_rgb((0.16, 0.22, 0.28), (0.86, 0.89, 0.92), 1.0 - ny);
-    let pane_x = (nx * 6.0).floor() as i32;
-    let pane_y = (ny * 4.0).floor() as i32;
-    let fx = (nx * 6.0).fract();
-    let fy = (ny * 4.0).fract();
-    if fx < 0.03 || fy < 0.04 {
-        return (0.14, 0.16, 0.18);
-    }
-    let checker = ((pane_x + pane_y) % 2) as f32;
-    let glass = lerp_rgb(
-        (0.28, 0.52, 0.66),
-        (0.58, 0.76, 0.84),
-        checker * 0.5 + fx * 0.35,
-    );
-    lerp_rgb(bg, glass, 0.65)
-}
-
-fn sample_warm_spectrum(nx: f32, ny: f32) -> (f32, f32, f32) {
-    let band = (nx * 5.0).floor() as i32;
-    let palette = [
-        (0.76, 0.28, 0.23),
-        (0.88, 0.49, 0.25),
-        (0.93, 0.73, 0.34),
-        (0.87, 0.82, 0.68),
-        (0.39, 0.29, 0.26),
-    ];
-    let c = palette[(band.clamp(0, 4)) as usize];
-    let vignette = 1.0 - ((ny - 0.5).powi(2) * 0.55);
-    (c.0 * vignette, c.1 * vignette, c.2 * vignette)
-}
-
-fn sample_nordic_palette(nx: f32, ny: f32) -> (f32, f32, f32) {
-    let cx = nx - 0.5;
-    let cy = ny - 0.5;
-    let r = (cx * cx + cy * cy).sqrt();
-    let bg = lerp_rgb((0.92, 0.91, 0.88), (0.82, 0.84, 0.86), ny);
-    if r < 0.22 {
-        (0.15, 0.39, 0.55)
-    } else if r < 0.34 {
-        (0.51, 0.65, 0.74)
-    } else if r < 0.42 {
-        (0.84, 0.78, 0.69)
-    } else {
-        bg
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -3174,7 +2950,7 @@ mod tests {
     }
 
     fn write_test_png(path: &Path, w: u32, h: u32, color: [u8; 4]) -> PhotoDescriptor {
-        let img = RgbaImage::from_pixel(w, h, Rgba(color));
+        let img = image::RgbaImage::from_pixel(w, h, image::Rgba(color));
         img.save(path).unwrap();
         let meta = fs::metadata(path).unwrap();
         PhotoDescriptor {

@@ -182,6 +182,7 @@ struct HydrationBundle {
     photos_generation: u64,
     force_reload_sidecars: bool,
     indexed_photos: Vec<IndexedPhotoFast>,
+    hidden_indexed_photos: Vec<IndexedPhotoFast>,
     skipped_samples: usize,
     embedded_keywords: Vec<(String, Vec<String>)>,
     imported_people: Vec<(String, Vec<String>, Vec<String>)>,
@@ -208,6 +209,12 @@ enum TrashMsg {
 pub struct PicCraftApp {
     config: AppConfig,
     photos: Vec<PhotoItem>,
+    /// Photos inside hidden watched folders. Kept out of `photos` (and so out of the tree, grid,
+    /// search, and tags) but still warmed by the thumbnail cache so showing them is instant.
+    hidden_photos: Vec<PhotoItem>,
+    hidden_bg_cache_cursor: usize,
+    /// Quick filter typed above the sidebar Watch List panel (session only).
+    watch_list_filter: String,
     /// Precomputed canonical folder key per photo (1-to-1 with `photos`) for <1 ms folder switching.
     photo_canon_folders: Vec<String>,
     /// O(1) lookup from `PhotoItem::key` to index in `self.photos` (eliminates 56k scans every frame).
@@ -417,6 +424,9 @@ impl PicCraftApp {
         } else {
             scan_library(&config.watched_folders, config.show_sample_gallery)
         };
+        let (photos, initial_hidden_photos) =
+            crate::model::partition_hidden_photos(photos, &config.watched_folders);
+        let initial_visible_watched = crate::model::visible_watched_folders(&config.watched_folders);
         let photo_canon_folders: Vec<String> = photos
             .iter()
             .map(|p| canonical_folder_key(&p.folder_key))
@@ -433,13 +443,13 @@ impl PicCraftApp {
         };
         let simplified = tree_mode == TreeViewMode::SimplifiedTreeView;
         let mut tree_roots = build_folder_tree_with_extra_folders(
-            &config.watched_folders,
+            &initial_visible_watched,
             &photos,
             &[],
             simplified,
             config.show_sample_gallery,
         );
-        let mut flat_folders = build_flat_folders_with_extra(&config.watched_folders, &photos, &[]);
+        let mut flat_folders = build_flat_folders_with_extra(&initial_visible_watched, &photos, &[]);
         sort_folder_views(
             &mut tree_roots,
             &mut flat_folders,
@@ -560,7 +570,7 @@ impl PicCraftApp {
             config
                 .last_thumb_slider
                 .filter(|v| v.is_finite())
-                .map(|v| v.clamp(0.0, 1.0))
+                .map(|v| v.clamp(0.0, metrics::THUMB_SLIDER_MAX))
                 .unwrap_or(metrics::THUMB_SLIDER_DEFAULT)
         } else {
             metrics::THUMB_SLIDER_DEFAULT
@@ -581,6 +591,9 @@ impl PicCraftApp {
         let mut app = Self {
             config,
             photos,
+            hidden_photos: initial_hidden_photos,
+            hidden_bg_cache_cursor: 0,
+            watch_list_filter: String::new(),
             photo_canon_folders,
             photo_index_by_key,
             photos_generation: 1,
@@ -748,11 +761,15 @@ impl PicCraftApp {
                 let with_photos: HashSet<&str> =
                     self.photo_canon_folders.iter().map(|s| s.as_str()).collect();
                 let watched = &self.config.watched_folders;
+                let hidden_filter = crate::model::HiddenRootFilter::new(watched);
                 found = find_empty_disk_subfolders(
                     Path::new(sel),
                     self.config.scan_inside_app_bundles,
                     &with_photos,
-                    &|key: &str| watched.iter().any(|wf| wf.is_excluded(Path::new(key))),
+                    &|key: &str| {
+                        watched.iter().any(|wf| wf.is_excluded(Path::new(key)))
+                            || hidden_filter.is_hidden_folder(key)
+                    },
                 );
             }
         }
@@ -771,15 +788,16 @@ impl PicCraftApp {
             .chain(self.selected_disk_subfolders.iter())
             .cloned()
             .collect();
+        let visible_watched = crate::model::visible_watched_folders(&self.config.watched_folders);
         self.tree_roots = build_folder_tree_with_extra_folders(
-            &self.config.watched_folders,
+            &visible_watched,
             &self.photos,
             &extras,
             simplified,
             self.config.show_sample_gallery,
         );
         self.flat_folders = build_flat_folders_with_extra(
-            &self.config.watched_folders,
+            &visible_watched,
             &self.photos,
             &extras,
         );
@@ -907,6 +925,7 @@ impl PicCraftApp {
 
         let photos_gen = self.photos_generation;
         let photos = self.photos.clone();
+        let hidden_photos = self.hidden_photos.clone();
         let disk_cache = self.image_cache.disk_cache_handle();
         let cancel = Arc::clone(&self.shutdown_cancel);
         let repaint_ctx = self.repaint_ctx.clone();
@@ -922,6 +941,8 @@ impl PicCraftApp {
                 .filter(|p| matches!(p.source, PhotoSource::Sample { .. }))
                 .count();
             let indexed_photos = disk_cache.build_fast_photo_index(&photos);
+            let hidden_indexed_photos = disk_cache.build_fast_photo_index(&hidden_photos);
+            drop(hidden_photos);
             if cancel.load(Ordering::Acquire) {
                 return;
             }
@@ -941,6 +962,7 @@ impl PicCraftApp {
                 photos_generation: photos_gen,
                 force_reload_sidecars: force_reload,
                 indexed_photos,
+                hidden_indexed_photos,
                 skipped_samples,
                 embedded_keywords,
                 imported_people,
@@ -964,6 +986,10 @@ impl PicCraftApp {
                     return false;
                 }
                 self.startup_hydration_done = true;
+                self.image_cache.set_hidden_photo_index(
+                    bundle.hidden_indexed_photos,
+                    self.selected_folder_key.as_deref(),
+                );
                 self.image_cache.apply_hydrated_photo_index(
                     bundle.indexed_photos,
                     bundle.skipped_samples,
@@ -1111,6 +1137,7 @@ impl PicCraftApp {
                     &mut self.config.watched_folders,
                     vec![dialog.dest_dir.clone()],
                     WatchMode::ScanAlways,
+                    false,
                 );
                 if !processed.is_empty() {
                     self.save_config_if_normal();
@@ -1477,6 +1504,7 @@ impl PicCraftApp {
                         &mut self.config.watched_folders,
                         vec![created.clone()],
                         WatchMode::ScanAlways,
+                        false,
                     );
                     self.save_config_if_normal();
                     self.watch_service
@@ -1501,6 +1529,7 @@ impl PicCraftApp {
                         &mut self.config.watched_folders,
                         vec![created.clone()],
                         WatchMode::ScanAlways,
+                        false,
                     );
                     self.save_config_if_normal();
                     self.watch_service
@@ -1935,6 +1964,107 @@ impl PicCraftApp {
         self.filter_cache_key = None;
     }
 
+    /// Stores photos from hidden watched folders for background thumbnail warming only. Their
+    /// cache index is rebuilt by the next hydration pass (off the UI thread).
+    fn set_hidden_photos(&mut self, hidden: Vec<PhotoItem>) {
+        self.hidden_photos = hidden;
+        self.hidden_bg_cache_cursor = 0;
+    }
+
+    /// Re-splits the library after watched folders were hidden or shown: photos move between
+    /// `photos` and `hidden_photos` without rescanning the disk. Returns `true` if anything moved.
+    fn apply_hidden_partition(&mut self) -> bool {
+        let filter = crate::model::HiddenRootFilter::new(&self.config.watched_folders);
+        let visible_moving = if filter.is_empty() {
+            0
+        } else {
+            self.photo_canon_folders
+                .iter()
+                .filter(|c| filter.is_hidden_canon(c))
+                .count()
+        };
+        let hidden_moving = self
+            .hidden_photos
+            .iter()
+            .filter(|p| !filter.is_hidden_folder(&p.folder_key))
+            .count();
+        if visible_moving == 0 && hidden_moving == 0 {
+            return false;
+        }
+
+        let mut all = std::mem::take(&mut self.photos);
+        all.append(&mut self.hidden_photos);
+        let (visible, hidden) =
+            crate::model::partition_hidden_photos(all, &self.config.watched_folders);
+        self.photos = visible;
+        self.set_hidden_photos(hidden);
+
+        let visible_keys: HashSet<&str> = self.photos.iter().map(|p| p.key.as_str()).collect();
+        self.selected_photo_keys
+            .retain(|k| visible_keys.contains(k.as_str()));
+        if let Some(sel) = &self.selected_photo_key {
+            if !visible_keys.contains(sel.as_str()) {
+                self.selected_photo_key = None;
+                self.view_mode = ViewMode::Library;
+            }
+        }
+        if let Some(folder) = self.selected_folder_key.clone() {
+            if filter.is_hidden_folder(&folder) {
+                self.update_selected_folder(None);
+            }
+        }
+
+        self.drop_stale_filtered_indices();
+        self.refresh_photo_canon_cache();
+        self.photos_generation = self.photos_generation.wrapping_add(1);
+        self.selected_warm_cursor = 0;
+        self.bg_cache_cursor = 0;
+        self.refresh_selected_disk_subfolders();
+        self.rebuild_tree_structures();
+        self.refresh_tag_summaries_if_needed(true);
+        self.ensure_filtered_cache();
+        self.image_cache
+            .recalculate_remaining(&self.photos, self.selected_folder_key.as_deref());
+        // Newly shown photos need their sidecars, keywords, and people loaded, and the hidden
+        // list needs a fresh cache index; hydration does both off the UI thread.
+        self.needs_hydration = true;
+        self.hydration_force_reload = false;
+        if self.startup_cache_init_done && !self.hydration_in_flight {
+            self.start_async_hydration();
+        }
+        true
+    }
+
+    /// Hides or shows the watched roots at `indices` (Folder Manager), then re-splits the library.
+    fn set_watched_folders_hidden(&mut self, indices: &[usize], hidden: bool) {
+        let mut changed = 0usize;
+        for &idx in indices {
+            if let Some(wf) = self.config.watched_folders.get_mut(idx) {
+                if wf.hidden != hidden {
+                    wf.hidden = hidden;
+                    changed += 1;
+                }
+            }
+        }
+        if changed == 0 {
+            return;
+        }
+        self.save_config_if_normal();
+        if !self.apply_hidden_partition() {
+            // No photos moved (for example an empty folder), but the tree still changes.
+            self.rebuild_tree_structures();
+        }
+        let noun = if changed == 1 { "folder" } else { "folders" };
+        self.status_message = if hidden {
+            format!(
+                "Hid {} watched {}. Their thumbnails are still prepared in the background.",
+                changed, noun
+            )
+        } else {
+            format!("Showing {} watched {} again.", changed, noun)
+        };
+    }
+
     fn refresh_photo_canon_cache(&mut self) {
         self.photo_canon_folders = self
             .photos
@@ -2076,24 +2206,35 @@ impl PicCraftApp {
         self.diagnostics.mark_folder_switch(&label, t_folder.elapsed());
     }
 
-    fn add_watched_folders(&mut self, paths: Vec<PathBuf>, mode: WatchMode) {
+    fn add_watched_folders(&mut self, paths: Vec<PathBuf>, mode: WatchMode, hidden: bool) {
         let priority_paths = paths.clone();
-        let processed = merge_watched_folders(&mut self.config.watched_folders, paths, mode);
+        let readded = crate::model::find_readded_folders(&self.config.watched_folders, &paths);
+        let processed = merge_watched_folders(&mut self.config.watched_folders, paths, mode, hidden);
         if processed.is_empty() {
             return;
         }
         self.save_config_if_normal();
         self.watch_service
             .sync_watched_folders(&self.config.watched_folders);
-        let target_sel = if processed.len() == 1 {
-            Some(processed[0].clone())
-        } else if self.tree_mode == TreeViewMode::TreeView {
-            common_ancestor_key(&processed)
-        } else {
-            None
-        };
-        self.update_selected_folder(target_sel);
-        self.rebuild_tree_structures();
+        // A folder added hidden is prepared in the background, so leave the selection alone.
+        if !hidden {
+            let target_sel = if processed.len() == 1 {
+                Some(processed[0].clone())
+            } else if self.tree_mode == TreeViewMode::TreeView {
+                common_ancestor_key(&processed)
+            } else {
+                None
+            };
+            self.update_selected_folder(target_sel);
+        }
+        // Re-adding a folder that was already listed can change its hidden setting.
+        if !self.apply_hidden_partition() {
+            self.rebuild_tree_structures();
+        }
+        let new_count = processed.len().saturating_sub(readded.len());
+        if let Some(msg) = crate::model::watch_list_add_message(new_count, &readded, mode, hidden) {
+            self.status_message = msg;
+        }
         self.next_scan_major = true;
         self.start_background_scan_prioritizing(&priority_paths);
     }
@@ -2103,7 +2244,7 @@ impl PicCraftApp {
             .set_title("Add Folders to Watch List")
             .pick_folders()
         {
-            self.add_watched_folders(picked, WatchMode::ScanAlways);
+            self.add_watched_folders(picked, WatchMode::ScanAlways, false);
         }
     }
 
@@ -2972,6 +3113,16 @@ impl PicCraftApp {
         }
     }
 
+    /// Restores the built-in Sample Gallery to how PicCraft ships it. Real photos are untouched.
+    fn reset_sample_gallery(&mut self) {
+        self.tag_store.reset_sample_gallery(&self.photos);
+        self.refresh_tag_summaries_if_needed(true);
+        self.ensure_filtered_cache();
+        self.status_message =
+            "Sample Gallery reset: its tags, ratings, picks, captions and rotation are back to how PicCraft ships them."
+                .to_string();
+    }
+
     fn mark_current_photo(&mut self, rating: Option<u8>, flag: Option<PhotoFlag>) {
         let Some(cur_idx) = self
             .selected_photo_key
@@ -3402,11 +3553,20 @@ impl eframe::App for PicCraftApp {
         //    without doing O(N^2) tree/hash rebuilds on every single batch for huge libraries)
         if self.scan_rx.is_some() {
             let mut finished_photos: Option<Vec<PhotoItem>> = None;
+            let hidden_filter = crate::model::HiddenRootFilter::new(&self.config.watched_folders);
             if let Some(rx) = &self.scan_rx {
                 while let Ok(msg) = rx.try_recv() {
                     match msg {
                         ScanMessage::Batch(batch) => {
                             for item in batch {
+                                if !hidden_filter.is_empty()
+                                    && hidden_filter
+                                        .is_hidden_canon(&canonical_folder_key(&item.folder_key))
+                                {
+                                    // Hidden folders never stream into the visible library; the
+                                    // finished scan hands them to the thumbnail cache instead.
+                                    continue;
+                                }
                                 if !self.photo_index_by_key.contains_key(&item.key) {
                                     let idx = self.photos.len();
                                     self.photo_index_by_key.insert(item.key.clone(), idx);
@@ -3427,7 +3587,10 @@ impl eframe::App for PicCraftApp {
 
             if let Some(new_photos) = finished_photos {
                 crate::scanner::trace(|| format!("scan FINISHED with {} photos", new_photos.len()));
-                self.photos = new_photos;
+                let (visible, hidden) =
+                    crate::model::partition_hidden_photos(new_photos, &self.config.watched_folders);
+                self.photos = visible;
+                self.set_hidden_photos(hidden);
                 // A finished scan can return far fewer photos than were listed while scanning (for
                 // example after excluding a big folder). Indices cached for the old list would
                 // point past the end of the new one until the filter cache is rebuilt.
@@ -3934,6 +4097,19 @@ impl eframe::App for PicCraftApp {
                             self.config.show_sample_gallery = sample_flag;
                             self.save_config_if_normal();
                             self.start_background_scan();
+                        }
+                        if ui
+                            .add_enabled(
+                                self.config.show_sample_gallery,
+                                egui::Button::new("Reset Sample Gallery"),
+                            )
+                            .on_hover_text(
+                                "Undo every change you made to the sample photos (tags, ratings, picks, captions, rotation). Your own photos are not affected.",
+                            )
+                            .clicked()
+                        {
+                            self.reset_sample_gallery();
+                            ui.close_menu();
                         }
                         ui.separator();
                         ui.checkbox(&mut self.diagnostics.enabled, "Performance Diagnostics");
@@ -4958,9 +5134,12 @@ impl eframe::App for PicCraftApp {
                     if self.view_mode == ViewMode::Library {
                         let slider_resp = ui.add_enabled(
                             !blocking_prep_mode,
-                            egui::Slider::new(&mut self.thumb_slider, 0.0..=1.0)
+                            egui::Slider::new(&mut self.thumb_slider, 0.0..=metrics::THUMB_SLIDER_MAX)
                                 .show_value(false),
-                        );
+                        )
+                        .on_hover_text(crate::platform::keys(
+                            "Thumbnail size. Double-click to fit all photos on screen. Ctrl+scroll over the thumbnails also resizes them.",
+                        ));
                         // egui sliders only sense drags, so `Response::double_clicked` never fires;
                         // read the raw pointer double-click while hovering the slider instead.
                         if slider_resp.hovered()
@@ -4970,7 +5149,7 @@ impl eframe::App for PicCraftApp {
                             let vp = crate::ui::library_view::last_grid_viewport();
                             if vp.x > 0.0 && vp.y > 0.0 {
                                 let min_px = metrics::thumb_size_from_slider(0.0);
-                                let max_px = metrics::thumb_size_from_slider(1.0);
+                                let max_px = metrics::thumb_size_from_slider(metrics::THUMB_SLIDER_MAX);
                                 let px = crate::ui::library_view::thumb_size_to_fit_all(
                                     self.cached_filtered_indices.len(),
                                     vp.x,
@@ -4979,7 +5158,8 @@ impl eframe::App for PicCraftApp {
                                     min_px,
                                     max_px,
                                 );
-                                self.thumb_slider = ((px / min_px).log2() / 2.0).clamp(0.0, 1.0);
+                                self.thumb_slider = ((px / min_px).log2() / 2.0)
+                                    .clamp(0.0, metrics::THUMB_SLIDER_MAX);
                                 self.schedule_state_save();
                                 self.status_message = format!(
                                     "Thumbnails sized to fit all {} photos.",
@@ -5080,6 +5260,7 @@ impl eframe::App for PicCraftApp {
                         watch_list_expanded: &mut self.config.sidebar_watch_list_expanded,
                         tags_height: &mut self.config.sidebar_tags_height,
                         watch_list_height: &mut self.config.sidebar_watch_list_height,
+                        watch_filter: &mut self.watch_list_filter,
                         renaming_tag_key: &mut self.sidebar_renaming_tag,
                         rename_tag_buf: &mut self.sidebar_rename_buf,
                         is_dragging_photos: self.dragging_photo_keys.is_some(),
@@ -5276,6 +5457,9 @@ impl eframe::App for PicCraftApp {
                         self.status_message = err;
                     }
                 }
+                TreeAction::ResetSampleGallery => {
+                    self.reset_sample_gallery();
+                }
                 TreeAction::RefreshFolderThumbnails(folder_key) => {
                     self.refresh_folder_thumbnails(&folder_key);
                 }
@@ -5300,8 +5484,21 @@ impl eframe::App for PicCraftApp {
                         self.status_message = format!("Switched folder to {}.", mode.label());
                     }
                 }
+                TreeAction::SetFolderHidden(folder_key, hidden) => {
+                    let indices: Vec<usize> = self
+                        .config
+                        .watched_folders
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, wf)| {
+                            folder_keys_equal(&normalize_folder_key(&wf.path), &folder_key)
+                        })
+                        .map(|(i, _)| i)
+                        .collect();
+                    self.set_watched_folders_hidden(&indices, hidden);
+                }
                 TreeAction::AddFolderToWatchList(folder_key) => {
-                    self.add_watched_folders(vec![PathBuf::from(folder_key)], WatchMode::ScanAlways);
+                    self.add_watched_folders(vec![PathBuf::from(folder_key)], WatchMode::ScanAlways, false);
                 }
                 TreeAction::RequestRemoveFromWatchList(folder_key) => {
                     self.pending_remove_watch_folder = Some(folder_key);
@@ -5643,6 +5840,27 @@ impl eframe::App for PicCraftApp {
                     return;
                 }
 
+                if self.view_mode == ViewMode::Library {
+                    // Ctrl+scroll (Cmd+scroll or pinch on a Mac) over the grid resizes the
+                    // thumbnails, moving the slider with it. egui turns those gestures into a
+                    // zoom factor and does not scroll the grid while they happen.
+                    let zoom = ctx.input(|i| i.zoom_delta());
+                    if (zoom - 1.0).abs() > f32::EPSILON
+                        && !blocking_prep_mode
+                        && ui.rect_contains_pointer(ui.max_rect())
+                    {
+                        // The slider is log2-based (size = base * 2^(2s)), so scaling the size
+                        // by `zoom` moves the slider by log2(zoom) / 2.
+                        let next = (self.thumb_slider + zoom.log2() / 2.0)
+                            .clamp(0.0, metrics::THUMB_SLIDER_MAX);
+                        if (next - self.thumb_slider).abs() > f32::EPSILON {
+                            self.thumb_slider = next;
+                            self.image_cache.notify_user_interaction(Instant::now());
+                            self.schedule_state_save();
+                        }
+                    }
+                }
+
                 let t_center = Instant::now();
                 let visible_photos: Vec<&PhotoItem> = self
                     .cached_filtered_indices
@@ -5941,26 +6159,56 @@ impl eframe::App for PicCraftApp {
         );
         for act in fm_actions {
             match act {
-                FolderManagerAction::AddFolders(paths, mode) => {
-                    self.add_watched_folders(paths, mode);
+                FolderManagerAction::AddFolders(paths, mode, hidden) => {
+                    self.add_watched_folders(paths, mode, hidden);
                 }
-                FolderManagerAction::SetMode(idx, mode) => {
-                    if let Some(wf) = self.config.watched_folders.get_mut(idx) {
-                        wf.mode = mode;
+                FolderManagerAction::SetMode(indices, mode) => {
+                    let mut changed = 0usize;
+                    for idx in indices {
+                        if let Some(wf) = self.config.watched_folders.get_mut(idx) {
+                            if wf.mode != mode {
+                                wf.mode = mode;
+                                changed += 1;
+                            }
+                        }
+                    }
+                    if changed > 0 {
                         self.save_config_if_normal();
                         self.watch_service
                             .sync_watched_folders(&self.config.watched_folders);
                         self.rebuild_tree_structures();
+                        self.status_message = format!(
+                            "Switched {} watched folder{} to {}.",
+                            changed,
+                            if changed == 1 { "" } else { "s" },
+                            mode.label()
+                        );
                     }
                 }
-                FolderManagerAction::Remove(idx) => {
-                    if idx < self.config.watched_folders.len() {
-                        self.config.watched_folders.remove(idx);
+                FolderManagerAction::SetHidden(indices, hidden) => {
+                    self.set_watched_folders_hidden(&indices, hidden);
+                }
+                FolderManagerAction::Remove(mut indices) => {
+                    indices.sort_unstable();
+                    indices.dedup();
+                    let mut removed = 0usize;
+                    for idx in indices.into_iter().rev() {
+                        if idx < self.config.watched_folders.len() {
+                            self.config.watched_folders.remove(idx);
+                            removed += 1;
+                        }
+                    }
+                    if removed > 0 {
                         self.update_selected_folder(None);
                         self.save_config_if_normal();
                         self.watch_service
                             .sync_watched_folders(&self.config.watched_folders);
                         self.start_background_scan();
+                        self.status_message = format!(
+                            "Removed {} folder{} from the Watch List. Files on disk were not touched.",
+                            removed,
+                            if removed == 1 { "" } else { "s" }
+                        );
                     }
                 }
                 FolderManagerAction::RestoreExcluded(root_idx, ex_idx) => {
@@ -7544,7 +7792,9 @@ impl eframe::App for PicCraftApp {
                     ui.add_space(2.0);
                     for line in [
                         "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
+                        "Albums: group photos from any folder without moving the files",
                         "Watched folders in Tree, Simplified, and Flat views, sortable by name, size, image count, or last edited",
+                        "Hide watched folders you don't need day to day; their thumbnails stay ready",
                         "Fast thumbnails and viewer previews, cached so large libraries stay quick",
                         "Search by file name, folder, tag, keyword, person, file type, or date",
                         "Star ratings, Picked/Rejected flags, captions, and tags, with a Marks filter and rating sort",
@@ -7645,13 +7895,24 @@ impl eframe::App for PicCraftApp {
                         self.image_cache.start_people_backfill(&self.photos);
                     }
                 }
-                let more_warming = self.image_cache.trickle_background_thumbnails_fast(
+                let mut more_warming = self.image_cache.trickle_background_thumbnails_fast(
                     &self.photos,
                     &self.photo_canon_folders,
                     self.selected_folder_key.as_deref(),
                     &mut self.selected_warm_cursor,
                     &mut self.bg_cache_cursor,
                 );
+                // Hidden folders warm last, after everything the user can see.
+                if !more_warming && !self.hidden_photos.is_empty() {
+                    let mut unused_selected_cursor = usize::MAX;
+                    more_warming = self.image_cache.trickle_background_thumbnails_fast(
+                        &self.hidden_photos,
+                        &[],
+                        None,
+                        &mut unused_selected_cursor,
+                        &mut self.hidden_bg_cache_cursor,
+                    );
+                }
                 if more_warming || self.image_cache.is_loading() {
                     let p = self.image_cache.progress();
                     let delay = if p.visible_pending > 0 || p.nearby_pending > 0 {
@@ -7800,7 +8061,13 @@ impl eframe::App for PicCraftApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        let started = Instant::now();
+        let mut steps: Vec<(&'static str, Duration)> = Vec::new();
+        let mut step = |name: &'static str, t: Instant| steps.push((name, t.elapsed()));
+
+        let t = Instant::now();
         let _ = self.album_store.save_if_dirty();
+        step("albums", t);
         // Cooperatively cancel any active scan, cache initialization, hydration, or backfill
         // before saving config and shutting down worker pools so closing during preparation never
         // hangs or corrupts state.
@@ -7809,13 +8076,46 @@ impl eframe::App for PicCraftApp {
             c.store(true, Ordering::Release);
         }
         if self.screenshot.is_none() {
+            let t = Instant::now();
             self.tag_store.flush_registry_if_dirty();
             self.sync_persisted_view_state();
             self.save_config_if_normal();
-            self.image_cache.disk_cache_handle().commit_preview_touches();
+            step("tags and settings", t);
+            // Recorded in memory only; shutdown_now writes the index once below.
+            self.image_cache.disk_cache_handle().record_preview_touches();
         }
+        let t = Instant::now();
         self.image_cache.shutdown_now();
+        step("stop workers and save cache index", t);
+        write_shutdown_log(started.elapsed(), &steps);
+
+        // Everything is saved. Leave now instead of freeing the whole library (which can be
+        // a gigabyte of small allocations) one piece at a time, which made closing PicCraft
+        // during a large scan look frozen. Background threads only read, or write files
+        // atomically, so stopping them here is safe.
+        if self.screenshot.is_none() {
+            std::process::exit(0);
+        }
     }
+}
+
+/// Writes how long each step of closing PicCraft took to `shutdown.log` in PicCraft's settings
+/// folder (overwritten each time), so a slow or stuck exit can be diagnosed afterwards.
+fn write_shutdown_log(total: Duration, steps: &[(&'static str, Duration)]) {
+    let Some(dir) = AppConfig::config_path().and_then(|p| p.parent().map(Path::to_path_buf)) else {
+        return;
+    };
+    let mut text = format!(
+        "PicCraft {} closed at {} in {} ms\n",
+        env!("CARGO_PKG_VERSION"),
+        chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+        total.as_millis()
+    );
+    for (name, d) in steps {
+        text.push_str(&format!("  {}: {} ms\n", name, d.as_millis()));
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("shutdown.log"), text);
 }
 
 /// Subfolders (up to 6 levels, at most 400) of `selected` that contain no photos anywhere below
@@ -10137,6 +10437,7 @@ mod tests {
             path: PathBuf::from(r"D:\Pictures"),
             mode: WatchMode::ScanAlways,
             excluded: Vec::new(),
+            hidden: false,
         }];
         let roots = build_folder_tree(&watched, &photos, false, false);
         let counts = compute_folder_search_counts(&photos, &canons, &roots, &None, "Peter", &store);
@@ -10286,11 +10587,13 @@ mod tests {
                 path: PathBuf::from(r"D:\Pictures\1973"),
                 mode: WatchMode::ScanAlways,
                 excluded: Vec::new(),
+            hidden: false,
             },
             crate::model::WatchedFolder {
                 path: PathBuf::from(r"D:\Pictures\1975"),
                 mode: WatchMode::ScanAlways,
                 excluded: Vec::new(),
+            hidden: false,
             },
         ];
         let roots = build_folder_tree(&watched, &photos, false, false);
@@ -10848,6 +11151,7 @@ mod tests {
             path: PathBuf::from(r"D:\Pictures"),
             mode: WatchMode::ScanAlways,
             excluded: Vec::new(),
+            hidden: false,
         }];
         let roots = build_folder_tree(&watched, &photos, false, false);
 
@@ -10997,6 +11301,7 @@ mod tests {
             path: root_dir.clone(),
             mode: WatchMode::ScanAlways,
             excluded: Vec::new(),
+            hidden: false,
         }];
         let mut photos = vec![
             PhotoItem {
@@ -11498,6 +11803,7 @@ mod tests {
             path: PathBuf::from(r"D:\Pictures"),
             mode: WatchMode::ScanAlways,
             excluded: Vec::new(),
+            hidden: false,
         }];
         let roots = build_folder_tree(&watched, &photos, false, false);
         let snap_91k = Arc::new(SearchIndexSnapshot::build(
@@ -11607,6 +11913,7 @@ mod tests {
             path: PathBuf::from(r"D:\Pictures"),
             mode: WatchMode::ScanAlways,
             excluded: Vec::new(),
+            hidden: false,
         }];
         let extra_folders = vec![
             PathBuf::from(r"D:\Pictures\Family\EmptySub"),

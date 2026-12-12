@@ -1394,6 +1394,11 @@ pub struct TagStore {
     /// In-memory rating/flag for built-in sample photos (never written to disk).
     sample_marks: HashMap<String, (u8, PhotoFlag)>,
     sample_captions: HashMap<String, String>,
+    /// In-memory rotation (quarter turns clockwise) for built-in sample photos.
+    sample_rotations: HashMap<String, u8>,
+    /// True once the Sample Gallery presets have been applied this session, so a rescan
+    /// never overwrites changes the user made to sample photos.
+    samples_seeded: bool,
     /// Increments whenever any rating or flag changes (used by the Library marks filter).
     pub marks_generation: u64,
     /// Read-only embedded XMP/IPTC/EXIF keywords extracted during thumbnail/preview generation
@@ -1450,6 +1455,8 @@ impl TagStore {
             sample_tags: HashMap::new(),
             sample_marks: HashMap::new(),
             sample_captions: HashMap::new(),
+            sample_rotations: HashMap::new(),
+            samples_seeded: false,
             marks_generation: 0,
             embedded_keywords: HashMap::new(),
             imported_people: HashMap::new(),
@@ -1847,41 +1854,56 @@ impl TagStore {
             .collect()
     }
 
-    /// Seeds realistic in-memory tags on built-in Sample Gallery photos so first-run and
-    /// screenshot demos immediately display tags and tag recommendations without writing to disk.
+    /// Applies the Sample Gallery presets (tags, ratings, picks, rejects and captions from
+    /// `sample_gallery::SAMPLES`) once per session, in memory only. Later calls do nothing, so
+    /// a rescan never undoes changes the user made; `reset_sample_gallery` restores them.
     pub fn seed_sample_gallery_defaults(&mut self, photos: &[PhotoItem]) {
-        let presets: &[(&str, &[&str])] = &[
-            ("Alpine_Sunrise.png", &["Landscape", "Mountains", "Sunrise"]),
-            ("Coastal_Horizon.png", &["Landscape", "Water", "Sunrise"]),
-            ("Desert_Dunes.png", &["Landscape", "Warm Light"]),
-            ("Evening_Fjord.png", &["Landscape", "Mountains", "Water"]),
-            ("Atrium_Geometry.png", &["Architecture", "Geometry"]),
-            ("Glass_Pavilion.png", &["Architecture", "Glass", "Geometry"]),
-            ("Warm_Spectrum.png", &["Color Study", "Warm Light"]),
-            ("Nordic_Palette.png", &["Color Study", "Minimal"]),
-        ];
-        let mut changed = false;
+        if self.samples_seeded {
+            return;
+        }
+        let mut any_samples = false;
         for photo in photos {
-            if !matches!(photo.source, PhotoSource::Sample { .. }) {
+            let PhotoSource::Sample { id, .. } = &photo.source else {
                 continue;
-            }
-            if self.sample_tags.contains_key(&photo.key) {
+            };
+            any_samples = true;
+            let Some(spec) = crate::sample_gallery::spec(*id) else {
                 continue;
-            }
-            if let Some((_, tags)) = presets.iter().find(|(name, _)| *name == photo.filename) {
-                let list: Vec<String> = tags.iter().map(|s| (*s).to_string()).collect();
+            };
+            if !spec.tags.is_empty() {
+                let list: Vec<String> = spec.tags.iter().map(|s| (*s).to_string()).collect();
                 for t in &list {
                     if let Some(ck) = canonical_tag_key(t) {
                         self.preferred_names.entry(ck).or_insert_with(|| t.clone());
                     }
                 }
                 self.sample_tags.insert(photo.key.clone(), list);
-                changed = true;
+            }
+            if spec.rating > 0 || spec.flag != PhotoFlag::None {
+                self.sample_marks.insert(photo.key.clone(), (spec.rating, spec.flag));
+            }
+            if !spec.caption.is_empty() {
+                self.sample_captions.insert(photo.key.clone(), spec.caption.to_string());
             }
         }
-        if changed {
+        if any_samples {
+            self.samples_seeded = true;
             self.generation = self.generation.wrapping_add(1);
+            self.marks_generation = self.marks_generation.wrapping_add(1);
         }
+    }
+
+    /// Throws away every change made to Sample Gallery photos this session (tags, ratings,
+    /// flags, captions and rotation) and applies the presets again. Never touches real photos.
+    pub fn reset_sample_gallery(&mut self, photos: &[PhotoItem]) {
+        self.sample_tags.clear();
+        self.sample_marks.clear();
+        self.sample_captions.clear();
+        self.sample_rotations.clear();
+        self.samples_seeded = false;
+        self.seed_sample_gallery_defaults(photos);
+        self.bump_user_generation();
+        self.marks_generation = self.marks_generation.wrapping_add(1);
     }
 
     /// Loads `<folder>/.piccraft.json` for every unique disk folder represented in `photos`.
@@ -2243,7 +2265,7 @@ impl TagStore {
     /// Returns the photo's saved rotation in 90-degree clockwise steps (`0..=3`).
     pub fn rotation_for_photo(&self, photo: &PhotoItem) -> u8 {
         match &photo.source {
-            PhotoSource::Sample { .. } => 0,
+            PhotoSource::Sample { .. } => self.sample_rotations.get(&photo.key).copied().unwrap_or(0),
             PhotoSource::Disk(_) => {
                 if self.folders.is_empty() {
                     return 0;
@@ -2260,7 +2282,8 @@ impl TagStore {
 
     /// Photos in loaded folders that have a saved rotation, as `(full path, steps)`.
     pub fn saved_rotations(&self) -> Vec<(String, u8)> {
-        let mut out = Vec::new();
+        let mut out: Vec<(String, u8)> =
+            self.sample_rotations.iter().map(|(k, v)| (k.clone(), *v)).collect();
         for loaded in self.folders.values() {
             for (name, entry) in &loaded.sidecar.photos {
                 if entry.rotation % 4 != 0 {
@@ -2281,8 +2304,16 @@ impl TagStore {
         if self.rotation_for_photo(photo) == steps {
             return false;
         }
-        let PhotoSource::Disk(path) = &photo.source else {
-            return false;
+        let path = match &photo.source {
+            PhotoSource::Sample { .. } => {
+                if steps == 0 {
+                    self.sample_rotations.remove(&photo.key);
+                } else {
+                    self.sample_rotations.insert(photo.key.clone(), steps);
+                }
+                return true;
+            }
+            PhotoSource::Disk(path) => path,
         };
         let Some(parent) = path.parent() else {
             return false;

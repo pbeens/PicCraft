@@ -2,29 +2,43 @@
 
 PicCraft is a cross-platform Rust photo organizer and viewer for Windows and macOS (Linux builds from source) inspired by Google Picasa and the broader ArtCraft family of open-source creative tools.
 
+## Your photos are not changed
+
+At this stage of the beta, PicCraft is completely non-destructive: it never changes your photo files. Not the picture, not the date or camera details, and not the tags stored inside the file.
+
+Everything you do to organize photos is saved beside them in a small, readable text file instead:
+
+- **Tags, star ratings, Picked/Rejected flags, captions and rotation** go in one file per folder, named `.piccraft.json`, which holds PicCraft's notes for every photo in that folder (much like Picasa's `.picasa.ini`). It's plain JSON, it stays with the folder when you copy or back it up, and deleting it simply removes PicCraft's notes; the photos are exactly as they were. (On a Mac, Finder hides files whose names start with a dot.)
+- **Albums, your watched-folder list and settings** are kept in PicCraft's own settings folder.
+- **Thumbnails and previews** are copies in a separate cache, which PicCraft can rebuild at any time.
+
+The only time PicCraft touches files on disk is when you ask it to: moving photos to another folder, creating or renaming a folder, or **Move to Trash / Recycle Bin**, which asks first and can be undone from the bin. Those change where a file is, never what's in it.
+
+**What's planned.** Once PicCraft has proven itself in use, it will start writing changes into files, in two steps. First, it will save tags, keywords and ratings into the photos themselves, so other programs can see them. Later, it will add photo editing, and before changing any photo it will keep the original in a hidden folder beside it, as Picasa did, so you can always go back.
+
 ## Download PicCraft (free)
 
-PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.3**.
+PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.4**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.1.0-beta.3-setup.exe, about 6 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.3/PicCraft-0.1.0-beta.3-setup.exe)
+- **Windows:** [Download the installer (PicCraft-0.1.0-beta.4-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.4/PicCraft-0.1.0-beta.4-setup.exe)
 - **Mac:** [Download the disk image (PicCraft-0.1.0-beta.3-macos.dmg, about 14 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.3/PicCraft-0.1.0-beta.3-macos.dmg)
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
 **Mac:** open the downloaded file and drag PicCraft into Applications. The first time you open it, macOS may say it cannot verify the app. Right-click PicCraft and choose **Open**, or go to System Settings > Privacy & Security and click **Open Anyway**.
 
-PicCraft never changes your original photos. Older versions and release notes are on the [Releases page](https://github.com/pbeens/PicCraft/releases).
+PicCraft doesn't change your original photos ([how](#your-photos-are-not-changed)). Older versions and release notes are on the [Releases page](https://github.com/pbeens/PicCraft/releases).
 
 It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
 
 ![PicCraft library view with the Inspector and non-destructive photo tags](shots/0.1.0-beta.2_screenshot.png)
 
-*PicCraft library view showing the photo grid, Inspector panel, and sidecar-backed tags.*
+*PicCraft library view showing the photo grid, Inspector panel, and tags saved in the folder's `.piccraft.json` file.*
 
 ## Project status and scope
 
-PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.3) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.4) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
 ### What makes PicCraft distinctive
 
@@ -37,17 +51,16 @@ PicCraft is an active-development beta, not a production-ready photo-management 
 
 ### Current limitations
 
-- The application is still beta software and large-library responsiveness is actively being profiled and improved.
-- The cache is regenerable and should not be treated as the only copy of library metadata; use the cache backup command and maintain normal photo backups.
+- The application is still beta software.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
-- Photo editing, virtual albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned. Star ratings, Picked/Rejected flags, and searchable captions are available.
-- PicCraft runs on Windows and macOS. Windows has had the most hands-on testing; the macOS build is new and has had far less. Linux builds from source but is not yet packaged or verified.
+- Photo editing, smart albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned.
+- There is no Linux installer yet. Linux users need to build PicCraft from the source code.
 
 ### Windows SmartScreen warning
 
 Because early beta executables are not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **“Windows protected your PC”** when the PicCraft setup installer is run. This warning means Windows cannot yet verify the publisher; it does not by itself indicate that PicCraft contains malware.
 
-Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.1.0-beta.3-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
+Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.1.0-beta.4-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
 
 The project plans to revisit code signing as distribution matures. Until then, download installers only from the official GitHub Releases page, which also lists a SHA-256 checksum for each file.
 
@@ -80,6 +93,11 @@ The following is the current feature inventory. Items described as planned or in
 
 - Add one or many watched folders through a native folder picker or path entry.
 - Choose continuous filesystem watching or one-time scanning for watched folders.
+- **Hide** a watched folder: PicCraft keeps scanning it and preparing its thumbnails in the background, but it stays out of the folder list, grid, and search until you show it again, which is then instant. Folders can be added hidden from the start.
+- Select several watched folders in Folder Manager (click, Ctrl/Cmd-click, Shift-click, or the row checkboxes) to switch their scan mode, hide, show, or remove them all at once. Folder Manager fits the screen and scrolls, however many folders you watch.
+- Right-click a watched folder in the left panel and use the **Watch List** submenu to choose **Scan Always**, **Scan Once**, or **Hide** (the current setting is checked). Hidden folders stay listed, greyed, in the sidebar Watch List panel.
+- Adding a folder that's already watched never makes a duplicate. PicCraft applies the options you chose, such as showing a hidden folder again or switching its scan mode, and the status bar says what changed.
+- Filter the Watch List (sidebar and Folder Manager) by typing part of a folder name, such as `1975`.
 - Remove folders from PicCraft without deleting anything from disk.
 - Right-click a subfolder and choose **Exclude from Watch List** to skip it (for example, a folder of corrupted pictures) while keeping the rest of its watched parent; restore it later in Folder Manager.
 - Browse folders in hierarchical Tree, Flat Folder, or Simplified Tree views.
@@ -92,14 +110,14 @@ The following is the current feature inventory. Items described as planned or in
 - Sort library results by name, date, size, or rating in either direction, and undo the most recent photo move.
 - Skip the insides of macOS `.app` bundles when scanning (a Folder Manager checkbox can scan inside them).
 - Sort the sidebar folders by name, size, number of images, or last edited (Folder → Sort Folders By).
-- Double-click the thumbnail size slider to size thumbnails so every photo in the view fits without scrolling. Ctrl/Cmd+A selects all and Ctrl/Cmd+D deselects. Delete (Windows) or Cmd+Backspace (Mac) moves the selected photos, or the photo open in the viewer, to the Trash / Recycle Bin after a confirmation.
+- Thumbnail sizes run from 72 to 576 px, so large monitors can show big, sharp thumbnails (large tiles use the viewer preview). Double-click the thumbnail size slider to size thumbnails so every photo in the view fits without scrolling, or Ctrl+scroll (Cmd+scroll on a Mac) over the thumbnails to resize them. Ctrl/Cmd+A selects all and Ctrl/Cmd+D deselects. Delete (Windows) or Cmd+Backspace (Mac) moves the selected photos, or the photo open in the viewer, to the Trash / Recycle Bin after a confirmation.
 - Rate and flag one or many photos straight from the thumbnail grid with the keyboard (`1`–`5`, `0`, `P`, `X`, `U`) or the right-click **Rate / Flag** menu.
-- Add a caption to any photo from the Inspector; the Photo Viewer displays it. Captions are stored in the folder sidecar, not in the image file.
+- Add a caption to any photo from the Inspector; the Photo Viewer displays it. Captions are stored in the folder's `.piccraft.json` file, not in the image file.
 - Optionally move dragged photos without a confirmation prompt (Tools menu); tags, ratings, flags, and captions move with them.
 - Open folders in the operating system file manager or terminal, copy paths, rescan, refresh targeted thumbnails, and view native folder properties.
 - Right-click photos to **Exclude from PicCraft** (hidden, files untouched, restorable in Folder Manager) or **Move to Trash / Recycle Bin** (asks first and is recoverable).
 
-### Albums (coming in 0.1.0-beta.4)
+### Albums
 
 - Group photos from any folder into named albums without moving or copying files. Add photos by right-clicking and choosing **Add to Album**, or drag them onto an album in the sidebar. Albums are saved in `albums.json` in PicCraft's settings folder.
 
@@ -135,7 +153,7 @@ The following is the current feature inventory. Items described as planned or in
 - Open Cache Maintenance tools, including cache inspection, backup, and targeted refresh operations.
 - View cache statistics, verify cache integrity, remove orphaned cache files safely, and explicitly rebuild the regenerable cache.
 - Report cache and performance information through Performance Diagnostics.
-- Toggle the built-in sample gallery for evaluation and demonstrations.
+- Practise on the built-in **Sample Gallery**: 37 original pictures drawn by PicCraft itself, in nested folders, with tags, star ratings, picks, rejects, captions and dates already set, plus untagged photos to organise and one photo stored sideways to rotate. Change anything you like, then choose **Reset Sample Gallery** (Tools menu, or right-click the Sample Gallery folder) to put it back as it shipped. Sample changes are never saved to disk, and the gallery can be turned off in the Tools menu.
 - Keep the viewer-preview cache under a size limit (1 GB by default; **Tools → Cache Maintenance → Preview Cache Limit**). The least recently viewed previews are removed automatically while the app is idle; thumbnails are never deleted.
 
 ### Photo browsing and viewing
@@ -146,7 +164,7 @@ The following is the current feature inventory. Items described as planned or in
 - Open a full-canvas Photo Viewer with Previous and Next navigation.
 - Use Fit, 100%, zoom in, zoom out, mouse-wheel zoom, and click-drag panning.
 - Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
-- Rate photos 1–5 stars and mark them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each mark. Ratings and flags are saved in the `.piccraft.json` sidecar and shown as badges on thumbnails; original files are never modified.
+- Rate photos 1–5 stars and mark them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each mark. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails; original files are never modified.
 - Photo Info shows the camera make and model when the photo has EXIF camera data.
 - Use Fit (F) and 1:1 (Z) keys in the viewer, in addition to the toolbar buttons.
 - Use a virtualized bottom filmstrip with resizable thumbnail height and left/right navigation controls.
@@ -157,10 +175,11 @@ The following is the current feature inventory. Items described as planned or in
 
 ### Tags, metadata, and people
 
-- Maintain PicCraft-managed tags non-destructively in versioned JSON sidecars.
+- Maintain PicCraft-managed tags non-destructively in a versioned `.piccraft.json` file in each folder.
 - Add, remove, rename, and apply tags to one or many photos. With several photos selected, tags only some of them have show a count and a one-click **+All** button to apply the tag to the whole selection.
 - Browse tags in the sidebar and filter the library by tag.
-- Use persistent tag vocabulary, preferred capitalization, usage counts, autocomplete, and weighted tag recommendations.
+- Use persistent tag vocabulary, preferred capitalization, usage counts, and autocomplete.
+- **Recommended tags** in the Inspector suggest tags for the selected photos, learned only from your own tagging, on your computer. For a photo that already has tags, PicCraft suggests tags you often use together with them (for example *Landscape* for a photo tagged *Mountains*), ranked higher when they often go together in the current folder. For an untagged photo, it suggests the tags used most in that folder. Click a suggestion to add it to every selected photo, or its **x** to hide it. Hover over the **RECOMMENDED TAGS** heading for a short explanation. Suggestions start once at least two photos have tags.
 - Read embedded XMP, IPTC, and EXIF keywords without changing the original files.
 - Import supported Picasa people names from XMP face regions, standard person tags, and Picasa contact files.
 - Search and filter imported people names alongside other tags.
@@ -180,7 +199,7 @@ The following is the current feature inventory. Items described as planned or in
 ### Reliability, diagnostics, and development support
 
 - Use versioned JSON for configuration, indexes, cache metadata, albums, and PicCraft-managed folder data.
-- Write managed data separately from original photos and preserve unknown sidecar fields during migrations.
+- Write managed data separately from original photos and preserve unknown fields in `.piccraft.json` during migrations.
 - Use crash-safe and debounced persistence for configuration and cache indexes.
 - Provide a headless `--screenshot` check for automated visual verification.
 - Include unit and regression tests for search boundaries, folder visibility, caching, pause/resume, metadata import, persistence, and large-library behavior.

@@ -425,6 +425,13 @@ pub fn show_library_view(
 
     let mut visible_row_range: Option<std::ops::Range<usize>> = None;
     let vp = ui.available_size();
+    // Tiles larger than the cached thumbnails (320 px) would look soft, so draw them from the
+    // viewer preview instead, but only when few enough tiles are on screen to stay inside the
+    // GPU preview budget (otherwise previews would keep evicting each other).
+    let rows_on_screen = ((vp.y / row_step_h).ceil() as usize + 1).max(1);
+    let tiles_on_screen = (cols * rows_on_screen).min(params.photos.len());
+    let use_preview_tiles =
+        cell_w > GRID_PREVIEW_TILE_MIN_PX && tiles_on_screen <= GRID_PREVIEW_TILE_BUDGET;
     GRID_VIEWPORT_W.store(vp.x.to_bits(), std::sync::atomic::Ordering::Relaxed);
     GRID_VIEWPORT_H.store(vp.y.to_bits(), std::sync::atomic::Ordering::Relaxed);
 
@@ -473,14 +480,33 @@ pub fn show_library_view(
                         );
 
                         let mut failure_tip: Option<String> = None;
-                        match cache.request_photo(
-                            photo,
-                            ImageTier::Thumbnail,
-                            0,
-                            LoadPriority::Visible,
-                        ) {
-                            TextureLookup::Ready(tex) => {
-                                let tex_size = tex.size_vec2();
+                        let mut preview_tex: Option<(egui::TextureId, Vec2)> = None;
+                        if use_preview_tiles {
+                            if let TextureLookup::Ready(t) = cache.request_photo(
+                                photo,
+                                ImageTier::Preview,
+                                0,
+                                LoadPriority::Visible,
+                            ) {
+                                preview_tex = Some((t.id(), t.size_vec2()));
+                            }
+                        }
+                        // Until the preview is ready (or for normal-sized tiles), use the thumbnail.
+                        let cell_image = match preview_tex {
+                            Some((id, size)) => CellImage::Ready(id, size),
+                            None => match cache.request_photo(
+                                photo,
+                                ImageTier::Thumbnail,
+                                0,
+                                LoadPriority::Visible,
+                            ) {
+                                TextureLookup::Ready(t) => CellImage::Ready(t.id(), t.size_vec2()),
+                                TextureLookup::Loading => CellImage::Loading,
+                                TextureLookup::Failed(r) => CellImage::Failed(r.to_string()),
+                            },
+                        };
+                        match cell_image {
+                            CellImage::Ready(tex_id, tex_size) => {
                                 let fit = fit_rect_inside(img_area.shrink(3.0), tex_size);
                                 // Soft drop shadow beneath photo
                                 painter.rect_filled(
@@ -489,7 +515,7 @@ pub fn show_library_view(
                                     Color32::from_black_alpha(32),
                                 );
                                 painter.image(
-                                    tex.id(),
+                                    tex_id,
                                     fit,
                                     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                                     Color32::WHITE,
@@ -516,7 +542,7 @@ pub fn show_library_view(
                                     );
                                 }
                             }
-                            TextureLookup::Loading => {
+                            CellImage::Loading => {
                                 painter.text(
                                     img_area.center(),
                                     egui::Align2::CENTER_CENTER,
@@ -532,8 +558,8 @@ pub fn show_library_view(
                                     );
                                 }
                             }
-                            TextureLookup::Failed(reason) => {
-                                failure_tip = Some(reason.to_string());
+                            CellImage::Failed(reason) => {
+                                failure_tip = Some(reason);
                                 painter.rect_filled(
                                     img_area.shrink(4.0),
                                     Rounding::same(2.0),
@@ -928,6 +954,20 @@ pub fn show_library_view(
     }
 
     action
+}
+
+/// Grid tiles wider than this (logical px) are drawn from the viewer preview, because cached
+/// thumbnails are only 320 px on the long edge. The old slider maximum (288) stays below it.
+const GRID_PREVIEW_TILE_MIN_PX: f32 = 340.0;
+/// Most preview-backed tiles on screen at once; kept under `MAX_GPU_PREVIEW_TEXTURES` (16) so
+/// the open viewer photo and its neighbours still fit.
+const GRID_PREVIEW_TILE_BUDGET: usize = 12;
+
+/// What a grid cell can draw this frame.
+enum CellImage {
+    Ready(egui::TextureId, Vec2),
+    Loading,
+    Failed(String),
 }
 
 static GRID_VIEWPORT_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);

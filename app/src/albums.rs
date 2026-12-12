@@ -121,10 +121,6 @@ impl AlbumStore {
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.albums.is_empty()
-    }
-
     pub fn name_of(&self, id: &str) -> Option<&str> {
         self.albums.iter().find(|a| a.id == id).map(|a| a.name.as_str())
     }
@@ -136,6 +132,7 @@ impl AlbumStore {
             .map(|a| a.photos.iter().map(|s| s.as_str()).collect())
     }
 
+    #[cfg(test)]
     pub fn contains(&self, id: &str, photo_key: &str) -> bool {
         self.albums
             .iter()
@@ -275,19 +272,12 @@ impl AlbumStore {
         }
     }
 
-    pub fn album_names_containing(&self, photo_key: &str) -> Vec<&str> {
-        self.albums
-            .iter()
-            .filter(|a| a.photos.iter().any(|p| p == photo_key))
-            .map(|a| a.name.as_str())
-            .collect()
-    }
-
     fn touch(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.dirty = true;
     }
 
+    #[cfg(test)]
     pub fn is_dirty(&self) -> bool {
         self.dirty
     }
