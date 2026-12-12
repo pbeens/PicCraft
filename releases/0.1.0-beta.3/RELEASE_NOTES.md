@@ -6,7 +6,7 @@
 
 > **Build status:** both installers are built.
 >
-> - **macOS:** `PicCraft-0.1.0-beta.3-macos.dmg`, 17.1 MB, SHA-256 `9a6206167cec5e63c8a32b7e8bc8d1ccb4c1d3d6d98b7833156d1e7dccd40f50`.
+> - **macOS:** `PicCraft-0.1.0-beta.3-macos.dmg`, 17.1 MB, SHA-256 `a7d23989e7e0bfc2c8ae3eae96280150e21a6f07300b806d5aeb2ab18f4db303`.
 > - **Windows:** `PicCraft-0.1.0-beta.3-setup.exe`, 7.2 MB (7,550,645 bytes), SHA-256 `cea6c80c31b7bdf71571b85aa123f53dd6ddef81c8c8bea5b24c4e2b4774f71d`. Built on 2026-12-12 from `PicCraft-0.1.0-beta.3.iss` with Inno Setup 6 after `cargo build --release` (141 tests passing).
 >
 > Installers are not committed to Git; upload them to the GitHub Release by hand.
