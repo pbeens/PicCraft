@@ -22,7 +22,7 @@ PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.4**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
 - **Windows:** [Download the installer (PicCraft-0.1.0-beta.4-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.4/PicCraft-0.1.0-beta.4-setup.exe)
-- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.3-macos.dmg, about 14 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.3/PicCraft-0.1.0-beta.3-macos.dmg)
+- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.4-macos.dmg, about 17 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.4/PicCraft-0.1.0-beta.4-macos.dmg)
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 

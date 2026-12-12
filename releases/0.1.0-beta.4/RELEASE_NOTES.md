@@ -4,10 +4,10 @@
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel)  
 **Status:** Beta
 
-> **Build status:** the Windows installer is built; the macOS DMG still needs to be built on the Mac.
+> **Build status:** both installers are built. Ready to publish.
 >
 > - **Windows:** `PicCraft-0.1.0-beta.4-setup.exe`, 7.3 MB (7,608,144 bytes), SHA-256 `b439bb6304a87afbd5a4483e17326921e8e7f1321c741ff98b6cde94edd48026`. Built on 2026-12-12 from `PicCraft-0.1.0-beta.4.iss` with Inno Setup 6 after `cargo build --release` (154 tests passing, no compiler warnings).
-> - **macOS:** `PicCraft-0.1.0-beta.4-macos.dmg`, not built yet. Build it on the Mac with `scripts/package-macos.sh`, then add its size and SHA-256 here and a `.dmg.sha256` file beside this one.
+> - **macOS:** `PicCraft-0.1.0-beta.4-macos.dmg`, 16.5 MB (17,321,674 bytes), SHA-256 `81db69e09a51baa5a692fc68066d2f1d405da407662d25a57707b384cba8fbb9`. Universal (Apple Silicon and Intel), ad-hoc signed. Built on 2026-12-12 with `scripts/package-macos.sh` (154 tests passing on the Mac).
 >
 > Installers are not committed to Git; upload them to the GitHub Release by hand.
 
@@ -20,11 +20,11 @@
 - **Release page:** https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.4
 - **Mark as pre-release:** No (the earlier betas were not marked either; Check for Updates works with or without it)
 - **Draft first:** save the release as a draft, upload both installers, then publish. The update check ignores drafts, so beta 3 users are only told about beta 4 once both downloads are there.
-- **Assets to upload:** `PicCraft-0.1.0-beta.4-setup.exe` (Windows) and `PicCraft-0.1.0-beta.4-macos.dmg` (macOS, once built)
+- **Assets to upload:** `PicCraft-0.1.0-beta.4-setup.exe` (Windows) and `PicCraft-0.1.0-beta.4-macos.dmg` (macOS)
 - **Windows download URL after upload:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.4/PicCraft-0.1.0-beta.4-setup.exe
 - **macOS download URL after upload:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.4/PicCraft-0.1.0-beta.4-macos.dmg
 - **macOS signing:** ad-hoc, not notarized. First launch needs right-click → **Open** (see the 0.1.0-beta.2 notes for the full steps).
-- **README:** the version number and Windows download link point to 0.1.0-beta.4, so publish the release before pushing the README. Update the Mac link to the beta 4 DMG in the same push.
+- **README:** the version number and both download links point to 0.1.0-beta.4, so they only work once the release is published. Publish soon after pushing.
 
 The Windows setup installs per user to `%LocalAppData%\Programs\PicCraft` without administrator rights, and upgrades an existing 0.1.0-beta.3 installation in place. Because the installer is not code-signed, Windows SmartScreen may show **Windows protected your PC**; choose **More info → Run anyway** only for the file downloaded from the release page. PicCraft does not modify your original photos; its cache, indexes, and managed metadata live in per-user application-data locations.
 

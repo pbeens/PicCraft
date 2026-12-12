@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-12T11:49:45-05:00 — Build the beta 4 macOS DMG
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Get 0.1.0-beta.4 ready to publish.
+
+Prompt summary: Asked for the macOS DMG to be built and the release notes updated so beta 4 can be published.
+
+Technical context: cargo test (154 passing), then scripts/package-macos.sh; size and SHA-256 added to the release notes, README Mac link moved to beta 4.
+
 ## 2026-12-12T11:35:00-05:00 — Describe non-destructive as current, not permanent
 
 Agent / device: Claude Code — XPS-8950
