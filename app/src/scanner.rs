@@ -168,6 +168,13 @@ where
             .iter()
             .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()))
             .collect();
+        // Single files the user excluded (the same saved list also holds excluded folders).
+        let excluded_files: Vec<String> = wf
+            .excluded
+            .iter()
+            .filter(|p| p.is_file())
+            .map(|p| normalize_folder_key(p))
+            .collect();
         let walker = WalkDir::new(&root_path)
             .follow_links(false)
             .into_iter()
@@ -217,6 +224,12 @@ where
             let path = entry.path();
             if !is_supported_image(path) {
                 continue;
+            }
+            if !excluded_files.is_empty() {
+                let file_key = normalize_folder_key(path);
+                if excluded_files.iter().any(|ex| folder_keys_equal(&file_key, ex)) {
+                    continue;
+                }
             }
             let key = path.to_string_lossy().to_string();
             if !seen_keys.insert(key.clone()) {
@@ -718,5 +731,28 @@ mod tests {
         assert!(names.contains(&"ok.jpg".to_string()) && names.contains(&"top.jpg".to_string()));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn excluded_single_files_are_skipped_but_siblings_are_kept() {
+        let root = std::env::temp_dir().join(format!("piccraft_excl_file_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        for name in ["keep.jpg", "hide.jpg"] {
+            std::fs::write(root.join(name), b"x").unwrap();
+        }
+        let mut wf = WatchedFolder { path: root.clone(), mode: WatchMode::ScanAlways, excluded: Vec::new() };
+        let mut list = vec![wf.clone()];
+        crate::model::exclude_folder_from_watch_list(
+            &mut list,
+            &root.join("hide.jpg").to_string_lossy(),
+        )
+        .unwrap();
+        wf = list.remove(0);
+        assert_eq!(wf.excluded.len(), 1);
+        let photos = scan_library(&[wf], false);
+        let names: Vec<&str> = photos.iter().map(|p| p.filename.as_str()).collect();
+        assert_eq!(names, vec!["keep.jpg"]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

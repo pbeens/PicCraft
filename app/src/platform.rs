@@ -74,6 +74,75 @@ pub fn open_folder_label() -> &'static str {
     PlatformKind::current().open_folder_label()
 }
 
+/// Name of the system's recoverable-delete place, for menus and dialogs.
+pub fn trash_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "Recycle Bin"
+    } else {
+        "Trash"
+    }
+}
+
+/// Moves a file to the system Trash / Recycle Bin (recoverable; never a permanent delete).
+pub fn move_file_to_trash(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err("The file no longer exists.".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("osascript")
+            .arg("-e")
+            .arg("on run argv")
+            .arg("-e")
+            .arg("tell application \"Finder\" to delete (POSIX file (item 1 of argv) as alias)")
+            .arg("-e")
+            .arg("end run")
+            .arg(path)
+            .output()
+            .map_err(|e| format!("Could not ask Finder to move the file to the Trash: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // The path travels in an environment variable so no quoting or escaping can go wrong.
+        let out = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($env:PICCRAFT_TRASH_PATH, 'OnlyErrorDialogs', 'SendToRecycleBin')",
+            ])
+            .env("PICCRAFT_TRASH_PATH", path)
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .output()
+            .map_err(|e| format!("Could not move the file to the Recycle Bin: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let out = std::process::Command::new("gio")
+            .arg("trash")
+            .arg("--")
+            .arg(path)
+            .output()
+            .map_err(|e| format!("Could not move the file to the Trash: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+}
+
 pub fn reveal_file_label() -> &'static str {
     PlatformKind::current().reveal_file_label()
 }
@@ -519,5 +588,19 @@ mod tests {
             normalize_windows_shell_path(Path::new(r"\\?\UNC\nas\photos\img.jpg")),
             r"\\nas\photos\img.jpg"
         );
+    }
+
+    /// Manual check (puts one small temp file in the real Trash): `cargo test trash_roundtrip -- --ignored`.
+    #[test]
+    #[ignore]
+    fn trash_roundtrip_moves_a_file_out_of_its_folder() {
+        let dir = std::env::temp_dir().join(format!("piccraft_trash_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("piccraft_trash_test_file.txt");
+        std::fs::write(&f, b"test").unwrap();
+        move_file_to_trash(&f).unwrap();
+        assert!(!f.exists());
+        assert!(move_file_to_trash(&f).is_err(), "a missing file is an error, not a panic");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

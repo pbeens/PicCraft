@@ -6,6 +6,16 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Exclude from PicCraft:** right-click one or more photos and choose **Exclude from PicCraft** to hide them. The files stay exactly where they are; scans and the file watcher ignore them. They appear under **Excluded Folders and Photos** in the Folder Manager, where **Restore** brings them back. This reuses the existing exclusion list, so the saved file format is unchanged.
+- **Move to Trash / Recycle Bin:** right-click photos and choose **Move to Trash...** (**Move to Recycle Bin...** on Windows). PicCraft asks first, then sends the files to the system bin, so they can be restored there. It is not a permanent delete. Tags and ratings stay in the folder's `.piccraft.json`, so they return if you put the file back.
+- **Check for Updates:** **Help → Check for Updates...** asks GitHub for the public release list and tells you whether a newer PicCraft is available, with a button to open its download page. PicCraft also checks quietly once when it starts (switch it off with **Help → Check for updates when PicCraft starts**); if a newer release exists, a green **Update available** button appears at the right of the menu bar and opens step-by-step instructions for your system. The check sends nothing about you or your photos, shows nothing when you are up to date or offline, and never downloads or installs anything. It adds one small dependency (`ureq`, an HTTP client with rustls).
+- **Failed Files under Tools:** **Tools → Failed Files...** opens the failed-file list directly (the count is shown in the menu), and each file now has its own **Retry** button.
+- **Ignore images that are too large to process:** the Failed Files window has a new checkbox that hides very large images (such as big TIFF scans) from the list and the count. The limit is not TIFF-specific: PicCraft skips any image over about 120 megapixels, 32,768 pixels on a side, or 512 MB of decode memory. Images that hit the memory limit are now reported as "too large" instead of "corrupt or unsupported". Your files are never changed.
+- **Rotation is remembered:** Rot L and Rot R in the Photo Viewer now save the rotation for that photo in the folder's `.piccraft.json` (a new optional `rotation` value, in quarter turns clockwise; files without it work as before). The saved rotation is applied to the grid thumbnail, the viewer, and the filmstrip, and is still there the next time you open the folder. Your original photo and the cached thumbnail files are never changed.
+- **Search captions:** the search box now also matches photo captions (case-insensitive, substring match; whole-caption match when **Exact match** is on). A new **Captions** checkbox in the search options turns it on or off; it is on by default, including for existing installs. Editing a caption refreshes search results immediately.
+
 ## [0.1.0-beta.2] - 2026-12-11
 
 ### Added

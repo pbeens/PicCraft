@@ -119,6 +119,14 @@ pub struct UnreadableFileRecord {
     pub last_attempt_secs: i64,
 }
 
+impl UnreadableFileRecord {
+    /// True when the file failed only because it is bigger than PicCraft's safe decode limits
+    /// (pixel count, edge length, or memory), not because it is damaged.
+    pub fn is_too_large(&self) -> bool {
+        self.reason.starts_with("Image too large") || self.reason.contains("memory limit")
+    }
+}
+
 /// Layout version 1 = legacy flat `thumbs/<hash>.jpg` & `previews/<hash>.jpg`.
 pub const CACHE_LAYOUT_VERSION_FLAT: u32 = 1;
 /// Layout version 2 = hash-sharded `thumbs/<xx>/<hash>.jpg` & `previews/<xx>/<hash>.jpg`.
@@ -801,6 +809,18 @@ impl DiskCache {
             .read()
             .map(|idx| idx.unreadable_files.len())
             .unwrap_or(0)
+    }
+
+    /// `(all failed files, of which too large to decode safely)`; cheap, no cloning.
+    pub fn unreadable_counts(&self) -> (usize, usize) {
+        self.index
+            .read()
+            .map(|idx| {
+                let total = idx.unreadable_files.len();
+                let large = idx.unreadable_files.values().filter(|r| r.is_too_large()).count();
+                (total, large)
+            })
+            .unwrap_or((0, 0))
     }
 
     pub fn unreadable_files(&self) -> Vec<UnreadableFileRecord> {
@@ -2553,13 +2573,9 @@ fn decode_source_with_keywords(
             .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
         reader.limits(decode_limits(cfg));
 
-        let mut decoder = reader.into_decoder().map_err(|e| {
-            DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", e))
-        })?;
+        let mut decoder = reader.into_decoder().map_err(classify_decode_error)?;
         let orientation = resolve_orientation(&meta, decoder.orientation().ok());
-        let mut img = DynamicImage::from_decoder(decoder).map_err(|e| {
-            DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", e))
-        })?;
+        let mut img = DynamicImage::from_decoder(decoder).map_err(classify_decode_error)?;
         img.apply_orientation(orientation);
         if picasa_steps % 4 != 0 {
             img = apply_rotation(img, picasa_steps);
@@ -2577,6 +2593,20 @@ fn decode_source_with_keywords(
     let meta = crate::embedded_keywords::extract_embedded_metadata(path);
     let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
     Ok((img, dims, meta.keywords, meta.people, meta.people_sources))
+}
+
+/// Turns an `image` decode error into a `DecodeError`. Hitting the decoder's own memory or size
+/// limits means the picture is simply too big for PicCraft's safe decode budget (common for large
+/// TIFF scans and 16-bit files), so it is reported as `TooLarge` instead of "corrupt".
+fn classify_decode_error(e: image::ImageError) -> DecodeError {
+    match e {
+        image::ImageError::Limits(_) => DecodeError::TooLarge(format!(
+            "Image too large to decode safely (exceeds the {} MB memory limit): {}",
+            MAX_SAFE_DECODE_BYTES / (1024 * 1024),
+            e
+        )),
+        other => DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", other)),
+    }
 }
 
 fn validate_dimensions(w: u32, h: u32, cfg: &CacheConfig) -> Result<(), DecodeError> {
@@ -2622,14 +2652,10 @@ fn decode_source_safely(
         .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
     reader.limits(decode_limits(cfg));
 
-    let mut decoder = reader.into_decoder().map_err(|e| {
-        DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", e))
-    })?;
+    let mut decoder = reader.into_decoder().map_err(classify_decode_error)?;
     let orientation = resolve_orientation(&meta, decoder.orientation().ok());
 
-    let mut img = DynamicImage::from_decoder(decoder).map_err(|e| {
-        DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", e))
-    })?;
+    let mut img = DynamicImage::from_decoder(decoder).map_err(classify_decode_error)?;
     img.apply_orientation(orientation);
     if picasa_steps % 4 != 0 {
         img = apply_rotation(img, picasa_steps);
@@ -4409,5 +4435,33 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn memory_limit_failures_count_as_too_large_not_corrupt() {
+        use image::error::{LimitError, LimitErrorKind};
+        let limit = image::ImageError::Limits(LimitError::from_kind(LimitErrorKind::InsufficientMemory));
+        match classify_decode_error(limit) {
+            DecodeError::TooLarge(msg) => assert!(msg.starts_with("Image too large")),
+            other => panic!("expected TooLarge, got {:?}", other.message()),
+        }
+        let corrupt = image::ImageError::Unsupported(
+            image::error::UnsupportedError::from_format_and_kind(
+                image::error::ImageFormatHint::Unknown,
+                image::error::UnsupportedErrorKind::Format(image::error::ImageFormatHint::Unknown),
+            ),
+        );
+        assert!(matches!(classify_decode_error(corrupt), DecodeError::UnsupportedOrCorrupt(_)));
+
+        let mk = |reason: &str| UnreadableFileRecord {
+            path: "x".into(),
+            file_size: 1,
+            modified_secs: 1,
+            reason: reason.into(),
+            attempts: 1,
+            last_attempt_secs: 0,
+        };
+        assert!(mk("Image too large to decode safely (9000x9000, 81.0 MP)").is_too_large());
+        assert!(!mk("Corrupt or unsupported image: bad header").is_too_large());
     }
 }

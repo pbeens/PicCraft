@@ -2,6 +2,50 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-12T00:05:00-05:00 — Put download links at the top of the README
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Let non-technical readers find the download immediately when the README is shared directly.
+
+Prompt summary: Asked for direct download links near the top of the README, since the README file itself (not the repository root) will be shared with non-technical people.
+
+Technical context: Added a "Download PicCraft (free)" section right after the opening paragraph, with direct links to the beta.2 Windows installer and Mac disk image (both checked to resolve), short first-run steps for the Windows SmartScreen screen and the macOS Open Anyway step, and a release-checklist comment about updating the version in the links.
+
+## 2026-12-11T23:30:00-05:00 — Failed Files menu, large-image option, and Check for Updates
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Add the Failed Files menu entry, an option for images too large to process, and a manual update check; then discuss a cache size limit.
+
+Prompt summary: Asked to include the Failed Files entry, the "ignore large TIFFs" idea (and to find out whether the limit applies only to TIFFs), and Check for Updates, then to talk more about the cache size limit. Earlier replies approved adding a small HTTP library, contacting GitHub's public release list, and the oldest-previews-first cache limit as a persistence change.
+
+Follow-up 2: Asked for two right-click actions on photos, an exclude-from-PicCraft action and a delete-from-disk action, with terminology left to the assistant. Built "Exclude from PicCraft" (stored in the existing per-root exclusion list, so no format change) and "Move to Trash / Recycle Bin" with a confirmation, instead of a permanent delete. Also asked whether the rejected GIFs are animated; checked the real failed list: none are animated.
+
+Follow-up: Asked for the update check to run automatically at launch and to show "Update available" with instructions in the title bar. Built a quiet startup check (on by default, Help-menu switch to turn it off), a green "Update available" button in the in-window menu bar, and per-system install steps in the update window.
+
+Technical context: The decode limit is format-wide (120 MP, 32,768 px edge, 512 MB). Decoder memory-limit errors are now classified as too large. New `ignore_large_images` config field (additive). New `updates.rs` using `ureq` 2 (rustls), reading the release list and comparing versions; a live test is marked ignored.
+
+## 2026-12-11T22:45:00-05:00 — Remember photo rotation
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Make viewer rotation permanent per photo instead of temporary, and note the later EXIF step.
+
+Prompt summary: Asked whether rotating left or right changes the real thumbnail. Learned it was only a temporary viewer rotation, and asked to save it in the JSON file so the folder remembers it, with a task for the future: when files are saved, set the EXIF orientation flag and rotate the cached thumbnail too.
+
+Technical context: New optional `rotation` field in `PhotoSidecarEntry` (additive, omitted when 0); `ImageCache` folds a per-photo saved rotation into every texture key; Rot L / Rot R now emit `ViewerAction::RotateBy`. Roadmap item added in `tasks.md` for writing EXIF/XMP orientation later.
+
+## 2026-12-11T22:20:00-05:00 — Start 0.1.0-beta.3: caption search, cache limit, update check
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Pick the work for beta 3 and start with searchable captions.
+
+Prompt summary: Approved the proposed plan: Check for Updates (with a small HTTP library and contacting GitHub), a cache size limit that removes the oldest previews first, and a conversation about XMP sidecars. Asked for caption search to go first. Noted that very large TIFFs and corrupt files show up as failed files and that large TIFFs may need graceful handling. Clarified that the releases are not marked as pre-releases.
+
+Technical context: Added a `captions` option to `SearchOptions` (default on) and a pre-lowercased caption field in the search snapshot; `set_caption` now bumps the tag generation so the snapshot refreshes. Checked the public release list for the repository: both betas are normal releases, so the update check will read the newest entry of the release list.
+
 ## 2026-12-11T21:35:00-05:00 — Prepare the 0.1.0-beta.2 release and Windows installer
 
 Agent / device: Claude Code — XPS-8950

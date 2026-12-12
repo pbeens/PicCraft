@@ -167,6 +167,8 @@ pub enum ViewerAction {
     /// Set the current photo's star rating (`0` clears it).
     SetRating(u8),
     SetFlag(PhotoFlag),
+    /// Rotate the current photo by this many 90-degree clockwise steps (saved with the photo).
+    RotateBy(u8),
     AutoAdvanceChanged(bool),
 }
 
@@ -466,7 +468,7 @@ pub fn show_photo_viewer(
 
                     ui.add_space(8.0);
 
-                    // Rotate CW / CCW (non-destructive preview)
+                    // Rotate CW / CCW (saved in the folder's .piccraft.json; the original is never changed)
                     if ui
                         .add(
                             egui::Button::new(
@@ -474,10 +476,10 @@ pub fn show_photo_viewer(
                             )
                             .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
                         )
-                        .on_hover_text("Rotate preview 90° clockwise")
+                        .on_hover_text("Rotate 90° clockwise (saved for this photo)")
                         .clicked()
                     {
-                        viewer.rotation_steps = (viewer.rotation_steps + 1) % 4;
+                        action = Some(ViewerAction::RotateBy(1));
                     }
                     if ui
                         .add(
@@ -486,10 +488,10 @@ pub fn show_photo_viewer(
                             )
                             .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
                         )
-                        .on_hover_text("Rotate preview 90° counterclockwise")
+                        .on_hover_text("Rotate 90° counterclockwise (saved for this photo)")
                         .clicked()
                     {
-                        viewer.rotation_steps = (viewer.rotation_steps + 3) % 4;
+                        action = Some(ViewerAction::RotateBy(3));
                     }
 
                     ui.add_space(8.0);

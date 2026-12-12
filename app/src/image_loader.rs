@@ -595,6 +595,9 @@ pub struct ImageCache {
     res_rx: Receiver<WorkResult>,
 
     textures: HashMap<TextureKey, CachedTexture>,
+    /// Saved per-photo rotation (90-degree clockwise steps) keyed by `PhotoItem::key`. Folded into
+    /// every texture key so the grid, viewer, and filmstrip all show the photo the way the user left it.
+    user_rotation: HashMap<String, u8>,
     failed: HashMap<TextureKey, String>,
     failed_thumb_photos: HashSet<String>,
     pending: HashMap<TextureKey, LoadPriority>,
@@ -926,6 +929,7 @@ impl ImageCache {
             workers,
             res_rx,
             textures: HashMap::new(),
+            user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
@@ -2012,6 +2016,18 @@ impl ImageCache {
         self.disk_cache.unreadable_count()
     }
 
+    /// `(all failed files, of which too large to decode safely)`.
+    pub fn unreadable_counts(&self) -> (usize, usize) {
+        self.disk_cache.unreadable_counts()
+    }
+
+    /// Forgets one file's failure record so it is tried again on the next scan.
+    pub fn clear_unreadable_file(&mut self, path: &std::path::Path) {
+        self.disk_cache.clear_unreadable_failure(path);
+        self.failed.clear();
+        self.failed_thumb_photos.clear();
+    }
+
     pub fn unreadable_files(&self) -> Vec<crate::disk_cache::UnreadableFileRecord> {
         self.disk_cache.unreadable_files()
     }
@@ -2062,8 +2078,28 @@ impl ImageCache {
             modified_secs: photo.modified_secs,
             tier,
             max_edge,
-            rotation_steps: rotation_steps % 4,
+            rotation_steps: (rotation_steps + self.user_rotation.get(&photo.key).copied().unwrap_or(0))
+                % 4,
         }
+    }
+
+    /// Replaces the saved-rotation map (used after sidecars load).
+    pub fn set_user_rotations(&mut self, map: HashMap<String, u8>) {
+        self.user_rotation = map;
+    }
+
+    /// Records one photo's saved rotation (`0` removes it).
+    pub fn set_user_rotation(&mut self, photo_key: &str, steps: u8) {
+        if steps % 4 == 0 {
+            self.user_rotation.remove(photo_key);
+        } else {
+            self.user_rotation.insert(photo_key.to_string(), steps % 4);
+        }
+    }
+
+    /// Returns a photo's saved rotation (`0..=3`).
+    pub fn user_rotation_for(&self, photo_key: &str) -> u8 {
+        self.user_rotation.get(photo_key).copied().unwrap_or(0)
     }
 
     /// Read-only GPU texture lookup (does not enqueue work). Used by Photo Viewer to show
@@ -2470,6 +2506,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
@@ -3240,6 +3277,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
@@ -3397,6 +3435,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
@@ -3523,6 +3562,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
@@ -3648,6 +3688,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
@@ -3867,6 +3908,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),

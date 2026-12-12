@@ -302,6 +302,10 @@ pub struct PhotoSidecarEntry {
     /// Picked / rejected culling flag; omitted when unflagged.
     #[serde(default, skip_serializing_if = "PhotoFlag::is_none")]
     pub flag: PhotoFlag,
+    /// User rotation in 90-degree clockwise steps (`1..=3`), applied on top of the photo's own
+    /// EXIF/Picasa orientation. `0` (the default) is never written. The original file is untouched.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub rotation: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     /// Embedded file keywords explicitly hidden/removed by the user in PicCraft without ever
@@ -319,6 +323,7 @@ impl PhotoSidecarEntry {
         !self.starred
             && self.rating == 0
             && self.flag.is_none()
+            && self.rotation % 4 == 0
             && self.caption.trim().is_empty()
             && self.tags.is_empty()
             && self.hidden_tags.is_empty()
@@ -2235,6 +2240,69 @@ impl TagStore {
         true
     }
 
+    /// Returns the photo's saved rotation in 90-degree clockwise steps (`0..=3`).
+    pub fn rotation_for_photo(&self, photo: &PhotoItem) -> u8 {
+        match &photo.source {
+            PhotoSource::Sample { .. } => 0,
+            PhotoSource::Disk(_) => {
+                if self.folders.is_empty() {
+                    return 0;
+                }
+                let canon = canonical_folder_key(&photo.folder_key);
+                self.folders
+                    .get(&canon)
+                    .and_then(|loaded| find_photo_entry(&loaded.sidecar, &photo.filename))
+                    .map(|e| e.rotation % 4)
+                    .unwrap_or(0)
+            }
+        }
+    }
+
+    /// Photos in loaded folders that have a saved rotation, as `(full path, steps)`.
+    pub fn saved_rotations(&self) -> Vec<(String, u8)> {
+        let mut out = Vec::new();
+        for loaded in self.folders.values() {
+            for (name, entry) in &loaded.sidecar.photos {
+                if entry.rotation % 4 != 0 {
+                    out.push((
+                        loaded.folder_path.join(name).to_string_lossy().to_string(),
+                        entry.rotation % 4,
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    /// Saves a photo's rotation (`steps` is taken modulo 4) in its folder sidecar. Returns `true`
+    /// if it changed. Never touches the original file, tag indexes, or search generations.
+    pub fn set_rotation(&mut self, photo: &PhotoItem, steps: u8) -> bool {
+        let steps = steps % 4;
+        if self.rotation_for_photo(photo) == steps {
+            return false;
+        }
+        let PhotoSource::Disk(path) = &photo.source else {
+            return false;
+        };
+        let Some(parent) = path.parent() else {
+            return false;
+        };
+        let canon = canonical_folder_key(&normalize_folder_key(parent));
+        let loaded = self
+            .folders
+            .entry(canon.clone())
+            .or_insert_with(|| LoadedFolderSidecar {
+                folder_path: parent.to_path_buf(),
+                sidecar: FolderSidecar::default(),
+                newer_schema_version: None,
+            });
+        let key_name = resolve_or_insert_filename_key(&loaded.sidecar, &photo.filename);
+        let entry = loaded.sidecar.photos.entry(key_name).or_default();
+        entry.rotation = steps;
+        let _ = self.save_folder_sidecar(&canon);
+        true
+    }
+
     /// Returns the photo's caption (empty when it has none).
     pub fn caption_for_photo(&self, photo: &PhotoItem) -> String {
         match &photo.source {
@@ -2291,6 +2359,8 @@ impl TagStore {
                 let _ = self.save_folder_sidecar(&canon);
             }
         }
+        // Captions are searchable, so refresh the search snapshot (no tag-edit generation bump).
+        self.generation = self.generation.wrapping_add(1);
         true
     }
 
@@ -3452,6 +3522,31 @@ mod tests {
         let raw = fs::read_to_string(root.join(SIDECAR_FILENAME)).unwrap();
         assert!(!raw.contains("caption"), "blank caption must not be written");
         assert_eq!(reloaded.tags_for_photo(&photo), vec!["Family".to_string()]);
+    }
+
+    #[test]
+    fn rotation_persists_in_sidecar_wraps_and_clears_cleanly() {
+        let root = temp_test_dir("rotation");
+        let photo = make_disk_photo(&root, "IMG_30.jpg");
+        let mut store = TagStore::new(true);
+        assert_eq!(store.rotation_for_photo(&photo), 0);
+        assert!(store.set_rotation(&photo, 1));
+        assert!(!store.set_rotation(&photo, 5), "5 quarter turns is the same as 1");
+        assert!(store.set_rotation(&photo, 7));
+        assert_eq!(store.rotation_for_photo(&photo), 3);
+        assert_eq!(store.saved_rotations().len(), 1);
+
+        let mut reloaded = TagStore::new(true);
+        reloaded.load_for_photos(&[photo.clone()], true);
+        assert_eq!(reloaded.rotation_for_photo(&photo), 3);
+        let raw = fs::read_to_string(root.join(SIDECAR_FILENAME)).unwrap();
+        assert!(raw.contains("rotation"));
+
+        assert!(reloaded.set_rotation(&photo, 0));
+        assert_eq!(reloaded.rotation_for_photo(&photo), 0);
+        assert!(reloaded.saved_rotations().is_empty());
+        let raw = fs::read_to_string(root.join(SIDECAR_FILENAME)).unwrap_or_default();
+        assert!(!raw.contains("rotation"), "zero rotation must not be written");
     }
 
     #[test]

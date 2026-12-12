@@ -28,6 +28,8 @@ pub struct SearchPhotoRecord {
     pub ordinary_tags: Vec<(String, String)>,
     /// `(canonical_key, display_name)` for imported people names (minus `hidden_tags`).
     pub people_tags: Vec<(String, String)>,
+    /// Pre-lowercased caption text (empty when the photo has no caption).
+    pub caption_lower: String,
     pub modified_secs: i64,
     pub file_size: u64,
 }
@@ -98,6 +100,8 @@ impl SearchIndexSnapshot {
                 Vec::new()
             };
 
+            let caption_lower = tag_store.caption_for_photo(p).to_lowercase();
+
             records.push(SearchPhotoRecord {
                 photo_idx: i,
                 filename_lower,
@@ -108,6 +112,7 @@ impl SearchIndexSnapshot {
                 date_lower,
                 ordinary_tags,
                 people_tags,
+                caption_lower,
                 modified_secs: p.modified_secs,
                 file_size: p.file_size,
             });
@@ -167,6 +172,18 @@ fn filename_matches(filename_lower: &str, raw_query: &str, exact_match: bool) ->
         }
     }
     false
+}
+
+/// Captions are free text: substring match normally, whole-caption match when "Exact match" is on.
+fn caption_matches(caption_lower: &str, raw_query: &str, exact_match: bool) -> bool {
+    if caption_lower.is_empty() {
+        return false;
+    }
+    if exact_match {
+        caption_lower == raw_query
+    } else {
+        caption_lower.contains(raw_query)
+    }
 }
 
 fn record_matches_query(
@@ -232,6 +249,9 @@ fn record_matches_query(
         }
     }
     if opts.date_metadata && rec.date_lower.contains(raw_query) {
+        return true;
+    }
+    if opts.captions && caption_matches(&rec.caption_lower, raw_query, opts.exact_match) {
         return true;
     }
     if opts.tags_keywords
@@ -655,9 +675,47 @@ mod tests {
     }
 
     #[test]
+    fn search_finds_captions_case_insensitively_and_respects_the_captions_option() {
+        let dir = std::env::temp_dir().join(format!("piccraft_caption_search_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let folder = dir.to_string_lossy().to_string();
+        let p1 = make_photo(&folder, "IMG_001.jpg", "JPG", 1_718_452_800);
+        let p2 = make_photo(&folder, "IMG_002.jpg", "JPG", 1_686_830_400);
+        let photos = vec![p1.clone(), p2.clone()];
+        let canons: Vec<String> = photos.iter().map(|p| canonical_folder_key(&p.folder_key)).collect();
+        let mut store = TagStore::new(true);
+        assert!(store.set_caption(&p1, "Grandma at the Lake"));
+        let before = store.generation;
+
+        let snap = SearchIndexSnapshot::build(&photos, &canons, &store, None, 1, before);
+        let hits = |q: &str, opts: SearchOptions, snap: &SearchIndexSnapshot| -> Vec<usize> {
+            snap.records
+                .iter()
+                .filter(|r| record_matches_query(r, None, q, None, opts))
+                .map(|r| r.photo_idx)
+                .collect()
+        };
+        let mut only = SearchOptions::none();
+        only.captions = true;
+        assert_eq!(hits("grandma", only, &snap), vec![0]);
+        assert_eq!(hits("at the lake", only, &snap), vec![0]);
+        assert!(hits("grandpa", only, &snap).is_empty());
+        assert!(hits("grandma", SearchOptions { captions: false, ..SearchOptions::default() }, &snap).is_empty());
+        assert_eq!(hits("grandma", SearchOptions::default(), &snap), vec![0], "on by default");
+
+        // Editing a caption must bump the generation so the cached snapshot is rebuilt.
+        assert!(store.set_caption(&p2, "Sunset over the lake"));
+        assert_ne!(store.generation, before);
+        let snap2 = SearchIndexSnapshot::build(&photos, &canons, &store, None, 2, store.generation);
+        assert_eq!(hits("lake", only, &snap2), vec![0, 1]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn search_options_scope_label_never_says_default_when_customized_and_resets_cleanly() {
         let def = SearchOptions::default();
-        assert_eq!(def.compact_scope_label(), "Default (5)");
+        assert_eq!(def.compact_scope_label(), "Default (6)");
 
         // Flipping ANY single option must immediately stop saying "Default"!
         let variants = [
@@ -666,6 +724,7 @@ mod tests {
             SearchOptions { full_folder_path: false, ..def },
             SearchOptions { tags_keywords: false, ..def },
             SearchOptions { people: false, ..def },
+            SearchOptions { captions: false, ..def },
             SearchOptions { file_type: true, ..def },
             SearchOptions { date_metadata: true, ..def },
             SearchOptions::all(),
@@ -686,7 +745,7 @@ mod tests {
 
         // Reset to default restores exact default scope & label.
         let reset = SearchOptions::default();
-        assert_eq!(reset.compact_scope_label(), "Default (5)");
+        assert_eq!(reset.compact_scope_label(), "Default (6)");
     }
 
     #[test]

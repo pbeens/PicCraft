@@ -15,6 +15,7 @@ mod search_engine;
 mod tags;
 mod theme;
 mod ui;
+mod updates;
 
 use app::{PicCraftApp, ScreenshotConfig};
 use std::path::PathBuf;

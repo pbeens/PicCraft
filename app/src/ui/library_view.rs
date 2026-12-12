@@ -34,6 +34,10 @@ pub enum LibraryAction {
         rating: Option<u8>,
         flag: Option<PhotoFlag>,
     },
+    /// Hide these photos from PicCraft (the files stay on disk; restorable in Folder Manager).
+    ExcludePhotos(Vec<String>),
+    /// Ask to move these photos to the system Trash / Recycle Bin.
+    TrashPhotos(Vec<String>),
 }
 
 /// Distinct empty-view states so the library clearly explains why zero thumbnails are shown.
@@ -785,6 +789,41 @@ pub fn show_library_view(
                                 };
                                 action = Some(LibraryAction::RefreshPhotoThumbnails(keys));
                                 ui.close_menu();
+                            }
+
+                            if is_disk {
+                                ui.separator();
+                                let keys: Vec<String> = if multi_selected {
+                                    params.selected_photo_keys.iter().cloned().collect()
+                                } else {
+                                    vec![photo_key.clone()]
+                                };
+                                let exclude_lbl = if multi_selected {
+                                    format!("Exclude {} Photos from PicCraft", selected_count)
+                                } else {
+                                    "Exclude from PicCraft".to_string()
+                                };
+                                if ui
+                                    .button(exclude_lbl)
+                                    .on_hover_text("Hide from PicCraft. The file stays where it is; undo it in Tools > Folder Manager.")
+                                    .clicked()
+                                {
+                                    action = Some(LibraryAction::ExcludePhotos(keys.clone()));
+                                    ui.close_menu();
+                                }
+                                let trash_lbl = if multi_selected {
+                                    format!("Move {} Photos to {}...", selected_count, platform::trash_name())
+                                } else {
+                                    format!("Move to {}...", platform::trash_name())
+                                };
+                                if ui
+                                    .button(trash_lbl)
+                                    .on_hover_text("Asks first, then moves the file off your drive into the system bin. You can restore it from there.")
+                                    .clicked()
+                                {
+                                    action = Some(LibraryAction::TrashPhotos(keys));
+                                    ui.close_menu();
+                                }
                             }
                         });
                     }

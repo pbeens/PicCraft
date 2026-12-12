@@ -365,6 +365,9 @@ pub struct SearchOptions {
     pub tags_keywords: bool,
     #[serde(default = "default_true")]
     pub people: bool,
+    /// Photo captions (the free-text Caption box in the Inspector).
+    #[serde(default = "default_true")]
+    pub captions: bool,
     #[serde(default)]
     pub file_type: bool,
     #[serde(default)]
@@ -383,6 +386,7 @@ impl Default for SearchOptions {
             full_folder_path: true,
             tags_keywords: true,
             people: true,
+            captions: true,
             file_type: false,
             date_metadata: false,
             exact_match: false,
@@ -398,6 +402,7 @@ impl SearchOptions {
             full_folder_path: false,
             tags_keywords: false,
             people: false,
+            captions: false,
             file_type: false,
             date_metadata: false,
             exact_match: false,
@@ -411,6 +416,7 @@ impl SearchOptions {
             full_folder_path: true,
             tags_keywords: true,
             people: true,
+            captions: true,
             file_type: true,
             date_metadata: true,
             exact_match: false,
@@ -423,12 +429,13 @@ impl SearchOptions {
             || self.full_folder_path
             || self.tags_keywords
             || self.people
+            || self.captions
             || self.file_type
             || self.date_metadata
     }
 
     pub fn enabled_field_labels(&self) -> Vec<&'static str> {
-        let mut out = Vec::with_capacity(7);
+        let mut out = Vec::with_capacity(8);
         if self.file_name {
             out.push("File name");
         }
@@ -444,6 +451,9 @@ impl SearchOptions {
         if self.people {
             out.push("People");
         }
+        if self.captions {
+            out.push("Captions");
+        }
         if self.file_type {
             out.push("File type");
         }
@@ -455,7 +465,7 @@ impl SearchOptions {
 
     /// Compact short labels for the visible toolbar scope indicator.
     pub fn short_field_labels(&self) -> Vec<&'static str> {
-        let mut out = Vec::with_capacity(7);
+        let mut out = Vec::with_capacity(8);
         if self.file_name {
             out.push("Name");
         }
@@ -471,6 +481,9 @@ impl SearchOptions {
         if self.people {
             out.push("People");
         }
+        if self.captions {
+            out.push("Captions");
+        }
         if self.file_type {
             out.push("Type");
         }
@@ -484,7 +497,7 @@ impl SearchOptions {
     /// Never displays "Default" once the user customizes any toggle.
     pub fn compact_scope_label(&self) -> String {
         if *self == Self::default() {
-            return "Default (5)".to_string();
+            return "Default (6)".to_string();
         }
         let labels = self.short_field_labels();
         let base = match labels.len() {
@@ -492,7 +505,7 @@ impl SearchOptions {
             1 => labels[0].to_string(),
             2 => format!("{}, {}", labels[0], labels[1]),
             3 => format!("{}, {}, {}", labels[0], labels[1], labels[2]),
-            7 => "All (7)".to_string(),
+            8 => "All (8)".to_string(),
             n => format!("{}, {} +{}", labels[0], labels[1], n - 2),
         };
         if self.exact_match {
@@ -656,6 +669,13 @@ pub struct AppConfig {
     /// When false (default), scans skip the contents of macOS application bundles (`*.app`).
     #[serde(default)]
     pub scan_inside_app_bundles: bool,
+    /// When true, photos that are too large to decode safely (large TIFF scans and the like) are not
+    /// counted or listed as failed files. They are still skipped; nothing about the files changes.
+    #[serde(default)]
+    pub ignore_large_images: bool,
+    /// Ask GitHub once at launch whether a newer PicCraft exists (Help menu switch; on by default).
+    #[serde(default = "default_true")]
+    pub check_updates_on_startup: bool,
     // Optional fallback preparation mode (`Tools -> Performance -> Finish library preparation before browsing`).
     // Disabled by default so normal browsing stays available with adaptive throttling and manual Pause Caching.
     #[serde(default)]
@@ -744,6 +764,8 @@ impl Default for AppConfig {
             folder_sort: FolderSort::Name,
             folder_sort_reverse: false,
             scan_inside_app_bundles: false,
+            ignore_large_images: false,
+            check_updates_on_startup: true,
             finish_prep_before_browsing: false,
             startup_grace_period_secs: default_startup_grace_secs(),
         }

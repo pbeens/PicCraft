@@ -391,13 +391,13 @@ impl FolderManagerDialog {
                 if total_excluded > 0 {
                     ui.add_space(6.0);
                     ui.label(
-                        egui::RichText::new(format!("Excluded Folders ({})", total_excluded))
+                        egui::RichText::new(format!("Excluded Folders and Photos ({})", total_excluded))
                             .strong()
                             .size(13.0),
                     );
                     ui.label(
                         egui::RichText::new(
-                            "These folders are skipped even though a parent folder is watched. Files on disk are untouched.",
+                            "These folders and photos are skipped even though a parent folder is watched. Files on disk are untouched.",
                         )
                         .size(11.0)
                         .color(palette::TEXT_MUTED),

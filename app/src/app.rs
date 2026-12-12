@@ -20,6 +20,7 @@ use crate::platform;
 use crate::scanner::{
     scan_library, scan_library_streaming_cancellable, FolderWatchService, ScanMessage,
 };
+use crate::updates;
 use crate::search_engine::{AsyncSearchWorker, SearchIndexSnapshot, SearchRequest};
 use crate::tags::{
     canonical_tag_key, preload_sidecars_for_photos, AutocompleteSuggestion, CoOccurrenceIndex,
@@ -265,9 +266,20 @@ pub struct PicCraftApp {
     prune_result_rx: Option<Receiver<String>>,
     /// Previews older than this many days are offered for pruning.
     prune_preview_days: u32,
+    /// Tag-store generation at which saved photo rotations were last copied into the image cache.
+    rotation_sync_gen: u64,
     cache_verify_rx: Option<Receiver<CacheVerifyReport>>,
     cache_backup_dialog: Option<CacheBackupDialog>,
     show_about: bool,
+    /// Help → Check for Updates: window visibility, last result, and the in-flight check.
+    show_update_window: bool,
+    update_status: Option<updates::UpdateStatus>,
+    update_rx: Option<Receiver<updates::UpdateStatus>>,
+    /// True while the running check was started automatically at launch (stays silent unless an update exists).
+    update_check_silent: bool,
+    /// Photos waiting for the user to confirm "Move to Trash" (photo keys).
+    pending_trash: Option<Vec<String>>,
+    startup_update_check_done: bool,
 
     viewer: ViewerState,
     folder_manager: FolderManagerDialog,
@@ -608,9 +620,16 @@ impl PicCraftApp {
             prune_report_rx: None,
             prune_result_rx: None,
             prune_preview_days: 30,
+            rotation_sync_gen: 0,
             cache_verify_rx: None,
             cache_backup_dialog: None,
             show_about: false,
+            show_update_window: false,
+            update_status: None,
+            update_rx: None,
+            update_check_silent: false,
+            pending_trash: None,
+            startup_update_check_done: false,
             viewer: ViewerState {
                 filmstrip_height: initial_filmstrip_height,
                 auto_advance: initial_auto_advance,
@@ -1111,6 +1130,119 @@ impl PicCraftApp {
             .recalculate_remaining(&self.photos, self.selected_folder_key.as_deref());
     }
 
+    /// Takes photos out of the in-memory library (after exclusion or moving to the Trash) and
+    /// refreshes everything that depends on the photo list.
+    fn remove_photos_from_library(&mut self, keys: &HashSet<String>) {
+        if keys.is_empty() {
+            return;
+        }
+        let viewing_removed = self
+            .selected_photo_key
+            .as_deref()
+            .map(|k| keys.contains(k))
+            .unwrap_or(false);
+        self.photos.retain(|p| !keys.contains(&p.key));
+        self.selected_photo_keys.retain(|k| !keys.contains(k));
+        if viewing_removed {
+            self.selected_photo_key = None;
+            self.view_mode = ViewMode::Library;
+        }
+        self.drop_stale_filtered_indices();
+        self.refresh_photo_canon_cache();
+        self.photos_generation = self.photos_generation.wrapping_add(1);
+        self.rebuild_tree_structures();
+        self.refresh_tag_summaries_if_needed(true);
+        self.ensure_filtered_cache();
+        self.image_cache
+            .recalculate_remaining(&self.photos, self.selected_folder_key.as_deref());
+    }
+
+    /// "Exclude from PicCraft": adds each photo to its watched folder's exclusion list so scans and
+    /// the file watcher ignore it. The file itself is never touched.
+    fn exclude_photos_from_library(&mut self, keys: &[String]) {
+        let mut excluded: HashSet<String> = HashSet::new();
+        let mut first_error: Option<String> = None;
+        for key in keys {
+            let Some(&idx) = self.photo_index_by_key.get(key) else {
+                continue;
+            };
+            let PhotoSource::Disk(path) = &self.photos[idx].source else {
+                continue;
+            };
+            match crate::model::exclude_folder_from_watch_list(
+                &mut self.config.watched_folders,
+                &path.to_string_lossy(),
+            ) {
+                Ok(_) => {
+                    excluded.insert(key.clone());
+                }
+                Err(e) => first_error = first_error.or(Some(e)),
+            }
+        }
+        if excluded.is_empty() {
+            self.status_message = first_error
+                .unwrap_or_else(|| "Nothing was excluded.".to_string())
+                .replace("This folder is", "This photo is");
+            return;
+        }
+        self.save_config_if_normal();
+        self.watch_service
+            .sync_watched_folders(&self.config.watched_folders);
+        let count = excluded.len();
+        self.remove_photos_from_library(&excluded);
+        self.status_message = format!(
+            "Excluded {} photo{} from PicCraft. The file{} stay on disk; undo in Folder Manager.",
+            count,
+            if count == 1 { "" } else { "s" },
+            if count == 1 { " stays" } else { "s" }
+        )
+        .replace("The files stay", "The files stay")
+        .replace("The file stays stay", "The file stays");
+    }
+
+    /// Moves the confirmed photos to the system Trash / Recycle Bin and removes them from the library.
+    fn trash_photos(&mut self, keys: &[String]) {
+        let items: Vec<PhotoItem> = keys
+            .iter()
+            .filter_map(|k| self.photo_index_by_key.get(k).copied())
+            .filter_map(|i| self.photos.get(i).cloned())
+            .collect();
+        let refs: Vec<&PhotoItem> = items.iter().collect();
+        self.image_cache.invalidate_photos(&refs);
+        let mut done: HashSet<String> = HashSet::new();
+        let mut failed = 0usize;
+        let mut first_error = String::new();
+        for photo in &items {
+            let PhotoSource::Disk(path) = &photo.source else {
+                continue;
+            };
+            match platform::move_file_to_trash(path) {
+                Ok(()) => {
+                    done.insert(photo.key.clone());
+                }
+                Err(e) => {
+                    failed += 1;
+                    if first_error.is_empty() {
+                        first_error = format!("{}: {}", photo.filename, e);
+                    }
+                }
+            }
+        }
+        let moved = done.len();
+        self.remove_photos_from_library(&done);
+        let bin = platform::trash_name();
+        self.status_message = if failed == 0 {
+            format!(
+                "Moved {} photo{} to the {}.",
+                moved,
+                if moved == 1 { "" } else { "s" },
+                bin
+            )
+        } else {
+            format!("Moved {} to the {}; {} failed ({}).", moved, bin, failed, first_error)
+        };
+    }
+
     fn undo_last_photo_move(&mut self) {
         let Some(prev_moves) = self.last_completed_move.take() else {
             self.status_message = "No recent photo move to undo.".to_string();
@@ -1414,7 +1546,47 @@ impl PicCraftApp {
         });
     }
 
+    /// Starts a manual update check on a background thread (never runs on its own).
+    fn start_update_check(&mut self, ctx: &egui::Context) {
+        self.update_check_silent = false;
+        self.show_update_window = true;
+        self.spawn_update_check(ctx);
+    }
+
+    fn spawn_update_check(&mut self, ctx: &egui::Context) {
+        if matches!(self.update_status, Some(updates::UpdateStatus::Checking)) {
+            return;
+        }
+        self.update_status = Some(updates::UpdateStatus::Checking);
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some(rx);
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let result = updates::check_for_updates(env!("CARGO_PKG_VERSION"));
+            let _ = tx.send(result);
+            repaint.request_repaint();
+        });
+    }
+
     fn poll_cache_maintenance_workers(&mut self, ctx: &egui::Context) {
+        // One quiet update check per launch (never in screenshot mode); the Help menu can turn it off.
+        if !self.startup_update_check_done && self.screenshot.is_none() && !self.startup_pending_init {
+            self.startup_update_check_done = true;
+            if self.config.check_updates_on_startup {
+                self.update_check_silent = true;
+                self.spawn_update_check(ctx);
+            }
+        }
+        if let Some(rx) = &self.update_rx {
+            if let Ok(result) = rx.try_recv() {
+                // A quiet launch check only surfaces a result when a newer version exists.
+                let keep = !self.update_check_silent
+                    || matches!(result, updates::UpdateStatus::Available(_));
+                self.update_status = if keep { Some(result) } else { None };
+                self.update_rx = None;
+                ctx.request_repaint();
+            }
+        }
         if let Some(rx) = &self.prune_report_rx {
             if let Ok(report) = rx.try_recv() {
                 if let Some(CacheMaintModal::Prune(slot)) = self.cache_maint_modal.as_mut() {
@@ -2507,6 +2679,24 @@ impl PicCraftApp {
         }
     }
 
+    /// Rotates the photo shown in the viewer by `steps` quarter turns clockwise and saves the result
+    /// in the folder's `.piccraft.json` (the original file and the cached thumbnail are not changed).
+    fn rotate_current_photo(&mut self, steps: u8) {
+        let Some(photo) = self
+            .selected_photo_key
+            .as_deref()
+            .and_then(|k| self.photos.iter().find(|p| p.key == k))
+            .cloned()
+        else {
+            return;
+        };
+        let new_steps = (self.tag_store.rotation_for_photo(&photo) + steps) % 4;
+        if self.tag_store.set_rotation(&photo, new_steps) {
+            self.image_cache.set_user_rotation(&photo.key, new_steps);
+            self.status_message = format!("{}: rotated (saved)", photo.filename);
+        }
+    }
+
     fn mark_current_photo(&mut self, rating: Option<u8>, flag: Option<PhotoFlag>) {
         let Some(cur_idx) = self
             .selected_photo_key
@@ -2859,6 +3049,11 @@ impl eframe::App for PicCraftApp {
 
             // 1. Poll background thumbnail/preview pipeline and ingest any newly discovered
             //    read-only embedded XMP/IPTC/EXIF keywords live into the sidebar & search index!
+            if self.rotation_sync_gen != self.tag_store.generation {
+                self.rotation_sync_gen = self.tag_store.generation;
+                let map: HashMap<String, u8> = self.tag_store.saved_rotations().into_iter().collect();
+                self.image_cache.set_user_rotations(map);
+            }
             let polled = self.image_cache.poll(ctx);
             let (drain_ms, g_ms, u_cnt, up_pixels, up_backlog) =
                 self.image_cache.last_poll_timings();
@@ -3199,6 +3394,25 @@ impl eframe::App for PicCraftApp {
                             ui.close_menu();
                             self.folder_manager.open = true;
                         }
+                        {
+                            let (total, large) = self.image_cache.unreadable_counts();
+                            let shown = if self.config.ignore_large_images { total - large } else { total };
+                            let label = if shown > 0 {
+                                format!("Failed Files ({})...", shown)
+                            } else {
+                                "Failed Files...".to_string()
+                            };
+                            if ui
+                                .button(label)
+                                .on_hover_text("Photos PicCraft could not read or was not able to decode safely")
+                                .clicked()
+                            {
+                                ui.close_menu();
+                                self.cache_maint_modal = Some(CacheMaintModal::Unreadable(Some(
+                                    self.image_cache.unreadable_files(),
+                                )));
+                            }
+                        }
                         ui.separator();
                         ui.menu_button("Viewer Preview Resolution", |ui| {
                             for &edge in PREVIEW_EDGE_PRESETS {
@@ -3382,6 +3596,18 @@ impl eframe::App for PicCraftApp {
                     });
 
                     ui.menu_button("Help", |ui| {
+                        if ui.button("Check for Updates...").clicked() {
+                            ui.close_menu();
+                            self.start_update_check(ctx);
+                        }
+                        if ui
+                            .checkbox(&mut self.config.check_updates_on_startup, "Check for updates when PicCraft starts")
+                            .on_hover_text("Asks GitHub once at launch whether a newer release exists. Sends nothing about you or your photos.")
+                            .changed()
+                        {
+                            self.save_config_if_normal();
+                        }
+                        ui.separator();
                         if ui.button("About PicCraft").clicked() {
                             self.show_about = true;
                             ui.close_menu();
@@ -3389,6 +3615,11 @@ impl eframe::App for PicCraftApp {
                     });
 
                     // Support link, always visible at the right end of the menu bar.
+                    let update_tag = match &self.update_status {
+                        Some(updates::UpdateStatus::Available(info)) => Some(info.tag.clone()),
+                        _ => None,
+                    };
+                    let mut open_update_window = false;
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if buy_me_a_coffee_button(ui, 20.0)
                             .on_hover_text("Support PicCraft's development")
@@ -3396,7 +3627,24 @@ impl eframe::App for PicCraftApp {
                         {
                             ctx.open_url(egui::OpenUrl::new_tab("https://buymeacoffee.com/pbeens"));
                         }
+                        if let Some(tag) = &update_tag {
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new("Update available").color(Color32::WHITE).strong(),
+                                    )
+                                    .fill(Color32::from_rgb(0x2E, 0x8B, 0x57)),
+                                )
+                                .on_hover_text(format!("PicCraft {} is available. Click for instructions.", tag))
+                                .clicked()
+                            {
+                                open_update_window = true;
+                            }
+                        }
                     });
+                    if open_update_window {
+                        self.show_update_window = true;
+                    }
                 });
             });
 
@@ -3783,6 +4031,8 @@ impl eframe::App for PicCraftApp {
                                 opts_changed |=
                                     ui.checkbox(&mut o.people, "People / person tags").changed();
                                 opts_changed |=
+                                    ui.checkbox(&mut o.captions, "Captions").changed();
+                                opts_changed |=
                                     ui.checkbox(&mut o.file_type, "File type / extension").changed();
                                 opts_changed |=
                                     ui.checkbox(&mut o.date_metadata, "Date metadata (Taken / Modified)").changed();
@@ -4008,7 +4258,10 @@ impl eframe::App for PicCraftApp {
                 };
                 let mut open_cache_maint = false;
                 let mut open_failed_files = false;
-                let failed_file_count = self.image_cache.unreadable_count();
+                let failed_file_count = {
+                    let (total, large) = self.image_cache.unreadable_counts();
+                    if self.config.ignore_large_images { total - large } else { total }
+                };
                 let mut toggle_pause_target: Option<bool> = None;
                 let mut dismiss_banner = false;
                 let is_manually_paused = prep_prog.is_manually_paused;
@@ -5057,6 +5310,14 @@ impl eframe::App for PicCraftApp {
                 LibraryAction::MarkPhotos { keys, rating, flag } => {
                     self.mark_photos(&keys, rating, flag);
                 }
+                LibraryAction::ExcludePhotos(keys) => {
+                    self.exclude_photos_from_library(&keys);
+                }
+                LibraryAction::TrashPhotos(keys) => {
+                    if !keys.is_empty() {
+                        self.pending_trash = Some(keys);
+                    }
+                }
             }
         }
 
@@ -5109,6 +5370,9 @@ impl eframe::App for PicCraftApp {
                 }
                 ViewerAction::SetFlag(flag) => {
                     self.mark_current_photo(None, Some(flag));
+                }
+                ViewerAction::RotateBy(steps) => {
+                    self.rotate_current_photo(steps);
                 }
                 ViewerAction::AutoAdvanceChanged(on) => {
                     self.config.viewer_auto_advance = on;
@@ -5697,9 +5961,20 @@ impl eframe::App for PicCraftApp {
                     }
                 }
                 CacheMaintModal::Unreadable(records_opt) => {
+                    // Keep the list live: a retry (or normal background work) can add or clear records
+                    // while this window is open, so refresh it whenever the stored count changes.
+                    let records_opt = if records_opt.as_ref().map(|r| r.len())
+                        != Some(self.image_cache.unreadable_counts().0)
+                    {
+                        Some(self.image_cache.unreadable_files())
+                    } else {
+                        records_opt
+                    };
                     let mut open = true;
                     let mut close_clicked = false;
                     let mut retry_all = false;
+                    let mut retry_one: Option<PathBuf> = None;
+                    let mut ignore_large = self.config.ignore_large_images;
                     egui::Window::new("Failed or Unreadable Files")
                         .open(&mut open)
                         .collapsible(false)
@@ -5719,15 +5994,38 @@ impl eframe::App for PicCraftApp {
                                 "Try opening a file in your system image viewer, then save/export a new JPEG copy. Replace the original only if appropriate, or delete it only after confirming it is unusable. PicCraft will retry automatically when the file size or modification date changes."
                             };
                             ui.label(egui::RichText::new(recovery_guidance).size(11.0).color(palette::TEXT_MUTED));
+                            if self.is_scanning {
+                                ui.label(
+                                    egui::RichText::new("Scanning and retrying files... this list updates as results come in.")
+                                        .size(11.0)
+                                        .color(palette::TEXT_MUTED),
+                                );
+                            }
                             ui.add_space(6.0);
-                            let records = records_opt.as_deref().unwrap_or(&[]);
+                            let all_records = records_opt.as_deref().unwrap_or(&[]);
+                            let large_count = all_records.iter().filter(|r| r.is_too_large()).count();
+                            ui.checkbox(
+                                &mut ignore_large,
+                                format!("Ignore images that are too large to process ({})", large_count),
+                            )
+                            .on_hover_text(
+                                "Very large images (for example big TIFF scans) go over PicCraft's safe limits of about 120 megapixels or 512 MB of memory. They are skipped either way; this only hides them from this list and the count. Your files are not changed.",
+                            );
+                            let shown: Vec<&crate::disk_cache::UnreadableFileRecord> = all_records
+                                .iter()
+                                .filter(|r| !(ignore_large && r.is_too_large()))
+                                .collect();
+                            let records = shown.as_slice();
                             if records.is_empty() {
                                 ui.label("No persistent failed or unreadable files are recorded.");
                             } else {
                                 ui.label(format!("{} file{}", records.len(), if records.len() == 1 { "" } else { "s" }));
                                 egui::ScrollArea::vertical().max_height(330.0).show(ui, |ui| {
-                                    for record in records {
+                                    for record in records.iter().copied() {
                                         ui.horizontal(|ui| {
+                                            if ui.small_button("Retry").on_hover_text("Try this file again on the next scan").clicked() {
+                                                retry_one = Some(PathBuf::from(&record.path));
+                                            }
                                             if ui
                                                 .link(&record.path)
                                                 .on_hover_text("Open folder and select this file")
@@ -5773,13 +6071,31 @@ impl eframe::App for PicCraftApp {
                                 }
                             });
                         });
+                    if ignore_large != self.config.ignore_large_images {
+                        self.config.ignore_large_images = ignore_large;
+                        self.save_config_if_normal();
+                    }
                     if retry_all {
                         self.image_cache.clear_unreadable_files();
                         self.start_background_scan();
                         self.status_message = "Retrying previously failed files.".into();
                     }
-                    if open && !close_clicked && !retry_all {
+                    let mut records_opt = records_opt;
+                    if let Some(path) = retry_one {
+                        self.image_cache.clear_unreadable_file(&path);
+                        self.start_background_scan();
+                        self.status_message = format!("Retrying {}", path.display());
+                        records_opt = Some(self.image_cache.unreadable_files());
+                    }
+                    if retry_all {
+                        // Stay on the Failed Files window so the retry results show up in it.
+                        records_opt = Some(self.image_cache.unreadable_files());
+                    }
+                    if open && !close_clicked {
                         keep_modal = Some(CacheMaintModal::Unreadable(records_opt));
+                        if self.is_scanning || self.image_cache.progress().in_flight > 0 {
+                            ctx.request_repaint_after(Duration::from_millis(500));
+                        }
                     }
                 }
                 CacheMaintModal::Verify(rep_opt) => {
@@ -6366,6 +6682,142 @@ impl eframe::App for PicCraftApp {
             } else {
                 dlg.cancel.store(true, Ordering::Relaxed);
             }
+        }
+
+        // 9y. Confirm "Move to Trash"
+        if let Some(keys) = self.pending_trash.clone() {
+            let names: Vec<String> = keys
+                .iter()
+                .filter_map(|k| self.photo_index_by_key.get(k).copied())
+                .filter_map(|i| self.photos.get(i))
+                .map(|p| p.filename.clone())
+                .collect();
+            let bin = platform::trash_name();
+            let mut decision: Option<bool> = None;
+            egui::Window::new(format!("Move to {}?", bin))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ctx, |ui| {
+                    ui.set_min_width(360.0);
+                    ui.label(format!(
+                        "Move {} photo{} from your drive to the {}?",
+                        names.len(),
+                        if names.len() == 1 { "" } else { "s" },
+                        bin
+                    ));
+                    ui.add_space(4.0);
+                    for name in names.iter().take(6) {
+                        ui.label(egui::RichText::new(name).size(12.0).color(palette::TEXT_MUTED));
+                    }
+                    if names.len() > 6 {
+                        ui.label(
+                            egui::RichText::new(format!("...and {} more", names.len() - 6))
+                                .size(12.0)
+                                .color(palette::TEXT_MUTED),
+                        );
+                    }
+                    ui.add_space(4.0);
+                    ui.label(format!(
+                        "This is not a permanent delete. You can restore the files from the {} later.",
+                        bin
+                    ));
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add(egui::Button::new(
+                                egui::RichText::new(format!("Move to {}", bin)).color(Color32::WHITE),
+                            ).fill(Color32::from_rgb(0xB8, 0x3D, 0x35)))
+                            .clicked()
+                        {
+                            decision = Some(true);
+                        }
+                        if ui.button("Cancel").clicked() {
+                            decision = Some(false);
+                        }
+                    });
+                });
+            match decision {
+                Some(true) => {
+                    self.pending_trash = None;
+                    self.trash_photos(&keys);
+                }
+                Some(false) => self.pending_trash = None,
+                None => {}
+            }
+        }
+
+        // 9z. Check for Updates window
+        if self.show_update_window {
+            let mut open = true;
+            let mut recheck = false;
+            let mut open_url: Option<String> = None;
+            egui::Window::new("Check for Updates")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ctx, |ui| {
+                    ui.set_min_width(340.0);
+                    ui.label(format!("You are running PicCraft {}.", env!("CARGO_PKG_VERSION")));
+                    ui.add_space(6.0);
+                    match &self.update_status {
+                        Some(updates::UpdateStatus::Checking) | None => {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label("Checking GitHub for the newest release...");
+                            });
+                        }
+                        Some(updates::UpdateStatus::UpToDate { latest_tag }) => {
+                            ui.label(format!("You're up to date. The newest release is {}.", latest_tag));
+                        }
+                        Some(updates::UpdateStatus::Available(info)) => {
+                            ui.label(
+                                egui::RichText::new(format!("A newer version is available: {}", info.tag))
+                                    .strong(),
+                            );
+                            ui.add_space(4.0);
+                            let steps = if cfg!(target_os = "windows") {
+                                "1. Click the button below to open the download page.\n2. Download the Windows setup file (.exe) and close PicCraft.\n3. Run the new setup file. It replaces the old version and keeps your tags, ratings and settings."
+                            } else if cfg!(target_os = "macos") {
+                                "1. Click the button below to open the download page.\n2. Download the Mac disk image (.dmg) and close PicCraft.\n3. Open it and drag PicCraft into Applications, replacing the old copy. Your tags, ratings and settings are kept."
+                            } else {
+                                "1. Click the button below to open the download page.\n2. Download the new version, close PicCraft, and replace the old copy. Your tags, ratings and settings are kept."
+                            };
+                            ui.label(egui::RichText::new(steps).size(12.0));
+                            ui.add_space(4.0);
+                            if ui.button("Open the download page").clicked() {
+                                open_url = Some(info.url.clone());
+                            }
+                            ui.label(
+                                egui::RichText::new("PicCraft never downloads or installs anything by itself.")
+                                    .size(11.0)
+                                    .color(palette::TEXT_MUTED),
+                            );
+                        }
+                        Some(updates::UpdateStatus::Failed(msg)) => {
+                            ui.colored_label(Color32::from_rgb(0xB8, 0x3D, 0x35), msg);
+                            if ui.button("Try again").clicked() {
+                                recheck = true;
+                            }
+                        }
+                    }
+                    ui.add_space(8.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "Only runs when you ask. It asks GitHub for the public release list and sends nothing about you or your photos.",
+                        )
+                        .size(11.0)
+                        .color(palette::TEXT_MUTED),
+                    );
+                });
+            if let Some(url) = open_url {
+                ctx.open_url(egui::OpenUrl::new_tab(url));
+            }
+            if recheck {
+                self.start_update_check(ctx);
+            }
+            self.show_update_window = open;
         }
 
         // 10. About Dialog
@@ -7004,6 +7456,18 @@ fn photo_matches_search_and_tag(
             && photo_matches_date_metadata(p, raw_query, date_taken_map)
         {
             return true;
+        }
+        if search_options.captions {
+            let cap = tag_store.caption_for_photo(p).to_lowercase();
+            if !cap.is_empty()
+                && if search_options.exact_match {
+                    cap == raw_query
+                } else {
+                    cap.contains(raw_query)
+                }
+            {
+                return true;
+            }
         }
         if search_options.tags_keywords
             && tag_store.photo_matches_ordinary_tag(p, raw_query, search_options.exact_match)
