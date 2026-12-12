@@ -11,6 +11,7 @@ pub enum FolderManagerAction {
     /// (watched root index, index within that root's exclusions)
     RestoreExcluded(usize, usize),
     ToggleSampleGallery(bool),
+    SetScanInsideApps(bool),
     RescanNow,
 }
 
@@ -43,6 +44,7 @@ impl FolderManagerDialog {
         ctx: &Context,
         watched_folders: &[WatchedFolder],
         show_sample_gallery: bool,
+        scan_inside_apps: bool,
     ) -> Vec<FolderManagerAction> {
         let mut actions = Vec::new();
         if !self.open {
@@ -447,11 +449,28 @@ impl FolderManagerDialog {
                     actions.push(FolderManagerAction::ToggleSampleGallery(sample_flag));
                 }
 
+                let mut apps_flag = scan_inside_apps;
+                if ui
+                    .checkbox(
+                        &mut apps_flag,
+                        "Scan inside application bundles (.app folders)",
+                    )
+                    .on_hover_text("Off by default. Apps contain thousands of their own icons and images, which are not your photos.")
+                    .changed()
+                {
+                    actions.push(FolderManagerAction::SetScanInsideApps(apps_flag));
+                }
+
                 ui.add_space(4.0);
                 ui.label(
                     egui::RichText::new(format!(
-                        "Automatically skipped system folders: {}",
-                        EXCLUDED_DIR_NAMES[..5].join(", ")
+                        "Automatically skipped folders: {}",
+                        EXCLUDED_DIR_NAMES
+                            .iter()
+                            .filter(|n| !n.starts_with('$') && **n != "system volume information")
+                            .copied()
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     ))
                     .size(11.0)
                     .color(palette::TEXT_MUTED),

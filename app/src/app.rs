@@ -12,7 +12,7 @@ use crate::model::{
     build_flat_folders_with_extra, build_folder_tree_with_extra_folders, canonical_folder_key,
     canonical_key_is_within, common_ancestor_key, expand_ancestors_of_folder,
     folder_key_is_within, folder_keys_equal, format_bytes, merge_watched_folders,
-    normalize_folder_key, reconcile_tree_state, AppConfig, FlatFolderEntry, FolderNode, PhotoItem,
+    sort_folder_views, FolderSort, normalize_folder_key, reconcile_tree_state, AppConfig, FlatFolderEntry, FolderNode, PhotoItem,
     PhotoSource, SearchFolderVisibility, SearchOptions, SortField, TreeViewMode, ViewMode,
     WatchMode,
 };
@@ -170,6 +170,7 @@ enum CacheMaintModal {
     Orphans(Option<CacheStatistics>),
     Unreadable(Option<Vec<UnreadableFileRecord>>),
     RebuildConfirm,
+    Prune(Option<cache_maintenance::PruneReport>),
 }
 
 /// Off-UI-thread post-scan / post-cache-init hydration payload so applying 91k+ photo indexes,
@@ -260,6 +261,10 @@ pub struct PicCraftApp {
     last_completed_move: Option<Vec<CompletedPhotoMove>>,
     cache_maint_modal: Option<CacheMaintModal>,
     cache_stats_rx: Option<Receiver<CacheStatistics>>,
+    prune_report_rx: Option<Receiver<cache_maintenance::PruneReport>>,
+    prune_result_rx: Option<Receiver<String>>,
+    /// Previews older than this many days are offered for pruning.
+    prune_preview_days: u32,
     cache_verify_rx: Option<Receiver<CacheVerifyReport>>,
     cache_backup_dialog: Option<CacheBackupDialog>,
     show_about: bool,
@@ -278,6 +283,8 @@ pub struct PicCraftApp {
     /// Cooperative cancellation flag shared with background scanner and hydration threads so
     /// closing the app during library preparation aborts cleanly without hanging or corrupting state.
     shutdown_cancel: Arc<AtomicBool>,
+    /// Cancels the scan in flight when a newer scan replaces it.
+    scan_cancel: Option<Arc<AtomicBool>>,
     /// True once Frame 0 (main window + basic UI) has finished painting and been presented.
     startup_first_frame_rendered: bool,
     /// True in normal mode until deferred async cache init + initial folder scan are kicked off
@@ -293,6 +300,16 @@ pub struct PicCraftApp {
     hydration_force_reload: bool,
     had_active_prep: bool,
     prep_banner_dismissed: bool,
+    /// Last banner description logged by `PICCRAFT_TRACE` diagnostics.
+    trace_last_banner: String,
+    /// When the green "preparation complete" banner first appeared; it hides itself after a while.
+    prep_completed_since: Option<Instant>,
+    /// True while the running scan was started by the file watcher (not by the user or startup).
+    scan_major: bool,
+    /// Set by actions (adding a folder, first launch) whose next scan should show the banner.
+    next_scan_major: bool,
+    /// True once the first post-launch hydration finished; later hydrations are quiet background work.
+    startup_hydration_done: bool,
     prep_mode_cancelled: bool,
     /// Once the optional blocking preparation screen has completed its initial run, later
     /// rescans (including sidecar writes caused by tagging) must not lock browsing again.
@@ -340,6 +357,7 @@ impl PicCraftApp {
         if screenshot.is_some() {
             config.right_panel_open = open_tags_demo;
         }
+        crate::scanner::set_scan_inside_app_bundles(config.scan_inside_app_bundles);
 
         // Never block startup walking tens of thousands of files on the main UI thread:
         // when watched folders exist in normal mode, open the window immediately and stream
@@ -369,14 +387,21 @@ impl PicCraftApp {
             TreeViewMode::TreeView
         };
         let simplified = tree_mode == TreeViewMode::SimplifiedTreeView;
-        let tree_roots = build_folder_tree_with_extra_folders(
+        let mut tree_roots = build_folder_tree_with_extra_folders(
             &config.watched_folders,
             &photos,
             &[],
             simplified,
             config.show_sample_gallery,
         );
-        let flat_folders = build_flat_folders_with_extra(&config.watched_folders, &photos, &[]);
+        let mut flat_folders = build_flat_folders_with_extra(&config.watched_folders, &photos, &[]);
+        sort_folder_views(
+            &mut tree_roots,
+            &mut flat_folders,
+            &photos,
+            config.folder_sort,
+            config.folder_sort_reverse,
+        );
 
         let mut expanded_keys = HashSet::new();
         let mut known_tree_keys = HashSet::new();
@@ -580,6 +605,9 @@ impl PicCraftApp {
             last_completed_move: None,
             cache_maint_modal: None,
             cache_stats_rx: None,
+            prune_report_rx: None,
+            prune_result_rx: None,
+            prune_preview_days: 30,
             cache_verify_rx: None,
             cache_backup_dialog: None,
             show_about: false,
@@ -599,6 +627,7 @@ impl PicCraftApp {
             scan_rx: None,
             is_scanning: false,
             shutdown_cancel: Arc::new(AtomicBool::new(false)),
+            scan_cancel: None,
             startup_first_frame_rendered: !normal_mode,
             startup_pending_init: normal_mode,
             startup_pending_prio_folder: if defer_initial_scan {
@@ -615,6 +644,11 @@ impl PicCraftApp {
             hydration_force_reload: false,
             had_active_prep: defer_initial_scan,
             prep_banner_dismissed: false,
+            trace_last_banner: String::new(),
+            prep_completed_since: None,
+            scan_major: false,
+            next_scan_major: false,
+            startup_hydration_done: false,
             prep_mode_cancelled: false,
             prep_mode_completed: false,
             prep_error: None,
@@ -648,6 +682,13 @@ impl PicCraftApp {
             &self.photos,
             &self.extra_empty_folders,
         );
+        sort_folder_views(
+            &mut self.tree_roots,
+            &mut self.flat_folders,
+            &self.photos,
+            self.config.folder_sort,
+            self.config.folder_sort_reverse,
+        );
         if self.restoring_initial_expanded {
             collect_tree_canon_keys(&self.tree_roots, &mut self.known_tree_keys);
         }
@@ -667,11 +708,21 @@ impl PicCraftApp {
         );
     }
 
+    #[track_caller]
     fn start_background_scan(&mut self) {
         self.start_background_scan_prioritizing(&[]);
     }
 
+    #[track_caller]
     fn start_background_scan_prioritizing(&mut self, priority_paths: &[PathBuf]) {
+        crate::scanner::trace(|| {
+            format!(
+                "scan START (called from app.rs:{}, {} photos already listed, scanning={})",
+                std::panic::Location::caller().line(),
+                self.photos.len(),
+                self.is_scanning
+            )
+        });
         let mut watched = Vec::with_capacity(self.config.watched_folders.len());
         if priority_paths.is_empty() {
             watched.extend(self.config.watched_folders.iter().cloned());
@@ -701,9 +752,18 @@ impl PicCraftApp {
         }
         let include_samples = self.config.show_sample_gallery;
         let repaint_ctx = self.repaint_ctx.clone();
-        let cancel = Arc::clone(&self.shutdown_cancel);
+        // A newer scan supersedes any scan still running: stop the old one so scans never pile up.
+        if let Some(old) = self.scan_cancel.take() {
+            old.store(true, Ordering::Release);
+        }
+        let cancel = Arc::new(AtomicBool::new(self.shutdown_cancel.load(Ordering::Acquire)));
+        self.scan_cancel = Some(Arc::clone(&cancel));
+
         let (tx, rx) = mpsc::channel();
         self.scan_rx = Some(rx);
+        // Only the first scan after launch (or an explicit request such as adding a folder) is a
+        // "major" job that shows the Library Preparation banner again after it was dismissed.
+        self.scan_major = std::mem::take(&mut self.next_scan_major) || self.photos.is_empty();
         self.is_scanning = true;
         self.scan_batch_applied_once = false;
         self.scan_batch_dirty = false;
@@ -802,6 +862,7 @@ impl PicCraftApp {
                     self.needs_hydration = true;
                     return false;
                 }
+                self.startup_hydration_done = true;
                 self.image_cache.apply_hydrated_photo_index(
                     bundle.indexed_photos,
                     bundle.skipped_samples,
@@ -1196,6 +1257,63 @@ impl PicCraftApp {
         }
     }
 
+    /// Opens Cache Maintenance → Prune: works out which cached thumbnails and previews belong to
+    /// photos that are no longer in the library (off the UI thread).
+    fn open_cache_prune_dialog(&mut self) {
+        if self.is_scanning || self.photos.is_empty() {
+            self.status_message =
+                "Wait for scanning to finish before pruning the cache, so photos still being found are not mistaken for deleted ones."
+                    .to_string();
+            return;
+        }
+        self.image_cache.flush_index_now();
+        let Some(cache_dir) = self.image_cache.cache_dir() else {
+            return;
+        };
+        let index_snap = self.image_cache.index_snapshot();
+        let library_paths: HashSet<String> = self
+            .photos
+            .iter()
+            .filter(|p| matches!(p.source, PhotoSource::Disk(_)))
+            .map(|p| p.key.clone())
+            .collect();
+        let unreachable_roots: Vec<String> = self
+            .config
+            .watched_folders
+            .iter()
+            .filter(|wf| !wf.path.exists())
+            .map(|wf| normalize_folder_key(&wf.path))
+            .collect();
+        let (tx, rx) = mpsc::channel();
+        self.prune_report_rx = Some(rx);
+        self.cache_maint_modal = Some(CacheMaintModal::Prune(None));
+        let repaint_ctx = self.repaint_ctx.clone();
+        thread::spawn(move || {
+            let report = cache_maintenance::build_prune_report(
+                &cache_dir,
+                &index_snap,
+                &library_paths,
+                &unreachable_roots,
+            );
+            let _ = tx.send(report);
+            repaint_ctx.request_repaint();
+        });
+    }
+
+    /// Deletes the given cached files off the UI thread and reports the result in the status bar.
+    fn run_cache_prune(&mut self, items: Vec<(String, String)>, what: &'static str) {
+        let disk_cache = self.image_cache.disk_cache_handle();
+        let (tx, rx) = mpsc::channel();
+        self.prune_result_rx = Some(rx);
+        self.status_message = format!("Removing {} cached files…", items.len());
+        let repaint_ctx = self.repaint_ctx.clone();
+        thread::spawn(move || {
+            let (n, bytes) = disk_cache.remove_cache_entries(&items);
+            let _ = tx.send(format!("Removed {} {} ({} freed).", n, what, format_bytes(bytes)));
+            repaint_ctx.request_repaint();
+        });
+    }
+
     fn start_cache_stats_scan(&mut self, for_orphans: bool) {
         self.image_cache.flush_index_now();
         let cache_dir = self.image_cache.cache_dir();
@@ -1297,6 +1415,22 @@ impl PicCraftApp {
     }
 
     fn poll_cache_maintenance_workers(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.prune_report_rx {
+            if let Ok(report) = rx.try_recv() {
+                if let Some(CacheMaintModal::Prune(slot)) = self.cache_maint_modal.as_mut() {
+                    *slot = Some(report);
+                }
+                self.prune_report_rx = None;
+                ctx.request_repaint();
+            }
+        }
+        if let Some(rx) = &self.prune_result_rx {
+            if let Ok(msg) = rx.try_recv() {
+                self.status_message = msg;
+                self.prune_result_rx = None;
+                ctx.request_repaint();
+            }
+        }
         if let Some(rx) = &self.cache_stats_rx {
             if let Ok(stats) = rx.try_recv() {
                 match self.cache_maint_modal.as_mut() {
@@ -1339,6 +1473,10 @@ impl PicCraftApp {
                             format_bytes(res.archive_bytes),
                             res.destination.display()
                         );
+                        // Show the finished backup in Finder / File Explorer with the file selected.
+                        if let Err(err) = platform::reveal_file_in_file_manager(&res.destination) {
+                            self.status_message.push_str(&format!(" Could not open its folder: {}", err));
+                        }
                     }
                     dlg.last_result = Some(res);
                     ctx.request_repaint();
@@ -1543,6 +1681,7 @@ impl PicCraftApp {
         };
         self.update_selected_folder(target_sel);
         self.rebuild_tree_structures();
+        self.next_scan_major = true;
         self.start_background_scan_prioritizing(&priority_paths);
     }
 
@@ -2620,6 +2759,9 @@ impl eframe::App for PicCraftApp {
         if pass_idx == 0 {
             if ctx.input(|i| i.viewport().close_requested()) {
                 self.shutdown_cancel.store(true, Ordering::Release);
+                if let Some(c) = &self.scan_cancel {
+                    c.store(true, Ordering::Release);
+                }
                 self.image_cache.disk_cache_handle().cancel_init();
             }
 
@@ -2638,6 +2780,7 @@ impl eframe::App for PicCraftApp {
                         .into_iter()
                         .collect();
                     self.diagnostics.mark_scan_started();
+                    self.next_scan_major = true;
                     self.start_background_scan_prioritizing(&prio);
                 } else if !self.photos.is_empty() {
                     self.needs_hydration = true;
@@ -2792,6 +2935,7 @@ impl eframe::App for PicCraftApp {
             }
 
             if let Some(new_photos) = finished_photos {
+                crate::scanner::trace(|| format!("scan FINISHED with {} photos", new_photos.len()));
                 self.photos = new_photos;
                 // A finished scan can return far fewer photos than were listed while scanning (for
                 // example after excluding a big folder). Indices cached for the old list would
@@ -2873,6 +3017,7 @@ impl eframe::App for PicCraftApp {
         if let Some(deadline) = self.pending_watch_rescan {
             if Instant::now() >= deadline && !self.is_scanning {
                 self.pending_watch_rescan = None;
+                crate::scanner::trace(|| "watcher-triggered rescan starting".to_string());
                 self.start_background_scan();
             } else {
                 ctx.request_repaint_after(Duration::from_millis(100));
@@ -2981,6 +3126,35 @@ impl eframe::App for PicCraftApp {
                             ui_state_mutated = Some("expand_all_subfolders");
                             ui.close_menu();
                         }
+                        ui.separator();
+                        ui.menu_button("Sort Folders By", |ui| {
+                            let mut changed = false;
+                            for opt in FolderSort::ALL {
+                                if ui
+                                    .radio_value(&mut self.config.folder_sort, opt, opt.label())
+                                    .clicked()
+                                {
+                                    changed = true;
+                                }
+                            }
+                            ui.separator();
+                            if ui
+                                .checkbox(&mut self.config.folder_sort_reverse, "Reverse order")
+                                .changed()
+                            {
+                                changed = true;
+                            }
+                            if changed {
+                                self.save_config_if_normal();
+                                self.rebuild_tree_structures();
+                                self.status_message = format!(
+                                    "Folders sorted by {}{}.",
+                                    self.config.folder_sort.label(),
+                                    if self.config.folder_sort_reverse { " (reversed)" } else { "" }
+                                );
+                                ui.close_menu();
+                            }
+                        });
                         ui.separator();
                         if ui.button("Refresh Thumbnails").clicked() {
                             ui.close_menu();
@@ -3110,6 +3284,16 @@ impl eframe::App for PicCraftApp {
                                 ui.close_menu();
                                 self.start_cache_stats_scan(true);
                             }
+                            if ui
+                                .add_enabled(
+                                    cache_dir_opt.is_some(),
+                                    egui::Button::new("Prune Cache (Old & Missing Photos)..."),
+                                )
+                                .clicked()
+                            {
+                                ui.close_menu();
+                                self.open_cache_prune_dialog();
+                            }
                             ui.separator();
                             if ui
                                 .button(
@@ -3203,6 +3387,16 @@ impl eframe::App for PicCraftApp {
                             ui.close_menu();
                         }
                     });
+
+                    // Support link, always visible at the right end of the menu bar.
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if buy_me_a_coffee_button(ui, 20.0)
+                            .on_hover_text("Support PicCraft's development")
+                            .clicked()
+                        {
+                            ctx.open_url(egui::OpenUrl::new_tab("https://buymeacoffee.com/pbeens"));
+                        }
+                    });
                 });
             });
 
@@ -3213,17 +3407,33 @@ impl eframe::App for PicCraftApp {
             && (!self.config.watched_folders.is_empty() || self.is_scanning)
             && (self.startup_pending_init
                 || !self.startup_cache_init_done
-                || self.hydration_in_flight
-                || self.needs_hydration);
+                || (!self.startup_hydration_done
+                    && (self.hydration_in_flight || self.needs_hydration)));
         let in_startup_grace = self.screenshot.is_none()
             && is_in_startup_grace(self.startup_grace_until, frame_start);
         let prep_active_now = self.is_scanning
             || startup_initializing
             || prep_prog.remaining_total > 0
             || prep_prog.metadata_backfill_active;
+        // Only big jobs (startup, a folder added/removed, a user rescan, a large caching queue)
+        // bring a dismissed banner back; quick background refreshes stay quiet and show a small
+        // activity dot in the status bar instead.
+        let prep_is_major = is_major_prep_activity(
+            self.is_scanning && self.scan_major,
+            startup_initializing,
+            prep_prog.remaining_total,
+            if prep_prog.metadata_backfill_active {
+                prep_prog.metadata_backfill_remaining
+            } else {
+                0
+            },
+        );
+        let quiet_background_work = prep_active_now && !prep_is_major && self.prep_banner_dismissed;
         if prep_active_now {
             self.had_active_prep = true;
-            self.prep_banner_dismissed = false;
+            if prep_is_major {
+                self.prep_banner_dismissed = false;
+            }
         } else if self.config.finish_prep_before_browsing
             && self.had_active_prep
             && !self.prep_mode_cancelled
@@ -3706,6 +3916,58 @@ impl eframe::App for PicCraftApp {
             }
         }
 
+        // 5b. The green "complete" banner quietly hides itself if it is not dismissed.
+        if self.screenshot.is_none() && !self.prep_banner_dismissed && !blocking_prep_mode {
+            let banner_probe = build_prep_banner_info_with_startup(
+                self.is_scanning,
+                startup_initializing,
+                in_startup_grace,
+                &prep_prog,
+                self.had_active_prep,
+                self.prep_error.as_deref(),
+            );
+            if crate::scanner::trace_enabled() {
+                let label = match &banner_probe {
+                    Some(b) => format!("{:?} / {}", b.state, b.operation),
+                    None => "(no banner)".to_string(),
+                };
+                if label != self.trace_last_banner {
+                    crate::scanner::trace(|| {
+                        format!(
+                            "banner -> {} [scanning={} startup_init={} grace={} thumbs_left={} backfill_left={} hydrating={}]",
+                            label,
+                            self.is_scanning,
+                            startup_initializing,
+                            in_startup_grace,
+                            prep_prog.remaining_total,
+                            prep_prog.metadata_backfill_remaining,
+                            self.hydration_in_flight || self.needs_hydration
+                        )
+                    });
+                    self.trace_last_banner = label;
+                }
+            }
+            let completed = matches!(
+                banner_probe.as_ref().map(|b| b.state),
+                Some(PrepBannerState::Completed)
+            );
+            if completed {
+                let since = *self.prep_completed_since.get_or_insert(frame_start);
+                let shown = frame_start.saturating_duration_since(since);
+                if shown >= COMPLETED_BANNER_AUTO_HIDE {
+                    self.prep_banner_dismissed = true;
+                    self.prep_completed_since = None;
+                    ctx.request_repaint();
+                } else {
+                    ctx.request_repaint_after(COMPLETED_BANNER_AUTO_HIDE - shown);
+                }
+            } else {
+                self.prep_completed_since = None;
+            }
+        } else {
+            self.prep_completed_since = None;
+        }
+
         // 5c. Authoritative Top Library Preparation Banner
         //     (shown whenever scanning, thumbnail caching, or metadata backfill is active/paused,
         //     or briefly in Completed/Failed state until dismissed).
@@ -4070,6 +4332,20 @@ impl eframe::App for PicCraftApp {
                     ui.add_space(10.0);
 
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        if quiet_background_work {
+                            // Gently pulsing dot: PicCraft is refreshing the library in the background.
+                            let t = ui.input(|i| i.time) as f32;
+                            let pulse = 0.55 + 0.45 * (t * 4.0).sin().abs();
+                            let (rect, resp) =
+                                ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
+                            ui.painter().circle_filled(
+                                rect.center(),
+                                4.0,
+                                palette::ALIST_SELECTED.gamma_multiply(pulse),
+                            );
+                            resp.on_hover_text("Updating the library in the background");
+                            ctx.request_repaint_after(Duration::from_millis(100));
+                        }
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(&status_text)
@@ -4886,6 +5162,7 @@ impl eframe::App for PicCraftApp {
             ctx,
             &self.config.watched_folders,
             self.config.show_sample_gallery,
+            self.config.scan_inside_app_bundles,
         );
         for act in fm_actions {
             match act {
@@ -4924,6 +5201,12 @@ impl eframe::App for PicCraftApp {
                 }
                 FolderManagerAction::ToggleSampleGallery(show) => {
                     self.config.show_sample_gallery = show;
+                    self.save_config_if_normal();
+                    self.start_background_scan();
+                }
+                FolderManagerAction::SetScanInsideApps(enabled) => {
+                    self.config.scan_inside_app_bundles = enabled;
+                    crate::scanner::set_scan_inside_app_bundles(enabled);
                     self.save_config_if_normal();
                     self.start_background_scan();
                 }
@@ -5768,6 +6051,129 @@ impl eframe::App for PicCraftApp {
                         keep_modal = Some(CacheMaintModal::Orphans(stats_opt));
                     }
                 }
+                CacheMaintModal::Prune(report_opt) => {
+                    let mut open = true;
+                    let mut close_clicked = false;
+                    let mut remove_stale = false;
+                    let mut remove_previews = false;
+                    let mut days = self.prune_preview_days;
+                    egui::Window::new("Prune Cache")
+                        .open(&mut open)
+                        .collapsible(false)
+                        .resizable(false)
+                        .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                        .show(ctx, |ui| {
+                            ui.set_min_width(470.0);
+                            let Some(ref r) = report_opt else {
+                                ui.label("Checking the cache against your library…");
+                                return;
+                            };
+                            ui.label(egui::RichText::new("Photos no longer in the library").strong());
+                            ui.label(
+                                egui::RichText::new(
+                                    "Cached thumbnails and previews for photos that were deleted, moved out of your watched folders, excluded, or skipped (such as inside .app, .venv, or temp folders). They are only cache copies; your photos are not touched.",
+                                )
+                                .size(11.5)
+                                .color(palette::TEXT_MUTED),
+                            );
+                            ui.add_space(4.0);
+                            if r.stale.is_empty() {
+                                ui.label("Nothing to remove. Your cache matches your library.");
+                            } else {
+                                ui.horizontal(|ui| {
+                                    ui.label(format!(
+                                        "{} cached file{} ({})",
+                                        r.stale.len(),
+                                        if r.stale.len() == 1 { "" } else { "s" },
+                                        format_bytes(r.stale_bytes())
+                                    ));
+                                    let btn = egui::Button::new(
+                                        egui::RichText::new("Remove").color(Color32::WHITE),
+                                    )
+                                    .fill(Color32::from_rgb(0xA6, 0x3A, 0x33));
+                                    if ui.add(btn).clicked() {
+                                        remove_stale = true;
+                                    }
+                                });
+                            }
+                            if r.kept_unreachable > 0 {
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{} cached file{} kept because their watched folder (for example an unplugged drive) cannot be reached right now.",
+                                        r.kept_unreachable,
+                                        if r.kept_unreachable == 1 { " was" } else { "s were" }
+                                    ))
+                                    .size(11.5)
+                                    .color(palette::TEXT_MUTED),
+                                );
+                            }
+                            ui.add_space(8.0);
+                            ui.separator();
+                            ui.add_space(4.0);
+                            ui.label(egui::RichText::new("Old viewer previews").strong());
+                            ui.label(
+                                egui::RichText::new(
+                                    "Large previews made when you open a photo. They are recreated automatically the next time you open that photo.",
+                                )
+                                .size(11.5)
+                                .color(palette::TEXT_MUTED),
+                            );
+                            ui.add_space(4.0);
+                            ui.horizontal(|ui| {
+                                ui.label("Older than");
+                                ui.add(
+                                    egui::DragValue::new(&mut days)
+                                        .range(1..=3650)
+                                        .suffix(" days"),
+                                );
+                            });
+                            let old = r.previews_older_than(days as u64);
+                            let old_bytes: u64 = old.iter().map(|c| c.bytes).sum();
+                            ui.horizontal(|ui| {
+                                ui.label(format!(
+                                    "{} preview{} ({}) of {} in the library",
+                                    old.len(),
+                                    if old.len() == 1 { "" } else { "s" },
+                                    format_bytes(old_bytes),
+                                    r.previews.len()
+                                ));
+                                if ui
+                                    .add_enabled(!old.is_empty(), egui::Button::new("Remove"))
+                                    .clicked()
+                                {
+                                    remove_previews = true;
+                                }
+                            });
+                            ui.add_space(8.0);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("Close").clicked() {
+                                    close_clicked = true;
+                                }
+                            });
+                        });
+                    self.prune_preview_days = days;
+                    if remove_stale {
+                        if let Some(ref r) = report_opt {
+                            let items: Vec<(String, String)> = r
+                                .stale
+                                .iter()
+                                .map(|c| (c.key.clone(), c.rel_path.clone()))
+                                .collect();
+                            self.run_cache_prune(items, "cached files for photos no longer in the library");
+                        }
+                    } else if remove_previews {
+                        if let Some(ref r) = report_opt {
+                            let items: Vec<(String, String)> = r
+                                .previews_older_than(days as u64)
+                                .iter()
+                                .map(|c| (c.key.clone(), c.rel_path.clone()))
+                                .collect();
+                            self.run_cache_prune(items, "old previews");
+                        }
+                    } else if open && !close_clicked {
+                        keep_modal = Some(CacheMaintModal::Prune(report_opt));
+                    }
+                }
                 CacheMaintModal::RebuildConfirm => {
                     let mut open = true;
                     let mut close_clicked = false;
@@ -5963,6 +6369,7 @@ impl eframe::App for PicCraftApp {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
+                    ui.set_width(400.0);
                     ui.horizontal(|ui| {
                         if let Some(tex) = &self.app_icon_tex {
                             ui.add(
@@ -5973,23 +6380,54 @@ impl eframe::App for PicCraftApp {
                         }
                         ui.vertical(|ui| {
                             ui.label(
-                                egui::RichText::new("PicCraft v0.1.0")
+                                egui::RichText::new(format!("PicCraft {}", env!("CARGO_PKG_VERSION")))
                                     .size(16.0)
                                     .strong()
                                     .color(palette::ALIST_SELECTED),
                             );
                             ui.add_space(2.0);
-                            ui.label("A native Rust photo organizer and viewer built with egui/eframe.");
+                            ui.label("A fast, free photo organizer and viewer for Windows and macOS, inspired by Picasa.");
                         });
                     });
-                    ui.add_space(6.0);
-                    ui.label("Milestone 1: Folder Tree View, Watch List Manager, Library Grid, and Photo Viewer.");
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
+                    ui.label(egui::RichText::new("What's in this version").strong());
+                    ui.add_space(2.0);
+                    for line in [
+                        "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
+                        "Watched folders in Tree, Simplified, and Flat views, sortable by name, size, image count, or last edited",
+                        "Fast thumbnails and viewer previews, cached so large libraries stay quick",
+                        "Search by file name, folder, tag, keyword, person, file type, or date",
+                        "Star ratings, Picked/Rejected flags, captions, and tags, with a Marks filter and rating sort",
+                        "A Photo Viewer with zoom, a filmstrip, and one-key rating and flagging",
+                        "Drag-and-drop moves with undo, and folder exclusion from your watch list",
+                    ] {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("•");
+                            ui.label(line);
+                        });
+                    }
+                    ui.add_space(4.0);
                     ui.label(
-                        egui::RichText::new("See tasks.md for the prioritized feature roadmap.")
-                            .size(12.0)
-                            .color(palette::TEXT_MUTED),
+                        egui::RichText::new(
+                            "Your original photos are never modified. Ratings, flags, captions, and tags are stored in small files beside them.",
+                        )
+                        .size(12.0)
+                        .color(palette::TEXT_MUTED),
                     );
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if buy_me_a_coffee_button(ui, 30.0)
+                            .on_hover_text("Support PicCraft's development")
+                            .clicked()
+                        {
+                            ctx.open_url(egui::OpenUrl::new_tab("https://buymeacoffee.com/pbeens"));
+                        }
+                        ui.label(
+                            egui::RichText::new("PicCraft is free. If you enjoy it, a coffee is much appreciated!")
+                                .size(11.5)
+                                .color(palette::TEXT_MUTED),
+                        );
+                    });
                 });
             self.show_about = open;
         }
@@ -6215,6 +6653,9 @@ impl eframe::App for PicCraftApp {
         // before saving config and shutting down worker pools so closing during preparation never
         // hangs or corrupts state.
         self.shutdown_cancel.store(true, Ordering::Release);
+        if let Some(c) = &self.scan_cancel {
+            c.store(true, Ordering::Release);
+        }
         if self.screenshot.is_none() {
             self.tag_store.flush_registry_if_dirty();
             self.sync_persisted_view_state();
@@ -6253,6 +6694,45 @@ fn library_mark_shortcut(ctx: &egui::Context) -> Option<(Option<u8>, Option<Phot
             None
         }
     })
+}
+
+/// The classic yellow "Buy me a coffee" button with a coffee-cup icon. Returns its response.
+fn buy_me_a_coffee_button(ui: &mut egui::Ui, height: f32) -> egui::Response {
+    let label = "Buy me a coffee";
+    let font = egui::FontId::proportional(13.5);
+    let ink = Color32::from_rgb(0x1F, 0x1F, 0x1F);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font, ink);
+    let icon = (height * 0.6).round();
+    let size = Vec2::new(icon + galley.size().x + 30.0, height);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let fill = if resp.hovered() {
+        Color32::from_rgb(0xFF, 0xE9, 0x4D)
+    } else {
+        Color32::from_rgb(0xFF, 0xDD, 0x00)
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, Rounding::same(6.0), fill);
+    // Coffee cup: cup body, handle, and two steam lines (same shapes as the website's icon).
+    let origin = egui::Pos2::new(rect.left() + 10.0, rect.center().y - icon * 0.5);
+    let k = icon / 24.0;
+    let pt = |x: f32, y: f32| egui::Pos2::new(origin.x + x * k, origin.y + y * k);
+    let stroke = Stroke::new(1.6_f32, ink);
+    painter.add(egui::Shape::closed_line(
+        vec![pt(4.0, 9.0), pt(17.0, 9.0), pt(17.0, 14.0), pt(15.5, 17.2), pt(12.0, 19.0), pt(9.0, 19.0), pt(5.5, 17.2), pt(4.0, 14.0)],
+        stroke,
+    ));
+    painter.add(egui::Shape::line(
+        vec![pt(17.0, 11.0), pt(18.5, 11.0), pt(20.5, 12.2), pt(20.5, 14.8), pt(18.5, 16.0), pt(17.0, 16.0)],
+        stroke,
+    ));
+    painter.line_segment([pt(8.0, 3.0), pt(8.0, 6.0)], stroke);
+    painter.line_segment([pt(12.0, 3.0), pt(12.0, 6.0)], stroke);
+    painter.galley(
+        egui::Pos2::new(rect.left() + 10.0 + icon + 8.0, rect.center().y - galley.size().y * 0.5),
+        galley,
+        ink,
+    );
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn collect_tree_canon_keys(nodes: &[FolderNode], out: &mut HashSet<String>) {
@@ -6946,6 +7426,27 @@ pub fn format_footer_status(base_status: &str, prog: &CacheProgress) -> String {
     }
 
     parts.join(" | ")
+}
+
+/// How long the green "library preparation complete" banner stays before hiding itself.
+const COMPLETED_BANNER_AUTO_HIDE: Duration = Duration::from_secs(10);
+
+/// Queue size at which background caching counts as a big job worth re-showing the
+/// (dismissed) Library Preparation banner for.
+const MAJOR_PREP_QUEUE_THRESHOLD: usize = 100;
+
+/// Decides whether current preparation work is big enough to bring back a dismissed banner:
+/// startup, a scan the user caused (added folder, refresh), or a long caching/metadata queue.
+/// Short watcher-triggered refreshes and a handful of new files are not.
+fn is_major_prep_activity(
+    user_scan_running: bool,
+    startup_initializing: bool,
+    thumb_remaining: usize,
+    backfill_remaining: usize,
+) -> bool {
+    user_scan_running
+        || startup_initializing
+        || thumb_remaining.saturating_add(backfill_remaining) >= MAJOR_PREP_QUEUE_THRESHOLD
 }
 
 /// High-level state of the authoritative top Library Preparation banner.
@@ -9479,6 +9980,17 @@ mod tests {
         ));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn only_big_jobs_bring_back_a_dismissed_prep_banner() {
+        assert!(!is_major_prep_activity(false, false, 0, 0));
+        assert!(!is_major_prep_activity(false, false, 10, 0), "10 new files is quiet");
+        assert!(!is_major_prep_activity(false, false, 60, 30));
+        assert!(is_major_prep_activity(false, false, 100, 0));
+        assert!(is_major_prep_activity(false, false, 80, 40));
+        assert!(is_major_prep_activity(true, false, 0, 0), "user-started scan is major");
+        assert!(is_major_prep_activity(false, true, 0, 0), "startup is major");
     }
 
     #[test]

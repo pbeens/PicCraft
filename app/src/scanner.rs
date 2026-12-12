@@ -8,17 +8,25 @@ use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
 
 /// Default excluded folder names sourced from Picasa 3's `runtime/filters.txt`
-/// (`DirectoryFilters`), plus safety skips for hidden VCS folders.
+/// (`DirectoryFilters`), plus safety skips for version-control and developer dependency
+/// folders (virtual environments, package installs), which hold thousands of tool images
+/// that are never part of a photo library and make scans very slow.
 pub const EXCLUDED_DIR_NAMES: &[&str] = &[
     "windows",
     "winnt",
     "temp",
+    "tmp",
+    ".tmp",
+    ".temp",
     "program files",
     "originals",
     ".git",
     "node_modules",
     "$recycle.bin",
     "system volume information",
+    ".venv",
+    "venv",
+    "site-packages",
 ];
 
 /// Supported raster photo extensions matching Picasa 3's `options.fen` File Types tab.
@@ -34,6 +42,58 @@ pub fn is_supported_image(path: &Path) -> bool {
             SUPPORTED_EXTENSIONS.contains(&lower.as_str())
         })
         .unwrap_or(false)
+}
+
+static SCAN_INSIDE_APP_BUNDLES: AtomicBool = AtomicBool::new(false);
+
+/// Sets whether scans (and the file watcher) look inside macOS application bundles (`*.app`).
+/// Off by default: apps hold thousands of their own icons and resources, never your photos.
+pub fn set_scan_inside_app_bundles(enabled: bool) {
+    SCAN_INSIDE_APP_BUNDLES.store(enabled, Ordering::Relaxed);
+}
+
+/// Whether `name` is an application bundle folder that should be skipped right now.
+fn is_skipped_app_bundle(name: &str) -> bool {
+    !SCAN_INSIDE_APP_BUNDLES.load(Ordering::Relaxed) && name.to_ascii_lowercase().ends_with(".app")
+}
+
+/// Opt-in diagnostics: set the environment variable `PICCRAFT_TRACE=1` to print library
+/// preparation events (scan starts/finishes, watcher triggers, banner changes) to stderr.
+pub fn trace_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("PICCRAFT_TRACE").is_some())
+}
+
+/// Prints a timestamped trace line (seconds since first use) when tracing is enabled.
+pub fn trace(msg: impl FnOnce() -> String) {
+    if !trace_enabled() {
+        return;
+    }
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let start = START.get_or_init(std::time::Instant::now);
+    eprintln!("[trace {:8.2}s] {}", start.elapsed().as_secs_f64(), msg());
+}
+
+/// Standard marker file (https://bford.info/cachedir/) that Cargo, and many other tools, put in
+/// folders holding regenerable build or cache output. Such folders never hold your photos.
+const CACHEDIR_TAG: &str = "CACHEDIR.TAG";
+
+/// True when `dir` is marked as a tool cache folder (for example a Rust `target` folder).
+fn is_tool_cache_dir(dir: &Path) -> bool {
+    dir.join(CACHEDIR_TAG).is_file()
+}
+
+/// True when `path` is inside a tool cache folder, checking a limited number of ancestors.
+fn is_inside_tool_cache_dir(path: &Path) -> bool {
+    path.ancestors().skip(1).take(10).any(is_tool_cache_dir)
+}
+
+/// Version-control and dependency folders the scanner always skips.
+fn is_dependency_dir_name(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        ".git" | "node_modules" | ".venv" | "venv" | "site-packages"
+    )
 }
 
 pub fn is_excluded_dir(name: &str) -> bool {
@@ -117,7 +177,10 @@ where
                 }
                 if entry.file_type().is_dir() {
                     if let Some(name) = entry.file_name().to_str() {
-                        if is_excluded_dir(name) {
+                        if is_excluded_dir(name) || is_skipped_app_bundle(name) {
+                            return false;
+                        }
+                        if is_tool_cache_dir(entry.path()) {
                             return false;
                         }
                     }
@@ -335,6 +398,20 @@ pub fn is_relevant_watch_event(event: &Event, excluded_keys: &[String]) -> bool 
     };
 
     event.paths.iter().any(|path| {
+        // Changes inside skipped developer folders (.venv, node_modules, ...) never matter.
+        if path.components().any(|c| {
+            c.as_os_str()
+                .to_str()
+                .map(|n| is_dependency_dir_name(n) || is_skipped_app_bundle(n))
+                .unwrap_or(false)
+        }) {
+            return false;
+        }
+        // Build output (Cargo `target`, and any folder marked with CACHEDIR.TAG) churns constantly
+        // while developers compile inside a watched folder; it never holds photos.
+        if is_inside_tool_cache_dir(path) || (path.is_dir() && is_tool_cache_dir(path)) {
+            return false;
+        }
         if !excluded_keys.is_empty() {
             let key = normalize_folder_key(path);
             if excluded_keys
@@ -353,8 +430,14 @@ pub fn is_relevant_watch_event(event: &Event, excluded_keys: &[String]) -> bool 
         if path.extension().is_some() {
             is_supported_image(path)
         } else {
-            // Likely a directory: only its creation/removal/rename matters, not content churn.
-            is_structural
+            // A path without an extension is either a folder or an extension-less file (lock
+            // files, caches, shell history...). Only a folder that now exists can add photos, so
+            // check for that; otherwise busy home folders would trigger endless full rescans.
+            let creates_or_renames = matches!(
+                event.kind,
+                EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_))
+            );
+            is_structural && creates_or_renames && !is_excluded_dir(name) && path.is_dir()
         }
     })
 }
@@ -381,6 +464,13 @@ impl FolderWatchService {
                     Err(_) => true,
                 };
                 if relevant {
+                    trace(|| {
+                        format!(
+                            "watcher event {:?} {:?}",
+                            event.kind,
+                            event.paths.iter().take(2).collect::<Vec<_>>()
+                        )
+                    });
                     let _ = tx_clone.send(());
                 }
             }
@@ -433,6 +523,90 @@ impl FolderWatchService {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn folders_marked_with_cachedir_tag_are_skipped_by_scan_and_watcher() {
+        let root = std::env::temp_dir().join(format!("piccraft_cachedir_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let build = root.join("project").join("target").join("debug");
+        fs::create_dir_all(&build).unwrap();
+        fs::write(root.join("project").join("target").join(CACHEDIR_TAG), b"Signature: 8a477f597d28d172789f06886806bc55").unwrap();
+        fs::write(build.join("generated.png"), b"stub").unwrap();
+        fs::write(root.join("project").join("photo.jpg"), b"stub").unwrap();
+        let wf = WatchedFolder { path: root.clone(), mode: WatchMode::ScanAlways, excluded: Vec::new() };
+        let names: Vec<String> = scan_library(std::slice::from_ref(&wf), false)
+            .into_iter()
+            .map(|p| p.filename)
+            .collect();
+        assert_eq!(names, vec!["photo.jpg".to_string()]);
+
+        let in_build = Event::new(notify::EventKind::Create(notify::event::CreateKind::File))
+            .add_path(build.join("generated.png"));
+        assert!(!is_relevant_watch_event(&in_build, &[]));
+        let new_dir = Event::new(notify::EventKind::Create(notify::event::CreateKind::Folder))
+            .add_path(build.clone());
+        assert!(!is_relevant_watch_event(&new_dir, &[]));
+        let real = Event::new(notify::EventKind::Create(notify::event::CreateKind::File))
+            .add_path(root.join("project").join("photo.jpg"));
+        assert!(is_relevant_watch_event(&real, &[]));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn app_bundles_are_skipped_unless_the_option_is_on() {
+        let root = std::env::temp_dir().join(format!("piccraft_app_bundle_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let bundle = root.join("Tool.app").join("Contents").join("Resources");
+        fs::create_dir_all(&bundle).unwrap();
+        fs::write(bundle.join("icon.png"), b"stub").unwrap();
+        fs::write(root.join("holiday.jpg"), b"stub").unwrap();
+        let wf = WatchedFolder {
+            path: root.clone(),
+            mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
+        };
+
+        set_scan_inside_app_bundles(false);
+        let names: Vec<String> = scan_library(std::slice::from_ref(&wf), false)
+            .into_iter()
+            .map(|p| p.filename)
+            .collect();
+        assert_eq!(names, vec!["holiday.jpg".to_string()]);
+        let inside = Event::new(notify::EventKind::Create(notify::event::CreateKind::File))
+            .add_path(bundle.join("icon.png"));
+        assert!(!is_relevant_watch_event(&inside, &[]));
+
+        set_scan_inside_app_bundles(true);
+        let mut names: Vec<String> = scan_library(std::slice::from_ref(&wf), false)
+            .into_iter()
+            .map(|p| p.filename)
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["holiday.jpg".to_string(), "icon.png".to_string()]);
+        assert!(is_relevant_watch_event(&inside, &[]));
+
+        set_scan_inside_app_bundles(false);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn developer_dependency_folders_are_skipped_by_scan_and_watcher() {
+        use notify::event::{CreateKind, Event, EventKind};
+        for name in [".venv", "VENV", "Site-Packages", "node_modules", ".git"] {
+            assert!(is_excluded_dir(name), "{name} should be skipped");
+        }
+        for name in [".tmp", ".TEMP", "tmp", "Temp"] {
+            assert!(is_excluded_dir(name), "{name} should be skipped");
+        }
+        assert!(!is_excluded_dir("Vacation 2024"));
+
+        let in_venv = Event::new(EventKind::Create(CreateKind::File))
+            .add_path(PathBuf::from("/data/proj/.venv/lib/site-packages/x/icon.png"));
+        assert!(!is_relevant_watch_event(&in_venv, &[]));
+        let photo = Event::new(EventKind::Create(CreateKind::File))
+            .add_path(PathBuf::from("/data/Photos/IMG_1.jpg"));
+        assert!(is_relevant_watch_event(&photo, &[]));
+    }
+
     use super::*;
     use std::fs;
 
@@ -495,7 +669,13 @@ mod tests {
         assert!(is_relevant_watch_event(&ev(EventKind::Remove(RemoveKind::File), "/p/a.PNG"), &none));
         assert!(is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Data(DataChange::Content)), "/p/a.jpg"), &none));
         assert!(is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Name(RenameMode::Both)), "/p/a.jpg"), &none));
-        assert!(is_relevant_watch_event(&ev(EventKind::Create(CreateKind::Folder), "/p/New Folder"), &none));
+        let real_dir = std::env::temp_dir().join(format!("piccraft_watch_dir_{}", std::process::id()));
+        fs::create_dir_all(&real_dir).unwrap();
+        assert!(is_relevant_watch_event(&ev(EventKind::Create(CreateKind::Folder), real_dir.to_str().unwrap()), &none));
+        let _ = fs::remove_dir_all(&real_dir);
+        // Extension-less files and vanished paths are not folders and must not trigger a rescan.
+        assert!(!is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/lockfile"), &none));
+        assert!(!is_relevant_watch_event(&ev(EventKind::Remove(RemoveKind::Folder), "/p/Gone"), &none));
 
         // Noise that used to trigger endless rescans
         assert!(!is_relevant_watch_event(&ev(EventKind::Access(AccessKind::Any), "/p/a.jpg"), &none));

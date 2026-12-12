@@ -10,10 +10,11 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 ## Project status and scope
 
-PicCraft is an active-development beta, not a production-ready photo-management system. The first public beta is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.2) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
 ### What makes PicCraft distinctive
 
+- **Tag many photos in seconds with "+All":** Ctrl-click (Cmd-click on macOS) or Shift-click several photos, and the Inspector shows every tag in the selection. Tags that only some of the photos have appear with a count such as `Family (2/5)` and a **+All** button; one click applies that tag to every selected photo. Combined with the Recommended Tags beside it, similar photos can be tagged in a few clicks instead of one by one. Tags are stored non-destructively, so original files are never modified.
 - **Transparent library preparation:** a prominent preparation banner reports scanning, thumbnail caching, metadata backfill, queued and in-flight work, rate, ETA, and pause/resume state instead of hiding background work.
 - **Search-aware folder navigation:** the folder tree can show only folders containing matches, the complete folder tree, or the selected folder and its descendants. Empty folders and valid drag targets remain available during search.
 - **Large-library, browsing-first design:** thumbnails and viewer previews are generated through a persistent, prioritized cache so visible photos receive priority while background preparation yields to interaction.
@@ -59,6 +60,8 @@ The following is the current feature inventory. Items described as planned or in
 - Drag photos into folders or subfolders, including undo and conflict handling.
 - Collapse or expand all subfolders at once, refresh the library, and refresh thumbnails without deleting original photos.
 - Sort library results by name, date, size, or rating in either direction, and undo the most recent photo move.
+- Skip the insides of macOS `.app` bundles when scanning (a Folder Manager checkbox can scan inside them).
+- Sort the sidebar folders by name, size, number of images, or last edited (Folder → Sort Folders By).
 - Double-click the thumbnail size slider to size thumbnails so every photo in the view fits without scrolling. Ctrl/Cmd+A selects all and Ctrl/Cmd+D deselects.
 - Rate and flag one or many photos straight from the thumbnail grid with the keyboard (`1`–`5`, `0`, `P`, `X`, `U`) or the right-click **Rate / Flag** menu.
 - Add a caption to any photo from the Inspector; the Photo Viewer displays it. Captions are stored in the folder sidecar, not in the image file.
@@ -112,7 +115,7 @@ The following is the current feature inventory. Items described as planned or in
 ### Tags, metadata, and people
 
 - Maintain PicCraft-managed tags non-destructively in versioned JSON sidecars.
-- Add, remove, rename, and apply tags to one or many photos.
+- Add, remove, rename, and apply tags to one or many photos. With several photos selected, tags only some of them have show a count and a one-click **+All** button to apply the tag to the whole selection.
 - Browse tags in the sidebar and filter the library by tag.
 - Use persistent tag vocabulary, preferred capitalization, usage counts, autocomplete, and weighted tag recommendations.
 - Read embedded XMP, IPTC, and EXIF keywords without changing the original files.
@@ -162,6 +165,14 @@ For everyday use, run the optimized build. It starts and scans much faster than 
 ```bash
 cargo run --release --manifest-path app/Cargo.toml
 ```
+
+To see what PicCraft is doing while it prepares the library (scan starts and finishes, which file changes trigger rescans, and banner changes), run the optimized build with tracing turned on. Messages are printed to the terminal:
+
+```bash
+PICCRAFT_TRACE=1 cargo run --release --manifest-path app/Cargo.toml
+```
+
+(On Windows PowerShell: `$env:PICCRAFT_TRACE=1; cargo run --release --manifest-path app/Cargo.toml`.)
 
 Run the test suite with:
 

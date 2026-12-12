@@ -7,14 +7,18 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [x] **Document PicCraft's differentiators and limitations**: Updated the root README to identify PicCraft as active-development alpha software, describe the transparent Library Preparation banner, search-aware folder-tree visibility, browsing-first large-library cache, read-only Picasa people import, and non-destructive organization workflows, and state current limitations including performance work, regenerable cache behavior, unsupported proprietary Picasa databases, incomplete editing/album/video/export features, and Windows-focused verification (superseded: macOS build now ships; see CHANGELOG).
 - [ ] Carry the same concise feature/limitation summary into the future Quarto website when the website phase begins, keeping README and website claims aligned with `CHANGELOG.md` and the active application roadmap.
 
+## Metadata interoperability
+
+- [ ] **XMP sidecar interoperability (decision pending final go-ahead):** write a per-photo `.xmp` file alongside the existing `.piccraft.json` (which stays the master record) holding only shareable fields: keywords (`dc:subject`), rating (`xmp:Rating`), caption (`dc:description`). Plan: (1) read-only import when a folder opens, triggered by XMP date newer than last sync and confirmed by a stored content hash; (2) write XMP when a tag, rating, or caption changes, moving the `.xmp` with the photo; (3) merge into an existing XMP and never overwrite other apps' data (including Lightroom/Camera Raw `crs:` edit settings, which are preserved untouched); (4) merge keywords on conflict and ask only when rating/caption differ. Pick/Reject flags have no standard XMP field. Needs sample XMP files from the PC to confirm what Lightroom writes (face regions especially). **Reminder for when editing is built:** decide whether PicCraft edits stay in the JSON `edits` field only or are also mapped to XMP edit fields for Lightroom interoperability. JPEG XL support and conversion are deferred.
+
 ## Preview release program
 
 - [x] Create a root `releases/` area for tester-facing release pages, download links, change summaries, focused test scenarios, known limitations, checksums, and reusable email copy.
 - [x] Document the initial Windows distribution policy: setup installer, not portable; default per-user location `%LocalAppData%\\Programs\\PicCraft`; installer must keep cache and library data outside the executable directory.
 - [x] Publish a macOS universal DMG alongside the Windows build for `0.1.0-beta.1` (`scripts/package-macos.sh`, ad-hoc signed, not notarized).
 - [ ] Enroll in the Apple Developer Program (or decide against it), sign with a Developer ID, notarize and staple the macOS DMG so Gatekeeper opens it without the manual "Open Anyway" step; automate `notarytool` in `scripts/package-macos.sh`.
-- [ ] Rebuild the Windows executable/installer from current source in the next release so both platforms ship identical code.
-- [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering, native menu bar) and decide whether a native macOS menu bar is warranted.
+- [ ] Build the Windows executable/installer and macOS DMG for `0.1.0-beta.2` from current source (version bumped; `releases/0.1.0-beta.2/` holds the notes, tester email, and installer definition; checksums and upload pending).
+- [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering). Decision: keep the in-window menu bar on macOS rather than a native menu bar, so the Buy Me a Coffee button can stay in it.
 - [ ] Choose the first preview version and publish its setup installer through a GitHub Release.
 - [ ] Confirm installer signing, upgrade/uninstall behavior, architecture targets, and whether a machine-wide `Program Files` option is needed.
 

@@ -2269,6 +2269,62 @@ impl DiskCache {
         removed_files
     }
 
+    /// Removes specific cached files (`(index key, path relative to the cache directory)`),
+    /// their index entries, and their in-memory hash records. Only files strictly inside
+    /// `thumbs/` or `previews/` are ever deleted. Returns `(files removed, bytes freed)`.
+    pub fn remove_cache_entries(&self, items: &[(String, String)]) -> (usize, u64) {
+        let Some(root) = self.cache_dir() else {
+            return (0, 0);
+        };
+        let mut removed = 0usize;
+        let mut freed = 0u64;
+        let mut keys: Vec<&String> = Vec::with_capacity(items.len());
+        for (key, rel) in items {
+            let safe = (rel.starts_with("thumbs/") || rel.starts_with("previews/"))
+                && !rel.contains("..")
+                && !rel.starts_with('/');
+            if !safe {
+                continue;
+            }
+            let path = root.join(rel);
+            let len = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            let gone = match fs::remove_file(&path) {
+                Ok(()) => true,
+                Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+            };
+            if gone {
+                if len > 0 {
+                    removed += 1;
+                    freed += len;
+                    self.apply_disk_byte_delta(len, 0);
+                }
+                keys.push(key);
+            }
+        }
+        if let Ok(mut hashes) = self.cached_thumb_hashes.lock() {
+            for k in &keys {
+                hashes.remove(k.as_str());
+            }
+        }
+        if let Ok(mut hashes) = self.cached_preview_hashes.lock() {
+            for k in &keys {
+                hashes.remove(k.as_str());
+            }
+        }
+        let mut changed = false;
+        if let Ok(mut idx) = self.index.write() {
+            for k in &keys {
+                if idx.entries.remove(k.as_str()).is_some() {
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.flush_index();
+        }
+        (removed, freed)
+    }
+
     pub fn clear_disk_cache(&self) {
         self.wait_for_migration_stop(Duration::from_secs(2));
         if let Some(root) = self.cache_dir() {

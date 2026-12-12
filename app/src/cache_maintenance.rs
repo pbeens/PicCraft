@@ -875,6 +875,59 @@ pub fn backup_cache_to_zip(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn prune_report_finds_photos_gone_from_the_library_and_keeps_unreachable_and_live_ones() {
+        use crate::disk_cache::DiskCacheEntry;
+        let dir = std::env::temp_dir().join(format!("piccraft_prune_report_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("thumbs/ab")).unwrap();
+        fs::create_dir_all(dir.join("previews/cd")).unwrap();
+        let mk = |rel: &str, source: &str, tier: &str| {
+            fs::write(dir.join(rel), vec![0u8; 100]).unwrap();
+            DiskCacheEntry {
+                source_id: source.to_string(),
+                file_size: 1,
+                modified_secs: 0,
+                tier: tier.to_string(),
+                max_edge: 320,
+                rel_path: rel.to_string(),
+                original_dims: None,
+                cached_dims: (1, 1),
+                embedded_keywords: Vec::new(),
+                embedded_scanned: false,
+                imported_people: Vec::new(),
+                people_sources: Vec::new(),
+                people_scanned: false,
+            }
+        };
+        let mut index = DiskCacheIndex {
+            version: CURRENT_CACHE_INDEX_VERSION,
+            layout_version: CACHE_LAYOUT_VERSION_SHARDED,
+            layout_migration_state: CacheLayoutMigrationState::Complete,
+            entries: Default::default(),
+            unreadable_files: Default::default(),
+        };
+        index.entries.insert("k1".into(), mk("thumbs/ab/live.jpg", "/lib/live.jpg", "thumb"));
+        index.entries.insert("k2".into(), mk("thumbs/ab/gone.jpg", "/lib/gone.jpg", "thumb"));
+        index.entries.insert("k3".into(), mk("thumbs/ab/away.jpg", "/mnt/usb/away.jpg", "thumb"));
+        index.entries.insert("k4".into(), mk("previews/cd/live_prev.jpg", "/lib/live.jpg", "preview"));
+        index.entries.insert("k5".into(), mk("thumbs/ab/evil.jpg", "/lib/evil.jpg", "thumb"));
+        index.entries.get_mut("k5").unwrap().rel_path = "../outside.jpg".to_string();
+
+        let library: HashSet<String> = ["/lib/live.jpg".to_string()].into_iter().collect();
+        let unreachable = vec![crate::model::normalize_folder_key(Path::new("/mnt/usb"))];
+        let report = build_prune_report(&dir, &index, &library, &unreachable);
+
+        let stale_keys: Vec<&str> = report.stale.iter().map(|c| c.key.as_str()).collect();
+        assert_eq!(stale_keys, vec!["k2"], "only the vanished photo is stale");
+        assert_eq!(report.stale_bytes(), 100);
+        assert_eq!(report.kept_unreachable, 1, "unplugged-drive entry is kept");
+        assert_eq!(report.previews.len(), 1);
+        assert_eq!(report.previews_older_than(1).len(), 0, "a brand-new preview is not old");
+        assert_eq!(report.previews_older_than(0).len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     use super::*;
     use crate::disk_cache::DiskCacheEntry;
 
@@ -1248,4 +1301,93 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+}
+
+/// One cached thumbnail or preview that pruning may remove.
+#[derive(Debug, Clone)]
+pub struct PruneCandidate {
+    /// Index key (the cache file's hash).
+    pub key: String,
+    /// Path of the cached file relative to the cache directory (`thumbs/..` or `previews/..`).
+    pub rel_path: String,
+    pub bytes: u64,
+    /// Whole days since the cached file was created.
+    pub age_days: u64,
+}
+
+/// What Cache Maintenance could prune right now.
+#[derive(Debug, Clone, Default)]
+pub struct PruneReport {
+    /// Cached thumbnails/previews whose photo is no longer in the library.
+    pub stale: Vec<PruneCandidate>,
+    /// Previews of photos still in the library (candidates for age-based pruning).
+    pub previews: Vec<PruneCandidate>,
+    /// Entries kept because their watched folder could not be reached (for example an
+    /// unplugged drive), so they are not mistaken for deleted photos.
+    pub kept_unreachable: usize,
+}
+
+impl PruneReport {
+    pub fn stale_bytes(&self) -> u64 {
+        self.stale.iter().map(|c| c.bytes).sum()
+    }
+
+    /// Previews of library photos created at least `days` days ago.
+    pub fn previews_older_than(&self, days: u64) -> Vec<&PruneCandidate> {
+        self.previews.iter().filter(|c| c.age_days >= days).collect()
+    }
+}
+
+fn is_safe_cache_rel_path(rel: &str) -> bool {
+    (rel.starts_with("thumbs/") || rel.starts_with("previews/"))
+        && !rel.contains("..")
+        && !rel.starts_with('/')
+}
+
+/// Finds cached files that are safe to prune. `library_paths` are the file paths of every photo
+/// currently in the library; `unreachable_roots` are normalized watched-folder keys that cannot
+/// be reached right now, whose cached files are always kept.
+pub fn build_prune_report(
+    cache_dir: &Path,
+    index: &DiskCacheIndex,
+    library_paths: &HashSet<String>,
+    unreachable_roots: &[String],
+) -> PruneReport {
+    let now = std::time::SystemTime::now();
+    let mut report = PruneReport::default();
+    for (key, entry) in &index.entries {
+        if !is_safe_cache_rel_path(&entry.rel_path) {
+            continue;
+        }
+        let meta = fs::metadata(cache_dir.join(&entry.rel_path)).ok();
+        let bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+        let age_days = meta
+            .as_ref()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| now.duration_since(t).ok())
+            .map(|d| d.as_secs() / 86_400)
+            .unwrap_or(0);
+        let cand = PruneCandidate {
+            key: key.clone(),
+            rel_path: entry.rel_path.clone(),
+            bytes,
+            age_days,
+        };
+        if library_paths.contains(&entry.source_id) {
+            if entry.tier == "preview" {
+                report.previews.push(cand);
+            }
+            continue;
+        }
+        let src_key = crate::model::normalize_folder_key(Path::new(&entry.source_id));
+        let under_unreachable = unreachable_roots
+            .iter()
+            .any(|root| crate::model::folder_key_is_within(&src_key, root));
+        if under_unreachable {
+            report.kept_unreachable += 1;
+        } else {
+            report.stale.push(cand);
+        }
+    }
+    report
 }

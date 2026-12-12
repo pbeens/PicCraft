@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +100,134 @@ impl TreeViewMode {
             TreeViewMode::SimplifiedTreeView => "Simplified Tree",
         }
     }
+}
+
+/// How folders are ordered in the sidebar (Tree, Simplified and Flat views).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum FolderSort {
+    #[default]
+    Name,
+    /// Total size of the photos in the folder (including subfolders in tree views).
+    Size,
+    ImageCount,
+    /// Most recently modified photo in the folder (including subfolders in tree views).
+    LastEdited,
+}
+
+impl FolderSort {
+    pub const ALL: [FolderSort; 4] = [
+        FolderSort::Name,
+        FolderSort::Size,
+        FolderSort::ImageCount,
+        FolderSort::LastEdited,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FolderSort::Name => "Folder name",
+            FolderSort::Size => "Size on disk (largest first)",
+            FolderSort::ImageCount => "Number of images (most first)",
+            FolderSort::LastEdited => "Last edited (newest first)",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct FolderStats {
+    bytes: u64,
+    count: usize,
+    newest: i64,
+}
+
+impl FolderStats {
+    fn add(&mut self, other: FolderStats) {
+        self.bytes = self.bytes.saturating_add(other.bytes);
+        self.count += other.count;
+        self.newest = self.newest.max(other.newest);
+    }
+}
+
+fn folder_order(
+    sort: FolderSort,
+    reverse: bool,
+    a: (&str, FolderStats),
+    b: (&str, FolderStats),
+) -> std::cmp::Ordering {
+    let by_name = a.0.to_lowercase().cmp(&b.0.to_lowercase()).then_with(|| a.0.cmp(b.0));
+    let field = match sort {
+        FolderSort::Name => by_name,
+        FolderSort::Size => b.1.bytes.cmp(&a.1.bytes),
+        FolderSort::ImageCount => b.1.count.cmp(&a.1.count),
+        FolderSort::LastEdited => b.1.newest.cmp(&a.1.newest),
+    };
+    let field = if reverse { field.reverse() } else { field };
+    field.then(by_name)
+}
+
+fn sort_folder_level(
+    nodes: &mut Vec<FolderNode>,
+    direct: &HashMap<String, FolderStats>,
+    sort: FolderSort,
+    reverse: bool,
+) -> FolderStats {
+    let mut items: Vec<(FolderNode, FolderStats)> = std::mem::take(nodes)
+        .into_iter()
+        .map(|mut node| {
+            let mut st = direct
+                .get(&canonical_folder_key(&node.key))
+                .copied()
+                .unwrap_or_default();
+            st.add(sort_folder_level(&mut node.children, direct, sort, reverse));
+            (node, st)
+        })
+        .collect();
+    let mut total = FolderStats::default();
+    for (_, st) in &items {
+        total.add(*st);
+    }
+    // The built-in sample gallery always stays first, in its fixed order.
+    items.sort_by(|a, b| match (a.0.is_sample, b.0.is_sample) {
+        (true, true) => std::cmp::Ordering::Equal,
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        (false, false) => folder_order(sort, reverse, (&a.0.name, a.1), (&b.0.name, b.1)),
+    });
+    *nodes = items.into_iter().map(|(n, _)| n).collect();
+    total
+}
+
+/// Reorders the sidebar folder tree and flat folder list by `sort` (optionally reversed).
+/// In tree views each folder's size, image count and last-edited time include its subfolders.
+pub fn sort_folder_views(
+    roots: &mut Vec<FolderNode>,
+    flat: &mut [FlatFolderEntry],
+    photos: &[PhotoItem],
+    sort: FolderSort,
+    reverse: bool,
+) {
+    let mut direct: HashMap<String, FolderStats> = HashMap::new();
+    for p in photos {
+        if p.folder_key.starts_with("sample://") {
+            continue;
+        }
+        let st = direct
+            .entry(canonical_folder_key(&p.folder_key))
+            .or_default();
+        st.bytes = st.bytes.saturating_add(p.file_size);
+        st.count += 1;
+        st.newest = st.newest.max(p.modified_secs);
+    }
+    sort_folder_level(roots, &direct, sort, reverse);
+    flat.sort_by(|a, b| match (a.is_sample, b.is_sample) {
+        (true, true) => std::cmp::Ordering::Equal,
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        (false, false) => {
+            let sa = direct.get(&canonical_folder_key(&a.key)).copied().unwrap_or_default();
+            let sb = direct.get(&canonical_folder_key(&b.key)).copied().unwrap_or_default();
+            folder_order(sort, reverse, (&a.name, sa), (&b.name, sb))
+        }
+    });
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -520,6 +648,14 @@ pub struct AppConfig {
     /// Move photos dragged onto a watched folder immediately, without the confirmation dialog.
     #[serde(default)]
     pub auto_confirm_moves: bool,
+    /// Sidebar folder ordering; defaults keep the original name order.
+    #[serde(default)]
+    pub folder_sort: FolderSort,
+    #[serde(default)]
+    pub folder_sort_reverse: bool,
+    /// When false (default), scans skip the contents of macOS application bundles (`*.app`).
+    #[serde(default)]
+    pub scan_inside_app_bundles: bool,
     // Optional fallback preparation mode (`Tools -> Performance -> Finish library preparation before browsing`).
     // Disabled by default so normal browsing stays available with adaptive throttling and manual Pause Caching.
     #[serde(default)]
@@ -605,6 +741,9 @@ impl Default for AppConfig {
             filmstrip_height: default_filmstrip_height(),
             viewer_auto_advance: false,
             auto_confirm_moves: false,
+            folder_sort: FolderSort::Name,
+            folder_sort_reverse: false,
+            scan_inside_app_bundles: false,
             finish_prep_before_browsing: false,
             startup_grace_period_secs: default_startup_grace_secs(),
         }
@@ -1499,6 +1638,56 @@ pub fn reconcile_tree_state(
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn folders_sort_by_name_size_count_and_last_edited_including_subfolders() {
+        fn photo(folder: &str, name: &str, size: u64, mtime: i64) -> PhotoItem {
+            PhotoItem {
+                key: format!("{folder}/{name}"),
+                source: PhotoSource::Disk(PathBuf::from(format!("{folder}/{name}"))),
+                filename: name.to_string(),
+                folder_key: folder.to_string(),
+                folder_name: folder.rsplit('/').next().unwrap().to_string(),
+                file_size: size,
+                modified_secs: mtime,
+                format_label: "JPG".into(),
+                dimensions: None,
+            }
+        }
+        let photos = vec![
+            photo("/p/Alpha", "a1.jpg", 100, 50),
+            photo("/p/Bravo", "b1.jpg", 900, 10),
+            photo("/p/Charlie", "c1.jpg", 10, 99),
+            photo("/p/Charlie", "c2.jpg", 10, 98),
+            photo("/p/Charlie", "c3.jpg", 10, 97),
+            photo("/p/Alpha/Sub", "s1.jpg", 5000, 200),
+        ];
+        let watched = vec![make_watched("/p", WatchMode::ScanAlways)];
+        let names = |roots: &[FolderNode]| -> Vec<String> {
+            roots[0].children.iter().map(|c| c.name.clone()).collect()
+        };
+        let build = |sort: FolderSort, rev: bool| {
+            let mut roots = build_folder_tree_with_extra_folders(&watched, &photos, &[], false, false);
+            let mut flat = build_flat_folders_with_extra(&watched, &photos, &[]);
+            sort_folder_views(&mut roots, &mut flat, &photos, sort, rev);
+            (roots, flat)
+        };
+        // Alpha includes its subfolder: 5100 bytes, 2 images, newest 200.
+        assert_eq!(names(&build(FolderSort::Name, false).0), ["Alpha", "Bravo", "Charlie"]);
+        assert_eq!(names(&build(FolderSort::Name, true).0), ["Charlie", "Bravo", "Alpha"]);
+        assert_eq!(names(&build(FolderSort::Size, false).0), ["Alpha", "Bravo", "Charlie"]);
+        assert_eq!(names(&build(FolderSort::ImageCount, false).0), ["Charlie", "Alpha", "Bravo"]);
+        assert_eq!(names(&build(FolderSort::LastEdited, false).0), ["Alpha", "Charlie", "Bravo"]);
+        assert_eq!(names(&build(FolderSort::LastEdited, true).0), ["Bravo", "Charlie", "Alpha"]);
+        // Flat view counts only a folder's own photos: Bravo 900 bytes beats Alpha's 100.
+        let flat_sizes: Vec<String> = build(FolderSort::Size, false)
+            .1
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert_eq!(flat_sizes[0], "Sub");
+        assert_eq!(flat_sizes[1], "Bravo");
+    }
 
     #[test]
     fn posix_watched_folders_under_different_top_level_dirs_are_separate_roots() {

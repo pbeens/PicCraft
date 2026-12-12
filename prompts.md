@@ -2,6 +2,146 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-12T00:10:00-05:00 — Cache pruning, and rescans caused by builds
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Prune the cache of photos no longer in the library (oldest previews first), and find out why a scan started while idle.
+
+Prompt summary: Agreed that cache entries for photos no longer in the library should be pruned and that deleting the oldest items first is better than the biggest, and asked how many images are in the cache. Later asked, after a "Scanning folders" banner appeared while idle, whether the assistant had deleted a bunch of files.
+
+Technical context: Real numbers: library 28,447 photos; cache index 73,223 entries; 44,718 stale (about 143 MB); only 66 live previews, none older than 30 days. New Tools → Cache Maintenance → Prune Cache dialog (`build_prune_report`, `DiskCache::remove_cache_entries`) with stale-entry removal and an age-based preview prune using file creation time; no index format change, no last-used tracking yet. Idle rescan cause: building the project inside a watched folder churned `app/target`; folders with `CACHEDIR.TAG` are now skipped by scan and watcher. No user files were deleted.
+
+## 2026-12-11T23:10:00-05:00 — Banner still appeared on a rescan; show only a dot
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Make later rescans show only the pulsing dot, never the full banner.
+
+Prompt summary: Reported a case where PicCraft had to scan again and the banner appeared, when the expectation was only a flashing dot after the program has started.
+
+Technical context: Root cause: post-scan hydration set `needs_hydration`, which the banner logic read as "startup initializing", so every rescan looked like a fresh start. Now only the first hydration counts as startup (`startup_hydration_done`), and `scan_major` is true only for the first scan after launch or after adding a folder (`next_scan_major`); watcher, refresh, exclude, and move rescans are quiet.
+
+## 2026-12-11T22:50:00-05:00 — Promote the +All multi-photo tagging feature
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Feature the +All tagging shortcut prominently in the documentation and About box.
+
+Prompt summary: Pointed out that Ctrl-clicking additional photos reveals a "+All" option beside tags, which makes tagging many similar photos very quick, and asked that it be promoted heavily.
+
+Technical context: No behavior change. The feature is the existing "+All" button in the tag editor chips (shown for tags not applied to every selected photo). Added to the README (first item in "What makes PicCraft distinctive"), the About box feature list, the beta.2 release-notes highlight, the tester email, and the CHANGELOG About entry.
+
+## 2026-12-11T22:30:00-05:00 — Option to scan inside .app bundles (off by default)
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Stop scans from reading thousands of icons inside application bundles, with an option to turn it back on.
+
+Prompt summary: Explained that the slow scanning was from old Affinity Photo, Designer, and Publisher apps deleted from the watched folders, which held thousands of images, and that PicCraft had been scanning inside the .app files. Asked for an option to scan inside apps or not. Also asked whether the deleted apps' photos would have disappeared at the next launch even without a manual rescan.
+
+Technical context: Scanner and watcher skip `*.app` folders unless `scan_inside_app_bundles` is set; the setting is in Folder Manager and defaults to off. Startup always rebuilds the photo list from a fresh scan, so deleted files do not persist across launches.
+
+## 2026-12-11T21:55:00-05:00 — Scanning takes too long with no new images
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Find and fix why "Scanning folders" stays up or keeps returning when nothing changed.
+
+Prompt summary: Reported that the "Scanning folders" step takes far too long even though there are no new images.
+
+Technical context: Timed PicCraft's own scanner against the real watch list: about 5 s for the drive (11,608 photos) and 4 s for the home folder (24,316 photos) in a release build, so a single scan is not the problem. Likely causes fixed: the watcher treated extension-less paths (lock files, caches) as new folders and kept retriggering full rescans, and a new scan did not cancel the one still running. Added `PICCRAFT_TRACE=1` diagnostics to confirm in the user's session.
+
+## 2026-12-11T21:30:00-05:00 — Investigate startup banner flicker and slow scan start
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Find out why the Library Preparation banner flickers between "Scanning folders" and thumbnail caching at startup, and why it takes long before scanning appears to begin.
+
+Prompt summary: At startup the "Library preparation in progress, scanning folders" banner sometimes flickers, takes a long time to go away before scanning really starts, and sometimes appears to begin creating thumbnails and then flips back to scanning. Asked whether a debug build would give more information.
+
+Technical context: Likely cause is a second (watcher-triggered) full rescan of a very large watched tree: any folder-like create/remove/rename anywhere under a watched root counts as relevant. Not yet proven. Added opt-in tracing (`PICCRAFT_TRACE=1`) of scan starts, watcher triggers, and banner state changes instead of relying on a slower debug build.
+
+## 2026-12-11T21:10:00-05:00 — Auto-hide the completed preparation banner
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Let the finished (green) Library Preparation banner disappear by itself.
+
+Prompt summary: Asked that once caching is finished and the banner has not been dismissed for about 10 seconds, it quietly disappear.
+
+Technical context: `prep_completed_since` timestamps when the Completed banner first shows; after `COMPLETED_BANNER_AUTO_HIDE` (10 s) the banner is marked dismissed. Failed/error banners are not auto-hidden. Timed repaint ensures it hides without user input.
+
+## 2026-12-11T20:50:00-05:00 — Plan XMP sidecar interoperability (no code yet)
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Decide how PicCraft metadata should interoperate with other photo apps, and keep the plan on the task list.
+
+Prompt summary: Deferred JPEG XL for now. Asked whether XMP sidecar files would be in addition to the existing JSON, proposed checking XMP file dates when a folder opens to decide whether to re-read changes, asked what Lightroom stores in XMP (edits, faces, other data), and asked whether caption changes should update the XMP file and whether to capture edit information now or remember to later.
+
+Technical context: Agreed direction is `.xmp` alongside `.piccraft.json` (JSON stays master), two-way sync using date plus content hash, merge-only writes that preserve foreign data such as `crs:` edit settings; edit-storage decision deferred until editing exists. Recorded in `tasks.md` and `app/tasks.md`; no application code changed.
+
+## 2026-12-11T20:15:00-05:00 — About box, Buy Me a Coffee, and prepare version 0.1.0-beta.2
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Improve the About box, add the support link, and prepare the next version number and documentation.
+
+Prompt summary: Asked for a Buy Me a Coffee link with its icon in the About box, linking to the user's account; no framework names (egui/eframe) in the About text, but a few more details about this version's features. Asked to treat the work as an update to the next version, number it properly, update all documentation, and make the program reflect it. Added that the menu bar is a good place for the Buy Me a Coffee button and that keeping in-window menus on macOS (no native menu bar) is acceptable.
+
+Technical context: Version bumped to 0.1.0-beta.2 in `app/Cargo.toml`/`Cargo.lock`; the About box uses `CARGO_PKG_VERSION`; a drawn yellow coffee-cup button opens https://buymeacoffee.com/pbeens (found in the user's other site) and appears in the About box and at the right of the menu bar. CHANGELOG `[Unreleased]` released as `[0.1.0-beta.2] - 2026-12-11`; added `releases/0.1.0-beta.2/` notes, tester email, and installer definition. Native macOS menu bar decision recorded in `tasks.md`.
+
+## 2026-12-11T23:50:00-05:00 — Folder sort options
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Add sorting of the sidebar folder list.
+
+Prompt summary: Asked for a folder sort option in the Folder menu: by folder name, by size, and by number of images. Asked whether anything else should be added, and then suggested "Last edited".
+
+Technical context: `FolderSort` {Name, Size, ImageCount, LastEdited} plus reverse, applied by `sort_folder_views` after every tree rebuild and at startup; tree aggregates include subfolders. New optional config fields `folder_sort` and `folder_sort_reverse`.
+
+## 2026-12-11T23:20:00-05:00 — Open the folder after a cache backup
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Reveal the finished cache backup automatically.
+
+Prompt summary: Asked that when a thumbnail cache backup completes, PicCraft automatically opens the folder containing it.
+
+Technical context: On a successful, verified backup the app calls `platform::reveal_file_in_file_manager` on the ZIP.
+
+## 2026-12-11T23:00:00-05:00 — Skip .tmp/.temp/tmp folders
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Stop temp folders such as `.tmp` from staying in the library.
+
+Prompt summary: Asked whether `.tmp` was on the skip list, then reported that a `.tmp` folder added earlier could not be removed except by excluding it, even after removing and re-adding its parent watched folder.
+
+Technical context: The scanner only skipped `temp`; `~/.agents/.tmp` (881 photos in the cache index) was rescanned every time. Added `tmp`, `.tmp`, `.temp` to `EXCLUDED_DIR_NAMES`. The watcher still reports events there because a path component check could misfire for watched roots under such names.
+
+## 2026-12-11T22:40:00-05:00 — Stop the preparation banner reappearing for small updates
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Keep a dismissed Library Preparation banner dismissed unless a big job starts.
+
+Prompt summary: Dismissed caching banners keep popping up again for tiny changes (1, 2, or 10 files). Asked that the banner return only for major work such as adding a folder, and that minor background updates be shown with something subtle such as a blinking dot.
+
+Technical context: `is_major_prep_activity` (startup, user-started scan, or 100+ queued files) now gates un-dismissing the banner; watcher-triggered scans are tracked with `scan_from_watcher`. A pulsing status-bar dot shows quiet background work.
+
+## 2026-12-11T22:10:00-05:00 — Skip developer/dependency folders when scanning
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Make scans of large drives faster by skipping junk folders by default.
+
+Prompt summary: Approved skipping junk folders by default, as proposed after a slow whole-drive scan, as the next piece of work.
+
+Technical context: Added `.venv`, `venv`, and `site-packages` to the scanner's skipped folder names (`.git` and `node_modules` were already skipped); the file watcher now ignores events inside those folders. Folder Manager lists the full skipped set.
+
 ## 2026-12-11T21:40:00-05:00 — Fix crash after excluding a folder during a scan
 
 Agent / device: Claude Code — m4-mini
