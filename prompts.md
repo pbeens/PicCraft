@@ -2,6 +2,52 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-12T16:42:23-05:00 — Plan view-only Snagit support
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Let PicCraft show Snagit captures.
+
+Prompt summary: Asked whether PicCraft could read Snagit files, supplied samples to check, and asked for view-only support to be added to the beta 5 task list.
+
+## 2026-12-12T13:49:39-05:00 — Name the Inspector button consistently
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Use one name for the side panel.
+
+Prompt summary: Noted the button opening the panel said "Tags" over thumbnails and "Inspector" in the Photo Viewer, and asked for "Inspector" in both.
+
+## 2026-12-12T13:44:32-05:00 — Show when results are filtered
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make an active filter obvious without a banner.
+
+Prompt summary: Asked for a bright indicator near the top when results are filtered, reviewed a mockup, and asked for it to be built.
+
+Technical context: Amber pill in the library header (search, Marks and tag filters) with "N of M photos"; clicking clears all three.
+
+## 2026-12-12T13:33:50-05:00 — Sample Gallery submenu
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the Sample Gallery easy to control during demonstrations.
+
+Prompt summary: Asked for a Tools > Sample Gallery entry with Sample Gallery Only, show or hide, and reset.
+
+Technical context: Added sample_gallery_only to the settings file (optional, omitted when off).
+
+## 2026-12-12T13:08:50-05:00 — Beta 5: Sample Gallery as real files
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Let sample photos be deleted and restored like real photos.
+
+Prompt summary: Reported that sample images could not be deleted. Asked that the Sample Gallery have the same menus and behaviour as real files, stored in the user's home folder, with a way to restore it for the next demonstration. Said work is now on beta 5.
+
+Technical context: version 0.1.0-beta.5; files written to ~/PicCraft Sample Gallery and watched like any folder; the in-memory sample photo type was removed.
+
 ## 2026-12-12T13:05:04-05:00 — Correct the macOS first-launch instructions
 
 Environment: m4-mini | Agent: Claude Code

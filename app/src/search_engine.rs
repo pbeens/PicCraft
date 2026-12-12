@@ -633,7 +633,7 @@ mod tests {
             excluded: Vec::new(),
             hidden: false,
         }];
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
 
         let mut store = TagStore::new(false);
         store.add_tags_to_photos(&[&p1], &["Waterfall".to_string()]);

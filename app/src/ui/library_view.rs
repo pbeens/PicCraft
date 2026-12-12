@@ -2,7 +2,7 @@ use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
 use crate::model::{PhotoItem, PhotoSource, SearchOptions};
 use crate::platform;
-use crate::tags::{PhotoFlag, TagStore};
+use crate::tags::{MarksFilter, PhotoFlag, TagStore};
 use crate::theme::{metrics, palette};
 use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
 use std::collections::HashSet;
@@ -17,6 +17,8 @@ pub enum LibraryAction {
     OpenFolderManager,
     Refresh,
     ClearTagFilter,
+    /// Clear the search text, Marks filter and tag filter together.
+    ClearAllFilters,
     ClearSearch,
     ResetSearchOptions,
     ToggleTagPanel,
@@ -72,7 +74,10 @@ pub struct LibraryViewParams<'a> {
     pub selected_photo_key: &'a Option<String>,
     pub selected_photo_keys: &'a HashSet<String>,
     pub tag_store: &'a TagStore,
-    pub active_tag_filter_display: Option<&'a str>,
+    /// What is narrowing the view (see `filter_summary`), or `None` when nothing is.
+    pub filter_summary: Option<&'a str>,
+    /// Photos in the folder or album being viewed before any filter.
+    pub unfiltered_count: usize,
     pub search_query: &'a str,
     pub search_options: SearchOptions,
     pub tag_panel_open: bool,
@@ -81,6 +86,22 @@ pub struct LibraryViewParams<'a> {
     pub albums: &'a [crate::albums::AlbumSummary],
     /// Id of the album being viewed, if any.
     pub current_album_id: Option<&'a str>,
+}
+
+/// Describes the filters in force, for example `"beach"  ·  3+ stars  ·  Tag: Travel`.
+pub fn filter_summary(search: &str, marks: &MarksFilter, tag: Option<&str>) -> Option<String> {
+    let mut parts = Vec::new();
+    let search = search.trim();
+    if !search.is_empty() {
+        parts.push(format!("\u{201C}{search}\u{201D}"));
+    }
+    if marks.is_active() {
+        parts.push(marks.summary());
+    }
+    if let Some(tag) = tag {
+        parts.push(format!("Tag: {tag}"));
+    }
+    (!parts.is_empty()).then(|| parts.join("  \u{00B7}  "))
 }
 
 /// What the user picked in an "Add to Album" menu.
@@ -128,6 +149,7 @@ pub fn show_library_view(
 
     // Folder header bar (`constants.ui`: alabel_fldrcol = #E2E2E2, alayout_titleColor = #634B45)
     let header_rect = ui.allocate_space(Vec2::new(ui.available_width(), 54.0)).1;
+    let title_right;
     {
         let painter = ui.painter();
         painter.rect_filled(header_rect, Rounding::ZERO, palette::ALABEL_FOLDER_BG);
@@ -136,7 +158,7 @@ pub fn show_library_view(
             Stroke::new(1.0_f32, palette::BORDER_LIGHT),
         );
 
-        painter.text(
+        let title_rect = painter.text(
             Pos2::new(header_rect.left() + 18.0, header_rect.top() + 19.0),
             egui::Align2::LEFT_CENTER,
             params.folder_title,
@@ -144,11 +166,18 @@ pub fn show_library_view(
             palette::ALAYOUT_TITLE_TEXT,
         );
 
+        title_right = title_rect.right();
+        let total = params.unfiltered_count;
+        let shown = match params.filter_summary {
+            Some(_) => format!("{} of {}", params.photos.len(), total),
+            None => params.photos.len().to_string(),
+        };
+        let counted = if params.filter_summary.is_some() { total } else { params.photos.len() };
         let sub = format!(
             "{}  •  {} photo{}",
             params.folder_subtitle,
-            params.photos.len(),
-            if params.photos.len() == 1 { "" } else { "s" }
+            shown,
+            if counted == 1 { "" } else { "s" }
         );
         painter.text(
             Pos2::new(header_rect.left() + 18.0, header_rect.top() + 40.0),
@@ -157,6 +186,35 @@ pub fn show_library_view(
             egui::FontId::proportional(12.0),
             palette::TEXT_MUTED,
         );
+    }
+
+    // Amber "FILTERED" pill beside the title, so a narrowed view is hard to miss.
+    if let Some(summary) = params.filter_summary {
+        let left = title_right + 16.0;
+        // Stop short of the header buttons; long summaries are cut off with an ellipsis.
+        let pill_area = Rect::from_min_max(
+            Pos2::new(left, header_rect.top() + 7.0),
+            Pos2::new((header_rect.right() - 230.0).max(left + 110.0), header_rect.top() + 31.0),
+        );
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(pill_area), |ui| {
+            let pill = egui::Button::new(
+                egui::RichText::new(format!("\u{00D7}   FILTERED:  {summary}"))
+                    .size(12.0)
+                    .strong()
+                    .color(Color32::from_rgb(0x2D, 0x21, 0x00)),
+            )
+            .fill(Color32::from_rgb(0xFF, 0xC1, 0x07))
+            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xC4, 0x8C, 0x00)))
+            .rounding(Rounding::same(11.0))
+            .wrap_mode(egui::TextWrapMode::Truncate);
+            if ui
+                .add(pill)
+                .on_hover_text(format!("{summary}\nClick to clear all filters"))
+                .clicked()
+            {
+                action = Some(LibraryAction::ClearAllFilters);
+            }
+        });
     }
 
     // Header right-aligned action buttons overlaid neatly
@@ -171,9 +229,9 @@ pub fn show_library_view(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let sel_n = params.selected_photo_keys.len();
             let tags_lbl = if sel_n > 1 {
-                format!("Tags ({})", sel_n)
+                format!("Inspector ({})", sel_n)
             } else {
-                "Tags".to_string()
+                "Inspector".to_string()
             };
             let tags_btn = egui::Button::new(
                 egui::RichText::new(tags_lbl).color(if params.tag_panel_open {
@@ -189,7 +247,7 @@ pub fn show_library_view(
             });
             if ui
                 .add(tags_btn)
-                .on_hover_text(crate::platform::keys("Toggle Tags & Recommendations panel (Ctrl/Shift-click to select multiple photos)"))
+                .on_hover_text(crate::platform::keys("Show or hide the Inspector: photo info, tags and albums (Ctrl/Shift-click to select multiple photos)"))
                 .clicked()
             {
                 action = Some(LibraryAction::ToggleTagPanel);
@@ -211,22 +269,6 @@ pub fn show_library_view(
             }
             if ui.button("Refresh").clicked() {
                 action = Some(LibraryAction::Refresh);
-            }
-            if let Some(tag_name) = params.active_tag_filter_display {
-                let chip = egui::Button::new(
-                    egui::RichText::new(format!("Tag: {}  x", tag_name))
-                        .size(11.5)
-                        .color(Color32::WHITE),
-                )
-                .fill(palette::ALIST_SELECTED)
-                .rounding(Rounding::same(10.0));
-                if ui
-                    .add(chip)
-                    .on_hover_text("Clear active tag filter")
-                    .clicked()
-                {
-                    action = Some(LibraryAction::ClearTagFilter);
-                }
             }
         });
     });

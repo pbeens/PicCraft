@@ -76,7 +76,8 @@ Owned by **Milestone 1** (extended in future milestones only with backward-compa
       "excluded": ["C:/Users/Alice/Pictures/Corrupt Scans"]
     }
   ],
-  "show_sample_gallery": true
+  "show_sample_gallery": true,
+  "sample_gallery_only": false
 }
 ```
 

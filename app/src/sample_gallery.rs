@@ -1,16 +1,45 @@
-//! The built-in Sample Gallery: original pictures drawn in code (no photographs or external
-//! files), arranged in folders and preset with tags, ratings, picks, rejects and captions so
-//! every main PicCraft feature can be tried, demonstrated and filmed without a real library.
+//! The built-in Sample Gallery: original pictures drawn in code (no photographs), arranged in
+//! folders and preset with tags, ratings, picks, rejects and captions so every PicCraft feature
+//! can be tried, demonstrated and filmed without a real library.
 //!
-//! Nothing here touches the disk. Edits made to sample photos live in memory only, and
-//! **Reset Sample Gallery** (or restarting PicCraft) restores the presets in this table.
+//! The samples are ordinary files in `~/PicCraft Sample Gallery`, watched like any other folder,
+//! so they can be tagged, moved, renamed and sent to the Trash. **Reset Sample Gallery** puts
+//! the folder back the way it shipped; files PicCraft did not create are left alone.
 
-use image::{imageops, Rgba, RgbaImage};
+use std::collections::{BTreeMap, HashSet};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 
-use crate::tags::PhotoFlag;
+use image::{imageops, DynamicImage, ImageFormat, Rgba, RgbaImage};
+use walkdir::WalkDir;
 
-/// Virtual root folder shown at the top of the folder tree.
-pub const SAMPLE_ROOT: &str = "sample://Sample Gallery";
+use crate::model::{
+    folder_key_is_within, folder_keys_equal, normalize_folder_key, WatchMode, WatchedFolder,
+};
+use crate::tags::{
+    atomic_write_text, parse_and_migrate_sidecar, FolderSidecar, PhotoFlag, PhotoSidecarEntry,
+    SidecarLoadOutcome, SIDECAR_FILENAME,
+};
+
+/// Name of the gallery folder inside the user's home folder.
+pub const GALLERY_DIR_NAME: &str = "PicCraft Sample Gallery";
+
+/// Where the Sample Gallery lives. Tests and `--screenshot` runs use a temporary folder instead
+/// (see `screenshot_dir`), so they never write to the real home folder.
+pub fn gallery_dir() -> Option<PathBuf> {
+    if cfg!(test) {
+        return Some(screenshot_dir());
+    }
+    directories::UserDirs::new().map(|dirs| dirs.home_dir().join(GALLERY_DIR_NAME))
+}
+
+/// Throwaway gallery location for tests and screenshot runs.
+pub fn screenshot_dir() -> PathBuf {
+    std::env::temp_dir()
+        .join(format!("piccraft-sample-{}", std::process::id()))
+        .join(GALLERY_DIR_NAME)
+}
 
 /// Long edge, in pixels, of a sample photo's "original" size.
 pub const SAMPLE_LONG_EDGE: u32 = 1280;
@@ -100,22 +129,16 @@ impl SampleSpec {
         Self { sideways: true, ..self }
     }
 
-    /// Stable photo key. The first eight photos keep the keys they had before the gallery grew.
-    pub fn key(&self) -> String {
-        format!("sample://{}/{}", self.folder, self.file)
-    }
-
-    /// Folder key, for example `sample://Sample Gallery/Travel/Lighthouse Trip`.
-    pub fn folder_key(&self) -> String {
-        format!("{}/{}", SAMPLE_ROOT, self.folder)
-    }
-
-    /// Last folder level, for example `Lighthouse Trip`.
-    pub fn folder_name(&self) -> &'static str {
-        self.folder.rsplit('/').next().unwrap_or(self.folder)
+    /// Path of this photo inside `root`.
+    pub fn path_in(&self, root: &Path) -> PathBuf {
+        self.folder
+            .split('/')
+            .fold(root.to_path_buf(), |dir, part| dir.join(part))
+            .join(self.file)
     }
 
     /// Stored width and height of the "original".
+    #[cfg(test)]
     pub fn dimensions(&self) -> (u32, u32) {
         if self.portrait || self.sideways {
             (SAMPLE_SHORT_EDGE, SAMPLE_LONG_EDGE)
@@ -135,12 +158,6 @@ impl SampleSpec {
             .and_then(|naive| chrono::Local.from_local_datetime(&naive).earliest())
             .map(|local| local.timestamp())
             .unwrap_or(utc)
-    }
-
-    /// Plausible file size for display and sorting.
-    pub fn file_size(&self, id: usize) -> u64 {
-        let base = if self.file.ends_with(".png") { 420_000 } else { 260_000 };
-        base + (id as u64 * 37_123) % 190_000
     }
 }
 
@@ -340,6 +357,214 @@ fn draw_scene(scene: Scene, v: u32, width: u32, height: u32) -> RgbaImage {
         }
     }
     img
+}
+
+/// True when `folder_key` is the gallery folder or inside it.
+pub fn is_gallery_folder(folder_key: &str) -> bool {
+    gallery_dir().is_some_and(|root| folder_key_is_within(folder_key, &normalize_folder_key(&root)))
+}
+
+/// True when the gallery folder itself is on the Watch List.
+pub fn is_watched(watched: &[WatchedFolder], root: &Path) -> bool {
+    let key = normalize_folder_key(root);
+    watched
+        .iter()
+        .any(|wf| folder_keys_equal(&normalize_folder_key(&wf.path), &key))
+}
+
+/// Adds the gallery to the Watch List, creating its pictures first. Does nothing when it is
+/// already listed, so samples the user deleted stay deleted. Returns `true` if it was added.
+pub fn watch(watched: &mut Vec<WatchedFolder>, root: &Path) -> io::Result<bool> {
+    if is_watched(watched, root) {
+        return Ok(false);
+    }
+    install(root)?;
+    watched.push(WatchedFolder {
+        path: root.to_path_buf(),
+        mode: WatchMode::ScanAlways,
+        excluded: Vec::new(),
+        hidden: false,
+    });
+    Ok(true)
+}
+
+/// Takes the gallery off the Watch List. Its files stay on disk.
+pub fn unwatch(watched: &mut Vec<WatchedFolder>, root: &Path) {
+    let key = normalize_folder_key(root);
+    watched.retain(|wf| !folder_keys_equal(&normalize_folder_key(&wf.path), &key));
+}
+
+/// The Watch List as shown in **Sample Gallery Only** mode: every folder outside the gallery is
+/// treated as hidden, so none of the user's own photos appear. The saved list is not changed.
+pub fn only_gallery(watched: &[WatchedFolder], root: &Path) -> Vec<WatchedFolder> {
+    let root = normalize_folder_key(root);
+    watched
+        .iter()
+        .cloned()
+        .map(|mut wf| {
+            wf.hidden = !folder_key_is_within(&normalize_folder_key(&wf.path), &root);
+            wf
+        })
+        .collect()
+}
+
+/// Encodes sample `id` as the bytes of its JPEG or PNG file. The output is the same every
+/// time, which is how `restore` recognises copies of a sample that were moved or renamed.
+fn encode_sample(id: usize, spec: &SampleSpec) -> io::Result<Vec<u8>> {
+    let img = DynamicImage::ImageRgba8(render_sample_image(id, SAMPLE_LONG_EDGE));
+    let format = ImageFormat::from_path(spec.file).map_err(io::Error::other)?;
+    let img = if format == ImageFormat::Jpeg {
+        DynamicImage::ImageRgb8(img.to_rgb8())
+    } else {
+        img
+    };
+    let mut bytes = io::Cursor::new(Vec::new());
+    img.write_to(&mut bytes, format).map_err(io::Error::other)?;
+    Ok(bytes.into_inner())
+}
+
+/// Encodes the listed samples on several threads (drawing them one by one is noticeably slow).
+fn encode_samples(ids: &[usize]) -> io::Result<Vec<(usize, Vec<u8>)>> {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let chunk = ids.len().div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = ids
+            .chunks(chunk)
+            .map(|part| {
+                scope.spawn(move || {
+                    part.iter()
+                        .map(|&id| Ok((id, encode_sample(id, &SAMPLES[id])?)))
+                        .collect::<io::Result<Vec<_>>>()
+                })
+            })
+            .collect();
+        let mut out = Vec::with_capacity(ids.len());
+        for worker in workers {
+            out.extend(worker.join().map_err(|_| io::Error::other("drawing failed"))??);
+        }
+        Ok(out)
+    })
+}
+
+fn write_sample(root: &Path, spec: &SampleSpec, bytes: &[u8]) -> io::Result<()> {
+    let path = spec.path_in(root);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&path, bytes)?;
+    // PicCraft takes a photo's date from the file, so stamp the date it was "taken".
+    let taken = UNIX_EPOCH + Duration::from_secs(spec.taken_secs().max(0) as u64);
+    std::fs::File::options().write(true).open(&path)?.set_modified(taken)
+}
+
+/// Loads, changes and saves one folder's `.piccraft.json`. A file written by a newer PicCraft,
+/// or one that cannot be read, is left as it is.
+fn edit_sidecar(dir: &Path, edit: impl FnOnce(&mut FolderSidecar)) -> io::Result<()> {
+    let path = dir.join(SIDECAR_FILENAME);
+    let mut sidecar = match std::fs::read_to_string(&path) {
+        Ok(raw) => match parse_and_migrate_sidecar(&raw) {
+            Ok((_, SidecarLoadOutcome::NewerVersion(_))) | Err(_) => return Ok(()),
+            Ok((sidecar, _)) => sidecar,
+        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => FolderSidecar::default(),
+        Err(e) => return Err(e),
+    };
+    edit(&mut sidecar);
+    if sidecar.is_empty() {
+        return match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    }
+    let json = serde_json::to_string_pretty(&sidecar).map_err(io::Error::other)?;
+    atomic_write_text(&path, &json)
+}
+
+/// Saves the shipped tags, rating, flag and caption for the listed samples.
+fn write_presets(root: &Path, ids: &[usize]) -> io::Result<()> {
+    let mut folders: BTreeMap<PathBuf, Vec<&SampleSpec>> = BTreeMap::new();
+    for &id in ids {
+        let spec = &SAMPLES[id];
+        if let Some(dir) = spec.path_in(root).parent() {
+            folders.entry(dir.to_path_buf()).or_default().push(spec);
+        }
+    }
+    for (dir, specs) in folders {
+        edit_sidecar(&dir, |sidecar| {
+            for spec in specs {
+                let entry = PhotoSidecarEntry {
+                    caption: spec.caption.to_string(),
+                    rating: spec.rating,
+                    flag: spec.flag,
+                    tags: spec.tags.iter().map(|t| (*t).to_string()).collect(),
+                    ..Default::default()
+                };
+                if entry.is_empty() {
+                    sidecar.photos.remove(spec.file);
+                } else {
+                    sidecar.photos.insert(spec.file.to_string(), entry);
+                }
+            }
+        })?;
+    }
+    Ok(())
+}
+
+/// Creates the gallery, adding any sample that is missing. Existing files are never overwritten.
+pub fn install(root: &Path) -> io::Result<()> {
+    let missing: Vec<usize> = (0..SAMPLES.len())
+        .filter(|&id| !SAMPLES[id].path_in(root).exists())
+        .collect();
+    for (id, bytes) in encode_samples(&missing)? {
+        write_sample(root, &SAMPLES[id], &bytes)?;
+    }
+    write_presets(root, &missing)
+}
+
+/// Puts the gallery back the way it shipped: every sample returns to its own folder with its
+/// preset tags, rating, flag, caption and rotation, and copies of samples elsewhere inside the
+/// gallery (from moving or renaming) are removed. Any other file is left alone.
+pub fn restore(root: &Path) -> io::Result<()> {
+    let ids: Vec<usize> = (0..SAMPLES.len()).collect();
+    let encoded = encode_samples(&ids)?;
+    let homes: HashSet<PathBuf> = SAMPLES.iter().map(|s| s.path_in(root)).collect();
+
+    let mut touched: HashSet<PathBuf> = HashSet::new();
+    for entry in WalkDir::new(root).follow_links(false).into_iter().flatten() {
+        let path = entry.path();
+        if !entry.file_type().is_file() || homes.contains(path) {
+            continue;
+        }
+        let length = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        let same_length = encoded.iter().filter(|(_, b)| b.len() as u64 == length);
+        let is_copy = same_length.peekable().peek().is_some() && {
+            let found = std::fs::read(path)?;
+            encoded.iter().any(|(_, b)| *b == found)
+        };
+        if !is_copy {
+            continue;
+        }
+        std::fs::remove_file(path)?;
+        if let (Some(dir), Some(name)) = (path.parent(), path.file_name()) {
+            let name = name.to_string_lossy().to_string();
+            edit_sidecar(dir, |sidecar| {
+                sidecar.photos.remove(&name);
+            })?;
+            touched.insert(dir.to_path_buf());
+        }
+    }
+    // Folders that only held copies (for example a renamed sample folder) are now empty.
+    for dir in touched {
+        let _ = std::fs::remove_file(dir.join(".DS_Store"));
+        if dir != root {
+            let _ = std::fs::remove_dir(&dir); // fails, harmlessly, unless the folder is empty
+        }
+    }
+
+    for (id, bytes) in &encoded {
+        write_sample(root, &SAMPLES[*id], bytes)?;
+    }
+    write_presets(root, &ids)
 }
 
 /// Days since 1970-01-01 for a proleptic Gregorian date.
@@ -755,19 +980,14 @@ mod tests {
 
     #[test]
     fn sample_table_is_consistent() {
-        let mut keys = std::collections::HashSet::new();
+        let mut paths = std::collections::HashSet::new();
         for (id, s) in SAMPLES.iter().enumerate() {
-            assert!(keys.insert(s.key()), "duplicate sample key {}", s.key());
+            assert!(paths.insert(s.path_in(Path::new("g"))), "duplicate sample {}", s.file);
             assert!(s.rating <= 5);
             let img = render_sample_image(id, 64);
             let (w, h) = s.dimensions();
             assert_eq!(img.width() > img.height(), w > h, "{} orientation", s.file);
         }
-        // The first eight keep the keys they had before the gallery grew, so albums and
-        // anything else that remembers a sample photo still find it.
-        let first: Vec<String> = SAMPLES[..8].iter().map(|s| s.key()).collect();
-        assert_eq!(first[0], "sample://Landscapes/Alpine_Sunrise.png");
-        assert_eq!(first[7], "sample://Color Studies/Nordic_Palette.png");
         // Exactly one lighthouse shot is tagged, so +All has something to copy.
         let tagged = SAMPLES
             .iter()
@@ -777,27 +997,74 @@ mod tests {
         assert!(SAMPLES.iter().any(|s| s.sideways));
     }
 
+    fn preset(dir: &Path, file: &str) -> Option<PhotoSidecarEntry> {
+        let raw = std::fs::read_to_string(dir.join(SIDECAR_FILENAME)).ok()?;
+        parse_and_migrate_sidecar(&raw).unwrap().0.photos.remove(file)
+    }
+
     #[test]
-    fn presets_seed_once_and_reset_restores_them() {
-        let photos = crate::scanner::build_sample_photos();
-        let mut store = crate::tags::TagStore::with_registry_path(false, None);
-        store.seed_sample_gallery_defaults(&photos);
-        let first = &photos[0];
-        assert_eq!(store.rating_and_flag(first), (5, PhotoFlag::Picked));
-        assert_eq!(store.caption_for_photo(first), "First light on the ridge");
+    fn restore_undoes_deletes_moves_and_edits_but_keeps_other_files() {
+        let temp = std::env::temp_dir().join(format!("piccraft-restore-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp);
+        let root = temp.join(GALLERY_DIR_NAME);
+        install(&root).unwrap();
+        assert!(SAMPLES.iter().all(|s| s.path_in(&root).is_file()));
 
-        // The user changes a sample photo; a rescan (seeding again) must keep the change.
-        assert!(store.set_rating_and_flag(first, Some(1), Some(PhotoFlag::Rejected)));
-        assert!(store.set_caption(first, "Mine now"));
-        assert!(store.set_rotation(first, 1));
-        store.seed_sample_gallery_defaults(&photos);
-        assert_eq!(store.rating_and_flag(first), (1, PhotoFlag::Rejected));
+        let first = &SAMPLES[0];
+        let home = first.path_in(&root);
+        let home_dir = home.parent().unwrap().to_path_buf();
+        let shipped = preset(&home_dir, first.file).unwrap();
+        assert_eq!((shipped.rating, shipped.flag), (5, PhotoFlag::Picked));
+        let modified = std::fs::metadata(&home).unwrap().modified().unwrap();
+        assert_eq!(
+            modified.duration_since(UNIX_EPOCH).unwrap().as_secs() as i64,
+            first.taken_secs()
+        );
 
-        store.reset_sample_gallery(&photos);
-        assert_eq!(store.rating_and_flag(first), (5, PhotoFlag::Picked));
-        assert_eq!(store.caption_for_photo(first), "First light on the ridge");
-        assert_eq!(store.rotation_for_photo(first), 0);
-        assert!(store.saved_rotations().is_empty());
+        // The user moves and renames one sample, deletes another, edits a preset and adds a file.
+        let moved = root.join("My Picks").join("renamed.png");
+        std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+        std::fs::rename(&home, &moved).unwrap();
+        std::fs::remove_file(SAMPLES[1].path_in(&root)).unwrap();
+        edit_sidecar(&home_dir, |s| s.photos.entry(first.file.into()).or_default().rating = 1)
+            .unwrap();
+        let mine = root.join("mine.png");
+        std::fs::write(&mine, b"not a sample").unwrap();
+
+        // Opening PicCraft again only fills gaps; it does not undo edits to existing files.
+        install(&root).unwrap();
+        assert!(home.is_file() && moved.is_file());
+
+        restore(&root).unwrap();
+        assert!(SAMPLES.iter().all(|s| s.path_in(&root).is_file()));
+        assert!(!moved.exists() && !moved.parent().unwrap().exists());
+        assert_eq!(std::fs::read(&mine).unwrap(), b"not a sample");
+        assert_eq!(preset(&home_dir, first.file).unwrap().rating, 5);
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn gallery_only_hides_every_other_folder_without_changing_the_list() {
+        let root = Path::new("/home/me").join(GALLERY_DIR_NAME);
+        let folder = |path: PathBuf| WatchedFolder {
+            path,
+            mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
+            hidden: false,
+        };
+        let watched = vec![
+            folder("/home/me".into()),
+            folder(root.clone()),
+            folder("/photos/family".into()),
+        ];
+        let shown = only_gallery(&watched, &root);
+        let hidden: Vec<bool> = shown.iter().map(|wf| wf.hidden).collect();
+        assert_eq!(hidden, vec![true, false, true]);
+        assert!(watched.iter().all(|wf| !wf.hidden));
+        // A gallery photo stays visible even though a hidden parent folder is also watched.
+        let filter = crate::model::HiddenRootFilter::new(&shown);
+        assert!(!filter.is_hidden_folder(&root.join("Garden").to_string_lossy()));
+        assert!(filter.is_hidden_folder("/home/me/Pictures"));
     }
 
     #[test]
@@ -806,11 +1073,13 @@ mod tests {
         assert_eq!(days_from_civil(2024, 7, 1), 19_905);
         // Shown in local time exactly as written in the table.
         let fireworks = SAMPLES.iter().find(|s| s.file == "Fireworks_02.jpg").unwrap();
-        let photo = crate::scanner::build_sample_photos()
-            .into_iter()
-            .find(|p| p.filename == fireworks.file)
-            .unwrap();
-        assert_eq!(photo.display_date(), "2024-07-01 22:33");
+        let shown = chrono::DateTime::from_timestamp(fireworks.taken_secs(), 0)
+            .unwrap()
+            .with_timezone(&chrono::Local)
+            .format("%Y-%m-%d %H:%M")
+            .to_string();
+        let (y, m, d, h, min) = fireworks.taken;
+        assert_eq!(shown, format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}"));
     }
 
     /// Writes every sample photo into one contact sheet for a visual check:

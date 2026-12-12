@@ -264,13 +264,7 @@ fn sort_folder_level(
     for (_, st) in &items {
         total.add(*st);
     }
-    // The built-in sample gallery always stays first, in its fixed order.
-    items.sort_by(|a, b| match (a.0.is_sample, b.0.is_sample) {
-        (true, true) => std::cmp::Ordering::Equal,
-        (true, false) => std::cmp::Ordering::Less,
-        (false, true) => std::cmp::Ordering::Greater,
-        (false, false) => folder_order(sort, reverse, (&a.0.name, a.1), (&b.0.name, b.1)),
-    });
+    items.sort_by(|a, b| folder_order(sort, reverse, (&a.0.name, a.1), (&b.0.name, b.1)));
     *nodes = items.into_iter().map(|(n, _)| n).collect();
     total
 }
@@ -286,9 +280,6 @@ pub fn sort_folder_views(
 ) {
     let mut direct: HashMap<String, FolderStats> = HashMap::new();
     for p in photos {
-        if p.folder_key.starts_with("sample://") {
-            continue;
-        }
         let st = direct
             .entry(canonical_folder_key(&p.folder_key))
             .or_default();
@@ -297,15 +288,10 @@ pub fn sort_folder_views(
         st.newest = st.newest.max(p.modified_secs);
     }
     sort_folder_level(roots, &direct, sort, reverse);
-    flat.sort_by(|a, b| match (a.is_sample, b.is_sample) {
-        (true, true) => std::cmp::Ordering::Equal,
-        (true, false) => std::cmp::Ordering::Less,
-        (false, true) => std::cmp::Ordering::Greater,
-        (false, false) => {
-            let sa = direct.get(&canonical_folder_key(&a.key)).copied().unwrap_or_default();
-            let sb = direct.get(&canonical_folder_key(&b.key)).copied().unwrap_or_default();
-            folder_order(sort, reverse, (&a.name, sa), (&b.name, sb))
-        }
+    flat.sort_by(|a, b| {
+        let sa = direct.get(&canonical_folder_key(&a.key)).copied().unwrap_or_default();
+        let sb = direct.get(&canonical_folder_key(&b.key)).copied().unwrap_or_default();
+        folder_order(sort, reverse, (&a.name, sa), (&b.name, sb))
     });
 }
 
@@ -348,13 +334,6 @@ pub enum ViewMode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PhotoSource {
     Disk(PathBuf),
-    /// Built-in procedural sample gallery so first launch immediately demonstrates
-    /// the tree view, thumbnail grid, and photo viewer before adding real folders.
-    Sample {
-        id: usize,
-        title: String,
-        virtual_folder: String,
-    },
 }
 
 #[derive(Debug, Clone)]
@@ -416,7 +395,6 @@ pub struct FolderNode {
     pub direct_photo_count: usize,
     pub total_photo_count: usize,
     pub watch_mode: Option<WatchMode>,
-    pub is_sample: bool,
     pub children: Vec<FolderNode>,
 }
 
@@ -427,7 +405,6 @@ pub struct FlatFolderEntry {
     pub full_path_display: String,
     pub photo_count: usize,
     pub watch_mode: Option<WatchMode>,
-    pub is_sample: bool,
 }
 
 /// Independently toggled search fields shown in the search-box options pop-up and
@@ -675,6 +652,9 @@ pub struct AppConfig {
     pub version: u32,
     pub watched_folders: Vec<WatchedFolder>,
     pub show_sample_gallery: bool,
+    /// Show nothing but the Sample Gallery, for demonstrations. Omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sample_gallery_only: bool,
     #[serde(default = "default_preview_max_edge")]
     pub preview_max_edge: u32,
     #[serde(default = "default_sidebar_tags_height")]
@@ -822,6 +802,7 @@ impl Default for AppConfig {
             version: default_config_version(),
             watched_folders: Vec::new(),
             show_sample_gallery: true,
+            sample_gallery_only: false,
             preview_max_edge: default_preview_max_edge(),
             sidebar_tags_height: default_sidebar_tags_height(),
             sidebar_albums_height: 0.0,
@@ -1082,70 +1063,14 @@ pub fn normalize_folder_key(path: &Path) -> String {
     normalize_folder_key_str(&path.to_string_lossy())
 }
 
-/// Builds the Sample Gallery branch of the folder tree from per-folder photo counts, keeping
-/// the folder order of `sample_gallery::SAMPLES`. Returns `None` when no sample photos are shown.
-fn build_sample_tree(sample_counts: &BTreeMap<String, usize>) -> Option<FolderNode> {
-    fn node(key: String, name: &str) -> FolderNode {
-        FolderNode {
-            full_path_display: key.trim_start_matches("sample://").replace('/', " / "),
-            key,
-            name: name.to_string(),
-            direct_photo_count: 0,
-            total_photo_count: 0,
-            watch_mode: None,
-            is_sample: true,
-            children: Vec::new(),
-        }
-    }
-    fn insert(parent: &mut FolderNode, parts: &[&str], count: usize) {
-        parent.total_photo_count += count;
-        let Some((first, rest)) = parts.split_first() else {
-            parent.direct_photo_count += count;
-            return;
-        };
-        let key = format!("{}/{}", parent.key, first);
-        let idx = match parent.children.iter().position(|c| c.key == key) {
-            Some(i) => i,
-            None => {
-                parent.children.push(node(key, first));
-                parent.children.len() - 1
-            }
-        };
-        insert(&mut parent.children[idx], rest, count);
-    }
-
-    let mut root = node(crate::sample_gallery::SAMPLE_ROOT.to_string(), "Sample Gallery");
-    root.full_path_display = "Built-in Sample Gallery (Demo)".into();
-    let mut seen = std::collections::HashSet::new();
-    for spec in crate::sample_gallery::SAMPLES {
-        let key = spec.folder_key();
-        if !seen.insert(key.clone()) {
-            continue;
-        }
-        let count = sample_counts.get(&key).copied().unwrap_or(0);
-        if count == 0 {
-            continue;
-        }
-        let parts: Vec<&str> = spec.folder.split('/').collect();
-        insert(&mut root, &parts, count);
-    }
-    (root.total_photo_count > 0).then_some(root)
-}
-
-/// Normalizes a folder key string (preserving `sample://` virtual paths untouched).
+/// Normalizes a folder key string.
 pub fn normalize_folder_key_str(raw: &str) -> String {
-    if raw.starts_with("sample://") {
-        return raw.trim_end_matches('/').to_string();
-    }
     ParsedPath::parse(raw).full_display_path()
 }
 
 /// Returns a canonical comparison key for lookups, selection matching, and expand/collapse state.
 /// On Windows (and for Windows drive/UNC paths), comparison is case-insensitive.
 pub fn canonical_folder_key(raw: &str) -> String {
-    if raw.starts_with("sample://") {
-        return raw.trim_end_matches('/').to_lowercase();
-    }
     ParsedPath::parse(raw).canonical_key()
 }
 
@@ -1176,13 +1101,6 @@ pub fn canonical_key_is_within(cand_canon: &str, anc_canon: &str) -> bool {
 /// Returns true if `candidate_folder_key` is equal to `ancestor_folder_key` or is a
 /// descendant subfolder inside it, strictly following filesystem path component boundaries.
 pub fn folder_key_is_within(candidate_folder_key: &str, ancestor_folder_key: &str) -> bool {
-    if ancestor_folder_key.starts_with("sample://") || candidate_folder_key.starts_with("sample://")
-    {
-        let cand = candidate_folder_key.trim_end_matches('/').to_lowercase();
-        let anc = ancestor_folder_key.trim_end_matches('/').to_lowercase();
-        return cand == anc || cand.starts_with(&format!("{}/", anc));
-    }
-
     let cand = ParsedPath::parse(candidate_folder_key);
     let anc = ParsedPath::parse(ancestor_folder_key);
     if cand.match_token(&cand.root) != anc.match_token(&anc.root) {
@@ -1293,7 +1211,6 @@ impl PathTrieNode {
             direct_photo_count: self.direct_photo_count,
             total_photo_count: self.direct_photo_count,
             watch_mode: self.watch_mode,
-            is_sample: false,
             children,
         }
     }
@@ -1313,9 +1230,8 @@ pub fn build_folder_tree(
     watched: &[WatchedFolder],
     photos: &[PhotoItem],
     simplified: bool,
-    include_samples: bool,
 ) -> Vec<FolderNode> {
-    build_folder_tree_with_extra_folders(watched, photos, &[], simplified, include_samples)
+    build_folder_tree_with_extra_folders(watched, photos, &[], simplified)
 }
 
 /// Same as `build_folder_tree`, plus explicitly preserves `extra_folders` (such as newly created
@@ -1325,21 +1241,15 @@ pub fn build_folder_tree_with_extra_folders(
     photos: &[PhotoItem],
     extra_folders: &[PathBuf],
     simplified: bool,
-    include_samples: bool,
 ) -> Vec<FolderNode> {
     // Aggregate direct photo counts using canonical keys while retaining a representative path.
-    let mut sample_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut disk_counts: BTreeMap<String, (String, usize)> = BTreeMap::new();
 
     for p in photos {
-        if p.folder_key.starts_with("sample://") {
-            *sample_counts.entry(p.folder_key.clone()).or_insert(0) += 1;
-        } else {
-            let norm = normalize_folder_key_str(&p.folder_key);
-            let canon = canonical_folder_key(&norm);
-            let entry = disk_counts.entry(canon).or_insert_with(|| (norm, 0));
-            entry.1 += 1;
-        }
+        let norm = normalize_folder_key_str(&p.folder_key);
+        let canon = canonical_folder_key(&norm);
+        let entry = disk_counts.entry(canon).or_insert_with(|| (norm, 0));
+        entry.1 += 1;
     }
 
     for extra in extra_folders {
@@ -1352,12 +1262,6 @@ pub fn build_folder_tree_with_extra_folders(
     }
 
     let mut roots: Vec<FolderNode> = Vec::new();
-
-    if include_samples {
-        if let Some(root) = build_sample_tree(&sample_counts) {
-            roots.push(root);
-        }
-    }
 
     if !simplified {
         // Full Tree View: build a single normalized filesystem trie from all watched folders
@@ -1420,7 +1324,6 @@ pub fn build_folder_tree_with_extra_folders(
                 direct_photo_count: direct,
                 total_photo_count: 0,
                 watch_mode: Some(mode),
-                is_sample: false,
                 children: Vec::new(),
             };
 
@@ -1477,7 +1380,6 @@ fn insert_path_parts(
             direct_photo_count: 0,
             total_photo_count: 0,
             watch_mode: None,
-            is_sample: false,
             children: Vec::new(),
         });
         parent.children.len() - 1
@@ -1534,7 +1436,6 @@ pub fn build_flat_folders_with_extra(
                 full_path_display: key,
                 photo_count: 0,
                 watch_mode: Some(wf.mode),
-                is_sample: false,
             },
         );
     }
@@ -1557,7 +1458,6 @@ pub fn build_flat_folders_with_extra(
             full_path_display: key,
             photo_count: 0,
             watch_mode: None,
-            is_sample: false,
         });
     }
 
@@ -1565,29 +1465,19 @@ pub fn build_flat_folders_with_extra(
         let norm_key = normalize_folder_key_str(&p.folder_key);
         let canon = canonical_folder_key(&norm_key);
         let entry = map.entry(canon).or_insert_with(|| {
-            let is_sample = matches!(p.source, PhotoSource::Sample { .. });
             FlatFolderEntry {
                 key: norm_key.clone(),
                 name: p.folder_name.clone(),
-                full_path_display: if is_sample {
-                    norm_key.trim_start_matches("sample://").to_string()
-                } else {
-                    norm_key.clone()
-                },
+                full_path_display: norm_key.clone(),
                 photo_count: 0,
                 watch_mode: None,
-                is_sample,
             }
         });
         entry.photo_count += 1;
     }
 
     let mut list: Vec<FlatFolderEntry> = map.into_values().collect();
-    list.sort_by(|a, b| {
-        b.is_sample
-            .cmp(&a.is_sample)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
+    list.sort_by_key(|entry| entry.name.to_lowercase());
     list
 }
 
@@ -1893,7 +1783,7 @@ mod tests {
             roots[0].children.iter().map(|c| c.name.clone()).collect()
         };
         let build = |sort: FolderSort, rev: bool| {
-            let mut roots = build_folder_tree_with_extra_folders(&watched, &photos, &[], false, false);
+            let mut roots = build_folder_tree_with_extra_folders(&watched, &photos, &[], false);
             let mut flat = build_flat_folders_with_extra(&watched, &photos, &[]);
             sort_folder_views(&mut roots, &mut flat, &photos, sort, rev);
             (roots, flat)
@@ -1921,7 +1811,7 @@ mod tests {
             make_watched("/Volumes/SSD-2TB", WatchMode::ScanAlways),
             make_watched("/Users/someone", WatchMode::ScanAlways),
         ];
-        let tree = build_folder_tree_with_extra_folders(&watched, &[], &[], false, false);
+        let tree = build_folder_tree_with_extra_folders(&watched, &[], &[], false);
         let keys: Vec<&str> = tree.iter().map(|n| n.key.as_str()).collect();
         assert_eq!(keys, vec!["/Users/someone", "/Volumes/SSD-2TB"], "no bare '/' root");
         assert!(tree.iter().all(|n| n.watch_mode.is_some()));
@@ -2103,7 +1993,7 @@ mod tests {
             make_photo(r"D:\Pictures\1975xx Scanned", "d.jpg"),
         ];
 
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
         assert_eq!(roots.len(), 1);
 
         let parent = &roots[0];
@@ -2158,7 +2048,7 @@ mod tests {
             make_photo(r"D:\Pictures\Scanned\1973", "old.jpg"),
         ];
 
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
         assert_eq!(roots.len(), 1);
         let root = &roots[0];
         assert_eq!(root.key, r"D:\Pictures");
@@ -2193,7 +2083,7 @@ mod tests {
             make_photo(r"D:\pictures\1975xx Scanned", "two.jpg"),
         ];
 
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
         assert_eq!(roots.len(), 1);
         let parent = &roots[0];
         assert_eq!(parent.key, r"D:\Pictures");
@@ -2218,7 +2108,7 @@ mod tests {
             make_photo(r"D:\Pictures\1975xx Scanned\", "p2.jpg"),
         ];
 
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
         assert_eq!(roots.len(), 1);
         assert_eq!(roots[0].key, r"D:\Pictures");
         assert_eq!(roots[0].total_photo_count, 2);
@@ -2241,7 +2131,7 @@ mod tests {
             make_photo(r"D:\Pictures\1973xx Scanned", "scan2.jpg"),
         ];
 
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
         assert_eq!(roots.len(), 1);
         let parent = &roots[0];
         assert_eq!(parent.key, r"D:\Pictures");
@@ -2270,7 +2160,7 @@ mod tests {
             make_photo(r"C:\Pictures\1973", "c.jpg"),
         ];
 
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
         assert_eq!(roots.len(), 2, "C: and D: must stay distinct roots");
         assert_eq!(roots[0].key, r"C:\Pictures\1973");
         assert_eq!(roots[1].key, r"D:\");
@@ -2302,7 +2192,7 @@ mod tests {
         assert!(flat.iter().all(|f| f.key != r"D:\Pictures"));
 
         // Simplified Tree View keeps watched roots directly without synthesizing D:\Pictures.
-        let simplified = build_folder_tree(&watched, &photos, true, false);
+        let simplified = build_folder_tree(&watched, &photos, true);
         assert_eq!(simplified.len(), 2);
         assert_eq!(simplified[0].name, "1973xx Scanned");
         assert_eq!(simplified[1].name, "1975xx Scanned");
@@ -2323,7 +2213,7 @@ mod tests {
         let mut known = HashSet::new();
         let mut selected = Some(r"d:/pictures/1973xx scanned/".to_string());
 
-        let roots1 = build_folder_tree(&watched, &photos, false, false);
+        let roots1 = build_folder_tree(&watched, &photos, false);
         reconcile_tree_state(&roots1, &mut expanded, &mut known, &mut selected);
 
         let parent_canon = canonical_folder_key(r"D:\Pictures");
@@ -2332,7 +2222,7 @@ mod tests {
 
         // User collapses the shared parent; subsequent rebuild must preserve that collapse.
         expanded.remove(&parent_canon);
-        let roots2 = build_folder_tree(&watched, &photos, false, false);
+        let roots2 = build_folder_tree(&watched, &photos, false);
         reconcile_tree_state(&roots2, &mut expanded, &mut known, &mut selected);
 
         assert!(!expanded.contains(&parent_canon), "user collapse must be preserved");

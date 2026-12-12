@@ -183,7 +183,6 @@ struct HydrationBundle {
     force_reload_sidecars: bool,
     indexed_photos: Vec<IndexedPhotoFast>,
     hidden_indexed_photos: Vec<IndexedPhotoFast>,
-    skipped_samples: usize,
     embedded_keywords: Vec<(String, Vec<String>)>,
     imported_people: Vec<(String, Vec<String>, Vec<String>)>,
     sidecars: PreloadedSidecarBatch,
@@ -306,6 +305,8 @@ pub struct PicCraftApp {
     update_rx: Option<Receiver<updates::UpdateStatus>>,
     trash_rx: Option<Receiver<TrashMsg>>,
     album_store: crate::albums::AlbumStore,
+    /// When Sample Gallery Only was last turned on (or PicCraft started), in Unix seconds.
+    sample_only_since: i64,
     selected_album_id: Option<String>,
     album_dialog: Option<AlbumDialog>,
     pending_album_delete: Option<String>,
@@ -411,22 +412,34 @@ impl PicCraftApp {
         }
         crate::scanner::set_scan_inside_app_bundles(config.scan_inside_app_bundles);
 
+        // The Sample Gallery is an ordinary watched folder, created the first time it is shown.
+        // Screenshot runs use a temporary copy and never touch the home folder.
+        let gallery = if screenshot.is_some() {
+            Some(crate::sample_gallery::screenshot_dir())
+        } else {
+            crate::sample_gallery::gallery_dir()
+        };
+        if let Some(root) = gallery.filter(|_| config.show_sample_gallery) {
+            match crate::sample_gallery::watch(&mut config.watched_folders, &root) {
+                Ok(true) if screenshot.is_none() => config.save(),
+                Ok(_) => {}
+                Err(e) => eprintln!("Could not create the Sample Gallery: {e}"),
+            }
+        }
+
         // Never block startup walking tens of thousands of files on the main UI thread:
         // when watched folders exist in normal mode, open the window immediately and stream
         // photos + folder counts in on a background thread (prioritizing last_selected_folder).
         let defer_initial_scan = screenshot.is_none() && !config.watched_folders.is_empty();
         let photos = if defer_initial_scan {
-            if config.show_sample_gallery {
-                scan_library(&[], true)
-            } else {
-                Vec::new()
-            }
+            Vec::new()
         } else {
-            scan_library(&config.watched_folders, config.show_sample_gallery)
+            scan_library(&config.watched_folders)
         };
         let (photos, initial_hidden_photos) =
-            crate::model::partition_hidden_photos(photos, &config.watched_folders);
-        let initial_visible_watched = crate::model::visible_watched_folders(&config.watched_folders);
+            crate::model::partition_hidden_photos(photos, &shown_watched_folders(&config));
+        let initial_visible_watched =
+            crate::model::visible_watched_folders(&shown_watched_folders(&config));
         let photo_canon_folders: Vec<String> = photos
             .iter()
             .map(|p| canonical_folder_key(&p.folder_key))
@@ -441,13 +454,14 @@ impl PicCraftApp {
         } else {
             TreeViewMode::TreeView
         };
-        let simplified = tree_mode == TreeViewMode::SimplifiedTreeView;
+        // Sample Gallery Only lists folders by name, so no file path (with a user name) shows.
+        let simplified =
+            tree_mode == TreeViewMode::SimplifiedTreeView || config.sample_gallery_only;
         let mut tree_roots = build_folder_tree_with_extra_folders(
             &initial_visible_watched,
             &photos,
             &[],
             simplified,
-            config.show_sample_gallery,
         );
         let mut flat_folders = build_flat_folders_with_extra(&initial_visible_watched, &photos, &[]);
         sort_folder_views(
@@ -490,9 +504,6 @@ impl PicCraftApp {
         };
 
         let mut tag_store = TagStore::new_with_os_registry(screenshot.is_none());
-        if config.show_sample_gallery {
-            tag_store.seed_sample_gallery_defaults(&photos);
-        }
         if !defer_initial_scan {
             tag_store.load_for_photos(&photos, false);
         }
@@ -676,6 +687,7 @@ impl PicCraftApp {
             update_rx: None,
             trash_rx: None,
             album_store: crate::albums::AlbumStore::load(),
+            sample_only_since: chrono::Utc::now().timestamp(),
             selected_album_id: None,
             album_dialog: None,
             pending_album_delete: None,
@@ -750,7 +762,6 @@ impl PicCraftApp {
         if let Some(sel) = self
             .selected_folder_key
             .as_deref()
-            .filter(|k| !k.starts_with("sample://"))
         {
             let in_watched = self
                 .config
@@ -761,7 +772,8 @@ impl PicCraftApp {
                 let with_photos: HashSet<&str> =
                     self.photo_canon_folders.iter().map(|s| s.as_str()).collect();
                 let watched = &self.config.watched_folders;
-                let hidden_filter = crate::model::HiddenRootFilter::new(watched);
+                let hidden_filter =
+                    crate::model::HiddenRootFilter::new(&shown_watched_folders(&self.config));
                 found = find_empty_disk_subfolders(
                     Path::new(sel),
                     self.config.scan_inside_app_bundles,
@@ -781,20 +793,24 @@ impl PicCraftApp {
     }
 
     fn rebuild_tree_structures(&mut self) {
-        let simplified = self.tree_mode == TreeViewMode::SimplifiedTreeView;
+        let only = self.config.sample_gallery_only;
+        // Sample Gallery Only lists folders by name, so no file path (with a user name) shows.
+        let simplified = only || self.tree_mode == TreeViewMode::SimplifiedTreeView;
         let extras: Vec<PathBuf> = self
             .extra_empty_folders
             .iter()
             .chain(self.selected_disk_subfolders.iter())
+            .filter(|p| {
+                !only || crate::sample_gallery::is_gallery_folder(&normalize_folder_key(p))
+            })
             .cloned()
             .collect();
-        let visible_watched = crate::model::visible_watched_folders(&self.config.watched_folders);
+        let visible_watched = crate::model::visible_watched_folders(&shown_watched_folders(&self.config));
         self.tree_roots = build_folder_tree_with_extra_folders(
             &visible_watched,
             &self.photos,
             &extras,
             simplified,
-            self.config.show_sample_gallery,
         );
         self.flat_folders = build_flat_folders_with_extra(
             &visible_watched,
@@ -869,7 +885,6 @@ impl PicCraftApp {
                 }
             }
         }
-        let include_samples = self.config.show_sample_gallery;
         let repaint_ctx = self.repaint_ctx.clone();
         // A newer scan supersedes any scan still running: stop the old one so scans never pile up.
         if let Some(old) = self.scan_cancel.take() {
@@ -895,7 +910,6 @@ impl PicCraftApp {
             let ctx_batch = repaint_ctx.clone();
             let result = scan_library_streaming_cancellable(
                 &watched,
-                include_samples,
                 &cancel,
                 move |batch| {
                     if !batch.is_empty() {
@@ -936,10 +950,6 @@ impl PicCraftApp {
             if cancel.load(Ordering::Acquire) {
                 return;
             }
-            let skipped_samples = photos
-                .iter()
-                .filter(|p| matches!(p.source, PhotoSource::Sample { .. }))
-                .count();
             let indexed_photos = disk_cache.build_fast_photo_index(&photos);
             let hidden_indexed_photos = disk_cache.build_fast_photo_index(&hidden_photos);
             drop(hidden_photos);
@@ -963,7 +973,6 @@ impl PicCraftApp {
                 force_reload_sidecars: force_reload,
                 indexed_photos,
                 hidden_indexed_photos,
-                skipped_samples,
                 embedded_keywords,
                 imported_people,
                 sidecars,
@@ -992,7 +1001,6 @@ impl PicCraftApp {
                 );
                 self.image_cache.apply_hydrated_photo_index(
                     bundle.indexed_photos,
-                    bundle.skipped_samples,
                     self.selected_folder_key.as_deref(),
                 );
                 self.tag_store
@@ -1056,18 +1064,17 @@ impl PicCraftApp {
         let mut source_folders: Vec<String> = Vec::new();
         for k in keys {
             if let Some(&idx) = self.photo_index_by_key.get(&k) {
-                if let PhotoSource::Disk(p) = &self.photos[idx].source {
-                    if let Some(parent) = p.parent() {
-                        let p_canon = canonical_folder_key(&normalize_folder_key(parent));
-                        if p_canon == dest_canon {
-                            continue;
-                        }
-                        let disp = parent.display().to_string();
-                        if source_folders_set.insert(p_canon) {
-                            source_folders.push(disp);
-                        }
-                        source_paths.push((k, p.clone()));
+                let PhotoSource::Disk(p) = &self.photos[idx].source;
+                if let Some(parent) = p.parent() {
+                    let p_canon = canonical_folder_key(&normalize_folder_key(parent));
+                    if p_canon == dest_canon {
+                        continue;
                     }
+                    let disp = parent.display().to_string();
+                    if source_folders_set.insert(p_canon) {
+                        source_folders.push(disp);
+                    }
+                    source_paths.push((k, p.clone()));
                 }
             }
         }
@@ -1284,9 +1291,7 @@ impl PicCraftApp {
             let Some(&idx) = self.photo_index_by_key.get(key) else {
                 continue;
             };
-            let PhotoSource::Disk(path) = &self.photos[idx].source else {
-                continue;
-            };
+            let PhotoSource::Disk(path) = &self.photos[idx].source;
             match crate::model::exclude_folder_from_watch_list(
                 &mut self.config.watched_folders,
                 &path.to_string_lossy(),
@@ -1334,9 +1339,9 @@ impl PicCraftApp {
         self.image_cache.invalidate_photos(&refs);
         let jobs: Vec<(String, String, std::path::PathBuf)> = items
             .iter()
-            .filter_map(|p| match &p.source {
-                PhotoSource::Disk(path) => Some((p.key.clone(), p.filename.clone(), path.clone())),
-                _ => None,
+            .map(|p| {
+                let PhotoSource::Disk(path) = &p.source;
+                (p.key.clone(), p.filename.clone(), path.clone())
             })
             .collect();
         let total = jobs.len();
@@ -1577,6 +1582,7 @@ impl PicCraftApp {
                     }
                 }
                 if wf_changed {
+                    self.note_sample_gallery_removed();
                     self.save_config_if_normal();
                     self.watch_service
                         .sync_watched_folders(&self.config.watched_folders);
@@ -1974,7 +1980,7 @@ impl PicCraftApp {
     /// Re-splits the library after watched folders were hidden or shown: photos move between
     /// `photos` and `hidden_photos` without rescanning the disk. Returns `true` if anything moved.
     fn apply_hidden_partition(&mut self) -> bool {
-        let filter = crate::model::HiddenRootFilter::new(&self.config.watched_folders);
+        let filter = crate::model::HiddenRootFilter::new(&shown_watched_folders(&self.config));
         let visible_moving = if filter.is_empty() {
             0
         } else {
@@ -1995,7 +2001,7 @@ impl PicCraftApp {
         let mut all = std::mem::take(&mut self.photos);
         all.append(&mut self.hidden_photos);
         let (visible, hidden) =
-            crate::model::partition_hidden_photos(all, &self.config.watched_folders);
+            crate::model::partition_hidden_photos(all, &shown_watched_folders(&self.config));
         self.photos = visible;
         self.set_hidden_photos(hidden);
 
@@ -2767,12 +2773,16 @@ impl PicCraftApp {
         if self.cached_ac_key.as_ref() == Some(&key) {
             return self.cached_ac.clone();
         }
-        let ac = self.tag_store.autocomplete_tags_with_counts(
+        let mut ac = self.tag_store.autocomplete_tags_with_counts(
             &self.tag_editor_ui.add_input,
             &self.cached_tag_counts_map,
             excluded_for_ac,
             6,
         );
+        // Don't suggest tags from the user's own photos while demonstrating.
+        if self.config.sample_gallery_only {
+            ac.retain(|s| self.cached_tag_counts_map.contains_key(&s.canonical_key));
+        }
         self.cached_ac = ac.clone();
         self.cached_ac_key = Some(key);
         ac
@@ -2827,7 +2837,6 @@ impl PicCraftApp {
                 .filter(|p| self.selected_photo_keys.contains(&p.key))
                 .filter_map(|p| match &p.source {
                     PhotoSource::Disk(path) => Some(path.clone()),
-                    PhotoSource::Sample { .. } => None,
                 })
                 .collect()
         } else {
@@ -2840,7 +2849,6 @@ impl PicCraftApp {
             if p.key == photo_key {
                 match &p.source {
                     PhotoSource::Disk(path) => Some(path.clone()),
-                    PhotoSource::Sample { .. } => None,
                 }
             } else {
                 None
@@ -2905,6 +2913,7 @@ impl PicCraftApp {
             !folder_keys_equal(&wf_key, folder_key)
         });
         if self.config.watched_folders.len() != before {
+            self.note_sample_gallery_removed();
             self.save_config_if_normal();
             self.watch_service
                 .sync_watched_folders(&self.config.watched_folders);
@@ -3024,6 +3033,28 @@ impl PicCraftApp {
         }
     }
 
+    /// Photos in the folder or album being viewed, ignoring search, Marks and tag filters.
+    fn unfiltered_photo_count(&self) -> usize {
+        if let Some(id) = self.selected_album_id.as_deref() {
+            let members = self.album_store.photo_set(id).unwrap_or_default();
+            return self
+                .photos
+                .iter()
+                .filter(|p| members.contains(p.key.as_str()))
+                .count();
+        }
+        match self.selected_folder_key.as_deref() {
+            Some(folder) => {
+                let folder = canonical_folder_key(folder);
+                self.photo_canon_folders
+                    .iter()
+                    .filter(|c| canonical_key_is_within(c, &folder))
+                    .count()
+            }
+            None => self.photos.len(),
+        }
+    }
+
     fn current_folder_header(&self) -> (String, String) {
         if let Some(id) = self.selected_album_id.as_deref() {
             if let Some(name) = self.album_store.name_of(id) {
@@ -3048,17 +3079,12 @@ impl PicCraftApp {
                 },
             ),
             Some(key) => {
-                if let Some(stripped) = key.strip_prefix("sample://") {
-                    let title = stripped.rsplit('/').next().unwrap_or(stripped).to_string();
-                    (title, stripped.replace('/', " / "))
-                } else {
-                    let path = PathBuf::from(key);
-                    let title = path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_else(|| key.clone());
-                    (title, key.clone())
-                }
+                let path = PathBuf::from(key);
+                let title = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| key.clone());
+                (title, key.clone())
             }
         }
     }
@@ -3114,13 +3140,106 @@ impl PicCraftApp {
     }
 
     /// Restores the built-in Sample Gallery to how PicCraft ships it. Real photos are untouched.
-    fn reset_sample_gallery(&mut self) {
-        self.tag_store.reset_sample_gallery(&self.photos);
-        self.refresh_tag_summaries_if_needed(true);
-        self.ensure_filtered_cache();
-        self.status_message =
-            "Sample Gallery reset: its tags, ratings, picks, captions and rotation are back to how PicCraft ships them."
-                .to_string();
+    /// Puts the Sample Gallery folder back the way it shipped and shows it again.
+    fn restore_sample_gallery(&mut self) {
+        let Some(root) = crate::sample_gallery::gallery_dir() else {
+            self.status_message = "Could not find your home folder.".to_string();
+            return;
+        };
+        if self.trash_rx.is_some() {
+            self.status_message = "Wait for the Trash move to finish first.".to_string();
+            return;
+        }
+        if let Err(e) = crate::sample_gallery::restore(&root) {
+            self.status_message = format!("Could not reset the Sample Gallery: {e}");
+            return;
+        }
+        // Undo "Exclude", "Hide" and "Remove from Watch List" for the gallery too.
+        crate::sample_gallery::unwatch(&mut self.config.watched_folders, &root);
+        self.tag_store.forget_folders_within(&root);
+        self.hydration_force_reload = true;
+        self.set_sample_gallery_shown(true);
+        self.status_message = "Sample Gallery reset.".to_string();
+    }
+
+    /// Adds the Sample Gallery to the Watch List, or takes it off. Never deletes its files.
+    fn set_sample_gallery_shown(&mut self, show: bool) {
+        let Some(root) = crate::sample_gallery::gallery_dir() else {
+            return;
+        };
+        self.config.show_sample_gallery = show;
+        if !show {
+            self.config.sample_gallery_only = false;
+        }
+        if show {
+            if let Err(e) = crate::sample_gallery::watch(&mut self.config.watched_folders, &root) {
+                self.status_message = format!("Could not create the Sample Gallery: {e}");
+            }
+        } else {
+            crate::sample_gallery::unwatch(&mut self.config.watched_folders, &root);
+        }
+        self.save_config_if_normal();
+        self.watch_service
+            .sync_watched_folders(&self.config.watched_folders);
+        if !self.apply_hidden_partition() {
+            self.rebuild_tree_structures();
+        }
+        self.start_background_scan();
+    }
+
+    /// Turns **Sample Gallery Only** on or off: while on, none of the user's own folders,
+    /// photos, albums or tags are shown.
+    fn set_sample_gallery_only(&mut self, only: bool) {
+        let Some(root) = crate::sample_gallery::gallery_dir() else {
+            return;
+        };
+        self.config.sample_gallery_only = only;
+        // Nothing typed or selected before the switch should stay on screen.
+        self.search_query.clear();
+        self.selected_photo_key = None;
+        self.selected_photo_keys.clear();
+        self.selected_tag_key = None;
+        self.selected_album_id = None;
+        self.view_mode = ViewMode::Library;
+        self.update_selected_folder(None);
+        if only {
+            self.sample_only_since = chrono::Utc::now().timestamp();
+            self.tag_store.forget_folders_outside(&root);
+            self.set_sample_gallery_shown(true);
+            self.status_message = "Showing the Sample Gallery only.".to_string();
+        } else {
+            self.hydration_force_reload = true;
+            self.set_sample_gallery_shown(self.config.show_sample_gallery);
+            self.status_message = "Showing all of your folders again.".to_string();
+        }
+    }
+
+    /// The albums to list. In Sample Gallery Only mode, just those made of sample photos.
+    fn shown_albums(
+        &self,
+        mut albums: Vec<crate::albums::AlbumSummary>,
+    ) -> Vec<crate::albums::AlbumSummary> {
+        if self.config.sample_gallery_only {
+            match crate::sample_gallery::gallery_dir() {
+                Some(root) => albums.retain(|a| {
+                    self.album_store
+                        .belongs_to(&a.id, &root, self.sample_only_since)
+                }),
+                None => albums.clear(),
+            }
+        }
+        albums
+    }
+
+    /// Keeps the "Show Sample Gallery" setting honest when the gallery folder is removed from
+    /// the Watch List or renamed, so it is not added back at the next launch.
+    fn note_sample_gallery_removed(&mut self) {
+        if let Some(root) = crate::sample_gallery::gallery_dir() {
+            if !crate::sample_gallery::is_watched(&self.config.watched_folders, &root) {
+                self.config.show_sample_gallery = false;
+                self.config.sample_gallery_only = false;
+            }
+        }
     }
 
     fn mark_current_photo(&mut self, rating: Option<u8>, flag: Option<PhotoFlag>) {
@@ -3588,7 +3707,7 @@ impl eframe::App for PicCraftApp {
             if let Some(new_photos) = finished_photos {
                 crate::scanner::trace(|| format!("scan FINISHED with {} photos", new_photos.len()));
                 let (visible, hidden) =
-                    crate::model::partition_hidden_photos(new_photos, &self.config.watched_folders);
+                    crate::model::partition_hidden_photos(new_photos, &shown_watched_folders(&self.config));
                 self.photos = visible;
                 self.set_hidden_photos(hidden);
                 // A finished scan can return far fewer photos than were listed while scanning (for
@@ -3608,9 +3727,6 @@ impl eframe::App for PicCraftApp {
                 self.rebuild_tree_structures();
                 self.pending_restore_selected_folder = None;
                 self.restoring_initial_expanded = false;
-                if self.config.show_sample_gallery {
-                    self.tag_store.seed_sample_gallery_defaults(&self.photos);
-                }
                 self.status_message = format!(
                     "Indexed {} photos across {} watched folder{}.",
                     self.photos.len(),
@@ -4089,28 +4205,35 @@ impl eframe::App for PicCraftApp {
                         {
                             self.save_config_if_normal();
                         }
-                        let mut sample_flag = self.config.show_sample_gallery;
-                        if ui
-                            .checkbox(&mut sample_flag, "Show Built-in Sample Gallery")
-                            .changed()
-                        {
-                            self.config.show_sample_gallery = sample_flag;
-                            self.save_config_if_normal();
-                            self.start_background_scan();
-                        }
-                        if ui
-                            .add_enabled(
-                                self.config.show_sample_gallery,
-                                egui::Button::new("Reset Sample Gallery"),
-                            )
-                            .on_hover_text(
-                                "Undo every change you made to the sample photos (tags, ratings, picks, captions, rotation). Your own photos are not affected.",
-                            )
-                            .clicked()
-                        {
-                            self.reset_sample_gallery();
-                            ui.close_menu();
-                        }
+                        ui.menu_button("Sample Gallery", |ui| {
+                            let mut only = self.config.sample_gallery_only;
+                            if ui
+                                .checkbox(&mut only, "Sample Gallery Only")
+                                .on_hover_text(
+                                    "Hide all of your own folders, photos, albums and tags, for demonstrations. Nothing is removed. Folder Manager and Failed Files still list your folders.",
+                                )
+                                .changed()
+                            {
+                                self.set_sample_gallery_only(only);
+                                ui.close_menu();
+                            }
+                            let mut shown = self.config.show_sample_gallery;
+                            if ui.checkbox(&mut shown, "Show Sample Gallery").changed() {
+                                self.set_sample_gallery_shown(shown);
+                                ui.close_menu();
+                            }
+                            ui.separator();
+                            if ui
+                                .button("Reset Sample Gallery")
+                                .on_hover_text(
+                                    "Put the Sample Gallery folder back the way it shipped: bring back deleted, moved and excluded samples and their tags, ratings, picks, captions and rotation. Your own photos are not affected.",
+                                )
+                                .clicked()
+                            {
+                                self.restore_sample_gallery();
+                                ui.close_menu();
+                            }
+                        });
                         ui.separator();
                         ui.checkbox(&mut self.diagnostics.enabled, "Performance Diagnostics");
                     });
@@ -5225,8 +5348,12 @@ impl eframe::App for PicCraftApp {
         frame_sample.filter_sort_ms += t_sc.elapsed().as_secs_f64() * 1000.0;
         let t_sidebar = Instant::now();
         let mut tree_action: Option<TreeAction> = None;
-        let album_summaries = self.album_store.summaries();
-        let album_recent = self.album_store.recent_summaries();
+        let album_summaries = self.shown_albums(self.album_store.summaries());
+        let album_recent = self.shown_albums(self.album_store.recent_summaries());
+        let mut sidebar_watched = shown_watched_folders(&self.config);
+        if self.config.sample_gallery_only {
+            sidebar_watched.retain(|wf| !wf.hidden);
+        }
         let album_pinned: Vec<crate::albums::AlbumSummary> =
             album_recent.iter().filter(|a| a.pinned).cloned().collect();
         egui::SidePanel::left("folder_tree_panel")
@@ -5244,7 +5371,7 @@ impl eframe::App for PicCraftApp {
                         tree_mode: self.tree_mode,
                         roots: &self.tree_roots,
                         flat_folders: &self.flat_folders,
-                        watched_folders: &self.config.watched_folders,
+                        watched_folders: &sidebar_watched,
                         selected_folder_key: &self.selected_folder_key,
                         expanded_keys: &mut self.expanded_keys,
                         total_photo_count: self.photos.len(),
@@ -5457,8 +5584,8 @@ impl eframe::App for PicCraftApp {
                         self.status_message = err;
                     }
                 }
-                TreeAction::ResetSampleGallery => {
-                    self.reset_sample_gallery();
+                TreeAction::RestoreSampleGallery => {
+                    self.restore_sample_gallery();
                 }
                 TreeAction::RefreshFolderThumbnails(folder_key) => {
                     self.refresh_folder_thumbnails(&folder_key);
@@ -5868,6 +5995,16 @@ impl eframe::App for PicCraftApp {
                     .map(|&idx| &self.photos[idx])
                     .collect();
 
+                let filter_summary = crate::ui::library_view::filter_summary(
+                    &self.search_query,
+                    &self.marks_filter,
+                    active_tag_display.as_deref(),
+                );
+                let unfiltered_count = match filter_summary {
+                    Some(_) => self.unfiltered_photo_count(),
+                    None => visible_photos.len(),
+                };
+
                 match self.view_mode {
                     ViewMode::Library => {
                         let params = LibraryViewParams {
@@ -5878,7 +6015,8 @@ impl eframe::App for PicCraftApp {
                             selected_photo_key: &self.selected_photo_key,
                             selected_photo_keys: &self.selected_photo_keys,
                             tag_store: &self.tag_store,
-                            active_tag_filter_display: active_tag_display.as_deref(),
+                            filter_summary: filter_summary.as_deref(),
+                            unfiltered_count,
                             search_query: &self.search_query,
                             search_options: self.config.search_options,
                             tag_panel_open: self.config.right_panel_open,
@@ -5941,6 +6079,11 @@ impl eframe::App for PicCraftApp {
                 }
                 LibraryAction::ClearTagFilter => {
                     self.selected_tag_key = None;
+                }
+                LibraryAction::ClearAllFilters => {
+                    self.search_query.clear();
+                    self.selected_tag_key = None;
+                    self.marks_filter = MarksFilter::default();
                 }
                 LibraryAction::ClearSearch => {
                     self.search_query.clear();
@@ -6200,6 +6343,7 @@ impl eframe::App for PicCraftApp {
                     }
                     if removed > 0 {
                         self.update_selected_folder(None);
+                        self.note_sample_gallery_removed();
                         self.save_config_if_normal();
                         self.watch_service
                             .sync_watched_folders(&self.config.watched_folders);
@@ -6223,9 +6367,7 @@ impl eframe::App for PicCraftApp {
                     }
                 }
                 FolderManagerAction::ToggleSampleGallery(show) => {
-                    self.config.show_sample_gallery = show;
-                    self.save_config_if_normal();
-                    self.start_background_scan();
+                    self.set_sample_gallery_shown(show);
                 }
                 FolderManagerAction::SetScanInsideApps(enabled) => {
                     self.config.scan_inside_app_bundles = enabled;
@@ -9478,6 +9620,16 @@ pub fn determine_empty_view_reason(
     EmptyViewReason::NoWatchedFolders
 }
 
+/// The Watch List as the library currently shows it (see `AppConfig::sample_gallery_only`).
+fn shown_watched_folders(config: &AppConfig) -> Vec<crate::model::WatchedFolder> {
+    match crate::sample_gallery::gallery_dir() {
+        Some(root) if config.sample_gallery_only => {
+            crate::sample_gallery::only_gallery(&config.watched_folders, &root)
+        }
+        _ => config.watched_folders.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -9590,11 +9742,7 @@ mod tests {
     fn tag_filter_and_tag_search_combine_cleanly_with_folder_selection() {
         let make_photo = |folder: &str, folder_name: &str, file: &str| PhotoItem {
             key: format!("{}\\{}", folder, file),
-            source: crate::model::PhotoSource::Sample {
-                id: 0,
-                title: file.to_string(),
-                virtual_folder: folder_name.to_string(),
-            },
+            source: crate::model::PhotoSource::Disk(std::path::PathBuf::from(format!("{folder}/{file}"))),
             filename: file.to_string(),
             folder_key: folder.to_string(),
             folder_name: folder_name.to_string(),
@@ -10406,11 +10554,7 @@ mod tests {
     fn search_folder_counts_update_direct_recursive_and_total_matches() {
         let make_photo = |folder: &str, folder_name: &str, file: &str| PhotoItem {
             key: format!("{}\\{}", folder, file),
-            source: crate::model::PhotoSource::Sample {
-                id: 0,
-                title: file.to_string(),
-                virtual_folder: folder_name.to_string(),
-            },
+            source: crate::model::PhotoSource::Disk(std::path::PathBuf::from(format!("{folder}/{file}"))),
             filename: file.to_string(),
             folder_key: folder.to_string(),
             folder_name: folder_name.to_string(),
@@ -10439,7 +10583,7 @@ mod tests {
             excluded: Vec::new(),
             hidden: false,
         }];
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
         let counts = compute_folder_search_counts(&photos, &canons, &roots, &None, "Peter", &store);
 
         assert_eq!(counts.total_matches, 2);
@@ -10499,11 +10643,7 @@ mod tests {
     fn search_tag_summaries_only_include_tags_from_matching_search_results() {
         let make_photo = |folder: &str, folder_name: &str, file: &str| PhotoItem {
             key: format!("{}\\{}", folder, file),
-            source: crate::model::PhotoSource::Sample {
-                id: 0,
-                title: file.to_string(),
-                virtual_folder: folder_name.to_string(),
-            },
+            source: crate::model::PhotoSource::Disk(std::path::PathBuf::from(format!("{folder}/{file}"))),
             filename: file.to_string(),
             folder_key: folder.to_string(),
             folder_name: folder_name.to_string(),
@@ -10596,7 +10736,7 @@ mod tests {
             hidden: false,
             },
         ];
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
         let mut expanded = HashSet::new();
         let mut known = HashSet::new();
         let mut selected = None;
@@ -11129,12 +11269,8 @@ mod tests {
             }
             let folder_name = folder.rsplit('\\').next().unwrap_or("Folder").to_string();
             photos.push(PhotoItem {
-                key,
-                source: PhotoSource::Sample {
-                    id: i % 8,
-                    title: fname.clone(),
-                    virtual_folder: folder_name.clone(),
-                },
+                key: key.clone(),
+                source: PhotoSource::Disk(std::path::PathBuf::from(&key)),
                 filename: fname,
                 folder_key: folder,
                 folder_name,
@@ -11153,7 +11289,7 @@ mod tests {
             excluded: Vec::new(),
             hidden: false,
         }];
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
 
         let t_snap = Instant::now();
         let snap_91k = Arc::new(SearchIndexSnapshot::build(
@@ -11348,7 +11484,7 @@ mod tests {
         newly_created.insert(canonical_folder_key(&normalize_folder_key(&new_folder)));
         newly_created.insert(canonical_folder_key(&normalize_folder_key(&new_sub)));
 
-        let roots = build_folder_tree_with_extra_folders(&watched, &photos, &extra, false, false);
+        let roots = build_folder_tree_with_extra_folders(&watched, &photos, &extra, false);
         let flat = build_flat_folders_with_extra(&watched, &photos, &extra);
         assert!(flat.iter().any(|f| folder_keys_equal(&f.key, &normalize_folder_key(&new_folder))));
         assert!(flat.iter().any(|f| folder_keys_equal(&f.key, &normalize_folder_key(&new_sub))));
@@ -11517,7 +11653,7 @@ mod tests {
             .map(|p| canonical_folder_key(&p.folder_key))
             .collect();
         let roots_after =
-            build_folder_tree_with_extra_folders(&watched, &photos, &extra, false, false);
+            build_folder_tree_with_extra_folders(&watched, &photos, &extra, false);
         let sc_after = compute_folder_search_counts_with_options(
             &photos,
             &canons_after,
@@ -11805,7 +11941,7 @@ mod tests {
             excluded: Vec::new(),
             hidden: false,
         }];
-        let roots = build_folder_tree(&watched, &photos, false, false);
+        let roots = build_folder_tree(&watched, &photos, false);
         let snap_91k = Arc::new(SearchIndexSnapshot::build(
             &photos,
             &canons,
@@ -11950,7 +12086,7 @@ mod tests {
             vec!["xmp-mwg-rs".into()],
         )]);
 
-        let roots = build_folder_tree_with_extra_folders(&watched, &photos, &extra_folders, false, false);
+        let roots = build_folder_tree_with_extra_folders(&watched, &photos, &extra_folders, false);
         let search_query = "Peter";
         let search_opts = SearchOptions::default();
         let sc = compute_folder_search_counts_with_options(
@@ -12358,5 +12494,16 @@ mod tests {
         });
         assert!(found.is_empty());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn filter_summary_names_every_active_filter() {
+        use crate::ui::library_view::filter_summary;
+        let none = MarksFilter::default();
+        assert_eq!(filter_summary("  ", &none, None), None);
+        let stars = MarksFilter { min_rating: 3, ..none };
+        let text = filter_summary(" beach ", &stars, Some("Travel")).unwrap();
+        assert!(text.contains("\u{201C}beach\u{201D}") && text.contains(&stars.summary()));
+        assert!(text.ends_with("Tag: Travel"));
     }
 }

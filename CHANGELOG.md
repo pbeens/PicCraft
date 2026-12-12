@@ -6,6 +6,20 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.1.0-beta.5] - In development
+
+### Changed
+
+- **The Sample Gallery is now made of real files.** PicCraft creates them in a **PicCraft Sample Gallery** folder in your home folder and adds it to the Watch List. Sample photos work like your own: the same right-click menus, Move to Trash / Recycle Bin, Exclude, moving between folders, renaming, Show in Finder / File Explorer and file properties. Tags, ratings and captions are saved in `.piccraft.json` files there, so changes now last until you reset.
+- The button above the thumbnails that opens the side panel is now called **Inspector** (it was **Tags**), matching the Photo Viewer.
+- **Tools → Sample Gallery** is now a submenu with **Sample Gallery Only**, **Show Sample Gallery** and **Reset Sample Gallery**.
+- **Reset Sample Gallery** brings back deleted, moved and excluded samples and their original tags, ratings, picks, captions and rotation. Files you added to the folder yourself are left alone.
+
+### Added
+
+- **Filtered indicator:** while search text, the Marks filter or a tag filter is narrowing the view, an amber **FILTERED** pill beside the folder or album name says which, the count reads for example "6 of 37 photos", and clicking the pill clears them all. It replaces the small tag-filter chip.
+- **Sample Gallery Only:** hides your own folders, photos, albums and tag suggestions while you demonstrate, without removing anything. Folder Manager and Failed Files still list your folders. The setting is remembered (a new optional `sample_gallery_only` entry in the settings file; older settings work unchanged).
+
 ## [0.1.0-beta.4] - 2026-12-12
 
 ### Added
@@ -159,7 +173,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - Logged a P0 task in `app/tasks.md` to debounce and pre-index live search so typing in the search field stays snappy across tens of thousands of photos.
 - Updated sidebar folder counts (Tree View, Simplified Tree View, Flat Folder View, `All Photos`, and the `FOLDERS` header) to show live per-folder search result counts and suppress zero-match folders whenever a search is active, and updated the sidebar `TAGS` list to show only tags associated with the matching search results (automatically restoring the full folder tree and tag list when search is cleared).
 
-[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.4...HEAD
+[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.5...HEAD
+[0.1.0-beta.5]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.4...v0.1.0-beta.5
 [0.1.0-beta.4]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.3...v0.1.0-beta.4
 [0.1.0-beta.3]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.2...v0.1.0-beta.3
 [0.1.0-beta.2]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.1...v0.1.0-beta.2

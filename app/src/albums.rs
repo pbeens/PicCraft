@@ -85,6 +85,19 @@ impl AlbumStore {
         }
     }
 
+    /// Whether to list the album while only `dir` is being shown: all its photos are inside
+    /// `dir`, or it is still empty and was created at or after `since`.
+    pub fn belongs_to(&self, id: &str, dir: &std::path::Path, since: i64) -> bool {
+        self.albums.iter().any(|a| {
+            a.id == id
+                && if a.photos.is_empty() {
+                    a.created_secs >= since
+                } else {
+                    a.photos.iter().all(|p| std::path::Path::new(p).starts_with(dir))
+                }
+        })
+    }
+
     pub fn summaries(&self) -> Vec<AlbumSummary> {
         let mut v: Vec<AlbumSummary> = self
             .albums
@@ -315,6 +328,21 @@ fn write_albums_file(path: &Path, albums: &[Album]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_albums_of_the_shown_folder_are_listed() {
+        let mut store = AlbumStore::load_from(None);
+        let dir = std::path::Path::new("/demo");
+        let demo = store.create("Demo").unwrap();
+        let mine = store.create("Mine").unwrap();
+        let empty = store.create("New").unwrap();
+        store.add_photos(&demo, &["/demo/a.jpg".to_string()]);
+        store.add_photos(&mine, &["/demo/a.jpg".to_string(), "/home/b.jpg".to_string()]);
+        assert!(store.belongs_to(&demo, dir, i64::MAX));
+        assert!(!store.belongs_to(&mine, dir, 0));
+        assert!(store.belongs_to(&empty, dir, 0));
+        assert!(!store.belongs_to(&empty, dir, i64::MAX));
+    }
 
     fn store() -> AlbumStore {
         AlbumStore::load_from(None)

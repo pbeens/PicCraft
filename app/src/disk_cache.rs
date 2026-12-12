@@ -371,7 +371,6 @@ pub fn compute_cache_key(
 ) -> String {
     let source_id = match &photo.source {
         PhotoSource::Disk(p) => canonical_folder_key(&p.to_string_lossy()),
-        PhotoSource::Sample { id, .. } => format!("sample:{}", id),
     };
     let payload = format!(
         "v3|{}|{}|{}|{}|{}",
@@ -726,7 +725,6 @@ impl DiskCache {
     fn source_path_for(photo: &PhotoDescriptor) -> Option<&Path> {
         match &photo.source {
             PhotoSource::Disk(path) => Some(path.as_path()),
-            PhotoSource::Sample { .. } => None,
         }
     }
 
@@ -1347,9 +1345,6 @@ impl DiskCache {
         };
         let mut out = Vec::new();
         for photo in photos {
-            if matches!(photo.source, PhotoSource::Sample { .. }) {
-                continue;
-            }
             let desc = PhotoDescriptor::from_item(photo);
             let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
             if let Some(entry) = idx.entries.get(&hash) {
@@ -1372,9 +1367,7 @@ impl DiskCache {
         &self,
         photo: &PhotoItem,
     ) -> Option<(Vec<String>, Vec<String>)> {
-        let PhotoSource::Disk(source_path) = &photo.source else {
-            return None;
-        };
+        let PhotoSource::Disk(source_path) = &photo.source;
         let thumb_edge = self
             .config
             .lock()
@@ -1451,9 +1444,6 @@ impl DiskCache {
         };
         let mut out = Vec::new();
         for photo in photos {
-            if matches!(photo.source, PhotoSource::Sample { .. }) {
-                continue;
-            }
             let desc = PhotoDescriptor::from_item(photo);
             let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
             if let Some(entry) = idx.entries.get(&hash) {
@@ -1487,9 +1477,6 @@ impl DiskCache {
         };
         let mut out = Vec::new();
         for photo in photos {
-            if matches!(photo.source, PhotoSource::Sample { .. }) {
-                continue;
-            }
             let desc = PhotoDescriptor::from_item(photo);
             let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
             if let Some(entry) = idx.entries.get(&hash) {
@@ -1511,9 +1498,6 @@ impl DiskCache {
             .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
         let mut out = Vec::with_capacity(photos.len());
         for photo in photos {
-            if matches!(photo.source, PhotoSource::Sample { .. }) {
-                continue;
-            }
             let desc = PhotoDescriptor::from_item(photo);
             out.push(IndexedPhotoFast {
                 photo_key: photo.key.clone(),
@@ -1589,9 +1573,6 @@ impl DiskCache {
         let mut rem_selected = 0usize;
         let mut rem_total = 0usize;
         for photo in photos {
-            if matches!(photo.source, PhotoSource::Sample { .. }) {
-                continue;
-            }
             if failed_photo_keys.contains(&photo.key) {
                 continue;
             }
@@ -1707,7 +1688,7 @@ impl DiskCache {
     /// loads to the dedicated fast-lane cache-hit workers so they never wait behind slow
     /// background thumbnail generation of large originals.
     pub fn is_likely_disk_hit(&self, photo: &PhotoDescriptor, tier: ImageTier) -> bool {
-        if matches!(photo.source, PhotoSource::Sample { .. }) || tier == ImageTier::Original {
+        if tier == ImageTier::Original {
             return false;
         }
         let Ok(cfg) = self.config.lock() else {
@@ -1750,7 +1731,7 @@ impl DiskCache {
     /// Fast non-decoding check whether a valid cached artifact already exists on disk
     /// in either the sharded layout or the legacy flat layout.
     pub fn has_cached_artifact(&self, photo: &PhotoDescriptor, tier: ImageTier) -> bool {
-        if matches!(photo.source, PhotoSource::Sample { .. }) || tier == ImageTier::Original {
+        if tier == ImageTier::Original {
             return false;
         }
         if self.is_likely_disk_hit(photo, tier) {
@@ -1778,38 +1759,7 @@ impl DiskCache {
             .map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?
             .clone();
 
-        // 1. Built-in procedural sample gallery (in-memory only, never touches disk cache)
-        if let PhotoSource::Sample { id, .. } = &photo.source {
-            let (w, h) = match tier {
-                ImageTier::Thumbnail => (320, 215),
-                ImageTier::Preview => (960, 645),
-                ImageTier::Original => {
-                    self.original_tier_loads.fetch_add(1, Ordering::Relaxed);
-                    (1280, 860)
-                }
-            };
-            let mut img = DynamicImage::ImageRgba8(crate::sample_gallery::render_sample_image(*id, w.max(h)));
-            img = apply_rotation(img, rotation_steps);
-            let out_dims = (img.width(), img.height());
-            let color_img = if need_pixels {
-                Some(dynamic_to_color_image(img))
-            } else {
-                None
-            };
-            return Ok(DecodedArtifact {
-                image: color_img,
-                original_dims: Some((1280, 860)),
-                output_dims: out_dims,
-                was_disk_hit: false,
-                newly_cached_thumb: false,
-                embedded_keywords: None,
-                imported_people: None,
-            });
-        }
-
-        let PhotoSource::Disk(source_path) = &photo.source else {
-            unreachable!();
-        };
+        let PhotoSource::Disk(source_path) = &photo.source;
 
         // Avoid repeatedly decoding an unchanged source that has already failed. Explicit
         // original inspection remains an unconditional retry path.
@@ -2204,9 +2154,6 @@ impl DiskCache {
         let mut removed_index_keys: Vec<String> = Vec::new();
 
         for photo in photos {
-            if matches!(photo.source, PhotoSource::Sample { .. }) {
-                continue;
-            }
             let desc = PhotoDescriptor::from_item(photo);
             for (tier, subdir, edge) in [
                 (ImageTier::Thumbnail, "thumbs", cfg.thumb_max_edge),

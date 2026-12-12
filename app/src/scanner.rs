@@ -108,29 +108,27 @@ pub enum ScanMessage {
 
 /// Scans all watched folders on disk (and optionally appends the built-in sample gallery)
 /// without opening image files for header decoding, keeping directory counts fast.
-pub fn scan_library(watched: &[WatchedFolder], include_samples: bool) -> Vec<PhotoItem> {
-    scan_library_streaming(watched, include_samples, |_| {})
+pub fn scan_library(watched: &[WatchedFolder]) -> Vec<PhotoItem> {
+    scan_library_streaming(watched, |_| {})
 }
 
 /// Same fast metadata-only scan as `scan_library`, invoking `on_batch` incrementally as
 /// photos are discovered (every ~250 items and after each watched root).
 pub fn scan_library_streaming<F>(
     watched: &[WatchedFolder],
-    include_samples: bool,
     on_batch: F,
 ) -> Vec<PhotoItem>
 where
     F: FnMut(Vec<PhotoItem>),
 {
     let never_cancel = AtomicBool::new(false);
-    scan_library_streaming_cancellable(watched, include_samples, &never_cancel, on_batch)
+    scan_library_streaming_cancellable(watched, &never_cancel, on_batch)
 }
 
 /// Cancellable variant of `scan_library_streaming` that exits promptly if `cancel` is set
 /// (e.g. when the user closes PicCraft while startup scanning is still running).
 pub fn scan_library_streaming_cancellable<F>(
     watched: &[WatchedFolder],
-    include_samples: bool,
     cancel: &AtomicBool,
     mut on_batch: F,
 ) -> Vec<PhotoItem>
@@ -140,13 +138,6 @@ where
     let mut photos = Vec::new();
     let mut batch = Vec::new();
     let mut seen_keys = std::collections::HashSet::new();
-
-    if include_samples {
-        for item in build_sample_photos() {
-            seen_keys.insert(item.key.clone());
-            photos.push(item);
-        }
-    }
 
     const BATCH_FLUSH_SIZE: usize = 250;
 
@@ -287,39 +278,6 @@ where
     }
 
     photos
-}
-
-/// Built-in Sample Gallery: original pictures drawn in code (see `sample_gallery.rs`), so new
-/// users can explore every main feature, and demos can be filmed, without a real library.
-pub fn build_sample_photos() -> Vec<PhotoItem> {
-    crate::sample_gallery::SAMPLES
-        .iter()
-        .enumerate()
-        .map(|(id, spec)| PhotoItem {
-            key: spec.key(),
-            source: PhotoSource::Sample {
-                id,
-                title: spec
-                    .file
-                    .rsplit_once('.')
-                    .map(|(stem, _)| stem)
-                    .unwrap_or(spec.file)
-                    .replace('_', " "),
-                virtual_folder: spec.folder_name().to_string(),
-            },
-            filename: spec.file.to_string(),
-            folder_key: spec.folder_key(),
-            folder_name: spec.folder_name().to_string(),
-            file_size: spec.file_size(id),
-            modified_secs: spec.taken_secs(),
-            format_label: spec
-                .file
-                .rsplit_once('.')
-                .map(|(_, ext)| ext.to_ascii_uppercase())
-                .unwrap_or_else(|| "IMG".to_string()),
-            dimensions: Some(spec.dimensions()),
-        })
-        .collect()
 }
 
 /// File names that the OS, other apps, or PicCraft itself touch constantly and that never
@@ -494,7 +452,7 @@ mod tests {
         fs::write(build.join("generated.png"), b"stub").unwrap();
         fs::write(root.join("project").join("photo.jpg"), b"stub").unwrap();
         let wf = WatchedFolder { path: root.clone(), mode: WatchMode::ScanAlways, excluded: Vec::new(), hidden: false };
-        let names: Vec<String> = scan_library(std::slice::from_ref(&wf), false)
+        let names: Vec<String> = scan_library(std::slice::from_ref(&wf))
             .into_iter()
             .map(|p| p.filename)
             .collect();
@@ -528,7 +486,7 @@ mod tests {
         };
 
         set_scan_inside_app_bundles(false);
-        let names: Vec<String> = scan_library(std::slice::from_ref(&wf), false)
+        let names: Vec<String> = scan_library(std::slice::from_ref(&wf))
             .into_iter()
             .map(|p| p.filename)
             .collect();
@@ -538,7 +496,7 @@ mod tests {
         assert!(!is_relevant_watch_event(&inside, &[]));
 
         set_scan_inside_app_bundles(true);
-        let mut names: Vec<String> = scan_library(std::slice::from_ref(&wf), false)
+        let mut names: Vec<String> = scan_library(std::slice::from_ref(&wf))
             .into_iter()
             .map(|p| p.filename)
             .collect();
@@ -611,7 +569,7 @@ mod tests {
         ];
 
         let mut batches = Vec::new();
-        let all = scan_library_streaming(&watched, false, |batch| {
+        let all = scan_library_streaming(&watched, |batch| {
             batches.push(batch.len());
         });
 
@@ -680,9 +638,9 @@ mod tests {
             excluded: Vec::new(),
             hidden: false,
         };
-        assert_eq!(scan_library(&[wf.clone()], false).len(), 4);
+        assert_eq!(scan_library(&[wf.clone()]).len(), 4);
         wf.excluded.push(bad.clone());
-        let names: Vec<String> = scan_library(&[wf], false).into_iter().map(|p| p.filename).collect();
+        let names: Vec<String> = scan_library(&[wf]).into_iter().map(|p| p.filename).collect();
         assert_eq!(names.len(), 2);
         assert!(names.contains(&"ok.jpg".to_string()) && names.contains(&"top.jpg".to_string()));
 
@@ -706,7 +664,7 @@ mod tests {
         .unwrap();
         wf = list.remove(0);
         assert_eq!(wf.excluded.len(), 1);
-        let photos = scan_library(&[wf], false);
+        let photos = scan_library(&[wf]);
         let names: Vec<&str> = photos.iter().map(|p| p.filename.as_str()).collect();
         assert_eq!(names, vec!["keep.jpg"]);
         let _ = std::fs::remove_dir_all(&root);

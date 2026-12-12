@@ -1024,10 +1024,8 @@ impl ImageCache {
     pub fn apply_hydrated_photo_index(
         &mut self,
         indexed: Vec<IndexedPhotoFast>,
-        skipped_samples: usize,
         selected_folder: Option<&str>,
     ) {
-        self.skipped_photos_count = skipped_samples;
         self.indexed_photos = indexed;
         self.recalculate_remaining_for_folder(selected_folder);
     }
@@ -1418,10 +1416,9 @@ impl ImageCache {
     pub fn date_taken_for_photo(&mut self, photo: &PhotoItem) -> Option<&str> {
         if !self.date_taken_cache.contains_key(&photo.key) {
             self.date_taken_cache.insert(photo.key.clone(), None);
-            if let crate::model::PhotoSource::Disk(path) = &photo.source {
-                if let Some(tx) = &self.meta_tx {
-                    let _ = tx.send((photo.key.clone(), path.clone()));
-                }
+            let crate::model::PhotoSource::Disk(path) = &photo.source;
+            if let Some(tx) = &self.meta_tx {
+                let _ = tx.send((photo.key.clone(), path.clone()));
             }
         }
         self.date_taken_cache
@@ -1559,10 +1556,6 @@ impl ImageCache {
     /// Rebuilds the precomputed photo index once (call when `photos` changes or cache is cleared)
     /// and updates `(ready_total, remaining_selected, remaining_total)` cleanly.
     pub fn recalculate_remaining(&mut self, photos: &[PhotoItem], selected_folder: Option<&str>) {
-        self.skipped_photos_count = photos
-            .iter()
-            .filter(|p| matches!(p.source, crate::model::PhotoSource::Sample { .. }))
-            .count();
         self.indexed_photos = self.disk_cache.build_fast_photo_index(photos);
         self.recalculate_remaining_for_folder(selected_folder);
     }
@@ -2173,8 +2166,7 @@ impl ImageCache {
             let is_viewer_hero = priority == LoadPriority::Visible
                 && (matches!(tier, ImageTier::Preview | ImageTier::Original) || is_active_focus);
             let use_fast_lane = is_viewer_hero
-                || self.disk_cache.is_likely_disk_hit(&photo_desc, tier)
-                || matches!(photo.source, crate::model::PhotoSource::Sample { .. });
+                || self.disk_cache.is_likely_disk_hit(&photo_desc, tier);
             let (target_q, other_q) = if use_fast_lane {
                 (&self.fast_queue, &self.queue)
             } else {
@@ -2240,9 +2232,8 @@ impl ImageCache {
             }
         }
 
-        let use_fast_lane = need_pixels
-            && (self.disk_cache.is_likely_disk_hit(&photo_desc, tier)
-                || matches!(photo.source, crate::model::PhotoSource::Sample { .. }));
+        let use_fast_lane =
+            need_pixels && self.disk_cache.is_likely_disk_hit(&photo_desc, tier);
         let (target_q, other_q) = if use_fast_lane {
             (&self.fast_queue, &self.queue)
         } else {
@@ -2331,9 +2322,6 @@ impl ImageCache {
                     let photo = &photos[idx];
                     *selected_cursor += 1;
 
-                    if matches!(photo.source, crate::model::PhotoSource::Sample { .. }) {
-                        continue;
-                    }
                     let in_selected = if let Some(pc) = photo_canon_folders.get(idx) {
                         canonical_key_is_within(pc, &sel_canon)
                     } else {
@@ -2373,9 +2361,6 @@ impl ImageCache {
             let photo = &photos[*library_cursor];
             *library_cursor += 1;
 
-            if matches!(photo.source, crate::model::PhotoSource::Sample { .. }) {
-                continue;
-            }
             stat_checks += 1;
             let before = self.pending.len();
             self.prefetch_photo(photo, ImageTier::Thumbnail, LoadPriority::Background);
@@ -4101,7 +4086,6 @@ mod tests {
         }];
         let cancelled_res = crate::scanner::scan_library_streaming_cancellable(
             &watched,
-            false,
             &pre_cancel,
             |_| {},
         );
@@ -4137,7 +4121,7 @@ mod tests {
         assert!(cache.is_cache_initialized());
         let dc = cache.disk_cache_handle();
         let fast_idx = dc.build_fast_photo_index(&photos);
-        cache.apply_hydrated_photo_index(fast_idx, 0, None);
+        cache.apply_hydrated_photo_index(fast_idx, None);
         assert_eq!(cache.progress().remaining_total, 8);
 
         // Enqueue a visible photo + background warming, then shut down immediately mid-prep.

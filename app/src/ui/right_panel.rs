@@ -527,9 +527,6 @@ fn render_photo_info_body(
                 .parent()
                 .map(|par| par.display().to_string())
                 .unwrap_or_default(),
-            PhotoSource::Sample { virtual_folder, .. } => {
-                format!("Sample Gallery / {}", virtual_folder)
-            }
         };
 
         egui::Grid::new("right_panel_photo_info_grid")

@@ -163,7 +163,7 @@ The following is the current feature inventory. Items described as planned or in
 - Open Cache Maintenance tools, including cache inspection, backup, and targeted refresh operations.
 - View cache statistics, verify cache integrity, remove orphaned cache files safely, and explicitly rebuild the regenerable cache.
 - Report cache and performance information through Performance Diagnostics.
-- Practise on the built-in **Sample Gallery**: 37 original pictures drawn by PicCraft itself, in nested folders, with tags, star ratings, picks, rejects, captions and dates already set, plus untagged photos to organise and one photo stored sideways to rotate. Change anything you like, then choose **Reset Sample Gallery** (Tools menu, or right-click the Sample Gallery folder) to put it back as it shipped. Sample changes are never saved to disk, and the gallery can be turned off in the Tools menu.
+- Practise on the built-in **Sample Gallery**: 37 original pictures drawn by PicCraft itself, in nested folders, with tags, star ratings, picks, rejects, captions and dates already set, plus untagged photos to organise and one photo stored sideways to rotate. From 0.1.0-beta.5 they are real files in a **PicCraft Sample Gallery** folder in your home folder, so you can delete, move and rename them like your own. **Tools → Sample Gallery** can show only the samples (for demonstrations), hide them, or reset them to how they started.
 - Keep the viewer-preview cache under a size limit (1 GB by default; **Tools → Cache Maintenance → Preview Cache Limit**). The least recently viewed previews are removed automatically while the app is idle; thumbnails are never deleted.
 
 ### Photo browsing and viewing

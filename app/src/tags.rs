@@ -1322,14 +1322,13 @@ pub fn preload_sidecars_for_photos(
         if idx & 255 == 0 && cancel.load(std::sync::atomic::Ordering::Acquire) {
             return PreloadedSidecarBatch::default();
         }
-        if let PhotoSource::Disk(path) = &photo.source {
-            if let Some(parent) = path.parent() {
-                let norm = normalize_folder_key(parent);
-                let canon = canonical_folder_key(&norm);
-                unique_folders
-                    .entry(canon)
-                    .or_insert_with(|| parent.to_path_buf());
-            }
+        let PhotoSource::Disk(path) = &photo.source;
+        if let Some(parent) = path.parent() {
+            let norm = normalize_folder_key(parent);
+            let canon = canonical_folder_key(&norm);
+            unique_folders
+                .entry(canon)
+                .or_insert_with(|| parent.to_path_buf());
         }
     }
 
@@ -1389,16 +1388,8 @@ pub struct PeopleImportStats {
 pub struct TagStore {
     /// Keyed by `canonical_folder_key(&folder_path)` for disk folders.
     folders: HashMap<String, LoadedFolderSidecar>,
-    /// In-memory tags for synthetic built-in sample photos (never written to disk).
-    sample_tags: HashMap<String, Vec<String>>,
-    /// In-memory rating/flag for built-in sample photos (never written to disk).
-    sample_marks: HashMap<String, (u8, PhotoFlag)>,
-    sample_captions: HashMap<String, String>,
-    /// In-memory rotation (quarter turns clockwise) for built-in sample photos.
-    sample_rotations: HashMap<String, u8>,
     /// True once the Sample Gallery presets have been applied this session, so a rescan
     /// never overwrites changes the user made to sample photos.
-    samples_seeded: bool,
     /// Increments whenever any rating or flag changes (used by the Library marks filter).
     pub marks_generation: u64,
     /// Read-only embedded XMP/IPTC/EXIF keywords extracted during thumbnail/preview generation
@@ -1452,11 +1443,6 @@ impl TagStore {
     pub fn with_registry_path(persist_to_disk: bool, registry_path: Option<PathBuf>) -> Self {
         let mut store = Self {
             folders: HashMap::new(),
-            sample_tags: HashMap::new(),
-            sample_marks: HashMap::new(),
-            sample_captions: HashMap::new(),
-            sample_rotations: HashMap::new(),
-            samples_seeded: false,
             marks_generation: 0,
             embedded_keywords: HashMap::new(),
             imported_people: HashMap::new(),
@@ -1509,9 +1495,6 @@ impl TagStore {
             .iter()
             .filter_map(|(ck, name)| {
                 let count = *self.registry_counts.get(ck).unwrap_or(&0);
-                if count == 0 && self.is_sample_only_tag(ck) {
-                    return None;
-                }
                 Some(TagRegistryEntry {
                     name: name.clone(),
                     use_count: count,
@@ -1532,33 +1515,6 @@ impl TagStore {
         }
     }
 
-    fn is_sample_only_tag(&self, canonical_key: &str) -> bool {
-        // Check the tiny sample_tags map first so we never scan 50,000+ embedded_keywords needlessly.
-        let in_sample = self.sample_tags.values().any(|list| {
-            list.iter()
-                .any(|t| canonical_tag_key(t).as_deref() == Some(canonical_key))
-        });
-        if !in_sample {
-            return false;
-        }
-        let in_disk = self.folders.values().any(|f| {
-            f.sidecar.photos.values().any(|e| {
-                e.tags
-                    .iter()
-                    .any(|t| canonical_tag_key(t).as_deref() == Some(canonical_key))
-            })
-        });
-        let in_embedded = self.embedded_keywords.values().any(|list| {
-            list.iter()
-                .any(|t| canonical_tag_key(t).as_deref() == Some(canonical_key))
-        });
-        let in_people = self.imported_people.values().any(|list| {
-            list.iter()
-                .any(|t| canonical_tag_key(t).as_deref() == Some(canonical_key))
-        });
-        !in_disk && !in_embedded && !in_people
-    }
-
     /// Ultra-fast O(1) pre-check whether `photo` could possibly have any tags at all
     /// (zero allocations; lets recommendation loops skip untagged photos immediately).
     pub fn photo_may_have_tags(&self, photo: &PhotoItem) -> bool {
@@ -1568,7 +1524,6 @@ impl TagStore {
             return true;
         }
         match &photo.source {
-            PhotoSource::Sample { .. } => self.sample_tags.contains_key(&photo.key),
             PhotoSource::Disk(_) => !self.folders.is_empty(),
         }
     }
@@ -1854,56 +1809,26 @@ impl TagStore {
             .collect()
     }
 
-    /// Applies the Sample Gallery presets (tags, ratings, picks, rejects and captions from
-    /// `sample_gallery::SAMPLES`) once per session, in memory only. Later calls do nothing, so
-    /// a rescan never undoes changes the user made; `reset_sample_gallery` restores them.
-    pub fn seed_sample_gallery_defaults(&mut self, photos: &[PhotoItem]) {
-        if self.samples_seeded {
-            return;
-        }
-        let mut any_samples = false;
-        for photo in photos {
-            let PhotoSource::Sample { id, .. } = &photo.source else {
-                continue;
-            };
-            any_samples = true;
-            let Some(spec) = crate::sample_gallery::spec(*id) else {
-                continue;
-            };
-            if !spec.tags.is_empty() {
-                let list: Vec<String> = spec.tags.iter().map(|s| (*s).to_string()).collect();
-                for t in &list {
-                    if let Some(ck) = canonical_tag_key(t) {
-                        self.preferred_names.entry(ck).or_insert_with(|| t.clone());
-                    }
-                }
-                self.sample_tags.insert(photo.key.clone(), list);
-            }
-            if spec.rating > 0 || spec.flag != PhotoFlag::None {
-                self.sample_marks.insert(photo.key.clone(), (spec.rating, spec.flag));
-            }
-            if !spec.caption.is_empty() {
-                self.sample_captions.insert(photo.key.clone(), spec.caption.to_string());
-            }
-        }
-        if any_samples {
-            self.samples_seeded = true;
-            self.generation = self.generation.wrapping_add(1);
-            self.marks_generation = self.marks_generation.wrapping_add(1);
-        }
+    /// Drops the loaded metadata for `root` and everything inside it, so it is read from disk
+    /// again. Used after those files were rewritten outside the tag store.
+    pub fn forget_folders_within(&mut self, root: &Path) {
+        let root = canonical_folder_key(&normalize_folder_key(root));
+        self.folders
+            .retain(|canon, _| !crate::model::canonical_key_is_within(canon, &root));
+        self.generation = self.generation.wrapping_add(1);
+        self.marks_generation = self.marks_generation.wrapping_add(1);
+        self.bump_user_generation();
     }
 
-    /// Throws away every change made to Sample Gallery photos this session (tags, ratings,
-    /// flags, captions and rotation) and applies the presets again. Never touches real photos.
-    pub fn reset_sample_gallery(&mut self, photos: &[PhotoItem]) {
-        self.sample_tags.clear();
-        self.sample_marks.clear();
-        self.sample_captions.clear();
-        self.sample_rotations.clear();
-        self.samples_seeded = false;
-        self.seed_sample_gallery_defaults(photos);
-        self.bump_user_generation();
+    /// Drops the loaded metadata for every folder outside `root`, so renaming or deleting a tag
+    /// in Sample Gallery Only mode cannot change the user's own photos.
+    pub fn forget_folders_outside(&mut self, root: &Path) {
+        let root = canonical_folder_key(&normalize_folder_key(root));
+        self.folders
+            .retain(|canon, _| crate::model::canonical_key_is_within(canon, &root));
+        self.generation = self.generation.wrapping_add(1);
         self.marks_generation = self.marks_generation.wrapping_add(1);
+        self.bump_user_generation();
     }
 
     /// Loads `<folder>/.piccraft.json` for every unique disk folder represented in `photos`.
@@ -1912,14 +1837,13 @@ impl TagStore {
     pub fn load_for_photos(&mut self, photos: &[PhotoItem], force_reload: bool) {
         let mut unique_folders: HashMap<String, PathBuf> = HashMap::new();
         for photo in photos {
-            if let PhotoSource::Disk(path) = &photo.source {
-                if let Some(parent) = path.parent() {
-                    let norm = normalize_folder_key(parent);
-                    let canon = canonical_folder_key(&norm);
-                    unique_folders
-                        .entry(canon)
-                        .or_insert_with(|| parent.to_path_buf());
-                }
+            let PhotoSource::Disk(path) = &photo.source;
+            if let Some(parent) = path.parent() {
+                let norm = normalize_folder_key(parent);
+                let canon = canonical_folder_key(&norm);
+                unique_folders
+                    .entry(canon)
+                    .or_insert_with(|| parent.to_path_buf());
             }
         }
 
@@ -2196,11 +2120,6 @@ impl TagStore {
     /// Returns the photo's `(rating 0..=5, flag)`; `(0, None)` when unrated and unflagged.
     pub fn rating_and_flag(&self, photo: &PhotoItem) -> (u8, PhotoFlag) {
         match &photo.source {
-            PhotoSource::Sample { .. } => self
-                .sample_marks
-                .get(&photo.key)
-                .copied()
-                .unwrap_or((0, PhotoFlag::None)),
             PhotoSource::Disk(_) => {
                 if self.folders.is_empty() {
                     return (0, PhotoFlag::None);
@@ -2231,14 +2150,6 @@ impl TagStore {
         }
         self.marks_generation = self.marks_generation.wrapping_add(1);
         match &photo.source {
-            PhotoSource::Sample { .. } => {
-                if (new_rating, new_flag) == (0, PhotoFlag::None) {
-                    self.sample_marks.remove(&photo.key);
-                } else {
-                    self.sample_marks
-                        .insert(photo.key.clone(), (new_rating, new_flag));
-                }
-            }
             PhotoSource::Disk(path) => {
                 let Some(parent) = path.parent() else {
                     return false;
@@ -2265,7 +2176,6 @@ impl TagStore {
     /// Returns the photo's saved rotation in 90-degree clockwise steps (`0..=3`).
     pub fn rotation_for_photo(&self, photo: &PhotoItem) -> u8 {
         match &photo.source {
-            PhotoSource::Sample { .. } => self.sample_rotations.get(&photo.key).copied().unwrap_or(0),
             PhotoSource::Disk(_) => {
                 if self.folders.is_empty() {
                     return 0;
@@ -2282,8 +2192,7 @@ impl TagStore {
 
     /// Photos in loaded folders that have a saved rotation, as `(full path, steps)`.
     pub fn saved_rotations(&self) -> Vec<(String, u8)> {
-        let mut out: Vec<(String, u8)> =
-            self.sample_rotations.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        let mut out: Vec<(String, u8)> = Vec::new();
         for loaded in self.folders.values() {
             for (name, entry) in &loaded.sidecar.photos {
                 if entry.rotation % 4 != 0 {
@@ -2305,14 +2214,6 @@ impl TagStore {
             return false;
         }
         let path = match &photo.source {
-            PhotoSource::Sample { .. } => {
-                if steps == 0 {
-                    self.sample_rotations.remove(&photo.key);
-                } else {
-                    self.sample_rotations.insert(photo.key.clone(), steps);
-                }
-                return true;
-            }
             PhotoSource::Disk(path) => path,
         };
         let Some(parent) = path.parent() else {
@@ -2337,11 +2238,6 @@ impl TagStore {
     /// Returns the photo's caption (empty when it has none).
     pub fn caption_for_photo(&self, photo: &PhotoItem) -> String {
         match &photo.source {
-            PhotoSource::Sample { .. } => self
-                .sample_captions
-                .get(&photo.key)
-                .cloned()
-                .unwrap_or_default(),
             PhotoSource::Disk(_) => {
                 if self.folders.is_empty() {
                     return String::new();
@@ -2364,13 +2260,6 @@ impl TagStore {
             return false;
         }
         match &photo.source {
-            PhotoSource::Sample { .. } => {
-                if new_caption.is_empty() {
-                    self.sample_captions.remove(&photo.key);
-                } else {
-                    self.sample_captions.insert(photo.key.clone(), new_caption);
-                }
-            }
             PhotoSource::Disk(path) => {
                 let Some(parent) = path.parent() else {
                     return false;
@@ -2397,15 +2286,6 @@ impl TagStore {
 
     pub fn tags_for_photo(&self, photo: &PhotoItem) -> Vec<String> {
         match &photo.source {
-            PhotoSource::Sample { .. } => {
-                if self.sample_tags.is_empty() {
-                    return Vec::new();
-                }
-                self.sample_tags
-                    .get(&photo.key)
-                    .cloned()
-                    .unwrap_or_default()
-            }
             PhotoSource::Disk(_) => {
                 if self.folders.is_empty() {
                     return Vec::new();
@@ -2435,16 +2315,14 @@ impl TagStore {
         if self.folders.is_empty() {
             return HashSet::new();
         }
-        if let PhotoSource::Disk(_) = &photo.source {
-            let canon = canonical_folder_key(&photo.folder_key);
-            if let Some(loaded) = self.folders.get(&canon) {
-                if let Some(entry) = find_photo_entry(&loaded.sidecar, &photo.filename) {
-                    return entry
-                        .hidden_tags
-                        .iter()
-                        .filter_map(|t| canonical_tag_key(t))
-                        .collect();
-                }
+        let canon = canonical_folder_key(&photo.folder_key);
+        if let Some(loaded) = self.folders.get(&canon) {
+            if let Some(entry) = find_photo_entry(&loaded.sidecar, &photo.filename) {
+                return entry
+                    .hidden_tags
+                    .iter()
+                    .filter_map(|t| canonical_tag_key(t))
+                    .collect();
             }
         }
         HashSet::new()
@@ -2565,7 +2443,6 @@ impl TagStore {
         I: IntoIterator<Item = &'a PhotoItem>,
     {
         if self.folders.is_empty()
-            && self.sample_tags.is_empty()
             && self.embedded_keywords.is_empty()
             && self.imported_people.is_empty()
         {
@@ -2575,7 +2452,6 @@ impl TagStore {
         let mut piccraft_keys: HashSet<String> = HashSet::new();
         let mut first_display: HashMap<String, String> = HashMap::new();
         let has_disk_sidecars = !self.folders.is_empty();
-        let has_samples = !self.sample_tags.is_empty();
         let has_embedded = !self.embedded_keywords.is_empty();
         let has_people = !self.imported_people.is_empty();
         // Avoid repeated path normalization when thousands of photos live in the same folder.
@@ -2587,19 +2463,6 @@ impl TagStore {
 
             // 1. User sidecar / sample tags
             match &photo.source {
-                PhotoSource::Sample { .. } if has_samples => {
-                    if let Some(tags) = self.sample_tags.get(&photo.key) {
-                        for tag in tags {
-                            if let Some(ck) = canonical_tag_key(tag) {
-                                piccraft_keys.insert(ck.clone());
-                                if per_photo_seen.insert(ck.clone()) {
-                                    *counts.entry(ck.clone()).or_insert(0) += 1;
-                                    first_display.entry(ck).or_insert_with(|| tag.clone());
-                                }
-                            }
-                        }
-                    }
-                }
                 PhotoSource::Disk(_) if has_disk_sidecars => {
                     let sidecar_opt = *folder_canon_cache
                         .entry(photo.folder_key.as_str())
@@ -2823,22 +2686,6 @@ impl TagStore {
 
         for photo in photos {
             match &photo.source {
-                PhotoSource::Sample { .. } => {
-                    let entry = self.sample_tags.entry(photo.key.clone()).or_default();
-                    let mut changed = false;
-                    for (ck, disp) in &normalized_tags {
-                        if !entry
-                            .iter()
-                            .any(|t| canonical_tag_key(t).as_deref() == Some(ck.as_str()))
-                        {
-                            entry.push(disp.clone());
-                            changed = true;
-                        }
-                    }
-                    if changed {
-                        modified_photos += 1;
-                    }
-                }
                 PhotoSource::Disk(path) => {
                     let Some(parent) = path.parent() else {
                         continue;
@@ -2907,15 +2754,6 @@ impl TagStore {
 
         for photo in photos {
             match &photo.source {
-                PhotoSource::Sample { .. } => {
-                    if let Some(list) = self.sample_tags.get_mut(&photo.key) {
-                        let before = list.len();
-                        list.retain(|t| canonical_tag_key(t).as_deref() != Some(target_ck.as_str()));
-                        if list.len() != before {
-                            modified_photos += 1;
-                        }
-                    }
-                }
                 PhotoSource::Disk(path) => {
                     let Some(parent) = path.parent() else {
                         continue;
@@ -3012,12 +2850,6 @@ impl TagStore {
         let mut modified_photos = 0usize;
         let mut dirty_folders: Vec<String> = Vec::new();
 
-        for list in self.sample_tags.values_mut() {
-            if rename_in_tag_vec(list, &old_ck, &new_ck, &new_norm) {
-                modified_photos += 1;
-            }
-        }
-
         for (canon, loaded) in &mut self.folders {
             let mut folder_changed = false;
             for entry in loaded.sidecar.photos.values_mut() {
@@ -3066,9 +2898,7 @@ impl TagStore {
 
         let mut dirty_folders: HashSet<String> = HashSet::new();
         for photo in photos {
-            let PhotoSource::Disk(path) = &photo.source else {
-                continue;
-            };
+            let PhotoSource::Disk(path) = &photo.source;
             let has_emb = self.has_readonly_imported_tag(&photo.key, &old_ck);
             if !has_emb {
                 continue;
@@ -3129,9 +2959,7 @@ impl TagStore {
 
         let mut dirty_folders: HashSet<String> = HashSet::new();
         for photo in photos {
-            let PhotoSource::Disk(path) = &photo.source else {
-                continue;
-            };
+            let PhotoSource::Disk(path) = &photo.source;
             let has_emb = self.has_readonly_imported_tag(&photo.key, &target_ck);
             if !has_emb {
                 continue;
@@ -3182,14 +3010,6 @@ impl TagStore {
 
         let mut modified_photos = 0usize;
         let mut dirty_folders: Vec<String> = Vec::new();
-
-        for list in self.sample_tags.values_mut() {
-            let before = list.len();
-            list.retain(|t| canonical_tag_key(t).as_deref() != Some(target_ck.as_str()));
-            if list.len() != before {
-                modified_photos += 1;
-            }
-        }
 
         for (canon, loaded) in &mut self.folders {
             let mut folder_changed = false;

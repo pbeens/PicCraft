@@ -50,7 +50,7 @@ pub enum TreeAction {
     OpenFolderOsProperties(String),
     RefreshFolderThumbnails(String),
     /// Restore the Sample Gallery's tags, ratings, flags, captions and rotation to how they ship.
-    ResetSampleGallery,
+    RestoreSampleGallery,
     RescanFolder(String),
     SetFolderWatchMode(String, WatchMode),
     /// Hide (`true`) or show a watched root folder.
@@ -483,7 +483,6 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                     false,
                     false,
                     None,
-                    false,
                     search_active,
                     false,
                 )
@@ -545,7 +544,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 is_in_selected_subtree,
                                 is_new,
                                 effective_visibility,
-                                state.is_dragging_photos && !entry.is_sample,
+                                state.is_dragging_photos,
                             ) {
                                 continue;
                             }
@@ -594,14 +593,12 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 false,
                                 false,
                                 entry.watch_mode,
-                                entry.is_sample,
                                 search_active,
-                                state.is_dragging_photos && !entry.is_sample,
+                                state.is_dragging_photos,
                             );
                             scroll_if_requested(is_selected, &resp);
                             paint_focus_if_needed(&ck, is_selected, &resp, ui);
                             if state.is_dragging_photos
-                                && !entry.is_sample
                                 && resp.rect.contains(
                                     ui.input(|i| i.pointer.hover_pos())
                                         .unwrap_or(Pos2::new(-10000.0, -10000.0)),
@@ -617,7 +614,6 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 &entry.key,
                                 entry.watch_mode,
                                 false,
-                                entry.is_sample,
                                 false,
                                 &mut action,
                             );
@@ -987,7 +983,6 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 &wf_key,
                                 Some(wf.mode),
                                 wf.hidden,
-                                false,
                                 true,
                                 &mut action,
                             );
@@ -1518,7 +1513,7 @@ fn render_folder_node(
         (None, false) => node.full_path_display.clone(),
     };
 
-    let drop_enabled = is_dragging_photos && !node.is_sample;
+    let drop_enabled = is_dragging_photos;
     let (row_clicked, toggle_clicked, resp) = draw_tree_row(
         ui,
         depth,
@@ -1531,7 +1526,6 @@ fn render_folder_node(
         has_visible_children,
         is_expanded,
         node.watch_mode,
-        node.is_sample,
         search_active,
         drop_enabled,
     );
@@ -1561,7 +1555,6 @@ fn render_folder_node(
         &node.key,
         node.watch_mode,
         false,
-        node.is_sample,
         has_visible_children,
         action,
     );
@@ -1591,51 +1584,12 @@ fn attach_folder_context_menu(
     folder_key: &str,
     watch_mode: Option<WatchMode>,
     hidden: bool,
-    is_sample: bool,
     has_children: bool,
     action: &mut Option<TreeAction>,
 ) {
     let key = folder_key.to_string();
     response.context_menu(|ui| {
         ui.set_min_width(205.0);
-        if is_sample {
-            ui.label(
-                egui::RichText::new("Built-in Sample Gallery")
-                    .size(11.0)
-                    .color(palette::TEXT_MUTED),
-            );
-            ui.separator();
-            if has_children && ui.button("Collapse Subfolders").clicked() {
-                *action = Some(TreeAction::CollapseFolderSubtree(key.clone()));
-                ui.close_menu();
-            }
-            if ui.button("Collapse All Subfolders").clicked() {
-                *action = Some(TreeAction::CollapseAllSubfolders);
-                ui.close_menu();
-            }
-            if ui.button("Expand All Subfolders").clicked() {
-                *action = Some(TreeAction::ExpandAllSubfolders);
-                ui.close_menu();
-            }
-            ui.separator();
-            if ui.button("Refresh Thumbnails").clicked() {
-                *action = Some(TreeAction::RefreshFolderThumbnails(key.clone()));
-                ui.close_menu();
-            }
-            ui.separator();
-            if ui
-                .button("Reset Sample Gallery")
-                .on_hover_text(
-                    "Undo every change you made to the sample photos (tags, ratings, picks, captions, rotation). Your own photos are not affected.",
-                )
-                .clicked()
-            {
-                *action = Some(TreeAction::ResetSampleGallery);
-                ui.close_menu();
-            }
-            return;
-        }
-
         if ui.button("New Folder...").clicked() {
             *action = Some(TreeAction::RequestNewFolder(key.clone()));
             ui.close_menu();
@@ -1697,6 +1651,18 @@ fn attach_folder_context_menu(
         }
 
         ui.separator();
+
+        if crate::sample_gallery::is_gallery_folder(&key) {
+            if ui
+                .button("Reset Sample Gallery")
+                .on_hover_text("Put the sample folder back the way it shipped. Your own photos are not affected.")
+                .clicked()
+            {
+                *action = Some(TreeAction::RestoreSampleGallery);
+                ui.close_menu();
+            }
+            ui.separator();
+        }
 
         match watch_mode {
             Some(mode) => {
@@ -1792,7 +1758,6 @@ fn draw_tree_row(
     has_children: bool,
     expanded: bool,
     watch_mode: Option<WatchMode>,
-    is_sample: bool,
     search_active: bool,
     drop_target_active: bool,
 ) -> (bool, bool, egui::Response) {
@@ -1879,8 +1844,6 @@ fn draw_tree_row(
     let icon_x = indent_x + 15.0;
     let folder_col = if selected {
         Color32::from_rgb(0xE8, 0xD8, 0x9A)
-    } else if is_sample {
-        Color32::from_rgb(0x74, 0x9C, 0xB8)
     } else {
         Color32::from_rgb(0xD2, 0xAF, 0x56)
     };
