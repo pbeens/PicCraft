@@ -2,7 +2,7 @@
 ; Compile with Inno Setup 6 after building the release executable.
 
 #define MyAppName "PicCraft"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.1.0-beta.2"
 #define MyAppPublisher "PicCraft"
 #define MyAppExeName "piccraft.exe"
 
@@ -10,7 +10,8 @@
 AppId={{B4C4E0A1-7F50-4E6E-9DB2-0C1C4E4B6A71}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppVerName={#MyAppName} {#MyAppVersion} beta
+AppVerName={#MyAppName} {#MyAppVersion}
+VersionInfoVersion=0.1.0.2
 AppPublisher={#MyAppPublisher}
 DefaultDirName={localappdata}\Programs\PicCraft
 DefaultGroupName=PicCraft

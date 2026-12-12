@@ -8,10 +8,8 @@
 
 - **Windows setup installer:** [download URL]
 - **Installer filename:** `[filename].exe`
-- **SHA-256:** `[checksum]`
 - **macOS disk image:** [download URL]
 - **Disk image filename:** `PicCraft-[version]-macos.dmg`
-- **SHA-256:** `[checksum]`
 - **macOS signing:** [ad-hoc / Developer ID + notarized]. Include first-launch instructions if not notarized.
 
 This release uses a setup installer rather than a portable build. The default per-user installation location is:

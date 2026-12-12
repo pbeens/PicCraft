@@ -34,7 +34,7 @@ Application data stays outside the app bundle (`~/Library/Application Support/co
 
 - [ ] Confirm the version and release channel.
 - [ ] Build and test the Windows setup installer and the macOS DMG (`scripts/package-macos.sh`).
-- [ ] Record the exact installer/DMG filenames and SHA-256 checksums.
+- [ ] Record the exact installer/DMG filenames (checksums are optional; GitHub shows one for each uploaded file).
 - [ ] Add the GitHub Release/download URL.
 - [ ] Summarize improvements and known limitations.
 - [ ] List focused tester scenarios and what feedback to report.

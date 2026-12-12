@@ -27,6 +27,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Windows setup installer:** Windows builds are now distributed as a per-user Inno Setup installer (`PicCraft-0.1.0-beta.2-setup.exe`) that installs to `%LocalAppData%\Programs\PicCraft` without administrator rights and upgrades an earlier beta in place. Installer binaries are no longer committed to the repository; they are uploaded to GitHub Releases.
+
 - **Version 0.1.0-beta.2:** the application and installer packaging now report version `0.1.0-beta.2`. The in-window menu bar is kept on macOS (instead of the native macOS menu bar) so the support button can live in it.
 - **Cache backups open their folder:** when a thumbnail cache backup finishes and verifies, PicCraft opens Finder / File Explorer with the new ZIP selected.
 - **Preparation diagnostics:** setting the environment variable `PICCRAFT_TRACE=1` prints timestamped messages to the terminal about library preparation: each scan start (with the code location that requested it), scan finish, the file or folder change that triggered a watcher rescan, and every Library Preparation banner change. It is off by default and is meant for investigating banner flicker and long scans.

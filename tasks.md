@@ -17,7 +17,8 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [x] Document the initial Windows distribution policy: setup installer, not portable; default per-user location `%LocalAppData%\\Programs\\PicCraft`; installer must keep cache and library data outside the executable directory.
 - [x] Publish a macOS universal DMG alongside the Windows build for `0.1.0-beta.1` (`scripts/package-macos.sh`, ad-hoc signed, not notarized).
 - [ ] Enroll in the Apple Developer Program (or decide against it), sign with a Developer ID, notarize and staple the macOS DMG so Gatekeeper opens it without the manual "Open Anyway" step; automate `notarytool` in `scripts/package-macos.sh`.
-- [ ] Build the Windows executable/installer and macOS DMG for `0.1.0-beta.2` from current source (version bumped; `releases/0.1.0-beta.2/` holds the notes, tester email, and installer definition; checksums and upload pending).
+- [x] Build the Windows setup installer for `0.1.0-beta.2` (`PicCraft-0.1.0-beta.2-setup.exe`; release notes and tester email updated).
+- [ ] Build the `0.1.0-beta.2` macOS DMG on a Mac, then create the GitHub pre-release `v0.1.0-beta.2` and upload both installers.
 - [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering). Decision: keep the in-window menu bar on macOS rather than a native menu bar, so the Buy Me a Coffee button can stay in it.
 - [ ] Choose the first preview version and publish its setup installer through a GitHub Release.
 - [ ] Confirm installer signing, upgrade/uninstall behavior, architecture targets, and whether a machine-wide `Program Files` option is needed.

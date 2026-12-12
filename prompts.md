@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-11T21:35:00-05:00 — Prepare the 0.1.0-beta.2 release and Windows installer
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Get everything ready for the 0.1.0-beta.2 beta release.
+
+Prompt summary: Asked to update the release notes and tester email, build the Windows setup file, and handle the other release preparation steps for beta 2.
+
+Technical context: Tests pass (123). Built `PicCraft-0.1.0-beta.2-setup.exe` with Inno Setup 6 (installer now reports `0.1.0-beta.2`) and recorded its SHA-256 in the release notes. Switched the Windows download links from the raw `win64.exe` to the setup file and added SmartScreen and upgrade guidance to the tester email. The macOS DMG must still be built on a Mac.
+
 ## 2026-12-12T00:10:00-05:00 — Cache pruning, and rescans caused by builds
 
 Agent / device: Claude Code — m4-mini
