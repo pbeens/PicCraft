@@ -4,7 +4,7 @@ PicCraft is a cross-platform Rust photo organizer and viewer for Windows and mac
 
 It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
 
-![PicCraft library view with the Inspector and non-destructive photo tags](shots/tags_ui.png)
+![PicCraft library view with the Inspector and non-destructive photo tags](shots/0.1.0-beta.2_screenshot.png)
 
 *PicCraft library view showing the photo grid, Inspector panel, and sidecar-backed tags.*
 
