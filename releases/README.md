@@ -4,6 +4,8 @@ This folder contains shareable material for PicCraft preview and beta releases. 
 
 Each release should have its own Markdown file, copied from [`RELEASE_TEMPLATE.md`](RELEASE_TEMPLATE.md). Keep the release page self-contained so it can be adapted for a GitHub Release, tester message, or email.
 
+Installer binaries (`.exe`, `.msi`, `.dmg`, `.pkg`, `.zip`, and similar) are built into the release folder but are ignored by Git. Upload them manually to the GitHub Release. Release notes, `.iss` installer definitions, and `.sha256` checksum files remain tracked.
+
 ## Windows distribution policy
 
 PicCraft will be distributed as a setup installer, not as a portable application. The initial installer should use a per-user default location:

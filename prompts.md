@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-11T22:00:00-05:00 — Keep release installers out of Git
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Stop committing setup files and other installer binaries; they will be uploaded manually to GitHub Releases.
+
+Prompt summary: Asked to update `.gitignore` so setup files are not pushed to the repository.
+
+Technical context: `.gitignore` now ignores `releases/**/*.{exe,msi,dmg,pkg,zip,AppImage,deb,rpm}` while keeping notes, `.iss`, and `.sha256` tracked. The previously committed macOS DMG was untracked with `git rm --cached` (local file kept). `releases/README.md` documents the policy.
+
 ## 2026-12-11T21:40:00-05:00 — Fix crash after excluding a folder during a scan
 
 Agent / device: Claude Code — m4-mini
@@ -179,6 +189,15 @@ Goal: Make PicCraft fully usable on macOS, produce a shareable DMG for the exist
 Prompt summary: Asked to do everything needed to match the Windows release on the Mac, deliver a DMG for public sharing, and update the release notes, README, and other documents. The Windows build is intentionally left for the next release.
 
 Technical context: Added `scripts/package-macos.sh` (universal binary, `.icns`, `Info.plist`, ad-hoc signing, `hdiutil` DMG) and `platform::keys` for Cmd/Option shortcut hints.
+
+## 2026-12-11T15:50:00-05:00 — Explain the Windows SmartScreen warning in the tester email
+
+Agent / device: Codex — XPS-8950
+
+Goal: Prepare beta testers for the expected Windows Defender SmartScreen warning when launching the unsigned PicCraft installer.
+
+Prompt summary: Requested an email update explaining the Windows protection warning and how to proceed safely. Added source verification, the `More info` → `Run anyway` instructions, and a warning to choose `Don't run` for unexpected files.
+
 ## 2026-12-11T15:40:00-05:00 — Add failed-file recovery guidance to the beta release
 
 Agent / device: Codex — XPS-8950
