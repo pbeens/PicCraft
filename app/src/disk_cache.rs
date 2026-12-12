@@ -274,6 +274,10 @@ pub struct DiskCacheIndex {
     pub entries: HashMap<String, DiskCacheEntry>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub unreadable_files: HashMap<String, UnreadableFileRecord>,
+    /// When each viewer preview (index key) was last opened, in Unix seconds. Used to trim the
+    /// least recently viewed previews first. Optional: older indexes simply omit it.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub preview_last_used: HashMap<String, i64>,
 }
 
 pub const CURRENT_CACHE_INDEX_VERSION: u32 = 6;
@@ -296,6 +300,7 @@ impl Default for DiskCacheIndex {
             layout_migration_state: CacheLayoutMigrationState::Complete,
             entries: HashMap::new(),
             unreadable_files: HashMap::new(),
+            preview_last_used: HashMap::new(),
         }
     }
 }
@@ -613,6 +618,9 @@ pub struct DiskCache {
     /// per folder so a folder with thousands of photos parses `.picasa.ini` at most once.
     picasa_folder_cache: Mutex<HashMap<PathBuf, Arc<crate::embedded_keywords::PicasaIniFolderData>>>,
     dirty_writes: AtomicUsize,
+    /// Previews opened since the last idle commit (index key -> Unix seconds). Kept in memory only;
+    /// `commit_preview_touches` merges it into the index when the app is idle or closing.
+    preview_touched: Mutex<HashMap<String, i64>>,
     last_index_flush: Mutex<Instant>,
     pause_index_flushes: AtomicBool,
     /// True once `library-index.json` and `thumbs/`/`previews/` startup scan have finished.
@@ -666,6 +674,7 @@ impl DiskCache {
             cached_preview_hashes: Mutex::new(preview_hashes),
             picasa_folder_cache: Mutex::new(HashMap::new()),
             dirty_writes: AtomicUsize::new(0),
+            preview_touched: Mutex::new(HashMap::new()),
             last_index_flush: Mutex::new(Instant::now()),
             pause_index_flushes: AtomicBool::new(false),
             initialized: Arc::new(AtomicBool::new(true)),
@@ -694,6 +703,7 @@ impl DiskCache {
             cached_preview_hashes: Mutex::new(HashSet::new()),
             picasa_folder_cache: Mutex::new(HashMap::new()),
             dirty_writes: AtomicUsize::new(0),
+            preview_touched: Mutex::new(HashMap::new()),
             last_index_flush: Mutex::new(Instant::now()),
             pause_index_flushes: AtomicBool::new(false),
             initialized: Arc::new(AtomicBool::new(immediately_ready)),
@@ -1897,6 +1907,9 @@ impl DiskCache {
 
         if let Some((hash, _subdir, sharded_path, existing_opt, _)) = &cache_lookup {
             if let Some(cache_path) = existing_opt.as_ref() {
+                if tier == ImageTier::Preview {
+                    self.touch_preview(hash);
+                }
                 if !need_pixels {
                     self.disk_hits.fetch_add(1, Ordering::Relaxed);
                     let (indexed_orig_dims, cached_dims, cached_kw, cached_people) = self
@@ -2113,6 +2126,9 @@ impl DiskCache {
                     if let Ok(mut idx) = self.index.write() {
                         self.contention.record_index_lock_wait(t_wlock.elapsed());
                         let t_hold = Instant::now();
+                        if tier == ImageTier::Preview {
+                            idx.preview_last_used.insert(hash.clone(), unix_now_secs());
+                        }
                         idx.entries.insert(hash, entry);
                         self.contention.record_index_lock_hold(t_hold.elapsed());
                     }
@@ -2289,6 +2305,90 @@ impl DiskCache {
         removed_files
     }
 
+    /// Remembers that a preview was just opened. Memory only (one small map insert), so it is safe
+    /// on any thread; the index is updated later by `commit_preview_touches`.
+    pub fn touch_preview(&self, key: &str) {
+        if let Ok(mut map) = self.preview_touched.lock() {
+            map.insert(key.to_string(), unix_now_secs());
+        }
+    }
+
+    /// Number of previews opened since the last commit (decides whether an idle write is needed).
+    pub fn pending_preview_touches(&self) -> usize {
+        self.preview_touched.lock().map(|m| m.len()).unwrap_or(0)
+    }
+
+    /// Index key of `photo`'s viewer preview at the current preview size.
+    pub fn preview_key_for(&self, photo: &PhotoDescriptor) -> Option<String> {
+        let edge = self.config.lock().ok()?.max_edge_for_tier(ImageTier::Preview)?;
+        Some(compute_cache_key(photo, ImageTier::Preview, edge))
+    }
+
+    /// Moves the in-memory "last opened" times into the index and saves it. Called when the app is
+    /// idle and on exit, never per photo.
+    pub fn commit_preview_touches(&self) {
+        let drained: HashMap<String, i64> = match self.preview_touched.lock() {
+            Ok(mut m) => std::mem::take(&mut *m),
+            Err(_) => return,
+        };
+        if drained.is_empty() {
+            return;
+        }
+        let mut changed = false;
+        if let Ok(mut idx) = self.index.write() {
+            for (k, t) in drained {
+                if idx.entries.contains_key(&k) {
+                    idx.preview_last_used.insert(k, t);
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.flush_index();
+        }
+    }
+
+    /// Keeps the viewer previews under `limit_bytes` by removing the least recently opened ones
+    /// first, down to 80% of the limit so it does not trim again a moment later. Thumbnails are
+    /// never touched. `protect` lists preview keys that must stay (the photo being viewed).
+    /// Returns `(previews removed, bytes freed)`.
+    pub fn trim_previews(&self, limit_bytes: u64, protect: &HashSet<String>) -> (usize, u64) {
+        let Some(root) = self.cache_dir() else {
+            return (0, 0);
+        };
+        self.commit_preview_touches();
+        let candidates: Vec<PreviewTrimCandidate> = match self.index.read() {
+            Ok(idx) => idx
+                .entries
+                .iter()
+                .filter(|(_, e)| e.tier == "preview" && e.rel_path.starts_with("previews/"))
+                .map(|(k, e)| {
+                    let meta = fs::metadata(root.join(&e.rel_path)).ok();
+                    let bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+                    // Previews saved before "last opened" was recorded fall back to the file's own time.
+                    let last_used = idx.preview_last_used.get(k).copied().unwrap_or_else(|| {
+                        meta.and_then(|m| m.modified().ok())
+                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map(|d| d.as_secs() as i64)
+                            .unwrap_or(0)
+                    });
+                    PreviewTrimCandidate {
+                        key: k.clone(),
+                        rel_path: e.rel_path.clone(),
+                        bytes,
+                        last_used,
+                    }
+                })
+                .collect(),
+            Err(_) => return (0, 0),
+        };
+        let victims = plan_preview_trim(&candidates, limit_bytes, protect);
+        if victims.is_empty() {
+            return (0, 0);
+        }
+        self.remove_cache_entries(&victims)
+    }
+
     /// Removes specific cached files (`(index key, path relative to the cache directory)`),
     /// their index entries, and their in-memory hash records. Only files strictly inside
     /// `thumbs/` or `previews/` are ever deleted. Returns `(files removed, bytes freed)`.
@@ -2337,6 +2437,7 @@ impl DiskCache {
                 if idx.entries.remove(k.as_str()).is_some() {
                     changed = true;
                 }
+                idx.preview_last_used.remove(k.as_str());
             }
         }
         if changed {
@@ -2490,6 +2591,51 @@ fn scan_owned_disk_cache_cancellable(
 /// Unrelated files or subdirectories placed in `cache_dir` are ignored.
 pub fn measure_owned_disk_cache_bytes(cache_dir: &Path) -> u64 {
     scan_owned_disk_cache_cancellable(cache_dir, None).0
+}
+
+fn unix_now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// One cached preview considered for trimming.
+#[derive(Debug, Clone)]
+pub struct PreviewTrimCandidate {
+    pub key: String,
+    pub rel_path: String,
+    pub bytes: u64,
+    pub last_used: i64,
+}
+
+/// Decides which previews to remove: nothing while the total is within `limit_bytes`; otherwise the
+/// least recently opened first (skipping `protect`) until the total is at or below 80% of the limit.
+pub fn plan_preview_trim(
+    candidates: &[PreviewTrimCandidate],
+    limit_bytes: u64,
+    protect: &HashSet<String>,
+) -> Vec<(String, String)> {
+    let total: u64 = candidates.iter().map(|c| c.bytes).sum();
+    if limit_bytes == 0 || total <= limit_bytes {
+        return Vec::new();
+    }
+    let target = limit_bytes / 10 * 8;
+    let mut order: Vec<&PreviewTrimCandidate> = candidates
+        .iter()
+        .filter(|c| !protect.contains(&c.key))
+        .collect();
+    order.sort_by_key(|c| (c.last_used, c.key.clone()));
+    let mut remaining = total;
+    let mut out = Vec::new();
+    for c in order {
+        if remaining <= target {
+            break;
+        }
+        remaining = remaining.saturating_sub(c.bytes);
+        out.push((c.key.clone(), c.rel_path.clone()));
+    }
+    out
 }
 
 fn decode_limits(cfg: &CacheConfig) -> Limits {
@@ -4087,6 +4233,7 @@ mod tests {
             layout_migration_state: CacheLayoutMigrationState::NotStarted,
             entries: HashMap::new(),
             unreadable_files: HashMap::new(),
+            preview_last_used: HashMap::new(),
         };
         let mut thumb_hashes = Vec::new();
         for i in 0..200u32 {
@@ -4463,5 +4610,86 @@ mod tests {
         };
         assert!(mk("Image too large to decode safely (9000x9000, 81.0 MP)").is_too_large());
         assert!(!mk("Corrupt or unsupported image: bad header").is_too_large());
+    }
+
+    #[test]
+    fn preview_trim_removes_least_recently_viewed_first_and_spares_protected() {
+        let mk = |k: &str, bytes: u64, last: i64| PreviewTrimCandidate {
+            key: k.into(),
+            rel_path: format!("previews/aa/{k}.jpg"),
+            bytes,
+            last_used: last,
+        };
+        let c = vec![mk("old", 400, 10), mk("mid", 400, 20), mk("new", 400, 30), mk("open", 400, 1)];
+        let none = HashSet::new();
+        // Within the limit: nothing happens (and 0 means unlimited).
+        assert!(plan_preview_trim(&c, 1600, &none).is_empty());
+        assert!(plan_preview_trim(&c, 0, &none).is_empty());
+        // Over the limit: trim to 80% of 1200 = 960, oldest first.
+        let out = plan_preview_trim(&c, 1200, &none);
+        let keys: Vec<&str> = out.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, vec!["open", "old"]);
+        // A protected preview stays even though it is the oldest.
+        let mut protect = HashSet::new();
+        protect.insert("open".to_string());
+        let keys: Vec<String> = plan_preview_trim(&c, 1200, &protect).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(keys, vec!["old".to_string(), "mid".to_string()]);
+    }
+
+    #[test]
+    fn trim_previews_keeps_thumbnails_and_removes_the_least_recently_viewed_previews() {
+        let root = std::env::temp_dir().join(format!("piccraft_trim_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("thumbs/aa")).unwrap();
+        fs::create_dir_all(root.join("previews/bb")).unwrap();
+        let mk = |rel: &str, tier: &str| DiskCacheEntry {
+            source_id: format!("/lib/{rel}"),
+            file_size: 1,
+            modified_secs: 1,
+            tier: tier.into(),
+            max_edge: 1024,
+            rel_path: rel.into(),
+            original_dims: None,
+            cached_dims: (10, 10),
+            embedded_keywords: Vec::new(),
+            embedded_scanned: false,
+            imported_people: Vec::new(),
+            people_sources: Vec::new(),
+            people_scanned: false,
+        };
+        let mut idx = DiskCacheIndex::default();
+        for (key, rel, tier, last) in [
+            ("t1", "thumbs/aa/t1.jpg", "thumb", 0i64),
+            ("p_old", "previews/bb/p_old.jpg", "preview", 100),
+            ("p_mid", "previews/bb/p_mid.jpg", "preview", 200),
+            ("p_new", "previews/bb/p_new.jpg", "preview", 300),
+        ] {
+            fs::write(root.join(rel), vec![0u8; 1000]).unwrap();
+            idx.entries.insert(key.into(), mk(rel, tier));
+            if tier == "preview" {
+                idx.preview_last_used.insert(key.into(), last);
+            }
+        }
+        fs::write(root.join("library-index.json"), serde_json::to_string(&idx).unwrap()).unwrap();
+
+        let dc = DiskCache::new(CacheConfig {
+            cache_dir: Some(root.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        });
+        // Opening the oldest preview just now makes it the newest, so a middle one goes first.
+        dc.touch_preview("p_old");
+        assert_eq!(dc.pending_preview_touches(), 1);
+        // 3000 bytes of previews, limit 2500 -> trim to 2000: exactly one preview must go.
+        let (removed, freed) = dc.trim_previews(2500, &HashSet::new());
+        assert_eq!((removed, freed), (1, 1000));
+        assert!(root.join("thumbs/aa/t1.jpg").is_file(), "thumbnails are never removed");
+        assert!(!root.join("previews/bb/p_mid.jpg").exists());
+        assert!(root.join("previews/bb/p_old.jpg").is_file());
+        assert!(root.join("previews/bb/p_new.jpg").is_file());
+        assert_eq!(dc.pending_preview_touches(), 0, "touches are committed before trimming");
+        let _ = fs::remove_dir_all(&root);
     }
 }

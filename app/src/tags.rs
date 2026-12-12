@@ -3525,6 +3525,43 @@ mod tests {
     }
 
     #[test]
+    fn rotation_and_marks_travel_with_a_photo_out_and_back() {
+        let a = temp_test_dir("move_roundtrip_a");
+        let b = temp_test_dir("move_roundtrip_b");
+        let in_a = make_disk_photo(&a, "IMG_40.jpg");
+        let mut store = TagStore::new(true);
+        store.add_tags_to_photos(&[&in_a], &["Trip".to_string()]);
+        assert!(store.set_caption(&in_a, "Lake"));
+        assert!(store.set_rating_and_flag(&in_a, Some(4), None));
+
+        // Out: A -> B
+        let in_b = make_disk_photo(&b, "IMG_40.jpg");
+        assert!(store.migrate_moved_photo(&a.join("IMG_40.jpg"), &b.join("IMG_40.jpg"), true));
+        assert_eq!(store.caption_for_photo(&in_b), "Lake");
+        assert_eq!(store.rating_and_flag(&in_b).0, 4);
+
+        // Rotate while it lives in B, then bring it back: B -> A
+        assert!(store.set_rotation(&in_b, 1));
+        assert_eq!(store.rotation_for_photo(&in_b), 1);
+        assert!(store.migrate_moved_photo(&b.join("IMG_40.jpg"), &a.join("IMG_40.jpg"), true));
+        assert_eq!(store.rotation_for_photo(&in_a), 1, "rotation must follow the photo back");
+        assert_eq!(store.caption_for_photo(&in_a), "Lake");
+        assert_eq!(store.rating_and_flag(&in_a).0, 4);
+        assert_eq!(store.tags_for_photo(&in_a), vec!["Trip".to_string()]);
+        assert_eq!(store.rotation_for_photo(&in_b), 0);
+        // The saved rotation list must now point at the photo's new location.
+        let saved = store.saved_rotations();
+        assert_eq!(saved.len(), 1);
+        assert!(saved[0].0.starts_with(&*a.to_string_lossy()), "saved path is {}", saved[0].0);
+
+        // And the files on disk agree after a fresh load.
+        let mut fresh = TagStore::new(true);
+        fresh.load_for_photos(&[in_a.clone()], true);
+        assert_eq!(fresh.rotation_for_photo(&in_a), 1);
+        assert_eq!(fresh.caption_for_photo(&in_a), "Lake");
+    }
+
+    #[test]
     fn rotation_persists_in_sidecar_wraps_and_clears_cleanly() {
         let root = temp_test_dir("rotation");
         let photo = make_disk_photo(&root, "IMG_30.jpg");

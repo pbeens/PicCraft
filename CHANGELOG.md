@@ -6,15 +6,35 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-11
+
 ### Added
 
+- Power search prefixes: `file:`, `folder:`, `path:`, `tag:`, `people:`, `caption:`, `type:` and `date:` limit a term to one field. Quote multi-word values (`caption:"golden gate"`). Terms combine with AND, and plain words still use the normal search options. The Search Options pop-up lists them in a second column. It now has a title bar with a Done button.
+- **Automatic preview cache limit:** viewer previews (the larger images made when you open a photo) are now kept under a size limit, 1 GB by default. When they go over it, PicCraft removes the ones you opened longest ago, down to about 80% of the limit, so it does not trim again straight away. Choose 500 MB, 1 GB, 2 GB, 5 GB, or Unlimited in **Tools → Cache Maintenance → Preview Cache Limit**. **Thumbnails are never deleted by this.** Trimming runs quietly in the background shortly after startup and later only while you are not using the app, never while scanning, and it never removes the preview of the photo you have open or its neighbours. "Last opened" times are kept in memory while you browse and saved to the cache index when the app is idle and when it closes (a new optional `preview_last_used` section in `library-index.json`; older caches work unchanged).
 - **Exclude from PicCraft:** right-click one or more photos and choose **Exclude from PicCraft** to hide them. The files stay exactly where they are; scans and the file watcher ignore them. They appear under **Excluded Folders and Photos** in the Folder Manager, where **Restore** brings them back. This reuses the existing exclusion list, so the saved file format is unchanged.
-- **Move to Trash / Recycle Bin:** right-click photos and choose **Move to Trash...** (**Move to Recycle Bin...** on Windows). PicCraft asks first, then sends the files to the system bin, so they can be restored there. It is not a permanent delete. Tags and ratings stay in the folder's `.piccraft.json`, so they return if you put the file back.
+- **Move to Trash / Recycle Bin:** right-click photos and choose **Move to Trash...** (**Move to Recycle Bin...** on Windows). PicCraft asks first, then sends the files to the system bin, so they can be restored there. It is not a permanent delete. Tags and ratings stay in the folder's `.piccraft.json`, so they return if you put the file back. Keyboard shortcut: **Delete** (Windows) or **Cmd+Backspace** (Mac; Ctrl+Backspace also works on Windows) in the thumbnail view (selected photos) or the Photo Viewer (the open photo) opens the same confirmation.
 - **Check for Updates:** **Help → Check for Updates...** asks GitHub for the public release list and tells you whether a newer PicCraft is available, with a button to open its download page. PicCraft also checks quietly once when it starts (switch it off with **Help → Check for updates when PicCraft starts**); if a newer release exists, a green **Update available** button appears at the right of the menu bar and opens step-by-step instructions for your system. The check sends nothing about you or your photos, shows nothing when you are up to date or offline, and never downloads or installs anything. It adds one small dependency (`ureq`, an HTTP client with rustls).
-- **Failed Files under Tools:** **Tools → Failed Files...** opens the failed-file list directly (the count is shown in the menu), and each file now has its own **Retry** button.
+- **Failed Files under Tools:** **Tools → Failed Files...** opens the failed-file list directly (the count is shown in the menu), and each file now has its own **Retry** button. **Retry All** keeps the window open, and the list updates live as the retry finishes.
 - **Ignore images that are too large to process:** the Failed Files window has a new checkbox that hides very large images (such as big TIFF scans) from the list and the count. The limit is not TIFF-specific: PicCraft skips any image over about 120 megapixels, 32,768 pixels on a side, or 512 MB of decode memory. Images that hit the memory limit are now reported as "too large" instead of "corrupt or unsupported". Your files are never changed.
 - **Rotation is remembered:** Rot L and Rot R in the Photo Viewer now save the rotation for that photo in the folder's `.piccraft.json` (a new optional `rotation` value, in quarter turns clockwise; files without it work as before). The saved rotation is applied to the grid thumbnail, the viewer, and the filmstrip, and is still there the next time you open the folder. Your original photo and the cached thumbnail files are never changed.
 - **Search captions:** the search box now also matches photo captions (case-insensitive, substring match; whole-caption match when **Exact match** is on). A new **Captions** checkbox in the search options turns it on or off; it is on by default, including for existing installs. Editing a caption refreshes search results immediately.
+
+### Changed
+
+- **Clicking a photo shows its folder in the sidebar:** when you click a thumbnail while viewing All Photos, search results, or another folder, PicCraft opens the folder list down to that photo's folder, scrolls it into view, and outlines it. The photos shown do not change; choose a folder to switch to it.
+- **Pop-ups and dialogs have a coloured title bar with a Done button:** the Search Options pop-up, Folder Manager, Failed or Unreadable Files, Cache Statistics and the other cache tools, Move to Trash, Move Photos, folder dialogs, Check for Updates, and About all share one look. The Performance Diagnostics overlay keeps its own dark style.
+- **Folders named `temp` or `tmp` are no longer skipped.** They are normal folder names that people use for real photos. Folders named `.temp` or `.tmp`, `CACHEDIR.TAG` cache folders, and other system or tool folders are still skipped. **Folder Manager** has a new "Folders PicCraft skips automatically" section that lists the skipped names.
+
+### Fixed
+
+- Moving photos to the Trash no longer triggers a full "Scanning folders" rescan of the whole library. PicCraft now ignores file-watcher events caused by its own Trash move.
+- Moving photos to the Trash / Recycle Bin now runs in the background with a progress message ("Moving photos to the Trash: x of N...") instead of freezing the window. Files move in batches of 200, and on macOS PicCraft uses the file manager directly instead of Finder, so there is no Trash sound.
+
+- **Empty subfolders now show up.** A subfolder with no photos in it, such as one made in Finder or File Explorer (or one PicCraft had forgotten), was missing from the sidebar, so it could not be used as a drop target, even with **Show selected folder and descendants** on. PicCraft now also looks on disk for empty subfolders of the folder you have selected, and lists them.
+- Dragging a photo during a search no longer expands the whole folder tree. The sidebar now keeps the folder you are in and its subfolders as drop targets and leaves the rest as it was; choose the **All folders** Tree option to see every possible destination.
+- Images that run past the decoder's memory limit are now reported as "too large to decode safely" instead of "corrupt or unsupported".
+- The Failed Files list no longer goes stale while it is open.
 
 ## [0.1.0-beta.2] - 2026-12-11
 
@@ -114,7 +134,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - Logged a P0 task in `app/tasks.md` to debounce and pre-index live search so typing in the search field stays snappy across tens of thousands of photos.
 - Updated sidebar folder counts (Tree View, Simplified Tree View, Flat Folder View, `All Photos`, and the `FOLDERS` header) to show live per-folder search result counts and suppress zero-match folders whenever a search is active, and updated the sidebar `TAGS` list to show only tags associated with the matching search results (automatically restoring the full folder tree and tag list when search is cleared).
 
-[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.2...HEAD
+[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.3...HEAD
+[0.1.0-beta.3]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.2...v0.1.0-beta.3
 [0.1.0-beta.2]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.1...v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.1
 - Ensured search results always display in the Library thumbnail view (even when searching from Photo Viewer, pressing `Enter` in the search box, or matching only a single photo), preventing `Enter` in the search box from accidentally opening Photo Viewer.

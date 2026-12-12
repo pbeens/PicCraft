@@ -676,6 +676,10 @@ pub struct AppConfig {
     /// Ask GitHub once at launch whether a newer PicCraft exists (Help menu switch; on by default).
     #[serde(default = "default_true")]
     pub check_updates_on_startup: bool,
+    /// Most disk space (in MB) the viewer previews may use; the least recently viewed are removed
+    /// automatically when it is exceeded. `0` means unlimited. Thumbnails are never removed.
+    #[serde(default = "default_preview_cache_limit_mb")]
+    pub preview_cache_limit_mb: u64,
     // Optional fallback preparation mode (`Tools -> Performance -> Finish library preparation before browsing`).
     // Disabled by default so normal browsing stays available with adaptive throttling and manual Pause Caching.
     #[serde(default)]
@@ -688,6 +692,10 @@ pub struct AppConfig {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_preview_cache_limit_mb() -> u64 {
+    1024
 }
 
 fn default_config_version() -> u32 {
@@ -766,6 +774,7 @@ impl Default for AppConfig {
             scan_inside_app_bundles: false,
             ignore_large_images: false,
             check_updates_on_startup: true,
+            preview_cache_limit_mb: default_preview_cache_limit_mb(),
             finish_prep_before_browsing: false,
             startup_grace_period_secs: default_startup_grace_secs(),
         }

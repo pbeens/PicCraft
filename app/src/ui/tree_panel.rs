@@ -59,6 +59,47 @@ pub fn request_scroll_to_selected_folder() {
     SCROLL_TO_SELECTED_FOLDER.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+static FOCUS_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static SCROLL_TO_FOCUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Marks the folder that holds the photo the user just clicked (while a different folder or All
+/// Photos is shown). The folder list outlines it and scrolls it into view once. `None` clears it.
+pub fn set_focus_folder(canon_key: Option<String>) {
+    if let Ok(mut f) = FOCUS_FOLDER.lock() {
+        if *f != canon_key {
+            SCROLL_TO_FOCUS.store(canon_key.is_some(), std::sync::atomic::Ordering::Relaxed);
+            *f = canon_key;
+        }
+    }
+}
+
+/// Outlines the focused folder row and scrolls it into view the first time it is drawn.
+fn paint_focus_if_needed(canon_key: &str, is_selected: bool, resp: &egui::Response, ui: &Ui) {
+    if is_selected {
+        return;
+    }
+    let is_focus = FOCUS_FOLDER
+        .lock()
+        .map(|f| f.as_deref() == Some(canon_key))
+        .unwrap_or(false);
+    if !is_focus {
+        return;
+    }
+    ui.painter().rect_filled(
+        resp.rect,
+        Rounding::ZERO,
+        Color32::from_rgba_unmultiplied(0x25, 0x64, 0x8B, 38),
+    );
+    ui.painter().rect_stroke(
+        resp.rect.shrink(1.0),
+        Rounding::same(2.0),
+        Stroke::new(1.5_f32, palette::ALIST_SELECTED),
+    );
+    if SCROLL_TO_FOCUS.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        resp.scroll_to_me(Some(egui::Align::Center));
+    }
+}
+
 fn scroll_if_requested(is_selected: bool, resp: &egui::Response) {
     if is_selected && SCROLL_TO_SELECTED_FOLDER.swap(false, std::sync::atomic::Ordering::Relaxed) {
         resp.scroll_to_me(Some(egui::Align::Center));
@@ -326,7 +367,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 ui.horizontal(|ui| {
                     if state.is_dragging_photos {
                         ui.label(
-                            egui::RichText::new("Drop mode: showing all folders")
+                            egui::RichText::new("Drop mode: this folder and its subfolders")
                                 .size(10.5)
                                 .strong()
                                 .color(palette::ALIST_SELECTED),
@@ -526,6 +567,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 state.is_dragging_photos && !entry.is_sample,
                             );
                             scroll_if_requested(is_selected, &resp);
+                            paint_focus_if_needed(&ck, is_selected, &resp, ui);
                             if state.is_dragging_photos
                                 && !entry.is_sample
                                 && resp.rect.contains(
@@ -1144,9 +1186,17 @@ pub fn flat_folder_visible_in_search(
     visibility: SearchFolderVisibility,
     is_valid_drop_target: bool,
 ) -> bool {
-    if !search_active || is_valid_drop_target {
+    if !search_active {
         return true;
     }
+    // While photos are being dragged during a search, keep the folder you are working in and its
+    // subfolders visible as drop targets (instead of revealing the whole library, which scrolls the
+    // tree away). Choose "All folders" in the Tree switch to see every possible destination.
+    let visibility = if is_valid_drop_target && visibility == SearchFolderVisibility::MatchingFoldersOnly {
+        SearchFolderVisibility::ShowSelectedAndDescendants
+    } else {
+        visibility
+    };
     match visibility {
         SearchFolderVisibility::ShowAllFolders => true,
         SearchFolderVisibility::MatchingFoldersOnly => {
@@ -1176,9 +1226,15 @@ pub fn folder_node_visible_in_search(
     let Some(sc) = search_counts else {
         return true;
     };
-    if visibility == SearchFolderVisibility::ShowAllFolders
-        || (is_dragging_photos && !node.is_sample)
-    {
+    // While photos are being dragged, the selected folder's subfolders stay visible as drop
+    // targets; the rest of the library stays as it was so the tree does not jump (see
+    // `flat_folder_visible_in_search`).
+    let visibility = if is_dragging_photos && visibility == SearchFolderVisibility::MatchingFoldersOnly {
+        SearchFolderVisibility::ShowSelectedAndDescendants
+    } else {
+        visibility
+    };
+    if visibility == SearchFolderVisibility::ShowAllFolders {
         return true;
     }
     let canon_key = canonical_folder_key(&node.key);
@@ -1299,6 +1355,7 @@ fn render_folder_node(
     );
 
     scroll_if_requested(is_selected, &resp);
+    paint_focus_if_needed(&canon_key, is_selected, &resp, ui);
     if drop_enabled
         && resp.rect.contains(
             ui.input(|i| i.pointer.hover_pos())
@@ -1721,7 +1778,9 @@ mod tests {
         assert!(flat_folder_visible_in_search(1, true, false, false, false, MatchingFoldersOnly, false));
         assert!(flat_folder_visible_in_search(0, true, true, false, false, MatchingFoldersOnly, false));
         assert!(flat_folder_visible_in_search(0, true, false, false, true, MatchingFoldersOnly, false));
-        assert!(flat_folder_visible_in_search(0, true, false, false, false, MatchingFoldersOnly, true));
+        // Dragging keeps the selected folder's subtree as drop targets but does not reveal everything.
+        assert!(flat_folder_visible_in_search(0, true, false, true, false, MatchingFoldersOnly, true));
+        assert!(!flat_folder_visible_in_search(0, true, false, false, false, MatchingFoldersOnly, true));
 
         // ShowAllFolders: every folder visible even with 0 matches.
         assert!(flat_folder_visible_in_search(0, true, false, false, false, ShowAllFolders, false));

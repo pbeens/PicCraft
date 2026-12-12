@@ -14,8 +14,6 @@ use walkdir::WalkDir;
 pub const EXCLUDED_DIR_NAMES: &[&str] = &[
     "windows",
     "winnt",
-    "temp",
-    "tmp",
     ".tmp",
     ".temp",
     "program files",
@@ -607,8 +605,12 @@ mod tests {
         for name in [".venv", "VENV", "Site-Packages", "node_modules", ".git"] {
             assert!(is_excluded_dir(name), "{name} should be skipped");
         }
-        for name in [".tmp", ".TEMP", "tmp", "Temp"] {
+        for name in [".tmp", ".TEMP"] {
             assert!(is_excluded_dir(name), "{name} should be skipped");
+        }
+        // Plain temp/tmp folders are ordinary folders (people keep photos in them on purpose).
+        for name in ["tmp", "Temp", "TEMP2"] {
+            assert!(!is_excluded_dir(name), "{name} should be scanned like any folder");
         }
         assert!(!is_excluded_dir("Vacation 2024"));
 

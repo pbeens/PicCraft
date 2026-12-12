@@ -90,21 +90,7 @@ pub fn move_file_to_trash(path: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
-        let out = std::process::Command::new("osascript")
-            .arg("-e")
-            .arg("on run argv")
-            .arg("-e")
-            .arg("tell application \"Finder\" to delete (POSIX file (item 1 of argv) as alias)")
-            .arg("-e")
-            .arg("end run")
-            .arg(path)
-            .output()
-            .map_err(|e| format!("Could not ask Finder to move the file to the Trash: {}", e))?;
-        if out.status.success() {
-            Ok(())
-        } else {
-            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-        }
+        move_chunk_to_trash(&[path.to_path_buf()])
     }
     #[cfg(target_os = "windows")]
     {
@@ -135,6 +121,104 @@ pub fn move_file_to_trash(path: &Path) -> Result<(), String> {
             .arg(path)
             .output()
             .map_err(|e| format!("Could not move the file to the Trash: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+}
+
+/// Moves many files to the Trash / Recycle Bin in a few batched calls instead of one call per file.
+/// On macOS this uses the file manager directly (not Finder), so there is no Trash sound.
+/// `on_progress` receives the number of files finished so far after each batch.
+/// The result list matches `paths` in order. A failed batch is retried file by file so one bad
+/// file cannot hide the others.
+pub fn move_files_to_trash(
+    paths: &[std::path::PathBuf],
+    mut on_progress: impl FnMut(usize),
+) -> Vec<Result<(), String>> {
+    let mut results: Vec<Result<(), String>> = Vec::with_capacity(paths.len());
+    for chunk in paths.chunks(200) {
+        let all_exist = chunk.iter().all(|p| p.exists());
+        let attempted = all_exist && chunk.len() > 1;
+        let bulk_ok = attempted && move_chunk_to_trash(chunk).is_ok();
+        for p in chunk {
+            if bulk_ok {
+                results.push(Ok(()));
+            } else if attempted && !p.exists() {
+                // A partly finished batch already trashed this one.
+                results.push(Ok(()));
+            } else {
+                results.push(move_file_to_trash(p));
+            }
+        }
+        on_progress(results.len());
+    }
+    results
+}
+
+fn move_chunk_to_trash(paths: &[std::path::PathBuf]) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        // NSFileManager moves files to the Trash silently (no Finder, so no Trash sound).
+        let script = r#"ObjC.import('Foundation');
+function run(argv) {
+  var fm = $.NSFileManager.defaultManager;
+  var failed = [];
+  for (var i = 0; i < argv.length; i++) {
+    var ok = fm.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[i]), null, null);
+    if (!ok) { failed.push(argv[i]); }
+  }
+  if (failed.length > 0) { throw new Error('Could not trash: ' + failed.join(', ')); }
+}"#;
+        let out = std::process::Command::new("osascript")
+            .arg("-l")
+            .arg("JavaScript")
+            .arg("-e")
+            .arg(script)
+            .args(paths)
+            .output()
+            .map_err(|e| format!("Could not move the files to the Trash: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let joined = paths
+            .iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let out = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($f in ($env:PICCRAFT_TRASH_PATHS -split \"`n\")) { if ($f) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') } }",
+            ])
+            .env("PICCRAFT_TRASH_PATHS", joined)
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .output()
+            .map_err(|e| format!("Could not move the files to the Recycle Bin: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let out = std::process::Command::new("gio")
+            .arg("trash")
+            .arg("--")
+            .args(paths)
+            .output()
+            .map_err(|e| format!("Could not move the files to the Trash: {}", e))?;
         if out.status.success() {
             Ok(())
         } else {
@@ -588,6 +672,25 @@ mod tests {
             normalize_windows_shell_path(Path::new(r"\\?\UNC\nas\photos\img.jpg")),
             r"\\nas\photos\img.jpg"
         );
+    }
+
+    /// Manual check (puts three small temp files in the real Trash): `cargo test trash_batch -- --ignored`.
+    #[test]
+    #[ignore]
+    fn trash_batch_moves_many_files_in_one_call() {
+        let dir = std::env::temp_dir().join(format!("piccraft_trash_batch_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let files: Vec<std::path::PathBuf> = (0..3)
+            .map(|i| {
+                let f = dir.join(format!("piccraft_batch_test_{}.txt", i));
+                std::fs::write(&f, b"test").unwrap();
+                f
+            })
+            .collect();
+        let res = move_files_to_trash(&files, |_| {});
+        assert!(res.iter().all(|r| r.is_ok()), "{:?}", res);
+        assert!(files.iter().all(|f| !f.exists()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Manual check (puts one small temp file in the real Trash): `cargo test trash_roundtrip -- --ignored`.

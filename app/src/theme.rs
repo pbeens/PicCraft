@@ -111,3 +111,55 @@ pub fn apply_piccraft_style(ctx: &egui::Context) {
 
     ctx.set_style(style);
 }
+
+/// Draws the coloured title bar used by PicCraft pop-ups and dialogs, with a "Done" button on the
+/// right. Returns true when Done was clicked. Call it first inside a frame with no inner margin.
+pub fn window_title_bar(ui: &mut egui::Ui, title: &str) -> bool {
+    let mut closed = false;
+    egui::Frame::none()
+        .fill(palette::ALIST_SELECTED)
+        .rounding(egui::Rounding { nw: 5.0, ne: 5.0, sw: 0.0, se: 0.0 })
+        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(title)
+                        .size(12.5)
+                        .strong()
+                        .color(egui::Color32::WHITE),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new("Done").size(11.5).color(egui::Color32::WHITE),
+                            )
+                            .fill(egui::Color32::from_white_alpha(28))
+                            .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_white_alpha(120))),
+                        )
+                        .clicked()
+                    {
+                        closed = true;
+                    }
+                });
+            });
+        });
+    closed
+}
+
+/// Frame for PicCraft pop-ups and dialogs that draw their own title bar (see `window_title_bar`).
+pub fn window_frame(style: &egui::Style) -> egui::Frame {
+    egui::Frame::popup(style)
+        .fill(egui::Color32::from_rgb(0xFA, 0xF9, 0xF6))
+        .stroke(egui::Stroke::new(1.0_f32, palette::ALIST_SELECTED))
+        .rounding(egui::Rounding::same(5.0))
+        .inner_margin(egui::Margin::ZERO)
+}
+
+/// Pads the body of a pop-up that uses `window_title_bar`.
+pub fn window_body<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::none()
+        .inner_margin(egui::Margin::same(10.0))
+        .show(ui, add)
+        .inner
+}

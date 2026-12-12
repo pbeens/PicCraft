@@ -55,13 +55,26 @@ impl FolderManagerDialog {
         let mut open = self.open;
 
         egui::Window::new("Folder Manager — Watch List")
-            .open(&mut open)
+            .title_bar(false)
+            .frame(
+                egui::Frame::popup(&ctx.style())
+                    .fill(Color32::from_rgb(0xFA, 0xF9, 0xF6))
+                    .stroke(egui::Stroke::new(1.0_f32, palette::ALIST_SELECTED))
+                    .rounding(Rounding::same(5.0))
+                    .inner_margin(egui::Margin::ZERO),
+            )
             .collapsible(false)
             .resizable(true)
             .default_size(Vec2::new(640.0, 480.0))
             .min_size(Vec2::new(520.0, 360.0))
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
+                if crate::theme::window_title_bar(ui, "Folder Manager — Watch List") {
+                    open = false;
+                }
+                egui::Frame::none()
+                    .inner_margin(egui::Margin::same(10.0))
+                    .show(ui, |ui| {
                 ui.label(
                     egui::RichText::new(
                         crate::platform::keys("Choose which folders PicCraft watches and indexes. You can select multiple folders at once (Ctrl/Shift-click in Browse). Removing a folder never deletes files on disk."),
@@ -461,10 +474,18 @@ impl FolderManagerDialog {
                     actions.push(FolderManagerAction::SetScanInsideApps(apps_flag));
                 }
 
-                ui.add_space(4.0);
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new("Folders PicCraft skips automatically").strong().size(12.0));
+                ui.label(
+                    egui::RichText::new(
+                        "To keep scans fast and avoid program files, these are never scanned, wherever they appear in a watched folder. If you want one scanned, rename the folder.",
+                    )
+                    .size(11.0)
+                    .color(palette::TEXT_MUTED),
+                );
                 ui.label(
                     egui::RichText::new(format!(
-                        "Automatically skipped folders: {}",
+                        "By name: {}",
                         EXCLUDED_DIR_NAMES
                             .iter()
                             .filter(|n| !n.starts_with('$') && **n != "system volume information")
@@ -475,6 +496,14 @@ impl FolderManagerDialog {
                     .size(11.0)
                     .color(palette::TEXT_MUTED),
                 );
+                ui.label(
+                    egui::RichText::new(
+                        "Also skipped: application bundles (*.app) unless you turn that on above, and build or cache folders marked with a CACHEDIR.TAG file. Folders you exclude yourself are listed above under Excluded Folders and Photos.",
+                    )
+                    .size(11.0)
+                    .color(palette::TEXT_MUTED),
+                );
+                    });
             });
 
         self.new_folder_mode = Some(selected_mode);

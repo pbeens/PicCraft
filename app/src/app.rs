@@ -186,6 +186,12 @@ struct HydrationBundle {
     sidecars: PreloadedSidecarBatch,
 }
 
+/// Messages from the background Trash worker.
+enum TrashMsg {
+    Progress(usize, usize),
+    Done(Vec<(String, String, Result<(), String>)>),
+}
+
 pub struct PicCraftApp {
     config: AppConfig,
     photos: Vec<PhotoItem>,
@@ -218,6 +224,9 @@ pub struct PicCraftApp {
     tree_roots: Vec<FolderNode>,
     flat_folders: Vec<FlatFolderEntry>,
     extra_empty_folders: Vec<PathBuf>,
+    /// Empty subfolders found on disk under the selected folder (for example ones made in Finder), so
+    /// they can be seen and used as drop targets even though they contain no photos.
+    selected_disk_subfolders: Vec<PathBuf>,
     newly_created_folder_keys: HashSet<String>,
     show_empty_folders_in_search: bool,
     expanded_keys: HashSet<String>,
@@ -275,10 +284,17 @@ pub struct PicCraftApp {
     show_update_window: bool,
     update_status: Option<updates::UpdateStatus>,
     update_rx: Option<Receiver<updates::UpdateStatus>>,
+    trash_rx: Option<Receiver<TrashMsg>>,
+    /// Ignore file-watcher events until this time (PicCraft's own Trash moves would otherwise trigger a full rescan).
+    watch_suppress_until: Option<Instant>,
     /// True while the running check was started automatically at launch (stays silent unless an update exists).
     update_check_silent: bool,
     /// Photos waiting for the user to confirm "Move to Trash" (photo keys).
     pending_trash: Option<Vec<String>>,
+    /// Last keyboard/mouse activity, used to run cache housekeeping only while the app is idle.
+    last_input_at: Instant,
+    last_preview_maintenance: Option<Instant>,
+    preview_trim_rx: Option<Receiver<(usize, u64)>>,
     startup_update_check_done: bool,
 
     viewer: ViewerState,
@@ -576,6 +592,7 @@ impl PicCraftApp {
             tree_roots,
             flat_folders,
             extra_empty_folders: Vec::new(),
+            selected_disk_subfolders: Vec::new(),
             newly_created_folder_keys: HashSet::new(),
             show_empty_folders_in_search: false,
             expanded_keys,
@@ -627,8 +644,13 @@ impl PicCraftApp {
             show_update_window: false,
             update_status: None,
             update_rx: None,
+            trash_rx: None,
+            watch_suppress_until: None,
             update_check_silent: false,
             pending_trash: None,
+            last_input_at: Instant::now(),
+            last_preview_maintenance: None,
+            preview_trim_rx: None,
             startup_update_check_done: false,
             viewer: ViewerState {
                 filmstrip_height: initial_filmstrip_height,
@@ -687,19 +709,58 @@ impl PicCraftApp {
         app
     }
 
+    /// Looks on disk for subfolders of the selected folder that hold no photos (so the photo-based
+    /// tree cannot know about them). Returns `true` when the list changed.
+    fn refresh_selected_disk_subfolders(&mut self) -> bool {
+        let mut found: Vec<PathBuf> = Vec::new();
+        if let Some(sel) = self
+            .selected_folder_key
+            .as_deref()
+            .filter(|k| !k.starts_with("sample://"))
+        {
+            let in_watched = self
+                .config
+                .watched_folders
+                .iter()
+                .any(|wf| folder_key_is_within(sel, &normalize_folder_key(&wf.path)));
+            if in_watched {
+                let with_photos: HashSet<&str> =
+                    self.photo_canon_folders.iter().map(|s| s.as_str()).collect();
+                let watched = &self.config.watched_folders;
+                found = find_empty_disk_subfolders(
+                    Path::new(sel),
+                    self.config.scan_inside_app_bundles,
+                    &with_photos,
+                    &|key: &str| watched.iter().any(|wf| wf.is_excluded(Path::new(key))),
+                );
+            }
+        }
+        if found == self.selected_disk_subfolders {
+            return false;
+        }
+        self.selected_disk_subfolders = found;
+        true
+    }
+
     fn rebuild_tree_structures(&mut self) {
         let simplified = self.tree_mode == TreeViewMode::SimplifiedTreeView;
+        let extras: Vec<PathBuf> = self
+            .extra_empty_folders
+            .iter()
+            .chain(self.selected_disk_subfolders.iter())
+            .cloned()
+            .collect();
         self.tree_roots = build_folder_tree_with_extra_folders(
             &self.config.watched_folders,
             &self.photos,
-            &self.extra_empty_folders,
+            &extras,
             simplified,
             self.config.show_sample_gallery,
         );
         self.flat_folders = build_flat_folders_with_extra(
             &self.config.watched_folders,
             &self.photos,
-            &self.extra_empty_folders,
+            &extras,
         );
         sort_folder_views(
             &mut self.tree_roots,
@@ -1200,8 +1261,13 @@ impl PicCraftApp {
         .replace("The file stays stay", "The file stays");
     }
 
-    /// Moves the confirmed photos to the system Trash / Recycle Bin and removes them from the library.
-    fn trash_photos(&mut self, keys: &[String]) {
+    /// Moves the confirmed photos to the system Trash / Recycle Bin on a background thread, then
+    /// removes the ones that moved from the library (see `poll_trash_worker`).
+    fn trash_photos(&mut self, keys: &[String], ctx: &egui::Context) {
+        if self.trash_rx.is_some() {
+            self.status_message = "A Trash move is already in progress.".to_string();
+            return;
+        }
         let items: Vec<PhotoItem> = keys
             .iter()
             .filter_map(|k| self.photo_index_by_key.get(k).copied())
@@ -1209,21 +1275,78 @@ impl PicCraftApp {
             .collect();
         let refs: Vec<&PhotoItem> = items.iter().collect();
         self.image_cache.invalidate_photos(&refs);
+        let jobs: Vec<(String, String, std::path::PathBuf)> = items
+            .iter()
+            .filter_map(|p| match &p.source {
+                PhotoSource::Disk(path) => Some((p.key.clone(), p.filename.clone(), path.clone())),
+                _ => None,
+            })
+            .collect();
+        let total = jobs.len();
+        if total == 0 {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.trash_rx = Some(rx);
+        self.watch_suppress_until = Some(Instant::now() + Duration::from_secs(3600));
+        self.pending_watch_rescan = None;
+        self.status_message = format!("Moving {} photos to the {}: 0 of {}...", total, platform::trash_name(), total);
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let paths: Vec<std::path::PathBuf> = jobs.iter().map(|(_, _, p)| p.clone()).collect();
+            let progress_tx = tx.clone();
+            let progress_repaint = repaint.clone();
+            let results = platform::move_files_to_trash(&paths, |done| {
+                let _ = progress_tx.send(TrashMsg::Progress(done, total));
+                progress_repaint.request_repaint();
+            });
+            let out = jobs
+                .into_iter()
+                .zip(results)
+                .map(|((key, name, _), r)| (key, name, r))
+                .collect();
+            let _ = tx.send(TrashMsg::Done(out));
+            repaint.request_repaint();
+        });
+    }
+
+    fn poll_trash_worker(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.trash_rx else {
+            return;
+        };
+        let mut finished = None;
+        while let Ok(msg) = rx.try_recv() {
+            match msg {
+                TrashMsg::Progress(done, total) => {
+                    self.status_message = format!(
+                        "Moving photos to the {}: {} of {}...",
+                        platform::trash_name(),
+                        done,
+                        total
+                    );
+                }
+                TrashMsg::Done(results) => finished = Some(results),
+            }
+        }
+        let Some(results) = finished else {
+            ctx.request_repaint_after(Duration::from_millis(200));
+            return;
+        };
+        self.trash_rx = None;
+        self.pending_watch_rescan = None;
+        self.watch_suppress_until = Some(Instant::now() + Duration::from_secs(10));
         let mut done: HashSet<String> = HashSet::new();
         let mut failed = 0usize;
         let mut first_error = String::new();
-        for photo in &items {
-            let PhotoSource::Disk(path) = &photo.source else {
-                continue;
-            };
-            match platform::move_file_to_trash(path) {
+        for (key, name, res) in results {
+            match res {
                 Ok(()) => {
-                    done.insert(photo.key.clone());
+                    done.insert(key);
                 }
                 Err(e) => {
                     failed += 1;
                     if first_error.is_empty() {
-                        first_error = format!("{}: {}", photo.filename, e);
+                        first_error = format!("{}: {}", name, e);
                     }
                 }
             }
@@ -1232,15 +1355,11 @@ impl PicCraftApp {
         self.remove_photos_from_library(&done);
         let bin = platform::trash_name();
         self.status_message = if failed == 0 {
-            format!(
-                "Moved {} photo{} to the {}.",
-                moved,
-                if moved == 1 { "" } else { "s" },
-                bin
-            )
+            format!("Moved {} photo{} to the {}.", moved, if moved == 1 { "" } else { "s" }, bin)
         } else {
             format!("Moved {} to the {}; {} failed ({}).", moved, bin, failed, first_error)
         };
+        ctx.request_repaint();
     }
 
     fn undo_last_photo_move(&mut self) {
@@ -1568,7 +1687,71 @@ impl PicCraftApp {
         });
     }
 
+    /// Keeps the viewer-preview cache under its limit and saves "last viewed" times, but only while
+    /// the app is idle and not scanning. Thumbnails are never touched.
+    fn run_preview_maintenance_if_due(&mut self, ctx: &egui::Context) {
+        if self.screenshot.is_some() || self.preview_trim_rx.is_some() || self.is_scanning {
+            return;
+        }
+        let disk = self.image_cache.disk_cache_handle();
+        if !disk.is_initialized() {
+            return;
+        }
+        let idle = self.last_input_at.elapsed() >= Duration::from_secs(60);
+        let due = match self.last_preview_maintenance {
+            // First pass shortly after startup preparation has finished.
+            None => self.startup_hydration_done,
+            Some(t) => {
+                idle && t.elapsed() >= Duration::from_secs(120)
+                    && (disk.pending_preview_touches() > 0 || t.elapsed() >= Duration::from_secs(600))
+            }
+        };
+        if !due {
+            return;
+        }
+        self.last_preview_maintenance = Some(Instant::now());
+        // Never remove the preview of the photo being viewed or its immediate neighbours.
+        let mut protect: HashSet<String> = HashSet::new();
+        if let Some(pos) = self.selected_photo_key.as_deref().and_then(|k| {
+            self.cached_filtered_indices
+                .iter()
+                .position(|&i| self.photos.get(i).map(|p| p.key.as_str()) == Some(k))
+        }) {
+            let lo = pos.saturating_sub(2);
+            let hi = (pos + 3).min(self.cached_filtered_indices.len());
+            for &i in &self.cached_filtered_indices[lo..hi] {
+                if let Some(p) = self.photos.get(i) {
+                    if let Some(key) = disk.preview_key_for(&crate::disk_cache::PhotoDescriptor::from_item(p)) {
+                        protect.insert(key);
+                    }
+                }
+            }
+        }
+        let limit_bytes = self.config.preview_cache_limit_mb.saturating_mul(1024 * 1024);
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.preview_trim_rx = Some(rx);
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let result = disk.trim_previews(limit_bytes, &protect);
+            let _ = tx.send(result);
+            repaint.request_repaint();
+        });
+    }
+
     fn poll_cache_maintenance_workers(&mut self, ctx: &egui::Context) {
+        self.run_preview_maintenance_if_due(ctx);
+        self.poll_trash_worker(ctx);
+        if let Some(rx) = &self.preview_trim_rx {
+            if let Ok((removed, freed)) = rx.try_recv() {
+                self.preview_trim_rx = None;
+                if removed > 0 {
+                    self.status_message = format!(
+                        "Freed {} of old viewer previews. Thumbnails are never removed.",
+                        format_bytes(freed)
+                    );
+                }
+            }
+        }
         // One quiet update check per launch (never in screenshot mode); the Help menu can turn it off.
         if !self.startup_update_check_done && self.screenshot.is_none() && !self.startup_pending_init {
             self.startup_update_check_done = true;
@@ -1788,6 +1971,9 @@ impl PicCraftApp {
             .to_string();
         self.selected_folder_key = new_selected;
         self.selected_warm_cursor = 0;
+        if self.refresh_selected_disk_subfolders() {
+            self.rebuild_tree_structures();
+        }
         if self.config.search_folder_visibility
             == SearchFolderVisibility::ShowSelectedAndDescendants
             && !self.search_query.trim().is_empty()
@@ -2218,8 +2404,29 @@ impl PicCraftApp {
             self.image_cache
                 .set_active_photo_focus(self.selected_photo_key.as_deref());
         } else {
+            self.focus_folder_of_photo(&key);
             self.set_single_photo_selection(Some(key));
         }
+    }
+
+    /// Outlines (and opens the tree down to) the folder that holds a clicked photo when it is not the
+    /// folder currently shown, for example while browsing All Photos or search results.
+    fn focus_folder_of_photo(&mut self, key: &str) {
+        let Some(&idx) = self.photo_index_by_key.get(key) else {
+            return;
+        };
+        let folder = canonical_folder_key(&self.photos[idx].folder_key);
+        let already_shown = self
+            .selected_folder_key
+            .as_deref()
+            .map(|s| canonical_folder_key(s) == folder)
+            .unwrap_or(false);
+        if already_shown {
+            crate::ui::tree_panel::set_focus_folder(None);
+            return;
+        }
+        expand_ancestors_of_folder(&self.tree_roots, &folder, &mut self.expanded_keys);
+        crate::ui::tree_panel::set_focus_folder(Some(folder));
     }
 
     fn selected_photos_in_library(&self) -> Vec<&PhotoItem> {
@@ -2755,6 +2962,28 @@ impl PicCraftApp {
             return true;
         }
 
+        // Delete (or Cmd/Ctrl+Backspace) asks to move the open photo, or the selected thumbnails,
+        // to the Trash / Recycle Bin. The same confirmation window as the right-click menu appears.
+        if self.pending_trash.is_none()
+            && self.trash_rx.is_none()
+            && ctx.input(|i| {
+                (i.key_pressed(egui::Key::Delete) && !i.modifiers.command && !i.modifiers.alt)
+                    || (i.modifiers.command && i.key_pressed(egui::Key::Backspace))
+            })
+        {
+            let keys: Vec<String> = if self.view_mode == ViewMode::Viewer {
+                self.selected_photo_key.iter().cloned().collect()
+            } else if self.selected_photo_keys.is_empty() {
+                self.selected_photo_key.iter().cloned().collect()
+            } else {
+                self.selected_photo_keys.iter().cloned().collect()
+            };
+            if !keys.is_empty() {
+                self.pending_trash = Some(keys);
+                return true;
+            }
+        }
+
         let mut mutated = false;
         if self.view_mode == ViewMode::Viewer {
             let cur_idx = self
@@ -3038,6 +3267,7 @@ impl eframe::App for PicCraftApp {
                 self.diagnostics
                     .mark_dock_resize_activity(viewport_changed, frame_now);
                 if user_input_active || viewport_changed {
+                    self.last_input_at = frame_now;
                     self.image_cache.notify_user_interaction(frame_now);
                 } else {
                     self.image_cache.update_interaction_state(frame_now);
@@ -3145,6 +3375,7 @@ impl eframe::App for PicCraftApp {
                 self.scan_batch_dirty = false;
                 self.scan_metadata_loaded_count = self.photos.len();
                 self.diagnostics.mark_scan_completed(self.photos.len());
+                self.refresh_selected_disk_subfolders();
                 self.rebuild_tree_structures();
                 self.pending_restore_selected_folder = None;
                 self.restoring_initial_expanded = false;
@@ -3203,8 +3434,27 @@ impl eframe::App for PicCraftApp {
 
         // 3. Poll filesystem watcher with a short debounce (500ms)
         let mut watch_fired = false;
+        let watch_suppressed = self
+            .watch_suppress_until
+            .map(|t| Instant::now() < t)
+            .unwrap_or(false);
+        let mut suppressed_events = 0usize;
         while self.watch_service.event_rx.try_recv().is_ok() {
-            watch_fired = true;
+            if watch_suppressed {
+                suppressed_events += 1;
+            } else {
+                watch_fired = true;
+            }
+        }
+        // The system delivers deletion events in late batches after a big Trash move, so keep the
+        // quiet window open for as long as those events keep arriving.
+        if suppressed_events > 0 && self.trash_rx.is_none() {
+            self.watch_suppress_until = Some(Instant::now() + Duration::from_secs(10));
+        }
+        if watch_suppressed {
+            self.pending_watch_rescan = None;
+        } else {
+            self.watch_suppress_until = None;
         }
         if watch_fired {
             self.pending_watch_rescan = Some(Instant::now() + Duration::from_millis(500));
@@ -3498,6 +3748,34 @@ impl eframe::App for PicCraftApp {
                                 ui.close_menu();
                                 self.start_cache_stats_scan(true);
                             }
+                            ui.menu_button("Preview Cache Limit", |ui| {
+                                ui.label(
+                                    egui::RichText::new(
+                                        "Viewer previews only. When they use more than this, the ones you opened longest ago are removed automatically. Thumbnails are never deleted.",
+                                    )
+                                    .size(11.0)
+                                    .color(palette::TEXT_MUTED),
+                                );
+                                ui.separator();
+                                for (mb, label) in [
+                                    (500u64, "500 MB"),
+                                    (1024, "1 GB (default)"),
+                                    (2048, "2 GB"),
+                                    (5120, "5 GB"),
+                                    (0, "Unlimited"),
+                                ] {
+                                    if ui
+                                        .selectable_label(self.config.preview_cache_limit_mb == mb, label)
+                                        .clicked()
+                                    {
+                                        self.config.preview_cache_limit_mb = mb;
+                                        self.save_config_if_normal();
+                                        // Re-check soon so a lower limit takes effect without a restart.
+                                        self.last_preview_maintenance = None;
+                                        ui.close_menu();
+                                    }
+                                }
+                            });
                             if ui
                                 .add_enabled(
                                     cache_dir_opt.is_some(),
@@ -3988,7 +4266,10 @@ impl eframe::App for PicCraftApp {
         // 5b. Compact Search Options Pop-up anchored right beneath the search box
         if self.search_options_open {
             if let Some(sb_rect) = search_box_rect {
-                let popup_pos = egui::pos2((sb_rect.left() - 24.0).max(8.0), sb_rect.bottom() + 4.0);
+                let popup_pos = egui::pos2(
+                    (sb_rect.left() - 24.0).min(ctx.screen_rect().right() - 540.0).max(8.0),
+                    sb_rect.bottom() + 4.0,
+                );
                 let mut popup_rect_out = egui::Rect::NOTHING;
                 let mut opts_changed = false;
                 let mut vis_changed = false;
@@ -4001,69 +4282,140 @@ impl eframe::App for PicCraftApp {
                             .fill(Color32::from_rgb(0xFA, 0xF9, 0xF6))
                             .stroke(Stroke::new(1.0_f32, palette::ALIST_SELECTED))
                             .rounding(Rounding::same(5.0))
-                            .inner_margin(egui::Margin::same(10.0))
+                            .inner_margin(egui::Margin::ZERO)
                             .show(ui, |ui| {
-                                ui.set_min_width(272.0);
+                                ui.set_min_width(500.0);
+                                // Title bar, so the pop-up reads as a window.
+                                egui::Frame::none()
+                                    .fill(palette::ALIST_SELECTED)
+                                    .rounding(Rounding { nw: 5.0, ne: 5.0, sw: 0.0, se: 0.0 })
+                                    .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                egui::RichText::new("Search Options")
+                                                    .size(12.5)
+                                                    .strong()
+                                                    .color(Color32::WHITE),
+                                            );
+                                            ui.with_layout(
+                                                egui::Layout::right_to_left(egui::Align::Center),
+                                                |ui| {
+                                                    if ui
+                                                        .add(
+                                                            egui::Button::new(
+                                                                egui::RichText::new("Done")
+                                                                    .size(11.5)
+                                                                    .color(Color32::WHITE),
+                                                            )
+                                                            .fill(Color32::from_white_alpha(28))
+                                                            .stroke(Stroke::new(1.0_f32, Color32::from_white_alpha(120))),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        close_popup = true;
+                                                    }
+                                                },
+                                            );
+                                        });
+                                    });
+                                egui::Frame::none()
+                                    .inner_margin(egui::Margin::same(10.0))
+                                    .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.label(
-                                        egui::RichText::new("Search In Fields")
-                                            .size(12.5)
+                                        egui::RichText::new("Search in fields")
+                                            .size(12.0)
                                             .strong()
                                             .color(palette::ALAYOUT_TITLE_TEXT),
                                     );
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if ui.small_button("Done").clicked() {
-                                                close_popup = true;
+                                            if ui.small_button("Select None").clicked() {
+                                                self.config.search_options = SearchOptions::none();
+                                                opts_changed = true;
+                                            }
+                                            if ui.small_button("Select All").clicked() {
+                                                self.config.search_options = SearchOptions::all();
+                                                opts_changed = true;
                                             }
                                         },
                                     );
                                 });
                                 ui.separator();
                                 let o = &mut self.config.search_options;
-                                opts_changed |= ui.checkbox(&mut o.file_name, "File name").changed();
-                                opts_changed |= ui.checkbox(&mut o.folder_name, "Folder name").changed();
-                                opts_changed |=
-                                    ui.checkbox(&mut o.full_folder_path, "Full folder path").changed();
-                                opts_changed |=
-                                    ui.checkbox(&mut o.tags_keywords, "Tags / keywords").changed();
-                                opts_changed |=
-                                    ui.checkbox(&mut o.people, "People / person tags").changed();
-                                opts_changed |=
-                                    ui.checkbox(&mut o.captions, "Captions").changed();
-                                opts_changed |=
-                                    ui.checkbox(&mut o.file_type, "File type / extension").changed();
-                                opts_changed |=
-                                    ui.checkbox(&mut o.date_metadata, "Date metadata (Taken / Modified)").changed();
-                                ui.add_space(2.0);
-                                opts_changed |= ui
-                                    .checkbox(&mut o.exact_match, "Exact match")
-                                    .on_hover_text(
-                                        "Require exact File name, Folder name, and full Tag/Person matches (by default, Tags & People match whole words/phrases while File & Folder names match substrings)",
-                                    )
-                                    .changed();
+                                ui.horizontal_top(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.set_width(255.0);
+                                        opts_changed |= ui.checkbox(&mut o.file_name, "File name").changed();
+                                        opts_changed |= ui.checkbox(&mut o.folder_name, "Folder name").changed();
+                                        opts_changed |=
+                                            ui.checkbox(&mut o.full_folder_path, "Full folder path").changed();
+                                        opts_changed |=
+                                            ui.checkbox(&mut o.tags_keywords, "Tags / keywords").changed();
+                                        opts_changed |=
+                                            ui.checkbox(&mut o.people, "People / person tags").changed();
+                                        opts_changed |=
+                                            ui.checkbox(&mut o.captions, "Captions").changed();
+                                        opts_changed |=
+                                            ui.checkbox(&mut o.file_type, "File type / extension").changed();
+                                        opts_changed |=
+                                            ui.checkbox(&mut o.date_metadata, "Date metadata (Taken / Modified)").changed();
+                                        ui.add_space(2.0);
+                                        opts_changed |= ui
+                                            .checkbox(&mut o.exact_match, "Exact match")
+                                            .on_hover_text(
+                                                "Require exact File name, Folder name, and full Tag/Person matches (by default, Tags & People match whole words/phrases while File & Folder names match substrings)",
+                                            )
+                                            .changed();
+                                    });
+                                        ui.add_space(16.0);
+                                        ui.vertical(|ui| {
+                                            ui.set_width(200.0);
+                                            ui.label(
+                                                egui::RichText::new("Power search prefixes")
+                                                    .size(12.0)
+                                                    .strong()
+                                                    .color(palette::ALAYOUT_TITLE_TEXT),
+                                            );
+                                            ui.label(
+                                                egui::RichText::new("Limit a word to one field. Works even with the boxes unticked.")
+                                                    .size(10.5),
+                                            );
+                                            ui.add_space(2.0);
+                                            for (p, d) in [
+                                                ("file:", "file name"),
+                                                ("folder:", "folder name"),
+                                                ("path:", "full folder path"),
+                                                ("tag:", "tags / keywords"),
+                                                ("people:", "person tags"),
+                                                ("caption:", "captions"),
+                                                ("type:", "extension, e.g. jpg"),
+                                                ("date:", "date metadata"),
+                                            ] {
+                                                ui.horizontal(|ui| {
+                                                    ui.label(egui::RichText::new(p).monospace().strong().size(11.5));
+                                                    ui.label(egui::RichText::new(d).size(11.0));
+                                                });
+                                            }
+                                            ui.add_space(2.0);
+                                            ui.label(
+                                                egui::RichText::new("Example: tag:waterfall type:jpg caption:\"golden gate\"\nTerms combine with AND.")
+                                                    .size(10.5)
+                                                    .italics(),
+                                            );
+                                        });
+                                });
 
                                 if !o.any_enabled() {
                                     ui.add_space(3.0);
                                     ui.label(
-                                        egui::RichText::new("No fields selected — searches will return 0 results.")
+                                        egui::RichText::new("No fields ticked: plain words find nothing. Tick a field, or use a prefix such as tag: or file:.")
                                             .size(11.0)
                                             .color(Color32::from_rgb(0xA6, 0x3A, 0x33)),
                                     );
                                 }
-                                ui.add_space(3.0);
-                                ui.horizontal(|ui| {
-                                    if ui.small_button("All Fields").clicked() {
-                                        *o = SearchOptions::all();
-                                        opts_changed = true;
-                                    }
-                                    if ui.small_button("No Fields").clicked() {
-                                        *o = SearchOptions::none();
-                                        opts_changed = true;
-                                    }
-                                });
-
                                 // Separate section strictly for sidebar folder-tree visibility during search
                                 // (never changes the search query, matching fields, or photo result set).
                                 ui.add_space(4.0);
@@ -4117,6 +4469,7 @@ impl eframe::App for PicCraftApp {
                                         }
                                     }
                                 });
+                                    });
                             });
                         popup_rect_out = resp.response.rect;
                     });
@@ -4666,10 +5019,12 @@ impl eframe::App for PicCraftApp {
             ui_state_mutated = Some("tree_action");
             match act {
                 TreeAction::SelectAll => {
+                    crate::ui::tree_panel::set_focus_folder(None);
                     self.selected_tag_key = None;
                     self.update_selected_folder(None);
                 }
                 TreeAction::SelectFolder(key) => {
+                    crate::ui::tree_panel::set_focus_folder(None);
                     self.selected_tag_key = None;
                     self.update_selected_folder(Some(key));
                 }
@@ -5486,11 +5841,14 @@ impl eframe::App for PicCraftApp {
             let mut confirmed = false;
             let mut cancelled = false;
             egui::Window::new("Remove from Watch List")
-                .open(&mut open)
+                .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Remove from Watch List") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                     ui.set_max_width(420.0);
                     ui.label(
                         egui::RichText::new("Remove this folder from PicCraft's Watch List?")
@@ -5535,7 +5893,8 @@ impl eframe::App for PicCraftApp {
                             cancelled = true;
                         }
                     });
-                });
+                })
+});
             if confirmed {
                 self.pending_remove_watch_folder = None;
                 self.remove_watched_folder_by_key(&target_folder);
@@ -5596,12 +5955,15 @@ impl eframe::App for PicCraftApp {
             let mut open = true;
             let mut submit = false;
             let mut cancel = false;
-            egui::Window::new(title)
-                .open(&mut open)
+            egui::Window::new(title.clone())
+                .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &title.clone()) { open = false; }
+ crate::theme::window_body(ui, |ui| {
                     ui.set_min_width(420.0);
                     ui.label(
                         egui::RichText::new(match &dlg.kind {
@@ -5688,7 +6050,8 @@ impl eframe::App for PicCraftApp {
                             cancel = true;
                         }
                     });
-                });
+                })
+});
 
             if submit && preview_result.is_ok() {
                 match self.execute_folder_op(&dlg) {
@@ -5712,11 +6075,14 @@ impl eframe::App for PicCraftApp {
             let mut cancel_move = false;
             let n = dlg.source_paths.len();
             egui::Window::new("Move Photos on Disk")
-                .open(&mut open)
+                .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Move Photos on Disk") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                     ui.set_min_width(450.0);
                     ui.label(
                         egui::RichText::new(format!(
@@ -5823,7 +6189,8 @@ impl eframe::App for PicCraftApp {
                             cancel_move = true;
                         }
                     });
-                });
+                })
+});
             if confirm_move {
                 if self.execute_confirmed_photo_move(dlg) {
                     ui_state_mutated = Some("photos_moved");
@@ -5842,12 +6209,15 @@ impl eframe::App for PicCraftApp {
                     let mut close_clicked = false;
                     let mut open_folder_clicked = false;
                     egui::Window::new("Cache Statistics")
-                        .open(&mut open)
+                        .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                         .collapsible(false)
                         .resizable(true)
                         .default_width(470.0)
                         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                         .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Cache Statistics") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                             if let Some(ref s) = stats_opt {
                                 if let Some(ref cdir) = s.cache_dir {
                                     ui.label(
@@ -5950,7 +6320,8 @@ impl eframe::App for PicCraftApp {
                             } else {
                                 ui.label("Measuring cache statistics off the UI thread...");
                             }
-                        });
+                        })
+});
                     if open_folder_clicked {
                         if let Some(ref cdir) = stats_opt.as_ref().and_then(|s| s.cache_dir.as_ref()) {
                             let _ = platform::open_folder_in_file_manager(cdir);
@@ -5976,13 +6347,16 @@ impl eframe::App for PicCraftApp {
                     let mut retry_one: Option<PathBuf> = None;
                     let mut ignore_large = self.config.ignore_large_images;
                     egui::Window::new("Failed or Unreadable Files")
-                        .open(&mut open)
+                        .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                         .collapsible(false)
                         .resizable(true)
                         .default_width(720.0)
                         .default_height(420.0)
                         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                         .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Failed or Unreadable Files") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                             ui.label(
                                 "These files failed to open or decode. Unchanged failures are skipped on later scans; changing the file or retrying clears the record.",
                             );
@@ -6070,7 +6444,8 @@ impl eframe::App for PicCraftApp {
                                     retry_all = true;
                                 }
                             });
-                        });
+                        })
+});
                     if ignore_large != self.config.ignore_large_images {
                         self.config.ignore_large_images = ignore_large;
                         self.save_config_if_normal();
@@ -6102,11 +6477,14 @@ impl eframe::App for PicCraftApp {
                     let mut open = true;
                     let mut close_clicked = false;
                     egui::Window::new("Verify Cache Integrity")
-                        .open(&mut open)
+                        .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                         .collapsible(false)
                         .resizable(false)
                         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                         .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Verify Cache Integrity") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                             ui.set_min_width(440.0);
                             if let Some(ref r) = rep_opt {
                                 ui.label(format!(
@@ -6143,7 +6521,8 @@ impl eframe::App for PicCraftApp {
                             } else {
                                 ui.label("Verifying library-index.json and cached files...");
                             }
-                        });
+                        })
+});
                     if open && !close_clicked {
                         keep_modal = Some(CacheMaintModal::Verify(rep_opt));
                     }
@@ -6164,11 +6543,14 @@ impl eframe::App for PicCraftApp {
                     let pct = mig.percent();
 
                     egui::Window::new("Cache Layout & Reorganization")
-                        .open(&mut open)
+                        .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                         .collapsible(false)
                         .resizable(false)
                         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                         .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Cache Layout & Reorganization") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                             ui.set_min_width(470.0);
                             ui.label(
                                 "PicCraft organizes cached thumbnails and previews into 256 hash-sharded subfolders (00–ff) using the first two characters of each existing cache hash without regenerating valid thumbnails.",
@@ -6259,7 +6641,8 @@ impl eframe::App for PicCraftApp {
                                     close_clicked = true;
                                 }
                             });
-                        });
+                        })
+});
 
                     if run_verify {
                         self.start_cache_verify_scan();
@@ -6277,11 +6660,14 @@ impl eframe::App for PicCraftApp {
                     let mut close_clicked = false;
                     let mut remove_clicked = false;
                     egui::Window::new("Remove Orphaned Cache Files")
-                        .open(&mut open)
+                        .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                         .collapsible(false)
                         .resizable(false)
                         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                         .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Remove Orphaned Cache Files") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                             ui.set_min_width(450.0);
                             if let Some(ref s) = stats_opt {
                                 if s.orphan_count == 0 {
@@ -6345,7 +6731,8 @@ impl eframe::App for PicCraftApp {
                             } else {
                                 ui.label("Scanning cache directory for orphaned files...");
                             }
-                        });
+                        })
+});
                     if remove_clicked {
                         if let Some(ref s) = stats_opt {
                             if let Some(ref cdir) = s.cache_dir {
@@ -6382,11 +6769,14 @@ impl eframe::App for PicCraftApp {
                     let mut remove_previews = false;
                     let mut days = self.prune_preview_days;
                     egui::Window::new("Prune Cache")
-                        .open(&mut open)
+                        .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                         .collapsible(false)
                         .resizable(false)
                         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                         .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Prune Cache") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                             ui.set_min_width(470.0);
                             let Some(ref r) = report_opt else {
                                 ui.label("Checking the cache against your library…");
@@ -6474,7 +6864,8 @@ impl eframe::App for PicCraftApp {
                                     close_clicked = true;
                                 }
                             });
-                        });
+                        })
+});
                     self.prune_preview_days = days;
                     if remove_stale {
                         if let Some(ref r) = report_opt {
@@ -6503,11 +6894,14 @@ impl eframe::App for PicCraftApp {
                     let mut close_clicked = false;
                     let mut confirmed = false;
                     egui::Window::new("Rebuild Thumbnail Cache")
-                        .open(&mut open)
+                        .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                         .collapsible(false)
                         .resizable(false)
                         .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                         .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Rebuild Thumbnail Cache") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                             ui.set_min_width(430.0);
                             ui.label(
                                 egui::RichText::new("Clear and rebuild PicCraft's Thumbnail cache?")
@@ -6531,7 +6925,8 @@ impl eframe::App for PicCraftApp {
                                     close_clicked = true;
                                 }
                             });
-                        });
+                        })
+});
                     if confirmed {
                         self.image_cache.clear_all();
                         self.selected_warm_cursor = 0;
@@ -6557,11 +6952,14 @@ impl eframe::App for PicCraftApp {
             let mut start_clicked = false;
             let mut browse_clicked = false;
             egui::Window::new("Back Up Thumbnail Cache")
-                .open(&mut open)
+                .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Back Up Thumbnail Cache") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                     ui.set_min_width(480.0);
                     ui.label(
                         "Create a verified ZIP backup containing library-index.json, thumbnails, viewer previews, and cached keyword/people index metadata.",
@@ -6662,7 +7060,8 @@ impl eframe::App for PicCraftApp {
                             }
                         }
                     });
-                });
+                })
+});
             if browse_clicked {
                 if let Some(picked) = rfd::FileDialog::new()
                     .set_title("Choose Cache Backup Destination")
@@ -6698,7 +7097,11 @@ impl eframe::App for PicCraftApp {
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                .show(ctx, |ui| {
+                
+                .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style())).show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &format!("Move to {}?", bin)) { decision = Some(false); }
+ crate::theme::window_body(ui, |ui| {
                     ui.set_min_width(360.0);
                     ui.label(format!(
                         "Move {} photo{} from your drive to the {}?",
@@ -6736,11 +7139,12 @@ impl eframe::App for PicCraftApp {
                             decision = Some(false);
                         }
                     });
-                });
+                })
+});
             match decision {
                 Some(true) => {
                     self.pending_trash = None;
-                    self.trash_photos(&keys);
+                    self.trash_photos(&keys, ctx);
                 }
                 Some(false) => self.pending_trash = None,
                 None => {}
@@ -6753,11 +7157,14 @@ impl eframe::App for PicCraftApp {
             let mut recheck = false;
             let mut open_url: Option<String> = None;
             egui::Window::new("Check for Updates")
-                .open(&mut open)
+                .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"Check for Updates") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                     ui.set_min_width(340.0);
                     ui.label(format!("You are running PicCraft {}.", env!("CARGO_PKG_VERSION")));
                     ui.add_space(6.0);
@@ -6810,7 +7217,8 @@ impl eframe::App for PicCraftApp {
                         .size(11.0)
                         .color(palette::TEXT_MUTED),
                     );
-                });
+                })
+});
             if let Some(url) = open_url {
                 ctx.open_url(egui::OpenUrl::new_tab(url));
             }
@@ -6824,11 +7232,14 @@ impl eframe::App for PicCraftApp {
         if self.show_about {
             let mut open = self.show_about;
             egui::Window::new("About PicCraft")
-                .open(&mut open)
+                .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
+ if crate::theme::window_title_bar(ui, &"About PicCraft") { open = false; }
+ crate::theme::window_body(ui, |ui| {
                     ui.set_width(400.0);
                     ui.horizontal(|ui| {
                         if let Some(tex) = &self.app_icon_tex {
@@ -6888,7 +7299,8 @@ impl eframe::App for PicCraftApp {
                                 .color(palette::TEXT_MUTED),
                         );
                     });
-                });
+                })
+});
             self.show_about = open;
         }
 
@@ -7120,9 +7532,66 @@ impl eframe::App for PicCraftApp {
             self.tag_store.flush_registry_if_dirty();
             self.sync_persisted_view_state();
             self.save_config_if_normal();
+            self.image_cache.disk_cache_handle().commit_preview_touches();
         }
         self.image_cache.shutdown_now();
     }
+}
+
+/// Subfolders (up to 6 levels, at most 400) of `selected` that contain no photos anywhere below
+/// them, skipping hidden, dependency, application-bundle, and user-excluded folders. Such folders
+/// are invisible to the photo-based folder tree (for example one just made in Finder), but are
+/// still wanted as drop targets. `photo_folders` holds the canonical keys of folders with photos.
+fn find_empty_disk_subfolders(
+    selected: &Path,
+    scan_inside_apps: bool,
+    photo_folders: &HashSet<&str>,
+    is_user_excluded: &dyn Fn(&str) -> bool,
+) -> Vec<PathBuf> {
+    const MAX_DIRS: usize = 400;
+    const MAX_DEPTH: usize = 6;
+    let mut found: Vec<PathBuf> = Vec::new();
+    if !selected.is_dir() {
+        return found;
+    }
+    let mut stack: Vec<(PathBuf, usize)> = vec![(selected.to_path_buf(), 0)];
+    while let Some((dir, depth)) = stack.pop() {
+        if found.len() >= MAX_DIRS {
+            break;
+        }
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for entry in rd.flatten() {
+            if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.')
+                || crate::scanner::is_excluded_dir(&name)
+                || (!scan_inside_apps && name.to_ascii_lowercase().ends_with(".app"))
+            {
+                continue;
+            }
+            let path = entry.path();
+            let key = normalize_folder_key(&path);
+            if is_user_excluded(&key) {
+                continue;
+            }
+            found.push(path.clone());
+            if depth + 1 < MAX_DEPTH {
+                stack.push((path, depth + 1));
+            }
+        }
+    }
+    if !found.is_empty() {
+        found.retain(|p| {
+            let canon = canonical_folder_key(&normalize_folder_key(p));
+            !photo_folders
+                .iter()
+                .any(|f| *f == canon || canonical_key_is_within(f, &canon))
+        });
+    }
+    found.sort();
+    found
 }
 
 /// Rating (`0`-`5`) and flag (`P`, `X`, `U`) shortcuts for the Library grid, as
@@ -7407,6 +7876,46 @@ fn photo_matches_search_and_tag(
         if !tag_store.photo_has_tag(p, sel_tag) {
             return false;
         }
+    }
+    // Power-user `field:text` terms (file:, folder:, path:, tag:, people:, caption:, type:, date:).
+    if let Some(terms) = crate::search_query::parse_power_query(raw_query) {
+        return crate::search_query::all_terms_match(&terms, |field, text| {
+            use crate::search_query::SearchField as F;
+            let exact = search_options.exact_match;
+            match field {
+                None => photo_matches_search_and_tag(
+                    p,
+                    &None,
+                    text,
+                    None,
+                    search_options,
+                    date_taken_map,
+                    tag_store,
+                ),
+                Some(F::File) => {
+                    filename_matches_query(&p.filename.to_ascii_lowercase(), text, exact)
+                }
+                Some(F::Folder) => {
+                    let fl = p.folder_name.to_ascii_lowercase();
+                    if exact { fl == text } else { fl.contains(text) }
+                }
+                Some(F::Path) => {
+                    let pl = p.folder_key.to_ascii_lowercase();
+                    if exact { pl == text } else { pl.contains(text) }
+                }
+                Some(F::Tag) => {
+                    tag_store.photo_matches_ordinary_tag(p, text, exact)
+                        || tag_store.photo_matches_people(p, text, exact)
+                }
+                Some(F::People) => tag_store.photo_matches_people(p, text, exact),
+                Some(F::Caption) => {
+                    let cap = tag_store.caption_for_photo(p).to_lowercase();
+                    !cap.is_empty() && if exact { cap == text } else { cap.contains(text) }
+                }
+                Some(F::Type) => photo_matches_file_type(p, text),
+                Some(F::Date) => photo_matches_date_metadata(p, text, date_taken_map),
+            }
+        });
     }
     if let Some(tq) = tag_only_query {
         let check_tags = search_options.tags_keywords || !search_options.people;
@@ -10334,8 +10843,9 @@ mod tests {
             false
         ));
 
-        // 2. Dragging photos or enabling Show All Folders / Targets reveals ALL valid zero-match/empty destinations!
-        assert!(folder_node_visible_in_search(
+        // 2. Dragging photos keeps the selected folder's subfolders as drop targets without revealing
+        //    unrelated folders (so the tree does not jump away from the folder being worked in).
+        assert!(!folder_node_visible_in_search(
             archive_node,
             Some(&sc),
             sel_new.as_deref(),
@@ -10351,11 +10861,12 @@ mod tests {
             SearchFolderVisibility::ShowAllFolders,
             false
         ));
+        // Dragging keeps only the selected folder's subtree as drop targets (is_in_selected_subtree = true).
         assert!(flat_folder_visible_in_search(
             0,
             true,
             false,
-            false,
+            true,
             false,
             SearchFolderVisibility::MatchingFoldersOnly,
             true
@@ -10958,7 +11469,8 @@ mod tests {
         assert!(!names_matching.contains(&"EmptySub".to_string()));
         assert!(!names_matching.contains(&"EmptyRootSub".to_string()));
 
-        // While dragging photos in `MatchingFoldersOnly`, ALL valid disk folders appear as targets!
+        // While dragging photos in `MatchingFoldersOnly`, the selected folder's subfolders appear as targets
+        // but unrelated folders stay hidden.
         let mut names_drag = Vec::new();
         visible_names(
             &roots,
@@ -10969,9 +11481,10 @@ mod tests {
             true,
             &mut names_drag,
         );
-        assert!(names_drag.contains(&"Nature".to_string()));
         assert!(names_drag.contains(&"EmptySub".to_string()));
-        assert!(names_drag.contains(&"EmptyRootSub".to_string()));
+        assert!(names_drag.contains(&"ZeroMatchSub".to_string()));
+        assert!(!names_drag.contains(&"Nature".to_string()));
+        assert!(!names_drag.contains(&"EmptyRootSub".to_string()));
 
         // 3. Mode B: `ShowAllFolders`
         // Displays EVERY watched folder and subfolder, distinguishing zero-match (0/3) from empty (0).
@@ -11233,5 +11746,30 @@ mod tests {
         let b_done = build_cache_migration_banner_info(&done, true).unwrap();
         assert_eq!(b_done.percent, 100);
         assert!(b_done.headline.contains("complete"));
+    }
+
+    #[test]
+    fn empty_subfolders_made_outside_picraft_are_found_but_folders_with_photos_are_not() {
+        let root = std::env::temp_dir().join(format!("piccraft_empty_sub_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for sub in ["Golden", "Golden/NewlyMade", "Golden/WithPhotos", "Golden/.hidden", "Golden/node_modules"] {
+            std::fs::create_dir_all(root.join(sub)).unwrap();
+        }
+        let photos_dir = canonical_folder_key(&normalize_folder_key(&root.join("Golden/WithPhotos")));
+        let mut with_photos: HashSet<&str> = HashSet::new();
+        with_photos.insert(photos_dir.as_str());
+        let found = find_empty_disk_subfolders(&root.join("Golden"), false, &with_photos, &|_: &str| false);
+        let names: Vec<String> = found
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(names, vec!["NewlyMade".to_string()]);
+        // A user-excluded folder is never offered.
+        let ex = normalize_folder_key(&root.join("Golden/NewlyMade"));
+        let found = find_empty_disk_subfolders(&root.join("Golden"), false, &with_photos, &|k: &str| {
+            folder_keys_equal(k, &ex)
+        });
+        assert!(found.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

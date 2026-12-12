@@ -198,6 +198,47 @@ fn record_matches_query(
             return false;
         }
     }
+    // Power-user `field:text` terms (file:, folder:, path:, tag:, people:, caption:, type:, date:).
+    if let Some(terms) = crate::search_query::parse_power_query(raw_query) {
+        return crate::search_query::all_terms_match(&terms, |field, text| {
+            use crate::search_query::SearchField as F;
+            let exact = opts.exact_match;
+            match field {
+                None => record_matches_query(rec, None, text, None, opts),
+                Some(F::File) => filename_matches(&rec.filename_lower, text, exact),
+                Some(F::Folder) => {
+                    if exact {
+                        rec.folder_name_lower == text
+                    } else {
+                        rec.folder_name_lower.contains(text)
+                    }
+                }
+                Some(F::Path) => {
+                    if exact {
+                        rec.folder_key_lower == text
+                    } else {
+                        rec.folder_key_lower.contains(text)
+                    }
+                }
+                Some(F::Tag) => {
+                    rec.ordinary_tags
+                        .iter()
+                        .chain(rec.people_tags.iter())
+                        .any(|(ck, _)| token_aware_matches(ck, text, exact))
+                }
+                Some(F::People) => rec
+                    .people_tags
+                    .iter()
+                    .any(|(ck, _)| token_aware_matches(ck, text, exact)),
+                Some(F::Caption) => caption_matches(&rec.caption_lower, text, exact),
+                Some(F::Type) => {
+                    let q = text.trim_start_matches('.');
+                    !q.is_empty() && rec.file_type_lower.contains(q)
+                }
+                Some(F::Date) => rec.date_lower.contains(text),
+            }
+        });
+    }
     if let Some(tq) = tag_only_query {
         let check_tags = opts.tags_keywords || !opts.people;
         let check_people = opts.people || !opts.tags_keywords;
@@ -709,6 +750,64 @@ mod tests {
         assert_ne!(store.generation, before);
         let snap2 = SearchIndexSnapshot::build(&photos, &canons, &store, None, 2, store.generation);
         assert_eq!(hits("lake", only, &snap2), vec![0, 1]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn power_search_prefixes_limit_each_term_to_one_field_and_combine_with_and() {
+        let dir = std::env::temp_dir().join(format!("piccraft_power_search_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sunset = dir.join("Trip").to_string_lossy().to_string();
+        let garden = dir.join("Home").to_string_lossy().to_string();
+        std::fs::create_dir_all(&sunset).unwrap();
+        std::fs::create_dir_all(&garden).unwrap();
+        let p1 = make_photo(&sunset, "Sunset_Golden.jpg", "JPG", 1_718_452_800);
+        let p2 = make_photo(&garden, "Garden_Shot.png", "PNG", 1_686_830_400);
+        let photos = vec![p1.clone(), p2.clone()];
+        let canons: Vec<String> = photos.iter().map(|p| canonical_folder_key(&p.folder_key)).collect();
+        let mut store = TagStore::new(true);
+        store.add_tags_to_photos(&[&p1], &["Waterfall".to_string()]);
+        assert!(store.set_caption(&p1, "The Golden Gate Bridge"));
+        assert!(store.set_caption(&p2, "Roses"));
+        store.set_imported_people_batch(vec![(
+            p2.key.clone(),
+            vec!["Aunt Clara".to_string()],
+            vec!["picasa-ini-contacts2".to_string()],
+        )]);
+        let mut dates = HashMap::new();
+        dates.insert(p1.key.clone(), Some("2021-08-14 17:30".to_string()));
+        let snap = SearchIndexSnapshot::build(&photos, &canons, &store, Some(&dates), 1, store.generation);
+        let def = SearchOptions::default();
+        let run = |q: &str| -> Vec<usize> {
+            let q = q.to_lowercase();
+            snap.records
+                .iter()
+                .filter(|r| record_matches_query(r, None, &q, None, def))
+                .map(|r| r.photo_idx)
+                .collect()
+        };
+        // Each prefix searches only its own field.
+        assert_eq!(run("file:sunset"), vec![0]);
+        assert!(run("file:trip").is_empty(), "file: must not match the folder name");
+        assert_eq!(run("folder:trip"), vec![0]);
+        assert_eq!(run("path:home"), vec![1]);
+        assert_eq!(run("tag:waterfall type:jpg"), vec![0]);
+        assert!(run("tag:sunset type:jpg").is_empty(), "tag: must not match the file name");
+        assert_eq!(run("people:clara"), vec![1]);
+        assert!(run("people:waterfall").is_empty());
+        assert_eq!(run("caption:bridge"), vec![0]);
+        assert_eq!(run("caption:\"golden gate\""), vec![0]);
+        assert!(run("caption:sunset").is_empty(), "caption: must not match the file name");
+        assert_eq!(run("type:png"), vec![1]);
+        assert_eq!(run("date:2021-08"), vec![0]);
+        // Words combine with AND, and plain words use the normal search options.
+        assert_eq!(run("tag:waterfall caption:bridge"), vec![0]);
+        assert!(run("tag:waterfall caption:roses").is_empty());
+        assert_eq!(run("golden type:jpg"), vec![0]);
+        assert!(run("golden type:png").is_empty());
+        // A half-typed prefix does not blank the results.
+        assert_eq!(run("type:jpg caption:"), vec![0]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

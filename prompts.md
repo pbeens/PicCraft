@@ -2,6 +2,46 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-12T04:00:00-05:00 — Trash noise, background Trash, search pop-up layout, beta 3 release documents
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Make large Trash moves quiet and non-blocking, finish the search pop-up layout, and prepare the beta 3 release documents.
+
+Prompt summary: Reported that trashing thousands of photos made a Trash sound for every file, asked for the move to run in the background with progress and no sound, then reported a "Scanning folders" rescan after the deletes. Asked for the power search prefixes to appear in the same Search Options window as the checkboxes, with Select All and Select None kept. Asked for all beta 3 release documents to be built.
+
+Technical context: platform::move_files_to_trash (batched, silent on macOS via NSFileManager), background worker with progress, watcher suppression during Trash moves; CHANGELOG, RELEASE_NOTES.md and TESTER_EMAIL.md for 0.1.0-beta.3 refreshed.
+
+## 2026-12-12T02:30:00-05:00 — Power-user search prefixes
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Add field-specific search prefixes without removing existing search options.
+
+Prompt summary: Asked for extra power-user search syntax (file:, folder:, path:, tag:, people:, caption:, type:, date:) in addition to the current options. Also reported that a rotated photo moved into a subfolder and back did not keep its rotation, and that skipped TEMP folders should be visible or remembered.
+
+Technical context: new app/src/search_query.rs; integrated into search_engine.rs and app.rs; plain temp/tmp folders are no longer skipped.
+
+## 2026-12-12T01:30:00-05:00 — New empty subfolder missing during a search
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Make a new subfolder appear in the sidebar so photos can be dragged into it, and move the GIF decoder work to the PC.
+
+Prompt summary: Asked for the GIF decoder work to be a task for the Windows PC in beta 4. Reported that with "Show selected folder and descendants" on, a newly created subfolder below a folder with search results did not appear, so nothing could be dropped into it, and said that mode is meant to show descendants whether or not they match the search.
+
+Technical context: The mode already shows every folder in the tree; the empty folder was not in the tree at all because the tree is built from photos plus only the empty folders created through PicCraft in the session. Added `find_empty_disk_subfolders` and `selected_disk_subfolders`, refreshed when a folder is selected and when a scan finishes.
+
+## 2026-12-12T01:00:00-05:00 — Preview cache limit, drag fix, and beta 3 documentation
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Build the automatic preview cache limit, fix the folder tree jumping during a drag, and prepare the 0.1.0-beta.3 documentation.
+
+Prompt summary: Said thumbnails must never be deleted and only previews trimmed, that the Preview Cache Limit options should say so, and that "last viewed" times should be written while the app is idle; approved a 1 GB default with automatic trimming. Reported that dragging a photo during a search expanded every folder and lost the target folder. Asked whether the "New" badge on a new folder stays until a file is added. Asked for XMP sidecar development on the PC to be noted as a later version (0.1.0-beta.4), for a more forgiving GIF decoder only if it is an easy and loses nothing, and for all beta 3 documentation to be prepared.
+
+Technical context: `preview_last_used` section in the cache index, in-memory touch recorded on each preview hit and committed when idle and on exit, `trim_previews` with a pure planner (`plan_preview_trim`), `preview_cache_limit_mb` config (default 1024, 0 = unlimited). Drag during a search now treats the folder tree as "selected folder and subfolders" instead of showing all folders. No GIF decoder change: the failing sample files were deleted, so the fix could not be reproduced or verified. Version bumped to 0.1.0-beta.3; added `releases/0.1.0-beta.3/`, README feature list, changelog, and task-list notes.
+
 ## 2026-12-12T00:05:00-05:00 — Put download links at the top of the README
 
 Agent / device: Claude Code — m4-mini

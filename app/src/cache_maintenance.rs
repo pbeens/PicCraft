@@ -906,6 +906,7 @@ mod tests {
             layout_migration_state: CacheLayoutMigrationState::Complete,
             entries: Default::default(),
             unreadable_files: Default::default(),
+            preview_last_used: Default::default(),
         };
         index.entries.insert("k1".into(), mk("thumbs/ab/live.jpg", "/lib/live.jpg", "thumb"));
         index.entries.insert("k2".into(), mk("thumbs/ab/gone.jpg", "/lib/gone.jpg", "thumb"));
