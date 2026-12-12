@@ -37,6 +37,13 @@ pub enum TreeAction {
     RequestNewSubfolder(String),
     RequestRenameFolder(String),
     DropPhotosOnFolder(String),
+    // Albums
+    SelectAlbum(String),
+    NewAlbum,
+    TogglePinAlbum(String),
+    RenameAlbum(String),
+    DeleteAlbum(String),
+    DropPhotosOnAlbum(String),
     OpenFolderInFileManager(String),
     OpenFolderInTerminal(String),
     CopyFolderPath(String),
@@ -119,6 +126,10 @@ pub struct TreePanelState<'a> {
     pub active_watch_count: usize,
     pub tags: &'a [TagSummary],
     pub selected_tag_key: &'a Option<String>,
+    pub albums: &'a [crate::albums::AlbumSummary],
+    /// Saved height of the Albums list (0 = fit its content).
+    pub albums_height: &'a mut f32,
+    pub selected_album_id: &'a Option<String>,
     pub folders_expanded: &'a mut bool,
     pub tags_expanded: &'a mut bool,
     pub watch_list_expanded: &'a mut bool,
@@ -272,7 +283,22 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
         0.0
     };
     // 3 section headers (3 * 23px) + 2 splitters (2 * 8px) + spacing (~14px) + watch footer
-    let fixed_chrome = 69.0 + 16.0 + 14.0 + watch_footer_chrome;
+    // ALBUMS section: a header plus a short list of its own (not resizable), carved out of the space
+    // shared by the other sections.
+    let albums_open_id = egui::Id::new("sidebar_albums_open");
+    let albums_open: bool = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(albums_open_id, true));
+    const MIN_ALBUMS_H: f32 = 44.0;
+    let albums_rows = (state.albums.len() + 1).min(5) as f32;
+    let albums_auto_h = albums_rows * metrics::ALIST_ROW_HEIGHT + 6.0;
+    let albums_full_h = (state.albums.len() + 1) as f32 * metrics::ALIST_ROW_HEIGHT + 6.0;
+    let albums_list_h = if *state.albums_height > 0.0 {
+        state.albums_height.clamp(MIN_ALBUMS_H, ui.available_height().max(MIN_ALBUMS_H) * 0.6)
+    } else {
+        albums_auto_h
+    };
+    // Splitter (8px) above the header plus the header itself.
+    let albums_chrome = 8.0 + 23.0 + if albums_open { albums_list_h } else { 0.0 };
+    let fixed_chrome = 69.0 + 16.0 + 14.0 + watch_footer_chrome + albums_chrome;
     let min_needed = (if folders_open { MIN_FOLDERS_H } else { 0.0 })
         + (if tags_open { MIN_TAGS_H } else { 0.0 })
         + (if watch_open { MIN_WATCH_H } else { 0.0 });
@@ -429,7 +455,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 // "All Photos" top entry
-                let all_selected = state.selected_folder_key.is_none();
+                let all_selected = state.selected_folder_key.is_none() && state.selected_album_id.is_none();
                 let all_count_label = format_folder_count_label(
                     header_count,
                     state.total_photo_count,
@@ -688,6 +714,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
 
                         let resp = draw_tag_row(
                             ui,
+                            "#",
                             &tag.display_name,
                             tag.photo_count,
                             is_selected,
@@ -727,6 +754,88 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             }
                         });
                     }
+                }
+            });
+    }
+
+    // Draggable splitter above the ALBUMS section: drag up for more albums, down for fewer.
+    let (albums_drag_y, albums_drag_stopped) = draw_vertical_splitter(
+        ui,
+        "sidebar_albums_splitter",
+        "Drag up or down to resize Albums (double-click to fit)",
+    );
+    if albums_drag_y.abs() > 0.0 && albums_open {
+        let base = if *state.albums_height > 0.0 { *state.albums_height } else { albums_list_h };
+        *state.albums_height = (base - albums_drag_y).clamp(MIN_ALBUMS_H, albums_full_h.max(MIN_ALBUMS_H) + 200.0);
+    }
+    if albums_drag_stopped {
+        action = Some(TreeAction::SidebarLayoutChanged);
+    }
+
+    // ALBUMS section
+    if draw_minimizable_category_header(ui, "ALBUMS", state.albums.len(), albums_open) {
+        ui.ctx().data_mut(|d| d.insert_persisted(albums_open_id, !albums_open));
+    }
+    if albums_open {
+        egui::ScrollArea::vertical()
+            .id_salt("sidebar_albums_scroll")
+            .max_height(albums_list_h)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                egui::Frame::none()
+                    .inner_margin(egui::Margin::symmetric(8.0, 2.0))
+                    .show(ui, |ui| {
+                        if ui
+                            .small_button("+ New Album...")
+                            .on_hover_text("Group photos from any folder without moving them")
+                            .clicked()
+                        {
+                            action = Some(TreeAction::NewAlbum);
+                        }
+                    });
+                for album in state.albums {
+                    let is_selected = state.selected_album_id.as_deref() == Some(album.id.as_str());
+                    let resp = draw_tag_row(ui, "\u{2022}", &album.name, album.count, is_selected);
+                    let hovering_drop = state.is_dragging_photos
+                        && resp.rect.contains(
+                            ui.input(|i| i.pointer.hover_pos())
+                                .unwrap_or(Pos2::new(-10000.0, -10000.0)),
+                        );
+                    if hovering_drop {
+                        ui.painter().rect_stroke(
+                            resp.rect.shrink(1.0),
+                            Rounding::same(2.0),
+                            Stroke::new(2.0_f32, palette::THUMB_SEL_OUTER),
+                        );
+                        if ui.input(|i| i.pointer.any_released()) {
+                            action = Some(TreeAction::DropPhotosOnAlbum(album.id.clone()));
+                        }
+                    } else if resp.clicked() {
+                        action = Some(TreeAction::SelectAlbum(album.id.clone()));
+                    }
+                    resp.context_menu(|ui| {
+                        if ui
+                            .button(if album.pinned {
+                                "Remove from Add to Albums panel"
+                            } else {
+                                "Show in Add to Albums panel"
+                            })
+                            .on_hover_text("The Inspector on the right gets a one-click button for this album")
+                            .clicked()
+                        {
+                            action = Some(TreeAction::TogglePinAlbum(album.id.clone()));
+                            ui.close_menu();
+                        }
+                        ui.separator();
+                        if ui.button("Rename Album...").clicked() {
+                            action = Some(TreeAction::RenameAlbum(album.id.clone()));
+                            ui.close_menu();
+                        }
+                        if ui.button("Delete Album").clicked() {
+                            action = Some(TreeAction::DeleteAlbum(album.id.clone()));
+                            ui.close_menu();
+                        }
+                    });
                 }
             });
     }
@@ -1058,16 +1167,27 @@ pub(crate) fn draw_minimizable_section_header(
         );
     }
 
-    let tip = if expanded {
+    let mut tip = if expanded {
         format!("Click to minimize {}", title)
     } else {
         format!("Click to restore {}", title)
     };
+    if title == "ADD TO ALBUMS" {
+        tip.push_str(
+            "\n\nTo put an album in this panel, right-click it in the Albums list on the left and choose \"Show in Add to Albums panel\".",
+        );
+    }
+    if title == "RECOMMENDED TAGS" {
+        tip.push_str(
+            "\n\nHow these are chosen: PicCraft looks at your own tagging and suggests tags that often appear on the same photos as the tags on the selected photo(s), with a boost for tags used in the current folder. It all happens on your computer.",
+        );
+    }
     resp.on_hover_text(tip).clicked()
 }
 
 fn draw_tag_row(
     ui: &mut Ui,
+    glyph: &str,
     label: &str,
     count: usize,
     selected: bool,
@@ -1099,7 +1219,7 @@ fn draw_tag_row(
     painter.text(
         Pos2::new(badge_x, cy),
         egui::Align2::LEFT_CENTER,
-        "#",
+        glyph,
         egui::FontId::proportional(12.0),
         if selected {
             Color32::WHITE

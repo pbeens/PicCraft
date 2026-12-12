@@ -38,6 +38,12 @@ pub enum LibraryAction {
     ExcludePhotos(Vec<String>),
     /// Ask to move these photos to the system Trash / Recycle Bin.
     TrashPhotos(Vec<String>),
+    /// Add these photos to an album.
+    AddToAlbum { keys: Vec<String>, album_id: String },
+    /// Ask for a name, create an album, and put these photos in it.
+    NewAlbumWith(Vec<String>),
+    /// Take these photos out of the album being viewed (the files are not touched).
+    RemoveFromAlbum(Vec<String>),
 }
 
 /// Distinct empty-view states so the library clearly explains why zero thumbnails are shown.
@@ -72,6 +78,45 @@ pub struct LibraryViewParams<'a> {
     pub tag_panel_open: bool,
     pub thumb_size: f32,
     pub show_captions: bool,
+    pub albums: &'a [crate::albums::AlbumSummary],
+    /// Id of the album being viewed, if any.
+    pub current_album_id: Option<&'a str>,
+}
+
+/// What the user picked in an "Add to Album" menu.
+pub enum AlbumChoice {
+    Existing(String),
+    New,
+}
+
+/// The "Add to Album" submenu: the most recently used albums first, about six visible at a time
+/// with a scroll bar for the rest, and a "New Album..." entry that stays visible below the list.
+/// `albums` must already be ordered newest first.
+pub fn album_pick_menu(ui: &mut Ui, albums: &[crate::albums::AlbumSummary]) -> Option<AlbumChoice> {
+    let mut choice = None;
+    ui.menu_button("Add to Album", |ui| {
+        ui.set_min_width(200.0);
+        if !albums.is_empty() {
+            egui::ScrollArea::vertical()
+                .id_salt("album_pick_scroll")
+                .max_height(6.0 * 24.0)
+                .auto_shrink([true, true])
+                .show(ui, |ui| {
+                    for album in albums {
+                        if ui.button(&album.name).clicked() {
+                            choice = Some(AlbumChoice::Existing(album.id.clone()));
+                            ui.close_menu();
+                        }
+                    }
+                });
+            ui.separator();
+        }
+        if ui.button("New Album...").clicked() {
+            choice = Some(AlbumChoice::New);
+            ui.close_menu();
+        }
+    });
+    choice
 }
 
 pub fn show_library_view(
@@ -191,13 +236,19 @@ pub fn show_library_view(
         ui.vertical_centered(|ui| match &params.empty_reason {
             EmptyViewReason::FolderEmpty { search_active } => {
                 ui.label(
-                    egui::RichText::new("This folder is empty.")
+                    egui::RichText::new(if params.current_album_id.is_some() {
+                        "No photos to show in this album."
+                    } else {
+                        "This folder is empty."
+                    })
                         .size(16.0)
                         .color(palette::ALAYOUT_TITLE_TEXT),
                 );
                 ui.add_space(6.0);
                 ui.label(
-                    egui::RichText::new(if *search_active {
+                    egui::RichText::new(if params.current_album_id.is_some() {
+                        "Right-click photos in any folder and choose Add to Album, or drag them onto the album in the sidebar. If a search is active, clear it to see the whole album."
+                    } else if *search_active {
                         "Your active search is preserved. Drag photos into this folder or select another folder to view search results."
                     } else {
                         "There are no photos in this folder yet. Drag photos into it or add images on disk."
@@ -789,6 +840,38 @@ pub fn show_library_view(
                                 };
                                 action = Some(LibraryAction::RefreshPhotoThumbnails(keys));
                                 ui.close_menu();
+                            }
+
+                            ui.separator();
+                            {
+                                let album_keys: Vec<String> = if multi_selected {
+                                    params.selected_photo_keys.iter().cloned().collect()
+                                } else {
+                                    vec![photo_key.clone()]
+                                };
+                                if let Some(choice) = album_pick_menu(ui, params.albums) {
+                                    match choice {
+                                        AlbumChoice::Existing(id) => {
+                                            action = Some(LibraryAction::AddToAlbum {
+                                                keys: album_keys.clone(),
+                                                album_id: id,
+                                            });
+                                        }
+                                        AlbumChoice::New => {
+                                            action = Some(LibraryAction::NewAlbumWith(album_keys.clone()));
+                                        }
+                                    }
+                                    ui.close_menu();
+                                }
+                                if params.current_album_id.is_some()
+                                    && ui
+                                        .button("Remove from This Album")
+                                        .on_hover_text("The photo stays on your drive and in its folder.")
+                                        .clicked()
+                                {
+                                    action = Some(LibraryAction::RemoveFromAlbum(album_keys));
+                                    ui.close_menu();
+                                }
                             }
 
                             if is_disk {

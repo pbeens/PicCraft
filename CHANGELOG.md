@@ -6,6 +6,16 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] - In development
+
+### Added
+
+- **Virtual albums:** group photos from any folder without copying or moving files. A new **Albums** section in the left sidebar (below Tags) lists your albums; click one to see its photos, right-click for **Rename Album...** and **Delete Album**, and use **+ New Album...** to make one. Add photos by right-clicking them and choosing **Add to Album** (or **New Album...**), or by dragging them onto an album in the sidebar. Inside an album, right-click and choose **Remove from This Album** to take photos out (the files are never touched). Search, sorting, the Marks filter and tag filter work inside an album. Albums follow photos you move in PicCraft and are cleaned up when you move a photo to the Trash. Albums are saved in a new versioned `albums.json` in PicCraft's settings folder (older installs simply have no such file). More ways to add: the right-click **Add to Album** menu (grid and Photo Viewer) lists the most recently used albums first, shows about six at a time with a scroll bar, and has **New Album...** below the list. The Inspector has a new **ADD TO ALBUMS** section with one-click buttons for the albums you pin there (right-click an album in the sidebar and choose **Show in Add to Albums panel**). The sidebar Albums list can be resized with the splitter above it. Manual albums only for now; smart albums (saved searches) are on the task list.
+
+### Fixed
+
+- The status bar no longer keeps showing the details of the last selected photo when nothing is selected (for example after deleting photos, pressing Esc, or Ctrl-deselecting the last photo). Pressing Delete with nothing selected no longer acts on a leftover photo.
+
 ## [0.1.0-beta.3] - 2026-12-12
 
 ### Added
@@ -134,7 +144,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - Logged a P0 task in `app/tasks.md` to debounce and pre-index live search so typing in the search field stays snappy across tens of thousands of photos.
 - Updated sidebar folder counts (Tree View, Simplified Tree View, Flat Folder View, `All Photos`, and the `FOLDERS` header) to show live per-folder search result counts and suppress zero-match folders whenever a search is active, and updated the sidebar `TAGS` list to show only tags associated with the matching search results (automatically restoring the full folder tree and tag list when search is cleared).
 
-[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.3...HEAD
+[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.4...HEAD
+[0.1.0-beta.4]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.3...v0.1.0-beta.4
 [0.1.0-beta.3]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.2...v0.1.0-beta.3
 [0.1.0-beta.2]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.1...v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.1

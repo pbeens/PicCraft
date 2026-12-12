@@ -170,6 +170,10 @@ pub enum ViewerAction {
     /// Rotate the current photo by this many 90-degree clockwise steps (saved with the photo).
     RotateBy(u8),
     AutoAdvanceChanged(bool),
+    /// Add the current photo to an album.
+    AddToAlbum(String),
+    /// Ask for a name, create an album, and put the current photo in it.
+    NewAlbumForCurrent,
 }
 
 /// Height of the rating / flag bar along the bottom of the Photo Viewer.
@@ -328,6 +332,7 @@ pub fn show_photo_viewer(
     cache: &mut ImageCache,
     marks: (u8, PhotoFlag),
     caption: &str,
+    albums: &[crate::albums::AlbumSummary],
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -634,6 +639,14 @@ pub fn show_photo_viewer(
                 ui.close_menu();
             }
 
+            ui.separator();
+            if let Some(choice) = crate::ui::library_view::album_pick_menu(ui, albums) {
+                action = Some(match choice {
+                    crate::ui::library_view::AlbumChoice::Existing(id) => ViewerAction::AddToAlbum(id),
+                    crate::ui::library_view::AlbumChoice::New => ViewerAction::NewAlbumForCurrent,
+                });
+                ui.close_menu();
+            }
             ui.separator();
 
             if is_disk {

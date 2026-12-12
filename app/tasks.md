@@ -197,8 +197,10 @@ These directly strengthen day-to-day browsing, speed, and reliability before we 
 
 Bring in the signature fast organization and non-destructive editing workflow.
 
-7. **Virtual Albums & Collections**
+7. ~~**Virtual Albums & Collections**~~ *(manual albums done in 0.1.0-beta.4: `albums.rs`, Albums sidebar section, right-click Add to Album / Remove from This Album, drag onto an album, `albums.json`; smart albums still to do, see below)*
    - Create named Albums stored in PicCraft's versioned `albums.json` data file (using portable relative photo references, not INI files) that group photos across multiple folders without duplicating files on disk.
+   - *Decided for 0.1.0-beta.4:* one app-level `albums.json`, manual albums only, shown in a new **Albums** section in the left sidebar.
+   - **Smart albums (do later):** saved searches that fill themselves, for example `tag:waterfall` with a minimum star rating. They would store the search text, search options, and Marks filter instead of a photo list, and appear next to manual albums. Build after manual albums are proven.
 8. **Sidecar Edits (Non-Destructive Edit Pipeline)**
    - Save edit parameters lazily in versioned per-folder `.piccraft.json` sidecars (keyed by bare filename) so original image files stay untouched until exported or explicitly saved (with `Undo All Edits` / `Revert`).
 9. **Basic Fixes Tab (Edit View)**

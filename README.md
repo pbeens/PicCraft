@@ -99,6 +99,10 @@ The following is the current feature inventory. Items described as planned or in
 - Open folders in the operating system file manager or terminal, copy paths, rescan, refresh targeted thumbnails, and view native folder properties.
 - Right-click photos to **Exclude from PicCraft** (hidden, files untouched, restorable in Folder Manager) or **Move to Trash / Recycle Bin** (asks first and is recoverable).
 
+### Albums (coming in 0.1.0-beta.4)
+
+- Group photos from any folder into named albums without moving or copying files. Add photos by right-clicking and choosing **Add to Album**, or drag them onto an album in the sidebar. Albums are saved in `albums.json` in PicCraft's settings folder.
+
 ### Search and filtering
 
 ![The Search Options pop-up with field checkboxes and the power search prefixes](shots/search_box.png)

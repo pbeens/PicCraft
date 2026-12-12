@@ -47,6 +47,8 @@ pub struct RightPanelState<'a> {
     pub recommendations: &'a [TagRecommendation],
     pub tag_editor_ui: &'a mut TagEditorUiState,
     pub caption_edit: &'a mut CaptionEditState,
+    /// Pinned albums (newest first) for the one-click "Add to Albums" section.
+    pub pinned_albums: &'a [crate::albums::AlbumSummary],
 }
 
 #[derive(Debug, Default)]
@@ -55,6 +57,8 @@ pub struct RightPanelOutcome {
     /// `(photo key, new caption)` when the user finished editing a caption.
     pub caption_commit: Option<(String, String)>,
     pub layout_changed: bool,
+    /// Album id the user clicked in the "Add to Albums" section.
+    pub add_to_album: Option<String>,
 }
 
 /// Renders the collapsible, dockable right inspector panel shared across Library View and Photo
@@ -220,7 +224,14 @@ pub fn show_right_panel(
             let recs_open = *state.recs_expanded;
 
             // Fixed vertical chrome: 3 section headers (3 * 23) + 2 splitters (2 * 8) + minor gaps
-            let chrome_h = 3.0 * 23.0 + 2.0 * 8.0 + 14.0;
+            // ADD TO ALBUMS section sits at the bottom with a short list of its own.
+            let albums_open_id = egui::Id::new((state.id_prefix, "right_albums_open"));
+            let albums_open: bool =
+                ui.ctx().data_mut(|d| *d.get_persisted_mut_or(albums_open_id, true));
+            let album_rows = state.pinned_albums.len().clamp(1, 6) as f32;
+            let albums_list_h = album_rows * 24.0 + 12.0;
+            let albums_chrome = 23.0 + if albums_open { albums_list_h } else { 0.0 };
+            let chrome_h = 3.0 * 23.0 + 2.0 * 8.0 + 14.0 + albums_chrome;
             let avail_h = ui.available_height();
             let distributable = (avail_h - chrome_h).max(60.0);
 
@@ -407,6 +418,55 @@ pub fn show_right_panel(
                                     state.tag_editor_ui,
                                 ) {
                                     outcome.tag_action = Some(act);
+                                }
+                            });
+                    });
+            }
+
+            // 4. ADD TO ALBUMS: one click adds the selected photo(s) to a pinned album.
+            let albums_badge = state.pinned_albums.len().to_string();
+            if draw_minimizable_section_header(
+                ui,
+                "ADD TO ALBUMS",
+                Some(&albums_badge),
+                albums_open,
+            ) {
+                ui.ctx().data_mut(|d| d.insert_persisted(albums_open_id, !albums_open));
+            }
+            if albums_open {
+                egui::ScrollArea::vertical()
+                    .id_salt((state.id_prefix, "right_albums_scroll"))
+                    .max_height(albums_list_h)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        egui::Frame::none()
+                            .inner_margin(egui::Margin::symmetric(10.0, 4.0))
+                            .show(ui, |ui| {
+                                if state.pinned_albums.is_empty() {
+                                    ui.label(
+                                        egui::RichText::new(
+                                            "Right-click an album in the left sidebar and choose \"Show in Add to Albums panel\".",
+                                        )
+                                        .size(11.0)
+                                        .color(palette::TEXT_MUTED),
+                                    );
+                                }
+                                let can_add = state.selected_count > 0;
+                                for album in state.pinned_albums {
+                                    let resp = ui
+                                        .add_enabled(
+                                            can_add,
+                                            egui::Button::new(format!("{}  ({})", album.name, album.count))
+                                                .min_size(Vec2::new(ui.available_width(), 22.0)),
+                                        )
+                                        .on_hover_text(if can_add {
+                                            "Add the selected photo(s) to this album"
+                                        } else {
+                                            "Select a photo first"
+                                        });
+                                    if resp.clicked() {
+                                        outcome.add_to_album = Some(album.id.clone());
+                                    }
                                 }
                             });
                     });

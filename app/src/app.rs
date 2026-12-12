@@ -59,6 +59,8 @@ struct FilterCacheKey {
     tags_generation: u64,
     selected_folder_key: Option<String>,
     selected_tag_key: Option<String>,
+    selected_album_id: Option<String>,
+    albums_generation: u64,
     search_query: String,
     search_options: SearchOptions,
     sort_field: SortField,
@@ -186,6 +188,17 @@ struct HydrationBundle {
     sidecars: PreloadedSidecarBatch,
 }
 
+/// Name prompt for creating or renaming an album.
+struct AlbumDialog {
+    /// `Some(id)` renames that album; `None` creates a new one.
+    rename_id: Option<String>,
+    /// Photos to put into a newly created album.
+    add_keys: Vec<String>,
+    name_buf: String,
+    error: Option<String>,
+    focus_requested: bool,
+}
+
 /// Messages from the background Trash worker.
 enum TrashMsg {
     Progress(usize, usize),
@@ -285,6 +298,10 @@ pub struct PicCraftApp {
     update_status: Option<updates::UpdateStatus>,
     update_rx: Option<Receiver<updates::UpdateStatus>>,
     trash_rx: Option<Receiver<TrashMsg>>,
+    album_store: crate::albums::AlbumStore,
+    selected_album_id: Option<String>,
+    album_dialog: Option<AlbumDialog>,
+    pending_album_delete: Option<String>,
     /// Ignore file-watcher events until this time (PicCraft's own Trash moves would otherwise trigger a full rescan).
     watch_suppress_until: Option<Instant>,
     /// True while the running check was started automatically at launch (stays silent unless an update exists).
@@ -645,6 +662,10 @@ impl PicCraftApp {
             update_status: None,
             update_rx: None,
             trash_rx: None,
+            album_store: crate::albums::AlbumStore::load(),
+            selected_album_id: None,
+            album_dialog: None,
+            pending_album_delete: None,
             watch_suppress_until: None,
             update_check_silent: false,
             pending_trash: None,
@@ -1077,6 +1098,10 @@ impl PicCraftApp {
         for mv in &report.succeeded {
             self.tag_store
                 .migrate_moved_photo(&mv.old_path, &mv.new_path, mv.migrated_sidecar);
+            self.album_store.retarget_photo(
+                &mv.old_path.to_string_lossy(),
+                &mv.new_path.to_string_lossy(),
+            );
         }
 
         if !report.succeeded.is_empty() {
@@ -1183,6 +1208,11 @@ impl PicCraftApp {
             }
         }
         self.refresh_photo_canon_cache();
+        if let Some(k) = self.selected_photo_key.clone() {
+            if !self.photo_index_by_key.contains_key(&k) {
+                self.selected_photo_key = None;
+            }
+        }
         self.photos_generation = self.photos_generation.wrapping_add(1);
         self.rebuild_tree_structures();
         self.refresh_tag_summaries_if_needed(true);
@@ -1310,6 +1340,26 @@ impl PicCraftApp {
         });
     }
 
+    fn open_album_dialog(&mut self, rename_id: Option<String>, add_keys: Vec<String>) {
+        self.album_dialog = Some(AlbumDialog {
+            rename_id,
+            add_keys,
+            name_buf: String::new(),
+            error: None,
+            focus_requested: true,
+        });
+    }
+
+    fn add_photos_to_album(&mut self, album_id: &str, keys: &[String]) {
+        let added = self.album_store.add_photos(album_id, keys);
+        let name = self.album_store.name_of(album_id).unwrap_or("album").to_string();
+        self.status_message = if added == 0 {
+            format!("Those photos are already in {}.", name)
+        } else {
+            format!("Added {} photo{} to {}.", added, if added == 1 { "" } else { "s" }, name)
+        };
+    }
+
     fn poll_trash_worker(&mut self, ctx: &egui::Context) {
         let Some(rx) = &self.trash_rx else {
             return;
@@ -1352,6 +1402,7 @@ impl PicCraftApp {
             }
         }
         let moved = done.len();
+        self.album_store.forget_photos(&done);
         self.remove_photos_from_library(&done);
         let bin = platform::trash_name();
         self.status_message = if failed == 0 {
@@ -1381,6 +1432,10 @@ impl PicCraftApp {
         for mv in &report.succeeded {
             self.tag_store
                 .migrate_moved_photo(&mv.old_path, &mv.new_path, mv.migrated_sidecar);
+            self.album_store.retarget_photo(
+                &mv.old_path.to_string_lossy(),
+                &mv.new_path.to_string_lossy(),
+            );
         }
         if !report.succeeded.is_empty() {
             self.start_background_scan();
@@ -2195,6 +2250,12 @@ impl PicCraftApp {
 
     /// Drops photos that do not satisfy the Library rating/flag filter from the filtered list.
     fn apply_marks_filter(&mut self) {
+        if let Some(id) = self.selected_album_id.as_deref() {
+            let members = self.album_store.photo_set(id).unwrap_or_default();
+            let photos = &self.photos;
+            self.cached_filtered_indices
+                .retain(|&idx| members.contains(photos[idx].key.as_str()));
+        }
         if self.marks_filter.is_active() {
             let filter = self.marks_filter;
             let photos = &self.photos;
@@ -2231,6 +2292,8 @@ impl PicCraftApp {
             tags_generation: effective_tags_gen,
             selected_folder_key: self.selected_folder_key.clone(),
             selected_tag_key: self.selected_tag_key.clone(),
+            selected_album_id: self.selected_album_id.clone(),
+            albums_generation: if self.selected_album_id.is_some() { self.album_store.generation } else { 0 },
             search_query: self.search_query.clone(),
             search_options: self.config.search_options,
             sort_field: self.sort_field,
@@ -2821,6 +2884,11 @@ impl PicCraftApp {
     }
 
     fn current_folder_header(&self) -> (String, String) {
+        if let Some(id) = self.selected_album_id.as_deref() {
+            if let Some(name) = self.album_store.name_of(id) {
+                return (name.to_string(), "Album".to_string());
+            }
+        }
         match &self.selected_folder_key {
             None => (
                 "All Photos".to_string(),
@@ -2972,8 +3040,6 @@ impl PicCraftApp {
             })
         {
             let keys: Vec<String> = if self.view_mode == ViewMode::Viewer {
-                self.selected_photo_key.iter().cloned().collect()
-            } else if self.selected_photo_keys.is_empty() {
                 self.selected_photo_key.iter().cloned().collect()
             } else {
                 self.selected_photo_keys.iter().cloned().collect()
@@ -4823,6 +4889,11 @@ impl eframe::App for PicCraftApp {
             )
             .show(ctx, |ui| {
                 let picked_photo = self.selected_photo_key.as_deref().and_then(|sel_key| {
+                    // In the grid a photo only counts as picked while it is really selected; a leftover
+                    // key after a delete, Esc, or ctrl-deselect must not keep showing its details.
+                    if self.view_mode == ViewMode::Library && !self.selected_photo_keys.contains(sel_key) {
+                        return None;
+                    }
                     let &idx = self.photo_index_by_key.get(sel_key)?;
                     let p = self.photos.get(idx)?;
                     let in_folder = self
@@ -4974,6 +5045,10 @@ impl eframe::App for PicCraftApp {
         frame_sample.filter_sort_ms += t_sc.elapsed().as_secs_f64() * 1000.0;
         let t_sidebar = Instant::now();
         let mut tree_action: Option<TreeAction> = None;
+        let album_summaries = self.album_store.summaries();
+        let album_recent = self.album_store.recent_summaries();
+        let album_pinned: Vec<crate::albums::AlbumSummary> =
+            album_recent.iter().filter(|a| a.pinned).cloned().collect();
         egui::SidePanel::left("folder_tree_panel")
             .resizable(true)
             .default_width(metrics::SIDEBAR_DEFAULT_WIDTH)
@@ -4997,6 +5072,9 @@ impl eframe::App for PicCraftApp {
                         active_watch_count: self.watch_service.active_watch_count(),
                         tags: &self.cached_tag_summaries,
                         selected_tag_key: &self.selected_tag_key,
+                        albums: &album_summaries,
+                        albums_height: &mut self.config.sidebar_albums_height,
+                        selected_album_id: &self.selected_album_id,
                         folders_expanded: &mut self.config.sidebar_folders_expanded,
                         tags_expanded: &mut self.config.sidebar_tags_expanded,
                         watch_list_expanded: &mut self.config.sidebar_watch_list_expanded,
@@ -5020,11 +5098,13 @@ impl eframe::App for PicCraftApp {
             match act {
                 TreeAction::SelectAll => {
                     crate::ui::tree_panel::set_focus_folder(None);
+                    self.selected_album_id = None;
                     self.selected_tag_key = None;
                     self.update_selected_folder(None);
                 }
                 TreeAction::SelectFolder(key) => {
                     crate::ui::tree_panel::set_focus_folder(None);
+                    self.selected_album_id = None;
                     self.selected_tag_key = None;
                     self.update_selected_folder(Some(key));
                 }
@@ -5138,6 +5218,37 @@ impl eframe::App for PicCraftApp {
                         focus_requested: true,
                     });
                 }
+                TreeAction::SelectAlbum(id) => {
+                    crate::ui::tree_panel::set_focus_folder(None);
+                    self.selected_tag_key = None;
+                    self.update_selected_folder(None);
+                    self.selected_album_id = Some(id);
+                    self.set_single_photo_selection(None);
+                    self.filter_cache_key = None;
+                }
+                TreeAction::NewAlbum => self.open_album_dialog(None, Vec::new()),
+                TreeAction::TogglePinAlbum(id) => {
+                    let now_pinned = !self.album_store.summaries().iter().any(|a| a.id == id && a.pinned);
+                    self.album_store.set_pinned(&id, now_pinned);
+                }
+                TreeAction::RenameAlbum(id) => {
+                    let current = self.album_store.name_of(&id).unwrap_or_default().to_string();
+                    self.album_dialog = Some(AlbumDialog {
+                        rename_id: Some(id),
+                        add_keys: Vec::new(),
+                        name_buf: current,
+                        error: None,
+                        focus_requested: true,
+                    });
+                }
+                TreeAction::DeleteAlbum(id) => {
+                    self.pending_album_delete = Some(id);
+                }
+                TreeAction::DropPhotosOnAlbum(id) => {
+                    if let Some(keys) = self.dragging_photo_keys.take() {
+                        self.add_photos_to_album(&id, &keys);
+                    }
+                }
                 TreeAction::DropPhotosOnFolder(dest_key) => {
                     if let Some(drag_keys) = self.dragging_photo_keys.take() {
                         self.open_move_photos_dialog(drag_keys, dest_key);
@@ -5218,6 +5329,7 @@ impl eframe::App for PicCraftApp {
         let mut right_panel_tag_action: Option<(TagEditAction, Vec<String>)> = None;
         let caption_commit: Option<(String, String)>;
         let right_panel_layout_changed;
+        let mut album_to_add: Option<(String, Vec<String>)> = None;
         {
             let t_rp_sel = Instant::now();
             let selected_targets: Vec<&PhotoItem> = match self.view_mode {
@@ -5339,6 +5451,7 @@ impl eframe::App for PicCraftApp {
                 recommendations: &recommendations,
                 tag_editor_ui: &mut self.tag_editor_ui,
                 caption_edit: &mut self.caption_edit,
+                pinned_albums: &album_pinned,
             };
             let rendered_inspector_photo = single_photo_owned.as_ref().map(|p| p.key.clone());
             let prev_panel_open = *rp_state.panel_open;
@@ -5348,9 +5461,12 @@ impl eframe::App for PicCraftApp {
                 prev_panel_open,
             );
             if let Some(act) = outcome.tag_action {
-                right_panel_tag_action = Some((act, target_keys));
+                right_panel_tag_action = Some((act, target_keys.clone()));
             }
             right_panel_layout_changed = outcome.layout_changed;
+            if let Some(album_id) = outcome.add_to_album {
+                album_to_add = Some((album_id, target_keys.clone()));
+            }
             caption_commit = outcome.caption_commit;
             frame_sample.right_panel_render_ms += t_rp_ui.elapsed().as_secs_f64() * 1000.0;
         }
@@ -5365,6 +5481,9 @@ impl eframe::App for PicCraftApp {
             self.image_cache.notify_user_interaction(now);
             self.schedule_state_save();
             ui_state_mutated = Some("right_panel_layout_changed");
+        }
+        if let Some((album_id, keys)) = album_to_add {
+            self.add_photos_to_album(&album_id, &keys);
         }
         if let Some((key, text)) = caption_commit {
             if let Some(photo) = self.photos.iter().find(|p| p.key == key).cloned() {
@@ -5393,7 +5512,12 @@ impl eframe::App for PicCraftApp {
             .as_deref()
             .map(|k| self.tag_store.display_name_for_key(k));
 
-        let empty_view_reason = determine_empty_view_reason(
+        let empty_view_reason = if self.selected_album_id.is_some() {
+            EmptyViewReason::FolderEmpty {
+                search_active: !self.search_query.trim().is_empty(),
+            }
+        } else {
+            determine_empty_view_reason(
             &self.photos,
             &self.photo_canon_folders,
             &self.selected_folder_key,
@@ -5402,7 +5526,8 @@ impl eframe::App for PicCraftApp {
             !self.search_query.trim().is_empty(),
             self.config.search_options,
             self.is_scanning,
-        );
+            )
+        };
 
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(if self.view_mode == ViewMode::Viewer && !blocking_prep_mode {
@@ -5541,6 +5666,8 @@ impl eframe::App for PicCraftApp {
                             tag_panel_open: self.config.right_panel_open,
                             thumb_size: metrics::thumb_size_from_slider(self.thumb_slider),
                             show_captions: self.show_captions,
+                            albums: &album_recent,
+                            current_album_id: self.selected_album_id.as_deref(),
                         };
                         library_action = show_library_view(ui, &params, &mut self.image_cache);
                         frame_sample.grid_render_ms += t_center.elapsed().as_secs_f64() * 1000.0;
@@ -5567,6 +5694,7 @@ impl eframe::App for PicCraftApp {
                                 .map(|p| self.tag_store.rating_and_flag(p))
                                 .unwrap_or((0, PhotoFlag::None)),
                             &viewer_caption,
+                            &album_recent,
                         );
                         frame_sample.filmstrip_render_ms +=
                             t_center.elapsed().as_secs_f64() * 1000.0;
@@ -5673,6 +5801,24 @@ impl eframe::App for PicCraftApp {
                         self.pending_trash = Some(keys);
                     }
                 }
+                LibraryAction::AddToAlbum { keys, album_id } => {
+                    self.add_photos_to_album(&album_id, &keys);
+                }
+                LibraryAction::NewAlbumWith(keys) => self.open_album_dialog(None, keys),
+                LibraryAction::RemoveFromAlbum(keys) => {
+                    if let Some(id) = self.selected_album_id.clone() {
+                        let n = self.album_store.remove_photos(&id, &keys);
+                        let name = self.album_store.name_of(&id).unwrap_or("the album").to_string();
+                        self.set_single_photo_selection(None);
+                        self.filter_cache_key = None;
+                        self.status_message = format!(
+                            "Removed {} photo{} from {} (the files were not touched).",
+                            n,
+                            if n == 1 { "" } else { "s" },
+                            name
+                        );
+                    }
+                }
             }
         }
 
@@ -5681,6 +5827,16 @@ impl eframe::App for PicCraftApp {
             match act {
                 ViewerAction::BackToLibrary => {
                     self.view_mode = ViewMode::Library;
+                }
+                ViewerAction::AddToAlbum(id) => {
+                    if let Some(k) = self.selected_photo_key.clone() {
+                        self.add_photos_to_album(&id, &[k]);
+                    }
+                }
+                ViewerAction::NewAlbumForCurrent => {
+                    if let Some(k) = self.selected_photo_key.clone() {
+                        self.open_album_dialog(None, vec![k]);
+                    }
                 }
                 ViewerAction::SelectIndex(i) => {
                     if let Some(&idx) = self.cached_filtered_indices.get(i) {
@@ -7151,6 +7307,129 @@ impl eframe::App for PicCraftApp {
             }
         }
 
+        // 9y. Album name dialog and delete confirmation
+        if self.album_dialog.is_some() {
+            let mut submit = false;
+            let mut cancel = false;
+            if let Some(dlg) = self.album_dialog.as_mut() {
+                let title = if dlg.rename_id.is_some() { "Rename Album" } else { "New Album" };
+                egui::Window::new(title)
+                    .title_bar(false)
+                    .frame(crate::theme::window_frame(&ctx.style()))
+                    .collapsible(false)
+                    .resizable(false)
+                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                    .show(ctx, |ui| {
+                        if crate::theme::window_title_bar(ui, title) {
+                            cancel = true;
+                        }
+                        crate::theme::window_body(ui, |ui| {
+                            ui.set_min_width(340.0);
+                            ui.label("Album name:");
+                            let resp = ui.add(
+                                egui::TextEdit::singleline(&mut dlg.name_buf).desired_width(320.0),
+                            );
+                            if dlg.focus_requested {
+                                resp.request_focus();
+                                dlg.focus_requested = false;
+                            }
+                            if let Some(err) = &dlg.error {
+                                ui.colored_label(Color32::from_rgb(0xA6, 0x3A, 0x33), err);
+                            }
+                            if !dlg.add_keys.is_empty() {
+                                ui.label(format!(
+                                    "{} selected photo{} will be added.",
+                                    dlg.add_keys.len(),
+                                    if dlg.add_keys.len() == 1 { "" } else { "s" }
+                                ));
+                            }
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                let enter = resp.lost_focus()
+                                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                if ui.button(if dlg.rename_id.is_some() { "Rename" } else { "Create" }).clicked()
+                                    || enter
+                                {
+                                    submit = true;
+                                }
+                                if ui.button("Cancel").clicked() {
+                                    cancel = true;
+                                }
+                            });
+                        });
+                    });
+            }
+            if submit {
+                if let Some(dlg) = self.album_dialog.take() {
+                    let result = match &dlg.rename_id {
+                        Some(id) => self.album_store.rename(id, &dlg.name_buf).map(|_| id.clone()),
+                        None => self.album_store.create(&dlg.name_buf),
+                    };
+                    match result {
+                        Ok(id) => {
+                            if !dlg.add_keys.is_empty() {
+                                self.add_photos_to_album(&id, &dlg.add_keys);
+                            } else {
+                                self.status_message = "Album saved.".to_string();
+                            }
+                        }
+                        Err(e) => {
+                            self.album_dialog = Some(AlbumDialog { error: Some(e), focus_requested: true, ..dlg });
+                        }
+                    }
+                }
+            } else if cancel {
+                self.album_dialog = None;
+            }
+        }
+        if let Some(id) = self.pending_album_delete.clone() {
+            let name = self.album_store.name_of(&id).unwrap_or("this album").to_string();
+            let mut decision: Option<bool> = None;
+            egui::Window::new("Delete Album?")
+                .title_bar(false)
+                .frame(crate::theme::window_frame(&ctx.style()))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ctx, |ui| {
+                    if crate::theme::window_title_bar(ui, "Delete Album?") {
+                        decision = Some(false);
+                    }
+                    crate::theme::window_body(ui, |ui| {
+                        ui.set_min_width(340.0);
+                        ui.label(format!(
+                            "Delete the album \"{}\"? The photos stay on your drive and in their folders.",
+                            name
+                        ));
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            if ui.button("Delete Album").clicked() {
+                                decision = Some(true);
+                            }
+                            if ui.button("Cancel").clicked() {
+                                decision = Some(false);
+                            }
+                        });
+                    });
+                });
+            match decision {
+                Some(true) => {
+                    self.album_store.delete(&id);
+                    if self.selected_album_id.as_deref() == Some(id.as_str()) {
+                        self.selected_album_id = None;
+                        self.filter_cache_key = None;
+                    }
+                    self.pending_album_delete = None;
+                    self.status_message = format!("Deleted album \"{}\".", name);
+                }
+                Some(false) => self.pending_album_delete = None,
+                None => {}
+            }
+        }
+        if let Err(e) = self.album_store.save_if_dirty() {
+            self.status_message = e;
+        }
+
         // 9z. Check for Updates window
         if self.show_update_window {
             let mut open = true;
@@ -7521,6 +7800,7 @@ impl eframe::App for PicCraftApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        let _ = self.album_store.save_if_dirty();
         // Cooperatively cancel any active scan, cache initialization, hydration, or backfill
         // before saving config and shutting down worker pools so closing during preparation never
         // hangs or corrupts state.

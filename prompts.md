@@ -22,6 +22,16 @@ Prompt summary: Asked whether the build's compile errors (actually warnings) sho
 
 Technical context: app.rs folder-dialog title clones removed; unused items are mostly leftovers from the removed cache-layout migration worker in disk_cache.rs.
 
+## 2026-12-12T07:00:00-05:00 — Start beta 4: albums, stale status bar
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Begin 0.1.0-beta.4 with virtual albums, fix the stale status bar, and start the beta 4 release notes.
+
+Prompt summary: Chose virtual albums as the next big feature (Windows-only work waits until later). Reported that after deleting photos the status bar still showed the last selected photo and asked that it be cleared whenever nothing is selected. Asked to start the beta 4 release notes and changelog.
+
+Technical context: version bumped to 0.1.0-beta.4; releases/0.1.0-beta.4/RELEASE_NOTES.md draft; status bar only shows a photo while it is in the selection.
+
 ## 2026-12-12T04:00:00-05:00 — Trash noise, background Trash, search pop-up layout, beta 3 release documents
 
 Agent / device: Claude Code — m4-mini

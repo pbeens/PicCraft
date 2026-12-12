@@ -600,6 +600,9 @@ pub struct AppConfig {
     pub preview_max_edge: u32,
     #[serde(default = "default_sidebar_tags_height")]
     pub sidebar_tags_height: f32,
+    /// Height of the sidebar Albums list in pixels; 0 means fit the albums (up to five rows).
+    #[serde(default)]
+    pub sidebar_albums_height: f32,
     #[serde(default = "default_sidebar_watch_list_height")]
     pub sidebar_watch_list_height: f32,
     #[serde(default = "default_true")]
@@ -742,6 +745,7 @@ impl Default for AppConfig {
             show_sample_gallery: true,
             preview_max_edge: default_preview_max_edge(),
             sidebar_tags_height: default_sidebar_tags_height(),
+            sidebar_albums_height: 0.0,
             sidebar_watch_list_height: default_sidebar_watch_list_height(),
             sidebar_folders_expanded: true,
             sidebar_tags_expanded: true,
