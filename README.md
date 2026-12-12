@@ -2,6 +2,20 @@
 
 PicCraft is a cross-platform Rust photo organizer and viewer for Windows and macOS (Linux builds from source) inspired by Google Picasa and the broader ArtCraft family of open-source creative tools.
 
+## Download PicCraft (free)
+
+PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.2**.
+
+<!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
+- **Windows:** [Download the installer (PicCraft-0.1.0-beta.2-setup.exe, about 6 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.2/PicCraft-0.1.0-beta.2-setup.exe)
+- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.2-macos.dmg, about 14 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.2/PicCraft-0.1.0-beta.2-macos.dmg)
+
+**Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
+
+**Mac:** open the downloaded file and drag PicCraft into Applications. The first time you open it, macOS may say it cannot verify the app. Right-click PicCraft and choose **Open**, or go to System Settings > Privacy & Security and click **Open Anyway**.
+
+PicCraft never changes your original photos. Older versions and release notes are on the [Releases page](https://github.com/pbeens/PicCraft/releases).
+
 It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
 
 ![PicCraft library view with the Inspector and non-destructive photo tags](shots/0.1.0-beta.2_screenshot.png)
