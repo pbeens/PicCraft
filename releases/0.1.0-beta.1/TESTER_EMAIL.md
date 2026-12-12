@@ -24,10 +24,12 @@ Some of the features already available include:
 
 You can download the beta here:
 
-- Windows: https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/piccraft-0.1.0-beta.1-win64.exe
+- Windows: https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-setup.exe
 - Mac (Apple Silicon and Intel, macOS 11 or later): https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.1/PicCraft-0.1.0-beta.1-macos.dmg
 
 On a Mac, open the disk image and drag PicCraft into Applications. The beta isn't notarized by Apple yet, so the first time you open it, right-click PicCraft and choose Open (on recent macOS versions you may instead need to click Open Anyway in System Settings > Privacy & Security). The release page has step-by-step instructions.
+
+Because this is an early beta and the installer is not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **Windows protected your PC**. This is an expected publisher-verification warning for this unsigned beta, not a PicCraft error. Please make sure you downloaded the installer from the link above. In the warning dialog, select **More info**, confirm that the application is the PicCraft installer you downloaded, and then select **Run anyway**. Select **Don’t run** if the file came from another source or the filename does not match `PicCraft-0.1.0-beta.1-setup.exe`.
 
 This is an early beta, so please keep your original photos and normal backups. If you find a problem, it would be helpful if you could tell me what you did, what you expected, what happened instead, and include a screenshot if possible.
 

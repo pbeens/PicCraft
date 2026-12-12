@@ -31,3 +31,14 @@ Desktop.ini
 app/data_local/
 app/cache/
 app/.piccraft/
+
+# Release installers and binaries (uploaded manually to GitHub Releases).
+# Release notes, .iss installer definitions, and .sha256 checksums stay tracked.
+releases/**/*.exe
+releases/**/*.msi
+releases/**/*.dmg
+releases/**/*.pkg
+releases/**/*.zip
+releases/**/*.AppImage
+releases/**/*.deb
+releases/**/*.rpm

@@ -5711,6 +5711,14 @@ impl eframe::App for PicCraftApp {
                             ui.label(
                                 "These files failed to open or decode. Unchanged failures are skipped on later scans; changing the file or retrying clears the record.",
                             );
+                            let recovery_guidance = if cfg!(target_os = "windows") {
+                                "Try opening a file in Windows Photos or another image viewer, then save/export a new JPEG copy. Replace the original only if appropriate, or delete it only after confirming it is unusable. PicCraft will retry automatically when the file size or modification date changes."
+                            } else if cfg!(target_os = "macos") {
+                                "Try opening a file in Preview or another image viewer, then save/export a new JPEG copy. Replace the original only if appropriate, or delete it only after confirming it is unusable. PicCraft will retry automatically when the file size or modification date changes."
+                            } else {
+                                "Try opening a file in your system image viewer, then save/export a new JPEG copy. Replace the original only if appropriate, or delete it only after confirming it is unusable. PicCraft will retry automatically when the file size or modification date changes."
+                            };
+                            ui.label(egui::RichText::new(recovery_guidance).size(11.0).color(palette::TEXT_MUTED));
                             ui.add_space(6.0);
                             let records = records_opt.as_deref().unwrap_or(&[]);
                             if records.is_empty() {

@@ -29,6 +29,22 @@ PicCraft is an active-development beta, not a production-ready photo-management 
 - Photo editing, virtual albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned. Star ratings, Picked/Rejected flags, and captions are available.
 - PicCraft runs on Windows and macOS. Windows has had the most hands-on testing; the macOS build is new and has had far less. Linux builds from source but is not yet packaged or verified.
 
+### Windows SmartScreen warning
+
+Because early beta executables are not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **“Windows protected your PC”** when PicCraft is first launched. This warning means Windows cannot yet verify the publisher; it does not by itself indicate that PicCraft contains malware.
+
+Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is `piccraft.exe` from the expected PicCraft release, and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
+
+The project plans to revisit code signing as distribution matures. Until then, users should verify the release SHA-256 checksum shown in the release notes before running a downloaded executable.
+
+The warning may appear in two stages. The first dialog offers **More info**:
+
+<img src="shots/windows_protect.png" alt="Windows Defender SmartScreen warning for an unsigned PicCraft beta" width="360">
+
+After selecting **More info**, confirm that the displayed application matches the PicCraft release you downloaded. The second dialog then provides the **Run anyway** option:
+
+<img src="shots/windows_protect_2.png" alt="Windows Defender SmartScreen More info dialog for PicCraft" width="360">
+
 ## Project goals
 
 - Provide a fast, familiar desktop photo-library experience.

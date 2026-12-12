@@ -142,6 +142,16 @@ Prompt summary: Approved skipping junk folders by default, as proposed after a s
 
 Technical context: Added `.venv`, `venv`, and `site-packages` to the scanner's skipped folder names (`.git` and `node_modules` were already skipped); the file watcher now ignores events inside those folders. Folder Manager lists the full skipped set.
 
+## 2026-12-11T22:00:00-05:00 — Keep release installers out of Git
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Stop committing setup files and other installer binaries; they will be uploaded manually to GitHub Releases.
+
+Prompt summary: Asked to update `.gitignore` so setup files are not pushed to the repository.
+
+Technical context: `.gitignore` now ignores `releases/**/*.{exe,msi,dmg,pkg,zip,AppImage,deb,rpm}` while keeping notes, `.iss`, and `.sha256` tracked. The previously committed macOS DMG was untracked with `git rm --cached` (local file kept). `releases/README.md` documents the policy.
+
 ## 2026-12-11T21:40:00-05:00 — Fix crash after excluding a folder during a scan
 
 Agent / device: Claude Code — m4-mini
@@ -319,6 +329,62 @@ Goal: Make PicCraft fully usable on macOS, produce a shareable DMG for the exist
 Prompt summary: Asked to do everything needed to match the Windows release on the Mac, deliver a DMG for public sharing, and update the release notes, README, and other documents. The Windows build is intentionally left for the next release.
 
 Technical context: Added `scripts/package-macos.sh` (universal binary, `.icns`, `Info.plist`, ad-hoc signing, `hdiutil` DMG) and `platform::keys` for Cmd/Option shortcut hints.
+
+## 2026-12-11T15:50:00-05:00 — Explain the Windows SmartScreen warning in the tester email
+
+Agent / device: Codex — XPS-8950
+
+Goal: Prepare beta testers for the expected Windows Defender SmartScreen warning when launching the unsigned PicCraft installer.
+
+Prompt summary: Requested an email update explaining the Windows protection warning and how to proceed safely. Added source verification, the `More info` → `Run anyway` instructions, and a warning to choose `Don't run` for unexpected files.
+
+## 2026-12-11T15:40:00-05:00 — Add failed-file recovery guidance to the beta release
+
+Agent / device: Codex — XPS-8950
+
+Goal: Help users recover or verify failed/unreadable photos from the diagnostics window without modifying originals automatically.
+
+Prompt summary: Requested platform-specific guidance for Windows Photos, macOS Preview, and the Linux system image viewer, including saving a copy or deleting a confirmed unusable file. Added the guidance to the dialog and documented it in the current beta changelog and release notes.
+
+## 2026-12-11T15:30:00-05:00 — Diagnose persistent unreadable-file count
+
+Agent / device: Codex — XPS-8950
+
+Goal: Determine why PicCraft still displays 11 failed/unreadable files and inspect `D:\Pictures\2005\200508 Waterloo Summer Institute\115_1561.JPG`.
+
+Prompt summary: Verified that the JPEG exists and is recorded in PicCraft’s persistent unreadable-file registry with one attempt. The file has malformed JPEG structure (`Two Start of Frame Markers`); tolerant Windows decoding can open it, while PicCraft’s stricter decoder rejects it. The registry is skipping the unchanged file rather than retrying it, so the count correctly remains visible.
+
+## 2026-12-11T15:20:00-05:00 — Build the Windows setup installer
+
+Agent / device: Codex — XPS-8950
+
+Goal: Produce a real installer for the first public beta instead of distributing the raw application executable.
+
+Prompt summary: Approved proceeding with the existing Inno Setup definition. Compiled `PicCraft-0.1.0-beta.1-setup.exe`, recorded its SHA-256 checksum, and updated the release notes and tester email to use the installer download.
+
+## 2026-12-11T15:10:00-05:00 — Add the SmartScreen installation screenshots to the README
+
+Agent / device: Codex — XPS-8950
+
+Goal: Document the two-stage Windows Defender SmartScreen warning shown when launching an unsigned PicCraft beta executable.
+
+Prompt summary: Supplied the two installation-warning screenshots and requested that they be incorporated into the README. Added both repository-local images and referenced them in the SmartScreen guidance.
+
+## 2026-12-11T15:00:00-05:00 — Document the Windows SmartScreen beta warning
+
+Agent / device: Codex — XPS-8950
+
+Goal: Explain the expected Windows Defender SmartScreen warning for unsigned beta executables and provide safe verification guidance in the README.
+
+Prompt summary: Asked to address the “Windows protected your PC” screenshot in the README and include the screenshot. The guidance was added; the uploaded image still needs to be reattached as a repository-local file before it can be embedded.
+
+## 2026-12-11T14:50:00-05:00 — Track thumbnail Ctrl+A and Ctrl+D shortcuts
+
+Agent / device: Codex — XPS-8950
+
+Goal: Ensure the next release supports reliable select-all and deselect keyboard shortcuts for thumbnail selection.
+
+Prompt summary: Requested verification and regression coverage for `Ctrl+A` and `Ctrl+D` when selecting thumbnails, including filtered views.
 
 ## 2026-12-11T14:45:00-05:00 — Make the changelog comply with the documented standard
 
