@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-12T13:05:04-05:00 — Correct the macOS first-launch instructions
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Give Mac users instructions that work on current macOS.
+
+Prompt summary: Reported that right-click → Open only offers Move to Trash or Done, asked about a Terminal command, then asked for the release notes and README to be fixed.
+
+Technical context: macOS 15 and later need Open Anyway in Privacy & Security; xattr quarantine removal is the Terminal alternative. Beta 4 release notes and README updated; no rebuild needed.
+
 ## 2026-12-12T11:49:45-05:00 — Build the beta 4 macOS DMG
 
 Environment: m4-mini | Agent: Claude Code

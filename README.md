@@ -26,7 +26,17 @@ PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.4**.
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
-**Mac:** open the downloaded file and drag PicCraft into Applications. The first time you open it, macOS may say it cannot verify the app. Right-click PicCraft and choose **Open**, or go to System Settings > Privacy & Security and click **Open Anyway**.
+**Mac:** open the downloaded file and drag PicCraft into Applications. The beta is not yet notarized by Apple, so macOS blocks it the first time:
+
+1. Open PicCraft. When macOS says **"PicCraft.app" Not Opened**, click **Done** (not **Move to Trash**).
+2. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the PicCraft message.
+3. Confirm with **Open Anyway**, then enter your password or use Touch ID.
+
+On macOS 14 or earlier, you can instead right-click PicCraft and choose **Open**. If you're comfortable with Terminal, this command does the same job; then open PicCraft as usual:
+
+```
+xattr -dr com.apple.quarantine /Applications/PicCraft.app
+```
 
 PicCraft doesn't change your original photos ([how](#your-photos-are-not-changed)). Older versions and release notes are on the [Releases page](https://github.com/pbeens/PicCraft/releases).
 
@@ -212,7 +222,7 @@ The following is the current feature inventory. Items described as planned or in
 PicCraft preview builds are published as installers rather than portable packages. Release-specific download links, improvements, tester scenarios, known limitations, and email drafts are maintained in [`releases/`](releases/).
 
 - **Windows:** per-user setup under `%LocalAppData%\Programs\PicCraft`, with the option to choose another location.
-- **macOS (11 or later, Apple Silicon and Intel):** a universal `PicCraft-<version>-macos.dmg` disk image; drag PicCraft to Applications. Builds are not yet Apple-notarized, so the first launch needs right-click → **Open** (or **Open Anyway** in System Settings → Privacy & Security). See the release notes for details.
+- **macOS (11 or later, Apple Silicon and Intel):** a universal `PicCraft-<version>-macos.dmg` disk image; drag PicCraft to Applications. Builds are not yet Apple-notarized, so macOS blocks the first launch; allow it with **Open Anyway** in System Settings → Privacy & Security ([steps above](#download-piccraft-free)).
 
 The first development phase is being carried out with Craft Anything and its selected Antigravity agent. Development may continue with other agents or environments, including Codex, Claude Code, or Antigravity.
 

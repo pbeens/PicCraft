@@ -23,7 +23,7 @@
 - **Assets to upload:** `PicCraft-0.1.0-beta.4-setup.exe` (Windows) and `PicCraft-0.1.0-beta.4-macos.dmg` (macOS)
 - **Windows download URL after upload:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.4/PicCraft-0.1.0-beta.4-setup.exe
 - **macOS download URL after upload:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.4/PicCraft-0.1.0-beta.4-macos.dmg
-- **macOS signing:** ad-hoc, not notarized. First launch needs right-click → **Open** (see the 0.1.0-beta.2 notes for the full steps).
+- **macOS signing:** ad-hoc, not notarized. The first launch is blocked; see **Installing on macOS** below for how to allow it.
 - **README:** the version number and both download links point to 0.1.0-beta.4, so they only work once the release is published. Publish soon after pushing.
 
 The Windows setup installs per user to `%LocalAppData%\Programs\PicCraft` without administrator rights, and upgrades an existing 0.1.0-beta.3 installation in place. Because the installer is not code-signed, Windows SmartScreen may show **Windows protected your PC**; choose **More info → Run anyway** only for the file downloaded from the release page. PicCraft does not modify your original photos; its cache, indexes, and managed metadata live in per-user application-data locations.
@@ -88,8 +88,16 @@ The built-in Sample Gallery grows from 8 to 37 pictures, all drawn by PicCraft i
 ### Installing on macOS
 
 1. Open `PicCraft-0.1.0-beta.4-macos.dmg` and drag **PicCraft** onto the **Applications** shortcut.
-2. This beta is **not yet notarized by Apple**, so macOS will block the first launch. Right-click (or Control-click) PicCraft in Applications and choose **Open**, then click **Open** again. On macOS 15 (Sequoia) or later, if no Open option appears, try to open PicCraft once, then go to **System Settings → Privacy & Security** and click **Open Anyway** next to the PicCraft message.
-3. If macOS says the app is "damaged", run `xattr -dr com.apple.quarantine /Applications/PicCraft.app` in Terminal and open it again.
+2. This beta is **not yet notarized by Apple**, so macOS blocks it the first time. Open PicCraft; when macOS says **"PicCraft.app" Not Opened**, click **Done** (not **Move to Trash**).
+3. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the PicCraft message. Confirm with **Open Anyway**, then enter your password or use Touch ID. On macOS 14 (Sonoma) or earlier, you can instead right-click (or Control-click) PicCraft in Applications, choose **Open**, then click **Open** again.
+
+**Or, if you're comfortable with Terminal**, paste this, press Return, then open PicCraft as usual. It also fixes a message saying the app is "damaged".
+
+```
+xattr -dr com.apple.quarantine /Applications/PicCraft.app
+```
+
+Only do either of these for a copy downloaded from this page. You may need to do it again after installing a new version.
 
 ### Known limitations
 
