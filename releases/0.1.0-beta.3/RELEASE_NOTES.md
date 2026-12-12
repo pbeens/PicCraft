@@ -1,10 +1,15 @@
 # PicCraft 0.1.0-beta.3
 
-**Release date:** 2026-12-11  
+**Release date:** 2026-12-12  
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel)  
 **Status:** Beta
 
-> **Build status:** the macOS DMG is built (`PicCraft-0.1.0-beta.3-macos.dmg`, 17.1 MB, SHA-256 `9a6206167cec5e63c8a32b7e8bc8d1ccb4c1d3d6d98b7833156d1e7dccd40f50`). The Windows setup (`PicCraft-0.1.0-beta.3-setup.exe`) still has to be built on the PC from `PicCraft-0.1.0-beta.3.iss` with Inno Setup 6 after `cargo build --release`. Installers are not committed to Git; upload them to the GitHub Release by hand.
+> **Build status:** both installers are built.
+>
+> - **macOS:** `PicCraft-0.1.0-beta.3-macos.dmg`, 17.1 MB, SHA-256 `9a6206167cec5e63c8a32b7e8bc8d1ccb4c1d3d6d98b7833156d1e7dccd40f50`.
+> - **Windows:** `PicCraft-0.1.0-beta.3-setup.exe`, 7.2 MB (7,550,645 bytes), SHA-256 `cea6c80c31b7bdf71571b85aa123f53dd6ddef81c8c8bea5b24c4e2b4774f71d`. Built on 2026-12-12 from `PicCraft-0.1.0-beta.3.iss` with Inno Setup 6 after `cargo build --release` (141 tests passing).
+>
+> Installers are not committed to Git; upload them to the GitHub Release by hand.
 
 ## GitHub Release form values
 

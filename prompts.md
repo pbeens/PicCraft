@@ -2,6 +2,26 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-12T00:50:00-05:00 — Build the beta 3 Windows installer
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Build the Windows setup file for 0.1.0-beta.3 and update the release notes.
+
+Prompt summary: Asked for the beta 3 setup installer to be built and the release notes documentation to be updated.
+
+Technical context: cargo test (141 passing) and cargo build --release, then Inno Setup 6 compiled releases/0.1.0-beta.3/PicCraft-0.1.0-beta.3.iss; size and SHA-256 added to RELEASE_NOTES.md and a .sha256 file.
+
+## 2026-12-12T00:40:00-05:00 — Compiler warnings cleanup and tracking
+
+Agent / device: Claude Code — XPS-8950
+
+Goal: Clean up the release build's compiler warnings.
+
+Prompt summary: Asked whether the build's compile errors (actually warnings) should go in the task list, then approved fixing the two redundant `.clone()` warnings and adding a task to review the unused-code warnings.
+
+Technical context: app.rs folder-dialog title clones removed; unused items are mostly leftovers from the removed cache-layout migration worker in disk_cache.rs.
+
 ## 2026-12-12T04:00:00-05:00 — Trash noise, background Trash, search pop-up layout, beta 3 release documents
 
 Agent / device: Claude Code — m4-mini

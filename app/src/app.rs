@@ -5955,14 +5955,14 @@ impl eframe::App for PicCraftApp {
             let mut open = true;
             let mut submit = false;
             let mut cancel = false;
-            egui::Window::new(title.clone())
+            egui::Window::new(title)
                 .title_bar(false)
                 .frame(crate::theme::window_frame(&ctx.style()))
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
- if crate::theme::window_title_bar(ui, &title.clone()) { open = false; }
+ if crate::theme::window_title_bar(ui, title) { open = false; }
  crate::theme::window_body(ui, |ui| {
                     ui.set_min_width(420.0);
                     ui.label(
