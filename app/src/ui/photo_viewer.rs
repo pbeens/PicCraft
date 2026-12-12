@@ -173,6 +173,25 @@ pub enum ViewerAction {
 /// Height of the rating / flag bar along the bottom of the Photo Viewer.
 const MARK_BAR_H: f32 = 34.0;
 
+/// Draws the photo's caption as a translucent strip along the bottom of the image canvas.
+fn paint_caption_overlay(ui: &Ui, canvas_rect: Rect, caption: &str) {
+    let max_w = (canvas_rect.width() - 40.0).max(80.0);
+    let galley = ui.painter().layout(
+        caption.to_string(),
+        egui::FontId::proportional(14.0),
+        Color32::WHITE,
+        max_w,
+    );
+    let size = galley.size() + Vec2::new(20.0, 10.0);
+    let rect = Rect::from_center_size(
+        Pos2::new(canvas_rect.center().x, canvas_rect.bottom() - size.y * 0.5 - 10.0),
+        size,
+    );
+    let painter = ui.painter();
+    painter.rect_filled(rect, 6.0, Color32::from_black_alpha(165));
+    painter.galley(rect.min + Vec2::new(10.0, 5.0), galley, Color32::WHITE);
+}
+
 /// Paints a filled 5-point star (triangle fan from its center, which is valid for stars).
 pub fn paint_star(painter: &egui::Painter, center: Pos2, outer: f32, color: Color32) {
     let inner = outer * 0.42;
@@ -306,6 +325,7 @@ pub fn show_photo_viewer(
     right_panel_open: bool,
     cache: &mut ImageCache,
     marks: (u8, PhotoFlag),
+    caption: &str,
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -1074,6 +1094,10 @@ pub fn show_photo_viewer(
                     }
                 });
         });
+    }
+
+    if !caption.trim().is_empty() {
+        paint_caption_overlay(ui, canvas_rect, caption.trim());
     }
 
     if let Some(mark_action) = show_mark_bar(ui, mark_bar_rect, marks.0, marks.1, &mut viewer.auto_advance) {

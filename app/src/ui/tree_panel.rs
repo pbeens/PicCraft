@@ -50,6 +50,21 @@ pub enum TreeAction {
     SidebarLayoutChanged,
 }
 
+static SCROLL_TO_SELECTED_FOLDER: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Asks the folder list to scroll the selected folder into view the next time its row is drawn
+/// (used when the app selects a folder on the user's behalf, for example from Failed Files).
+pub fn request_scroll_to_selected_folder() {
+    SCROLL_TO_SELECTED_FOLDER.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn scroll_if_requested(is_selected: bool, resp: &egui::Response) {
+    if is_selected && SCROLL_TO_SELECTED_FOLDER.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        resp.scroll_to_me(Some(egui::Align::Center));
+    }
+}
+
 pub struct TreePanelState<'a> {
     pub tree_mode: TreeViewMode,
     pub roots: &'a [FolderNode],
@@ -510,6 +525,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 search_active,
                                 state.is_dragging_photos && !entry.is_sample,
                             );
+                            scroll_if_requested(is_selected, &resp);
                             if state.is_dragging_photos
                                 && !entry.is_sample
                                 && resp.rect.contains(
@@ -1282,6 +1298,7 @@ fn render_folder_node(
         drop_enabled,
     );
 
+    scroll_if_requested(is_selected, &resp);
     if drop_enabled
         && resp.rect.contains(
             ui.input(|i| i.pointer.hover_pos())
@@ -1476,6 +1493,21 @@ fn attach_folder_context_menu(
     });
 }
 
+/// Horizontal indent for a folder row at `depth`. Uses the normal per-level indent until the
+/// nesting would squeeze the folder name out of the row, then shrinks each level's step so the
+/// name stays visible however deep the folder is (there is no horizontal scrolling).
+fn tree_indent_px(depth: usize, row_width: f32) -> f32 {
+    // Room reserved for the disclosure arrow, folder icon, count, and a readable part of the name.
+    const RESERVED: f32 = 8.0 + 15.0 + 18.0 + 40.0 + 90.0;
+    let max_indent = (row_width - RESERVED).max(24.0);
+    let natural = depth as f32 * metrics::ALIST_INDENT;
+    if natural <= max_indent || depth == 0 {
+        return natural;
+    }
+    let step = (max_indent / depth as f32).clamp(2.5, metrics::ALIST_INDENT);
+    (depth as f32 * step).min(max_indent)
+}
+
 /// Draws a single folder row following `constants.ui`:
 /// - Row height = 22px (`alist_height`)
 /// - Indent = 17px per level (`alist_indent`)
@@ -1530,7 +1562,7 @@ fn draw_tree_row(
         painter.rect_filled(rect, Rounding::ZERO, palette::ALIST_HOVER_SOFT);
     }
 
-    let indent_x = rect.left() + 8.0 + (depth as f32 * metrics::ALIST_INDENT);
+    let indent_x = rect.left() + 8.0 + tree_indent_px(depth, width);
     let cy = rect.center().y;
     let text_color = if selected {
         Color32::WHITE
@@ -1707,5 +1739,25 @@ mod tests {
         assert_eq!(format_folder_count_label(3, 12, true), "(3/12)");
         assert_eq!(format_folder_count_label(0, 12, true), "(0/12)");
         assert_eq!(format_folder_count_label(12, 12, true), "(12)");
+    }
+}
+
+#[cfg(test)]
+mod indent_tests {
+    use super::tree_indent_px;
+    use crate::theme::metrics;
+
+    #[test]
+    fn deep_folders_keep_their_names_inside_the_row() {
+        let w = 240.0;
+        assert_eq!(tree_indent_px(0, w), 0.0);
+        assert_eq!(tree_indent_px(2, w), 2.0 * metrics::ALIST_INDENT);
+        let mut prev = 0.0;
+        for d in 1..40 {
+            let x = tree_indent_px(d, w);
+            assert!(x <= w - 100.0, "depth {d} indent {x} leaves no room for the name");
+            assert!(x >= prev, "indent should never shrink as depth grows");
+            prev = x;
+        }
     }
 }

@@ -250,6 +250,7 @@ pub struct PicCraftApp {
     sort_reverse: bool,
     thumb_slider: f32,
     show_captions: bool,
+    caption_edit: crate::ui::right_panel::CaptionEditState,
     sidebar_renaming_tag: Option<String>,
     sidebar_rename_buf: String,
     pending_remove_watch_folder: Option<String>,
@@ -569,6 +570,7 @@ impl PicCraftApp {
             sort_reverse,
             thumb_slider,
             show_captions: true,
+            caption_edit: Default::default(),
             sidebar_renaming_tag: None,
             sidebar_rename_buf: String::new(),
             pending_remove_watch_folder: None,
@@ -1031,6 +1033,7 @@ impl PicCraftApp {
             }
         }
         self.photos = updated_photos;
+        self.drop_stale_filtered_indices();
         // Once photos arrive in a destination folder, it is no longer empty/new.
         for mv in moves {
             if let Some(parent) = mv.new_path.parent() {
@@ -1374,6 +1377,14 @@ impl PicCraftApp {
             self.diagnostics
                 .mark_manual_resume_clicked(p.remaining_total);
         }
+    }
+
+    /// Removes cached filtered indices that no longer exist in `self.photos`. The photo list can
+    /// shrink between the frame that built the filter cache and the frame that draws it.
+    fn drop_stale_filtered_indices(&mut self) {
+        let len = self.photos.len();
+        self.cached_filtered_indices.retain(|&i| i < len);
+        self.filter_cache_key = None;
     }
 
     fn refresh_photo_canon_cache(&mut self) {
@@ -2085,6 +2096,23 @@ impl PicCraftApp {
         );
     }
 
+    /// Disk paths a context-menu action should apply to: the whole selection when `photo_key` is
+    /// part of a multi-photo selection, otherwise just that photo.
+    fn selection_disk_paths(&self, photo_key: &str) -> Vec<PathBuf> {
+        if self.selected_photo_keys.len() > 1 && self.selected_photo_keys.contains(photo_key) {
+            self.photos
+                .iter()
+                .filter(|p| self.selected_photo_keys.contains(&p.key))
+                .filter_map(|p| match &p.source {
+                    PhotoSource::Disk(path) => Some(path.clone()),
+                    PhotoSource::Sample { .. } => None,
+                })
+                .collect()
+        } else {
+            self.photo_disk_path(photo_key).into_iter().collect()
+        }
+    }
+
     fn photo_disk_path(&self, photo_key: &str) -> Option<PathBuf> {
         self.photos.iter().find_map(|p| {
             if p.key == photo_key {
@@ -2113,7 +2141,11 @@ impl PicCraftApp {
         self.search_query.clear();
         self.selected_tag_key = None;
         self.view_mode = ViewMode::Library;
+        // Make the folder visible and highlighted in the sidebar tree, even if its parents
+        // are collapsed.
+        expand_ancestors_of_folder(&self.tree_roots, &folder_key, &mut self.expanded_keys);
         self.update_selected_folder(Some(folder_key));
+        crate::ui::tree_panel::request_scroll_to_selected_folder();
         self.set_single_photo_selection(Some(photo_key));
         self.ensure_filtered_cache();
         true
@@ -2306,6 +2338,36 @@ impl PicCraftApp {
 
     /// Applies a rating and/or flag to the photo open in the Photo Viewer, then moves to the
     /// next photo when Auto-advance is on.
+    /// Applies a rating and/or flag to every photo in `keys` (Library selection or menu).
+    fn mark_photos(&mut self, keys: &[String], rating: Option<u8>, flag: Option<PhotoFlag>) {
+        let mut changed = 0usize;
+        for key in keys {
+            let Some(photo) = self.photos.iter().find(|p| &p.key == key).cloned() else {
+                continue;
+            };
+            if self.tag_store.set_rating_and_flag(&photo, rating, flag) {
+                changed += 1;
+            }
+        }
+        let what = match (rating, flag) {
+            (Some(0), _) => "rating cleared".to_string(),
+            (Some(r), _) => format!("rated {} star{}", r, if r == 1 { "" } else { "s" }),
+            (None, Some(PhotoFlag::Picked)) => "picked".to_string(),
+            (None, Some(PhotoFlag::Rejected)) => "rejected".to_string(),
+            (None, Some(PhotoFlag::None)) => "unflagged".to_string(),
+            (None, None) => return,
+        };
+        self.status_message = format!(
+            "{} photo{} {}",
+            keys.len(),
+            if keys.len() == 1 { "" } else { "s" },
+            what
+        );
+        if changed > 0 {
+            self.ensure_filtered_cache();
+        }
+    }
+
     fn mark_current_photo(&mut self, rating: Option<u8>, flag: Option<PhotoFlag>) {
         let Some(cur_idx) = self
             .selected_photo_key
@@ -2446,6 +2508,9 @@ impl PicCraftApp {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.set_single_photo_selection(None);
                 mutated = true;
+            } else if ctx.input(|i| i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::D)) {
+                self.set_single_photo_selection(None);
+                mutated = true;
             } else if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) {
                 self.selected_photo_keys.clear();
                 for &idx in &self.cached_filtered_indices {
@@ -2457,6 +2522,16 @@ impl PicCraftApp {
                     }
                 }
                 mutated = true;
+            } else if let Some((rating, flag)) = library_mark_shortcut(ctx) {
+                let keys: Vec<String> = if self.selected_photo_keys.is_empty() {
+                    self.selected_photo_key.iter().cloned().collect()
+                } else {
+                    self.selected_photo_keys.iter().cloned().collect()
+                };
+                if !keys.is_empty() {
+                    self.mark_photos(&keys, rating, flag);
+                    mutated = true;
+                }
             } else if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
                 if let Some(sel) = &self.selected_photo_key {
                     if self
@@ -2718,6 +2793,10 @@ impl eframe::App for PicCraftApp {
 
             if let Some(new_photos) = finished_photos {
                 self.photos = new_photos;
+                // A finished scan can return far fewer photos than were listed while scanning (for
+                // example after excluding a big folder). Indices cached for the old list would
+                // point past the end of the new one until the filter cache is rebuilt.
+                self.drop_stale_filtered_indices();
                 self.refresh_photo_canon_cache();
                 self.photos_generation = self.photos_generation.wrapping_add(1);
                 self.selected_warm_cursor = 0;
@@ -3943,6 +4022,32 @@ impl eframe::App for PicCraftApp {
                             egui::Slider::new(&mut self.thumb_slider, 0.0..=1.0)
                                 .show_value(false),
                         );
+                        // egui sliders only sense drags, so `Response::double_clicked` never fires;
+                        // read the raw pointer double-click while hovering the slider instead.
+                        if slider_resp.hovered()
+                            && ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary))
+                        {
+                            // Pick the largest thumbnail size that shows every photo without scrolling.
+                            let vp = crate::ui::library_view::last_grid_viewport();
+                            if vp.x > 0.0 && vp.y > 0.0 {
+                                let min_px = metrics::thumb_size_from_slider(0.0);
+                                let max_px = metrics::thumb_size_from_slider(1.0);
+                                let px = crate::ui::library_view::thumb_size_to_fit_all(
+                                    self.cached_filtered_indices.len(),
+                                    vp.x,
+                                    vp.y,
+                                    self.show_captions,
+                                    min_px,
+                                    max_px,
+                                );
+                                self.thumb_slider = ((px / min_px).log2() / 2.0).clamp(0.0, 1.0);
+                                self.schedule_state_save();
+                                self.status_message = format!(
+                                    "Thumbnails sized to fit all {} photos.",
+                                    self.cached_filtered_indices.len()
+                                );
+                            }
+                        }
                         if slider_resp.changed() || slider_resp.dragged() {
                             self.image_cache.notify_user_interaction(Instant::now());
                         }
@@ -4227,6 +4332,7 @@ impl eframe::App for PicCraftApp {
         //     Works consistently across BOTH Library View and Photo Viewer, docked cleanly to the
         //     right edge when collapsed and remembering open/minimized/resized state across restarts.
         let mut right_panel_tag_action: Option<(TagEditAction, Vec<String>)> = None;
+        let caption_commit: Option<(String, String)>;
         let right_panel_layout_changed;
         {
             let t_rp_sel = Instant::now();
@@ -4323,6 +4429,7 @@ impl eframe::App for PicCraftApp {
                     date_taken,
                     camera,
                     display_tier_label,
+                    caption: self.tag_store.caption_for_photo(p),
                 }
             });
 
@@ -4347,6 +4454,7 @@ impl eframe::App for PicCraftApp {
                 autocomplete_suggestions: &autocomplete_suggestions,
                 recommendations: &recommendations,
                 tag_editor_ui: &mut self.tag_editor_ui,
+                caption_edit: &mut self.caption_edit,
             };
             let rendered_inspector_photo = single_photo_owned.as_ref().map(|p| p.key.clone());
             let prev_panel_open = *rp_state.panel_open;
@@ -4359,6 +4467,7 @@ impl eframe::App for PicCraftApp {
                 right_panel_tag_action = Some((act, target_keys));
             }
             right_panel_layout_changed = outcome.layout_changed;
+            caption_commit = outcome.caption_commit;
             frame_sample.right_panel_render_ms += t_rp_ui.elapsed().as_secs_f64() * 1000.0;
         }
         if right_panel_layout_changed {
@@ -4372,6 +4481,17 @@ impl eframe::App for PicCraftApp {
             self.image_cache.notify_user_interaction(now);
             self.schedule_state_save();
             ui_state_mutated = Some("right_panel_layout_changed");
+        }
+        if let Some((key, text)) = caption_commit {
+            if let Some(photo) = self.photos.iter().find(|p| p.key == key).cloned() {
+                if self.tag_store.set_caption(&photo, &text) {
+                    self.status_message = if text.trim().is_empty() {
+                        format!("Caption cleared: {}", photo.filename)
+                    } else {
+                        format!("Caption saved: {}", photo.filename)
+                    };
+                }
+            }
         }
         if let Some((act, target_keys)) = right_panel_tag_action {
             self.apply_tag_edit_action(act, &target_keys);
@@ -4547,6 +4667,10 @@ impl eframe::App for PicCraftApp {
                             .as_deref()
                             .and_then(|k| visible_photos.iter().position(|p| p.key == k))
                             .unwrap_or(0);
+                        let viewer_caption = visible_photos
+                            .get(cur_idx)
+                            .map(|p| self.tag_store.caption_for_photo(p))
+                            .unwrap_or_default();
                         viewer_action = show_photo_viewer(
                             ui,
                             &visible_photos,
@@ -4558,6 +4682,7 @@ impl eframe::App for PicCraftApp {
                                 .get(cur_idx)
                                 .map(|p| self.tag_store.rating_and_flag(p))
                                 .unwrap_or((0, PhotoFlag::None)),
+                            &viewer_caption,
                         );
                         frame_sample.filmstrip_render_ms +=
                             t_center.elapsed().as_secs_f64() * 1000.0;
@@ -4603,10 +4728,9 @@ impl eframe::App for PicCraftApp {
                     self.save_config_if_normal();
                 }
                 LibraryAction::ShowPhotoInFileManager(key) => {
-                    if let Some(path) = self.photo_disk_path(&key) {
-                        if let Err(err) = platform::reveal_file_in_file_manager(&path) {
-                            self.status_message = err;
-                        }
+                    let paths = self.selection_disk_paths(&key);
+                    if let Err(err) = platform::reveal_files_in_file_manager(&paths) {
+                        self.status_message = err;
                     }
                 }
                 LibraryAction::OpenPhotoWithDefaultApp(key) => {
@@ -4624,10 +4748,23 @@ impl eframe::App for PicCraftApp {
                     }
                 }
                 LibraryAction::CopyPhotoPath(key) => {
-                    if let Some(path) = self.photo_disk_path(&key) {
-                        let s = path.display().to_string();
-                        ctx.copy_text(s.clone());
-                        self.status_message = format!("Copied path: {}", s);
+                    let paths = self.selection_disk_paths(&key);
+                    match paths.as_slice() {
+                        [] => {}
+                        [path] => {
+                            let s = path.display().to_string();
+                            ctx.copy_text(s.clone());
+                            self.status_message = format!("Copied path: {}", s);
+                        }
+                        many => {
+                            let text = many
+                                .iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join("\n");
+                            ctx.copy_text(text);
+                            self.status_message = format!("Copied {} file paths", many.len());
+                        }
                     }
                 }
                 LibraryAction::OpenPhotoTagsPanel(key) => {
@@ -4640,6 +4777,9 @@ impl eframe::App for PicCraftApp {
                 }
                 LibraryAction::RefreshPhotoThumbnails(keys) => {
                     self.refresh_photo_thumbnails(&keys);
+                }
+                LibraryAction::MarkPhotos { keys, rating, flag } => {
+                    self.mark_photos(&keys, rating, flag);
                 }
             }
         }
@@ -6082,6 +6222,37 @@ impl eframe::App for PicCraftApp {
         }
         self.image_cache.shutdown_now();
     }
+}
+
+/// Rating (`0`-`5`) and flag (`P`, `X`, `U`) shortcuts for the Library grid, as
+/// `(rating, flag)`. Ignored while Ctrl/Cmd or Alt is held.
+fn library_mark_shortcut(ctx: &egui::Context) -> Option<(Option<u8>, Option<PhotoFlag>)> {
+    ctx.input(|i| {
+        if i.modifiers.command || i.modifiers.alt {
+            return None;
+        }
+        for (k, r) in [
+            (egui::Key::Num0, 0u8),
+            (egui::Key::Num1, 1),
+            (egui::Key::Num2, 2),
+            (egui::Key::Num3, 3),
+            (egui::Key::Num4, 4),
+            (egui::Key::Num5, 5),
+        ] {
+            if i.key_pressed(k) {
+                return Some((Some(r), None));
+            }
+        }
+        if i.key_pressed(egui::Key::P) {
+            Some((None, Some(PhotoFlag::Picked)))
+        } else if i.key_pressed(egui::Key::X) {
+            Some((None, Some(PhotoFlag::Rejected)))
+        } else if i.key_pressed(egui::Key::U) {
+            Some((None, Some(PhotoFlag::None)))
+        } else {
+            None
+        }
+    })
 }
 
 fn collect_tree_canon_keys(nodes: &[FolderNode], out: &mut HashSet<String>) {

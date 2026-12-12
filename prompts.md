@@ -2,6 +2,86 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-11T21:40:00-05:00 — Fix crash after excluding a folder during a scan
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Fix the "index out of bounds" panic in the grid after a scan finished with fewer photos.
+
+Prompt summary: Reported that PicCraft crashed after excluding the home Library folder during a scan, and pasted the panic: index 100728 out of bounds for a list of 67604.
+
+Technical context: Finished scans replace `photos` with a smaller list, but `cached_filtered_indices` from the previous list was still used for drawing in the same frame. `drop_stale_filtered_indices` now trims indices and clears the filter cache key whenever `photos` is replaced (scan finish and photo moves).
+
+## 2026-12-11T21:00:00-05:00 — File manager reveal for multiple selected photos
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Make the right-click file-manager action work on all selected photos.
+
+Prompt summary: Asked whether right-clicking with several images selected and choosing the file-manager option should show all of them rather than only the first.
+
+Technical context: `platform::reveal_files_in_file_manager` (single `open -R` with all files on macOS; one window per folder elsewhere) and `selection_disk_paths` in the app; Copy File Path joins all paths.
+
+## 2026-12-11T20:30:00-05:00 — Fix watched external drive disappearing from folder list
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Keep every watched folder visible as its own top-level entry.
+
+Prompt summary: After adding the home folder as a second watched folder, the external drive vanished from the sidebar folder list although it was still in the watch list.
+
+Technical context: In Tree view all POSIX watched paths shared the trie root "/", so adding /Users/<me> next to /Volumes/<drive> produced a collapsed "/" node holding both. `build_folder_tree_with_extra_folders` now promotes the children of an unwatched, photo-less "/" root to top-level roots.
+
+## 2026-12-11T20:00:00-05:00 — Keep deeply nested folder names visible
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Stop deep folder nesting from pushing names off the sidebar edge.
+
+Prompt summary: Noted that with many levels of subfolders the parent folders or names go out of view, and the folder list cannot scroll sideways. Asked for names to shift so they are all visible, if possible.
+
+Technical context: `tree_indent_px` shrinks the per-level indent once nesting would leave under about 90 px for the name, so indentation is bounded by the row width.
+
+## 2026-12-11T19:30:00-05:00 — Deselect-all shortcut and fit-all thumbnail slider
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Add Ctrl/Cmd+D to deselect in the grid, and a double-click on the thumbnail slider that fits all photos on screen.
+
+Prompt summary: Reported that Cmd+A works but Cmd+D should deselect everything in the thumbnail view. Confirmed grid rating and flagging works. Asked for double-clicking the thumbnail size slider to enlarge thumbnails until they fill the screen (sensible for roughly 10-40 photos), and to list it in the unreleased features.
+
+Technical context: `thumb_size_to_fit_all` binary-searches the 72-288 px range using the grid's own layout math against the last drawn grid viewport; with too many photos it falls back to the smallest size.
+
+## 2026-12-11T19:00:00-05:00 — Grid rating/flagging and failed-file folder highlight
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Rate and flag photos from the thumbnail grid, and highlight the folder when a failed file is opened.
+
+Prompt summary: Reported that clicking a failed file's path shows it in the grid but does not highlight its folder in the folder view, and asked for that if possible. Asked to be able to rate or flag one or several selected thumbnails in the grid. Confirmed captions work well.
+
+Technical context: Library-mode shortcuts and a right-click Rate / Flag submenu call `mark_photos`; `select_diagnostic_file` expands tree ancestors and requests a one-shot scroll to the selected folder row.
+
+## 2026-12-11T18:20:00-05:00 — Draft release notes for the next version
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Start release notes for the next version without finalizing the changelog.
+
+Prompt summary: Asked to begin assembling release notes for the next version, and to leave the changelog's `[Unreleased]` section open until told to finalize it.
+
+Technical context: Draft at `releases/0.1.0-beta.2/RELEASE_NOTES.md` with placeholder version, date, URLs, and checksums. `CHANGELOG.md` and the Cargo version are unchanged.
+
+## 2026-12-11T18:05:00-05:00 — Add photo captions
+
+Agent / device: Claude Code — m4-mini
+
+Goal: Implement per-photo captions as the next step after ratings and flags.
+
+Prompt summary: Confirmed that captions should not replace filenames under grid thumbnails and approved the rest of the plan: a caption editor in the Inspector and caption display in the viewer, then pause for testing.
+
+Technical context: Uses the existing `caption` sidecar field, so no persistence-format change. `TagStore::caption_for_photo` / `set_caption`, a caption box in Photo Info, and an overlay in the Photo Viewer.
+
 ## 2026-12-11T15:20:00-05:00 — Assess macOS compatibility without breaking Windows
 
 Agent / device: Claude Code — m4-mini

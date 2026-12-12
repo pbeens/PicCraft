@@ -18,6 +18,15 @@ pub struct SinglePhotoInfo<'a> {
     /// Camera make and model from EXIF, when the file has them.
     pub camera: Option<String>,
     pub display_tier_label: Option<String>,
+    /// Stored caption for the photo (empty when none).
+    pub caption: String,
+}
+
+/// Text buffer for the caption editor; `key` is the photo the buffer belongs to.
+#[derive(Debug, Default)]
+pub struct CaptionEditState {
+    pub key: String,
+    pub text: String,
 }
 
 pub struct RightPanelState<'a> {
@@ -37,11 +46,14 @@ pub struct RightPanelState<'a> {
     pub autocomplete_suggestions: &'a [AutocompleteSuggestion],
     pub recommendations: &'a [TagRecommendation],
     pub tag_editor_ui: &'a mut TagEditorUiState,
+    pub caption_edit: &'a mut CaptionEditState,
 }
 
 #[derive(Debug, Default)]
 pub struct RightPanelOutcome {
     pub tag_action: Option<TagEditAction>,
+    /// `(photo key, new caption)` when the user finished editing a caption.
+    pub caption_commit: Option<(String, String)>,
     pub layout_changed: bool,
 }
 
@@ -283,6 +295,8 @@ pub fn show_right_panel(
                                     state.selected_count,
                                     state.selected_total_bytes,
                                     state.single_info.as_ref(),
+                                    state.caption_edit,
+                                    &mut outcome.caption_commit,
                                 );
                             });
                     });
@@ -417,8 +431,37 @@ fn render_photo_info_body(
     selected_count: usize,
     selected_total_bytes: u64,
     single_info: Option<&SinglePhotoInfo<'_>>,
+    caption_edit: &mut CaptionEditState,
+    caption_commit: &mut Option<(String, String)>,
 ) {
     if let Some(info) = single_info {
+        // Re-seed the buffer whenever a different photo (or an external change) is shown.
+        if caption_edit.key != info.photo.key {
+            caption_edit.key = info.photo.key.clone();
+            caption_edit.text = info.caption.clone();
+        }
+        let editor_id = egui::Id::new(("caption_editor", &info.photo.key));
+        let had_focus = ui.memory(|m| m.has_focus(editor_id));
+        if !had_focus && caption_edit.text != info.caption {
+            caption_edit.text = info.caption.clone();
+        }
+        ui.label(
+            egui::RichText::new("Caption")
+                .size(11.0)
+                .color(palette::TEXT_MUTED),
+        );
+        let resp = ui.add(
+            egui::TextEdit::multiline(&mut caption_edit.text)
+                .id(editor_id)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY)
+                .hint_text("Add a caption…"),
+        );
+        if resp.lost_focus() && caption_edit.text.trim() != info.caption {
+            *caption_commit = Some((info.photo.key.clone(), caption_edit.text.clone()));
+        }
+        ui.add_space(6.0);
+
         let location = match &info.photo.source {
             PhotoSource::Disk(p) => p
                 .parent()

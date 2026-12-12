@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Target operating system family used to select native file-manager terminology
 /// and supported OS actions.
@@ -217,6 +217,47 @@ pub fn reveal_file_in_file_manager(file: &Path) -> Result<(), String> {
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("Could not open File Manager: {}", e))
+    }
+}
+
+/// Reveals several files at once. On macOS one Finder window selects them all; elsewhere one
+/// window is opened per distinct folder with that folder's first file selected.
+pub fn reveal_files_in_file_manager(files: &[PathBuf]) -> Result<(), String> {
+    match files {
+        [] => return Ok(()),
+        [one] => return reveal_file_in_file_manager(one),
+        _ => {}
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let existing: Vec<&PathBuf> = files.iter().filter(|f| f.exists()).collect();
+        if existing.is_empty() {
+            return Err("None of the selected files exist.".to_string());
+        }
+        std::process::Command::new("open")
+            .arg("-R")
+            .args(existing)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not reveal files in Finder: {}", e))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut seen: Vec<&Path> = Vec::new();
+        let mut result = Ok(());
+        for f in files {
+            let parent = f.parent().unwrap_or(f);
+            if seen.contains(&parent) {
+                continue;
+            }
+            seen.push(parent);
+            if let Err(e) = reveal_file_in_file_manager(f) {
+                result = Err(e);
+            }
+        }
+        result
     }
 }
 

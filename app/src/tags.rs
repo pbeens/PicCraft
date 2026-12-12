@@ -1388,6 +1388,7 @@ pub struct TagStore {
     sample_tags: HashMap<String, Vec<String>>,
     /// In-memory rating/flag for built-in sample photos (never written to disk).
     sample_marks: HashMap<String, (u8, PhotoFlag)>,
+    sample_captions: HashMap<String, String>,
     /// Increments whenever any rating or flag changes (used by the Library marks filter).
     pub marks_generation: u64,
     /// Read-only embedded XMP/IPTC/EXIF keywords extracted during thumbnail/preview generation
@@ -1443,6 +1444,7 @@ impl TagStore {
             folders: HashMap::new(),
             sample_tags: HashMap::new(),
             sample_marks: HashMap::new(),
+            sample_captions: HashMap::new(),
             marks_generation: 0,
             embedded_keywords: HashMap::new(),
             imported_people: HashMap::new(),
@@ -2227,6 +2229,65 @@ impl TagStore {
                 let entry = loaded.sidecar.photos.entry(key_name).or_default();
                 entry.rating = new_rating;
                 entry.flag = new_flag;
+                let _ = self.save_folder_sidecar(&canon);
+            }
+        }
+        true
+    }
+
+    /// Returns the photo's caption (empty when it has none).
+    pub fn caption_for_photo(&self, photo: &PhotoItem) -> String {
+        match &photo.source {
+            PhotoSource::Sample { .. } => self
+                .sample_captions
+                .get(&photo.key)
+                .cloned()
+                .unwrap_or_default(),
+            PhotoSource::Disk(_) => {
+                if self.folders.is_empty() {
+                    return String::new();
+                }
+                let canon = canonical_folder_key(&photo.folder_key);
+                self.folders
+                    .get(&canon)
+                    .and_then(|loaded| find_photo_entry(&loaded.sidecar, &photo.filename))
+                    .map(|e| e.caption.clone())
+                    .unwrap_or_default()
+            }
+        }
+    }
+
+    /// Sets (or, when blank, clears) a photo's caption and persists the folder sidecar.
+    /// Returns `true` if the stored caption changed. Does not touch tag indexes.
+    pub fn set_caption(&mut self, photo: &PhotoItem, caption: &str) -> bool {
+        let new_caption = caption.trim().to_string();
+        if self.caption_for_photo(photo) == new_caption {
+            return false;
+        }
+        match &photo.source {
+            PhotoSource::Sample { .. } => {
+                if new_caption.is_empty() {
+                    self.sample_captions.remove(&photo.key);
+                } else {
+                    self.sample_captions.insert(photo.key.clone(), new_caption);
+                }
+            }
+            PhotoSource::Disk(path) => {
+                let Some(parent) = path.parent() else {
+                    return false;
+                };
+                let canon = canonical_folder_key(&normalize_folder_key(parent));
+                let loaded = self
+                    .folders
+                    .entry(canon.clone())
+                    .or_insert_with(|| LoadedFolderSidecar {
+                        folder_path: parent.to_path_buf(),
+                        sidecar: FolderSidecar::default(),
+                        newer_schema_version: None,
+                    });
+                let key_name = resolve_or_insert_filename_key(&loaded.sidecar, &photo.filename);
+                let entry = loaded.sidecar.photos.entry(key_name).or_default();
+                entry.caption = new_caption;
                 let _ = self.save_folder_sidecar(&canon);
             }
         }
@@ -3367,6 +3428,30 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn caption_persists_in_sidecar_trims_and_clears_cleanly() {
+        let root = temp_test_dir("caption");
+        let photo = make_disk_photo(&root, "IMG_20.jpg");
+        let mut store = TagStore::new(true);
+        assert_eq!(store.caption_for_photo(&photo), "");
+        assert!(store.set_caption(&photo, "  Grandma at the lake  "));
+        assert!(!store.set_caption(&photo, "Grandma at the lake"), "same text is a no-op");
+        assert_eq!(store.caption_for_photo(&photo), "Grandma at the lake");
+        store.add_tags_to_photos(&[&photo], &["Family".to_string()]);
+        assert!(store.set_rating_and_flag(&photo, Some(3), None));
+
+        let mut reloaded = TagStore::new(true);
+        reloaded.load_for_photos(&[photo.clone()], true);
+        assert_eq!(reloaded.caption_for_photo(&photo), "Grandma at the lake");
+        assert_eq!(reloaded.rating_and_flag(&photo).0, 3);
+
+        assert!(reloaded.set_caption(&photo, "   "));
+        assert_eq!(reloaded.caption_for_photo(&photo), "");
+        let raw = fs::read_to_string(root.join(SIDECAR_FILENAME)).unwrap();
+        assert!(!raw.contains("caption"), "blank caption must not be written");
+        assert_eq!(reloaded.tags_for_photo(&photo), vec!["Family".to_string()]);
     }
 
     #[test]

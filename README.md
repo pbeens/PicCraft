@@ -25,7 +25,7 @@ PicCraft is an active-development beta, not a production-ready photo-management 
 - The application is still beta software and large-library responsiveness is actively being profiled and improved.
 - The cache is regenerable and should not be treated as the only copy of library metadata; use the cache backup command and maintain normal photo backups.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
-- Photo editing, captions, virtual albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned. Star ratings and Picked/Rejected flags are available.
+- Photo editing, virtual albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned. Star ratings, Picked/Rejected flags, and captions are available.
 - PicCraft runs on Windows and macOS. Windows has had the most hands-on testing; the macOS build is new and has had far less. Linux builds from source but is not yet packaged or verified.
 
 ## Project goals
@@ -59,6 +59,9 @@ The following is the current feature inventory. Items described as planned or in
 - Drag photos into folders or subfolders, including undo and conflict handling.
 - Collapse or expand all subfolders at once, refresh the library, and refresh thumbnails without deleting original photos.
 - Sort library results by name, date, size, or rating in either direction, and undo the most recent photo move.
+- Double-click the thumbnail size slider to size thumbnails so every photo in the view fits without scrolling. Ctrl/Cmd+A selects all and Ctrl/Cmd+D deselects.
+- Rate and flag one or many photos straight from the thumbnail grid with the keyboard (`1`–`5`, `0`, `P`, `X`, `U`) or the right-click **Rate / Flag** menu.
+- Add a caption to any photo from the Inspector; the Photo Viewer displays it. Captions are stored in the folder sidecar, not in the image file.
 - Optionally move dragged photos without a confirmation prompt (Tools menu); tags, ratings, flags, and captions move with them.
 - Open folders in the operating system file manager or terminal, copy paths, rescan, refresh targeted thumbnails, and view native folder properties.
 

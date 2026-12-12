@@ -37,7 +37,7 @@ Reviewed [kbarni/AlbumCraft](https://github.com/kbarni/AlbumCraft/tree/main) sou
 
 ### Roadmap candidates, not immediate imports
 
-- [ ] **P1:** captions, ratings, picked/rejected flags, date-range filters, and virtual albums.
+- [ ] **P1:** date-range filters and virtual albums (captions, ratings, and picked/rejected flags are done).
 - [ ] **P2:** Date Taken timeline, GPS/location view, metadata-carrying export, slideshow, contact sheets/collages, and video thumbnails/playback.
 - [ ] **Later:** non-destructive presets/effects, OCR/tag proposals, face analysis, and smart search. Keep models optional and outside the core browsing path.
 - [ ] **Separate provider:** Immich synchronization is compelling but should wait until local albums, metadata, edits, and conflict-safe job persistence are stable.

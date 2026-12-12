@@ -1122,10 +1122,20 @@ pub fn build_folder_tree_with_extra_folders(
             PathTrieNode::insert_path(&mut trie_roots, &parsed, None, *count);
         }
 
-        let mut disk_roots: Vec<FolderNode> = trie_roots
-            .into_values()
-            .map(|root| root.into_compacted_root())
-            .collect();
+        // The bare POSIX filesystem root "/" is never a useful sidebar entry: when watched
+        // folders live under different top-level directories (for example /Users/me and
+        // /Volumes/Photos), list each as its own root instead of nesting them all under "/".
+        let mut disk_roots: Vec<FolderNode> = Vec::new();
+        for root in trie_roots.into_values() {
+            if root.watch_mode.is_none()
+                && root.direct_photo_count == 0
+                && root.display_path == "/"
+            {
+                disk_roots.extend(root.children.into_values().map(|c| c.into_compacted_root()));
+            } else {
+                disk_roots.push(root.into_compacted_root());
+            }
+        }
         disk_roots.sort_by(|a, b| a.key.to_lowercase().cmp(&b.key.to_lowercase()));
         roots.extend(disk_roots);
     } else {
@@ -1489,6 +1499,18 @@ pub fn reconcile_tree_state(
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn posix_watched_folders_under_different_top_level_dirs_are_separate_roots() {
+        let watched = vec![
+            make_watched("/Volumes/SSD-2TB", WatchMode::ScanAlways),
+            make_watched("/Users/someone", WatchMode::ScanAlways),
+        ];
+        let tree = build_folder_tree_with_extra_folders(&watched, &[], &[], false, false);
+        let keys: Vec<&str> = tree.iter().map(|n| n.key.as_str()).collect();
+        assert_eq!(keys, vec!["/Users/someone", "/Volumes/SSD-2TB"], "no bare '/' root");
+        assert!(tree.iter().all(|n| n.watch_mode.is_some()));
+    }
 
     #[test]
     fn exclude_folder_targets_deepest_root_and_rejects_invalid_requests() {

@@ -8,6 +8,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Double-click the thumbnail size slider to fit everything:** double-clicking the Thumbnails slider picks the largest thumbnail size at which all photos in the current view fit in the window without scrolling. With very many photos it goes to the smallest size. Drag the slider to change it back.
+- **Deselect all:** Ctrl/Cmd+D clears the thumbnail selection (Ctrl/Cmd+A selects all, as before).
+- **Rate and flag from the thumbnail grid:** select one or more photos and press `1`–`5` (rating), `0` (clear), `P` (Pick), `X` (Reject), or `U` (Unflag), or right-click a photo and choose **Rate / Flag**. The action applies to the whole selection (or to the right-clicked photo if it is not selected).
+- **Captions:** the right-hand Inspector (Photo Info) has a **Caption** box for the selected photo. It saves when you click away, clearing the box removes the caption, and it is stored in the existing `caption` field of the folder's `.piccraft.json` sidecar. The Photo Viewer shows the caption over the bottom of the image. Grid thumbnails still show filenames, and captions are not searched yet.
 - **Sort by rating:** the toolbar Sort menu (and View menu) has a new **Rating** option that lists the highest-rated photos first, keeping name order within each rating. The reverse toggle lists the lowest-rated first. It combines with the Marks filter.
 - **Automatic moves:** **Tools → Move photos without confirmation** moves photos dragged onto a watched folder immediately. Sidecar data (tags, ratings, flags, captions) moves with them and name conflicts are renamed, never overwritten. Moves to folders that are not watched still ask first, and Undo (Ctrl/Cmd+Z) still works.
 - **Marks filter:** a **Marks** menu in the toolbar filters the Library by minimum star rating (any, 1+ … 5) and by flag (any, Picked, Rejected, Unflagged, Hide rejected), with a highlighted button and **Clear filter**. The filter is per session. While culling in the Photo Viewer the list does not reshuffle; it refreshes when you return to the grid. Folder and tag counts in the sidebar do not yet reflect the filter.
@@ -17,6 +21,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **Deeply nested folders stay readable:** when folders are nested so deep that the names would be pushed off the right edge of the sidebar, the indentation now tightens automatically so every folder name remains visible (there is no horizontal scrolling).
 - Photo Viewer **Fit** no longer enlarges small photos beyond 200%. For small photos the zoom slider now only grows from Fit up to 400% instead of shrinking to 100% first, and the zoom label shows the real percentage at every slider position.
 - The Library Preparation banner button that opened Cache Statistics is now labelled **Cache Statistics**, and a **Failed Files (N)** button appears next to it whenever PicCraft has photos it could not read, opening the failed/unreadable list directly.
 - Faster scanning of very large libraries when folders are excluded: the scanner now compares folder names before doing a full path comparison. Development builds also optimize JSON and directory-walking dependencies.
@@ -25,6 +30,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **Crash when a scan finishes with fewer photos:** if a scan completed with a smaller photo list than was showing while it ran (for example after excluding a large folder like `~/Library` mid-scan), PicCraft could crash with an "index out of bounds" panic while drawing the grid. Stale list positions are now discarded the moment the photo list is replaced.
+- **Show in file manager and Copy File Path now cover the whole selection:** with several thumbnails selected, right-click → Show in Finder/File Explorer reveals all of them (on macOS in one Finder window with every file selected; on Windows one window per folder with that folder's first file selected), and Copy File Paths copies one path per line.
+- **Watched folders on macOS/Linux no longer vanish under a "/" root:** adding a second watched folder under a different top-level directory (for example your home folder alongside `/Volumes/<drive>`) used to group both under a collapsed `/` entry, so the first one seemed to disappear. Each watched folder is now its own top-level entry in Tree view. Windows drive grouping is unchanged.
+- **Failed Files → folder highlight:** clicking a path in the Failed or Unreadable Files list now expands the folder tree to that photo's folder, highlights it, and scrolls it into view (it previously showed the photos but left the sidebar unchanged when the parents were collapsed).
 - **Transparent PNGs:** thumbnails and previews of images with transparency no longer turn black where they were transparent; they are composited over a light background. Existing cached thumbnails keep their old look until refreshed (right-click a folder → Refresh Thumbnails).
 - **Random library rescans:** PicCraft no longer rescans watched folders for changes that cannot affect the library (file access and metadata changes, `.DS_Store`, `Thumbs.db`, `._*` files, PicCraft's own sidecars, temp files, and anything inside an excluded folder). This stops the Library Preparation banner from reappearing on its own, especially on external drives.
 

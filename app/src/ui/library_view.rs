@@ -2,7 +2,7 @@ use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
 use crate::model::{PhotoItem, PhotoSource, SearchOptions};
 use crate::platform;
-use crate::tags::TagStore;
+use crate::tags::{PhotoFlag, TagStore};
 use crate::theme::{metrics, palette};
 use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Ui, Vec2};
 use std::collections::HashSet;
@@ -28,6 +28,12 @@ pub enum LibraryAction {
     CopyPhotoPath(String),
     OpenPhotoTagsPanel(String),
     RefreshPhotoThumbnails(Vec<String>),
+    /// Sets a rating and/or flag on every listed photo.
+    MarkPhotos {
+        keys: Vec<String>,
+        rating: Option<u8>,
+        flag: Option<PhotoFlag>,
+    },
 }
 
 /// Distinct empty-view states so the library clearly explains why zero thumbnails are shown.
@@ -363,6 +369,9 @@ pub fn show_library_view(
     let row_step_h = cell_h + gutter_y * 0.65;
 
     let mut visible_row_range: Option<std::ops::Range<usize>> = None;
+    let vp = ui.available_size();
+    GRID_VIEWPORT_W.store(vp.x.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    GRID_VIEWPORT_H.store(vp.y.to_bits(), std::sync::atomic::Ordering::Relaxed);
 
     egui::ScrollArea::vertical()
         .id_salt("library_grid_scroll")
@@ -667,8 +676,66 @@ pub fn show_library_view(
 
                             ui.separator();
 
+                            let marks_keys: Vec<String> = if is_selected {
+                                params.selected_photo_keys.iter().cloned().collect()
+                            } else {
+                                vec![photo_key.clone()]
+                            };
+                            let marks_label = if marks_keys.len() > 1 {
+                                format!("Rate / Flag {} Photos", marks_keys.len())
+                            } else {
+                                "Rate / Flag".to_string()
+                            };
+                            ui.menu_button(marks_label, |ui| {
+                                for r in 1..=5u8 {
+                                    let label = format!(
+                                        "{} {}",
+                                        "★".repeat(r as usize),
+                                        r
+                                    );
+                                    if ui.button(label).clicked() {
+                                        action = Some(LibraryAction::MarkPhotos {
+                                            keys: marks_keys.clone(),
+                                            rating: Some(r),
+                                            flag: None,
+                                        });
+                                        ui.close_menu();
+                                    }
+                                }
+                                if ui.button("Clear rating (0)").clicked() {
+                                    action = Some(LibraryAction::MarkPhotos {
+                                        keys: marks_keys.clone(),
+                                        rating: Some(0),
+                                        flag: None,
+                                    });
+                                    ui.close_menu();
+                                }
+                                ui.separator();
+                                for (label, f) in [
+                                    ("Pick (P)", PhotoFlag::Picked),
+                                    ("Reject (X)", PhotoFlag::Rejected),
+                                    ("Unflag (U)", PhotoFlag::None),
+                                ] {
+                                    if ui.button(label).clicked() {
+                                        action = Some(LibraryAction::MarkPhotos {
+                                            keys: marks_keys.clone(),
+                                            rating: None,
+                                            flag: Some(f),
+                                        });
+                                        ui.close_menu();
+                                    }
+                                }
+                            });
+
+                            ui.separator();
+
                             if is_disk {
-                                if ui.button(platform::reveal_file_label()).clicked() {
+                                let reveal_lbl = if multi_selected {
+                                    format!("{} ({} Selected)", platform::reveal_file_label(), selected_count)
+                                } else {
+                                    platform::reveal_file_label().to_string()
+                                };
+                                if ui.button(reveal_lbl).clicked() {
                                     action =
                                         Some(LibraryAction::ShowPhotoInFileManager(photo_key.clone()));
                                     ui.close_menu();
@@ -678,7 +745,12 @@ pub fn show_library_view(
                                         Some(LibraryAction::OpenPhotoWithDefaultApp(photo_key.clone()));
                                     ui.close_menu();
                                 }
-                                if ui.button("Copy File Path").clicked() {
+                                let copy_lbl = if multi_selected {
+                                    format!("Copy {} File Paths", selected_count)
+                                } else {
+                                    "Copy File Path".to_string()
+                                };
+                                if ui.button(copy_lbl).clicked() {
                                     action = Some(LibraryAction::CopyPhotoPath(photo_key.clone()));
                                     ui.close_menu();
                                 }
@@ -736,6 +808,57 @@ pub fn show_library_view(
     action
 }
 
+static GRID_VIEWPORT_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static GRID_VIEWPORT_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Size of the area the thumbnail grid was last drawn in (zero before the first draw).
+pub fn last_grid_viewport() -> Vec2 {
+    Vec2::new(
+        f32::from_bits(GRID_VIEWPORT_W.load(std::sync::atomic::Ordering::Relaxed)),
+        f32::from_bits(GRID_VIEWPORT_H.load(std::sync::atomic::Ordering::Relaxed)),
+    )
+}
+
+/// Largest thumbnail size in `min_px..=max_px` at which all `count` photos fit in a viewport of
+/// `width` x `height` without scrolling, using the same layout math as the grid. Returns
+/// `min_px` when even the smallest size needs scrolling.
+pub fn thumb_size_to_fit_all(
+    count: usize,
+    width: f32,
+    height: f32,
+    show_captions: bool,
+    min_px: f32,
+    max_px: f32,
+) -> f32 {
+    let gutter_x = metrics::ALAYOUT_THUMB_GUTTER_X;
+    let row_gap = metrics::ALAYOUT_THUMB_GUTTER_Y * 0.65;
+    let outer_pad = metrics::ALAYOUT_GUTTER * 0.75;
+    let caption_h = if show_captions { 22.0 } else { 4.0 };
+    let fits = |s: f32| -> bool {
+        let avail_w = (width - outer_pad * 2.0 - 14.0).max(s);
+        let cols = (((avail_w + gutter_x) / (s + gutter_x)).floor() as usize).max(1);
+        let rows = count.div_ceil(cols).max(1);
+        let cell_h = (s * 0.72).round() + caption_h;
+        rows as f32 * cell_h + (rows as f32 - 1.0) * row_gap + 8.0 <= height
+    };
+    if count == 0 || fits(max_px) {
+        return max_px;
+    }
+    if !fits(min_px) {
+        return min_px;
+    }
+    let (mut lo, mut hi) = (min_px, max_px);
+    for _ in 0..24 {
+        let mid = (lo + hi) * 0.5;
+        if fits(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
 pub fn fit_rect_inside(bounds: Rect, content_size: Vec2) -> Rect {
     if content_size.x <= 0.0 || content_size.y <= 0.0 {
         return bounds;
@@ -743,4 +866,26 @@ pub fn fit_rect_inside(bounds: Rect, content_size: Vec2) -> Rect {
     let scale = (bounds.width() / content_size.x).min(bounds.height() / content_size.y);
     let size = content_size * scale;
     Rect::from_center_size(bounds.center(), size)
+}
+
+#[cfg(test)]
+mod fit_all_tests {
+    use super::thumb_size_to_fit_all;
+
+    #[test]
+    fn fit_all_picks_the_largest_size_that_needs_no_scrolling() {
+        // A handful of photos in a large window: capped at the maximum size.
+        assert_eq!(thumb_size_to_fit_all(3, 1600.0, 900.0, true, 72.0, 288.0), 288.0);
+        // Thousands of photos: smallest size.
+        assert_eq!(thumb_size_to_fit_all(5000, 1000.0, 700.0, true, 72.0, 288.0), 72.0);
+        // 30 photos: somewhere in between, and one step larger would overflow.
+        let s = thumb_size_to_fit_all(30, 1200.0, 700.0, true, 72.0, 288.0);
+        assert!(s > 72.0 && s < 288.0, "got {s}");
+        let bigger = s + 4.0;
+        let cols = (((1200.0 - 18.0 * 2.0 - 14.0 + 12.0) / (bigger + 12.0)).floor() as usize).max(1);
+        let rows = 30usize.div_ceil(cols) as f32;
+        let h = rows * ((bigger * 0.72).round() + 22.0) + (rows - 1.0) * 14.3 + 8.0;
+        assert!(h > 700.0, "a larger size should not fit, needed {h}");
+        assert_eq!(thumb_size_to_fit_all(0, 800.0, 600.0, true, 72.0, 288.0), 288.0);
+    }
 }
