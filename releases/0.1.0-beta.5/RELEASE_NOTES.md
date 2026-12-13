@@ -4,10 +4,10 @@
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel)  
 **Status:** Beta
 
-> **Build status:** Windows built; **the macOS DMG must be rebuilt** before publishing. Publish only when both are attached.
+> **Build status:** both installers are built and include the same source changes. Ready to publish.
 >
 > - **Windows:** `PicCraft-0.1.0-beta.5-setup.exe`, 7.3 MB (7,631,470 bytes), SHA-256 `39510ca48a175787c71ad8b0341ee38357286ca30105a96e84400523e7e02a0f`. Built on 2026-12-13 from `PicCraft-0.1.0-beta.5.iss` with Inno Setup 6 (160 tests passing, no compiler warnings).
-> - **macOS:** the DMG built on 2026-12-12 is out of date: it lacks the saved-data fix and the shorter Failed Files messages added on 2026-12-13. On the Mac, pull, run `cargo test` in `app/`, run `scripts/package-macos.sh`, and record the new size and SHA-256 here. Do not upload the old DMG.
+> - **macOS:** `PicCraft-0.1.0-beta.5-macos.dmg`, 16.6 MB (17,449,538 bytes), SHA-256 `025de8d861f20219895c44fea5a78f3bdfe0a89166f0f909d6ee631ac0802d2c`. Rebuilt on 2026-12-13 with `scripts/package-macos.sh` (universal, ad-hoc signed; 160 tests passing, no compiler warnings).
 >
 > Installers are not committed to Git; upload them to the GitHub Release by hand.
 

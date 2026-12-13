@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-13T07:00:21-05:00 — Rebuild the beta 5 macOS DMG
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Ship a DMG that matches the current source.
+
+Prompt summary: Asked for an updated beta 5 DMG, since the source code had changed since the last build, and for the related documentation to be updated.
+
 ## 2026-12-13T06:49:44-05:00 — Clarify the Windows install steps
 
 Environment: XPS-8950 | Agent: Claude Code
