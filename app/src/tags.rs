@@ -2,6 +2,7 @@ use crate::model::{
     canonical_folder_key, canonical_key_is_within, normalize_folder_key, PhotoItem, PhotoSource,
 };
 use serde::{Deserialize, Serialize};
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::Write;
@@ -1408,6 +1409,8 @@ pub struct TagStore {
     registry_path: Option<PathBuf>,
     /// Folders where `.piccraft.json` was malformed on disk (recorded for diagnostics without crashing).
     pub malformed_sidecars: Vec<(PathBuf, String)>,
+    /// Damaged sidecars renamed before a save, waiting to be reported to the user.
+    pub set_aside_sidecars: Vec<PathBuf>,
     /// Increments on every tag mutation so UI caches invalidate immediately.
     pub generation: u64,
     /// Increments ONLY on explicit user edits or folder sidecar loads (not background
@@ -1449,6 +1452,7 @@ impl TagStore {
             registry_counts: HashMap::new(),
             registry_path,
             malformed_sidecars: Vec::new(),
+            set_aside_sidecars: Vec::new(),
             generation: 1,
             user_edit_generation: 1,
             registry_dirty: false,
@@ -1935,6 +1939,8 @@ impl TagStore {
             loaded_any = true;
         }
         if loaded_any || force_reload {
+            // Loaded sidecars carry ratings and flags, so the Marks filter must look again.
+            self.marks_generation = self.marks_generation.wrapping_add(1);
             if loaded_any {
                 self.registry_dirty = true;
             }
@@ -3126,6 +3132,10 @@ impl TagStore {
         }
 
         let sidecar_path = loaded.folder_path.join(SIDECAR_FILENAME);
+        // If the file can't be kept, leave it alone rather than overwrite it.
+        if let Some(kept) = set_aside_damaged_sidecar(&sidecar_path)? {
+            self.set_aside_sidecars.push(kept);
+        }
         if loaded.sidecar.is_empty() {
             if sidecar_path.exists() {
                 let _ = fs::remove_file(&sidecar_path);
@@ -3137,6 +3147,31 @@ impl TagStore {
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         atomic_write_text(&sidecar_path, &json)
     }
+}
+
+/// Renames a `.piccraft.json` that can't be read, so that saving doesn't destroy what it holds.
+/// Returns the new name, or `None` when the file is missing, blank or readable.
+fn set_aside_damaged_sidecar(path: &Path) -> std::io::Result<Option<PathBuf>> {
+    if !path.is_file() {
+        return Ok(None);
+    }
+    if let Ok(raw) = fs::read_to_string(path) {
+        if raw.trim().is_empty() || parse_and_migrate_sidecar(&raw).is_ok() {
+            return Ok(None);
+        }
+    }
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let mut kept = path.with_file_name(format!("{SIDECAR_FILENAME}.damaged-{stamp}"));
+    let mut n = 1;
+    while kept.exists() {
+        n += 1;
+        kept = path.with_file_name(format!("{SIDECAR_FILENAME}.damaged-{stamp}-{n}"));
+    }
+    fs::rename(path, &kept)?;
+    Ok(Some(kept))
 }
 
 fn rename_in_tag_vec(list: &mut Vec<String>, old_ck: &str, new_ck: &str, new_norm: &str) -> bool {
@@ -3547,6 +3582,27 @@ mod tests {
             vec!["Grand Canyon".to_string(), "Niagara Falls".to_string()]
         );
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn damaged_sidecar_is_kept_aside_before_saving() {
+        let root = temp_test_dir("damaged_kept");
+        let photo = make_disk_photo(&root, "one.jpg");
+        let sidecar = root.join(SIDECAR_FILENAME);
+        fs::write(&sidecar, "{ this is not valid json !!!").unwrap();
+
+        let mut store = TagStore::new(true);
+        store.add_tags_to_photos(&[&photo], &["New".to_string()]);
+
+        assert_eq!(store.set_aside_sidecars.len(), 1);
+        let kept = &store.set_aside_sidecars[0];
+        assert_eq!(fs::read_to_string(kept).unwrap(), "{ this is not valid json !!!");
+        assert!(fs::read_to_string(&sidecar).unwrap().contains("New"));
+
+        // A readable file is simply updated.
+        store.add_tags_to_photos(&[&photo], &["Second".to_string()]);
+        assert_eq!(store.set_aside_sidecars.len(), 1);
         let _ = fs::remove_dir_all(&root);
     }
 

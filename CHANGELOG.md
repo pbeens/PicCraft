@@ -6,6 +6,20 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+In development as 0.1.0-beta.6.
+
+### Changed
+
+- **Folder and tag counts in the sidebar follow the Marks filter.** While it is on, folders and All Photos show matching and total photos, for example (3/6), and the tag list counts only matching photos. Every folder stays listed.
+- **Album counts follow searches and the Marks filter** in the same way, for example (2/8). Every album stays listed, so filtered photos can still be added to it.
+- **+ New Album...** in the sidebar now puts the selected photos in the new album, and the name box says how many.
+- **Search Options are no longer remembered.** Each session starts with the default search fields. (Folder Tree Visibility is still remembered.)
+
+### Fixed
+
+- **A damaged `.piccraft.json` is no longer overwritten.** Before saving, PicCraft renames an unreadable one to `.piccraft.json.damaged-<number>` in the same folder and says so in the status bar.
+- The Marks filter now updates when saved ratings and flags finish loading after it was turned on.
+
 ## [0.1.0-beta.5] - 2026-12-13
 
 ### Changed

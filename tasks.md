@@ -42,7 +42,8 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [x] Build the Windows setup installer for `0.1.0-beta.3` on the PC from `releases/0.1.0-beta.3/PicCraft-0.1.0-beta.3.iss` (built 2026-12-12; checksum in the release notes). Upload both installers to the GitHub Release `v0.1.0-beta.3`.
 - [x] Build the Windows setup installer for `0.1.0-beta.4` (`releases/0.1.0-beta.4/`, built 2026-12-12 with no compiler warnings; checksum in the release notes).
 - [x] `0.1.0-beta.4` published: the `v0.1.0-beta.4` tag is on GitHub.
-- [ ] `0.1.0-beta.5`: Windows installer and macOS DMG built and docs updated (2026-12-13). Still to do: create the GitHub Release `v0.1.0-beta.5` with both installers.
+- [x] `0.1.0-beta.5` published: the `v0.1.0-beta.5` tag is on GitHub.
+- [ ] `0.1.0-beta.6`: in development on `dev/0.1.0-beta.6`; draft release notes in `releases/0.1.0-beta.6/`.
 - [x] Build the Windows setup installer for `0.1.0-beta.2` (`PicCraft-0.1.0-beta.2-setup.exe`; release notes and tester email updated).
 - [ ] Build the `0.1.0-beta.2` macOS DMG on a Mac, then create the GitHub pre-release `v0.1.0-beta.2` and upload both installers.
 - [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering). Decision: keep the in-window menu bar on macOS rather than a native menu bar, so the Buy Me a Coffee button can stay in it.

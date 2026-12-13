@@ -79,7 +79,11 @@ struct SearchCountsCacheKey {
     selected_tag_key: Option<String>,
     search_query: String,
     search_options: SearchOptions,
+    marks: MarksKey,
 }
+
+/// The Marks filter and rating generation that cached sidebar counts were computed with.
+type MarksKey = Option<(MarksFilter, u64)>;
 
 #[derive(Clone, PartialEq, Eq)]
 struct TagSummaryCacheKey {
@@ -88,6 +92,7 @@ struct TagSummaryCacheKey {
     search_query: String,
     search_options: SearchOptions,
     selected_folder_when_searching: Option<String>,
+    marks: MarksKey,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -222,10 +227,14 @@ pub struct PicCraftApp {
     filter_cache_key: Option<FilterCacheKey>,
     /// Session-only Library filter by star rating and pick/reject flag.
     marks_filter: MarksFilter,
+    /// Which photos pass the Marks filter, keyed by `(photos_generation, marks)`.
+    cached_marks_mask: Option<((u64, MarksKey), Arc<Vec<bool>>)>,
     cached_filtered_indices: Vec<usize>,
     /// Cached per-folder search result counts (computed once per search change, never per UI frame).
     search_counts_cache_key: Option<SearchCountsCacheKey>,
     cached_search_counts: Option<FolderSearchCounts>,
+    /// Matches per album for `cached_search_counts`, keyed also by `albums.generation`.
+    cached_album_matches: Option<(SearchCountsCacheKey, u64, HashMap<String, usize>)>,
     /// Cached sidebar tag summaries so 50,000+ photos are never re-scanned every UI frame.
     cached_tag_summaries: Vec<TagSummary>,
     cached_tag_counts_map: HashMap<String, usize>,
@@ -610,9 +619,11 @@ impl PicCraftApp {
             photos_generation: 1,
             filter_cache_key: None,
             marks_filter: MarksFilter::default(),
+            cached_marks_mask: None,
             cached_filtered_indices: Vec::new(),
             search_counts_cache_key: None,
             cached_search_counts: None,
+            cached_album_matches: None,
             cached_tag_summaries: initial_tag_summaries,
             cached_tag_counts_map: initial_tag_counts_map,
             cached_tag_summaries_key: TagSummaryCacheKey {
@@ -621,6 +632,7 @@ impl PicCraftApp {
                 search_query: String::new(),
                 search_options: initial_search_options,
                 selected_folder_when_searching: None,
+                marks: None,
             },
             last_tag_summary_refresh: Instant::now(),
             cached_co_lib_key: None,
@@ -1382,6 +1394,17 @@ impl PicCraftApp {
         });
     }
 
+    /// Selected photos that are in the current view, in grid order. Photos hidden by a search or
+    /// filter are left out, so nothing unseen is acted on.
+    fn visible_selected_keys(&self) -> Vec<String> {
+        self.cached_filtered_indices
+            .iter()
+            .filter_map(|&idx| self.photos.get(idx))
+            .filter(|p| self.selected_photo_keys.contains(&p.key))
+            .map(|p| p.key.clone())
+            .collect()
+    }
+
     fn add_photos_to_album(&mut self, album_id: &str, keys: &[String]) {
         let added = self.album_store.add_photos(album_id, keys);
         let name = self.album_store.name_of(album_id).unwrap_or("album").to_string();
@@ -2084,6 +2107,31 @@ impl PicCraftApp {
         }
     }
 
+    fn marks_key(&self) -> MarksKey {
+        self.marks_filter
+            .is_active()
+            .then(|| (self.marks_filter, self.tag_store.marks_generation))
+    }
+
+    /// Which entries of `photos` pass the Marks filter, or `None` when the filter is off.
+    fn marks_mask(&mut self) -> Option<Arc<Vec<bool>>> {
+        let marks = self.marks_key();
+        marks?;
+        let key = (self.photos_generation, marks);
+        if let Some((cached, mask)) = &self.cached_marks_mask {
+            if *cached == key {
+                return Some(Arc::clone(mask));
+            }
+        }
+        let mask = Arc::new(marks_pass_mask(
+            &self.photos,
+            &self.marks_filter,
+            &self.tag_store,
+        ));
+        self.cached_marks_mask = Some((key, Arc::clone(&mask)));
+        Some(mask)
+    }
+
     fn refresh_tag_summaries_if_needed(&mut self, force: bool) {
         let trimmed_search = self.search_query.trim().to_string();
         let search_active = !trimmed_search.is_empty();
@@ -2097,6 +2145,7 @@ impl PicCraftApp {
             } else {
                 None
             },
+            marks: self.marks_key(),
         };
         if self.cached_tag_summaries_key == key {
             return;
@@ -2108,6 +2157,7 @@ impl PicCraftApp {
             != key.photos_generation
             || self.cached_tag_summaries_key.search_query != key.search_query
             || self.cached_tag_summaries_key.search_options != key.search_options
+            || self.cached_tag_summaries_key.marks != key.marks
             || self.cached_tag_summaries_key.selected_folder_when_searching
                 != key.selected_folder_when_searching;
         if force
@@ -2119,6 +2169,8 @@ impl PicCraftApp {
             if search_active && self.photos.len() > 2_000 && self.pending_search_epoch.is_some() {
                 return;
             }
+            let mask = self.marks_mask();
+            let mask = mask.as_ref().map(|m| m.as_slice());
             self.cached_tag_summaries = if search_active {
                 compute_search_tag_summaries_with_options(
                     &self.photos,
@@ -2128,13 +2180,23 @@ impl PicCraftApp {
                     self.config.search_options,
                     Some(self.image_cache.date_taken_map()),
                     &self.tag_store,
+                    mask,
+                )
+            } else if let Some(mask) = mask {
+                self.tag_store.summarize_tags_iter(
+                    self.photos
+                        .iter()
+                        .zip(mask)
+                        .filter_map(|(p, &pass)| pass.then_some(p)),
                 )
             } else {
                 self.tag_store.summarize_tags(&self.photos)
             };
             if !search_active {
+                // Autocomplete offers every tag, so its counts ignore the Marks filter.
+                let unfiltered = mask.map(|_| self.tag_store.summarize_tags(&self.photos));
                 self.cached_tag_counts_map.clear();
-                for s in &self.cached_tag_summaries {
+                for s in unfiltered.as_ref().unwrap_or(&self.cached_tag_summaries) {
                     self.cached_tag_counts_map
                         .insert(s.canonical_key.clone(), s.photo_count);
                 }
@@ -2367,6 +2429,7 @@ impl PicCraftApp {
                 } else {
                     None
                 },
+                marks: self.marks_key(),
             };
             self.last_tag_summary_refresh = Instant::now();
         }
@@ -2381,6 +2444,10 @@ impl PicCraftApp {
                     selected_tag_key: k.selected_tag_key.clone(),
                     search_query: k.search_query.clone(),
                     search_options: k.search_options,
+                    marks: k
+                        .marks_filter
+                        .is_active()
+                        .then(|| (k.marks_filter, self.tag_store.marks_generation)),
                 })
             };
             self.filter_cache_key = Some(k);
@@ -2470,6 +2537,7 @@ impl PicCraftApp {
                 return;
             };
             let now = Instant::now();
+            let marks_mask = self.marks_mask();
             let req = SearchRequest {
                 epoch: 0,
                 snapshot,
@@ -2480,6 +2548,7 @@ impl PicCraftApp {
                 search_options: self.config.search_options,
                 sort_field: self.sort_field.underlying(),
                 sort_reverse: self.sort_reverse,
+                marks_mask,
                 submitted_at: now,
             };
             let ep = self.search_worker.submit(req);
@@ -2520,16 +2589,21 @@ impl PicCraftApp {
         self.filter_cache_key = Some(key);
     }
 
+    /// Folder counts for the sidebar while a search or the Marks filter is narrowing the view.
     fn ensure_search_folder_counts(&mut self) {
-        if self.search_query.trim().is_empty() {
-            self.search_counts_cache_key = None;
-            self.cached_search_counts = None;
+        let search_active = !self.search_query.trim().is_empty();
+        if !search_active {
             self.show_empty_folders_in_search = false;
-            return;
+            if !self.marks_filter.is_active() {
+                self.search_counts_cache_key = None;
+                self.cached_search_counts = None;
+                return;
+            }
         }
         // When large-library async search or background snapshot build is in flight, let
         // `poll_async_search_results` publish folder counts atomically without blocking UI.
-        if self.photos.len() > 2_000
+        if search_active
+            && self.photos.len() > 2_000
             && (self.pending_search_epoch.is_some() || self.search_snapshot_rx.is_some())
         {
             return;
@@ -2541,21 +2615,45 @@ impl PicCraftApp {
             selected_tag_key: self.selected_tag_key.clone(),
             search_query: self.search_query.clone(),
             search_options: self.config.search_options,
+            marks: self.marks_key(),
         };
         if self.search_counts_cache_key.as_ref() == Some(&key) {
             return;
         }
+        let mask = self.marks_mask();
+        // Without a search, folder counts have never followed the tag filter.
+        let tag_key = if search_active { self.selected_tag_key.clone() } else { None };
         self.cached_search_counts = Some(compute_folder_search_counts_with_options(
             &self.photos,
             &self.photo_canon_folders,
             &self.tree_roots,
-            &self.selected_tag_key,
+            &tag_key,
             &self.search_query,
             self.config.search_options,
             Some(self.image_cache.date_taken_map()),
             &self.tag_store,
+            mask.as_ref().map(|m| m.as_slice()),
         ));
         self.search_counts_cache_key = Some(key);
+    }
+
+    /// Keeps the sidebar's per-album match counts in step with the folder counts.
+    fn ensure_album_match_counts(&mut self) {
+        let (Some(counts), Some(key)) = (&self.cached_search_counts, &self.search_counts_cache_key)
+        else {
+            self.cached_album_matches = None;
+            return;
+        };
+        let generation = self.album_store.generation;
+        if matches!(&self.cached_album_matches, Some((k, g, _)) if k == key && *g == generation) {
+            return;
+        }
+        let per_album = album_match_counts(
+            &self.album_store,
+            &self.photo_index_by_key,
+            &counts.matched,
+        );
+        self.cached_album_matches = Some((key.clone(), generation, per_album));
     }
 
     fn set_single_photo_selection(&mut self, key: Option<String>) {
@@ -3496,6 +3594,13 @@ impl eframe::App for PicCraftApp {
         self.diagnostics.mark_frame_started(pass_idx, frame_start);
         let mut frame_sample = FrameTimingSample::default();
         let mut ui_state_mutated: Option<&'static str> = None;
+        if let Some(kept) = self.tag_store.set_aside_sidecars.pop() {
+            self.tag_store.set_aside_sidecars.clear();
+            self.status_message = format!(
+                "A folder's saved tags couldn't be read, so the old file was kept as {}",
+                kept.display()
+            );
+        }
         let prev_index_flushes_us = self
             .image_cache
             .contention()
@@ -5345,6 +5450,7 @@ impl eframe::App for PicCraftApp {
         frame_sample.tree_rebuild_ms += t_tree_prep.elapsed().as_secs_f64() * 1000.0;
         let t_sc = Instant::now();
         self.ensure_search_folder_counts();
+        self.ensure_album_match_counts();
         frame_sample.filter_sort_ms += t_sc.elapsed().as_secs_f64() * 1000.0;
         let t_sidebar = Instant::now();
         let mut tree_action: Option<TreeAction> = None;
@@ -5367,6 +5473,10 @@ impl eframe::App for PicCraftApp {
             )
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!blocking_prep_mode, |ui| {
+                    let counts_are_search = self
+                        .search_counts_cache_key
+                        .as_ref()
+                        .is_some_and(|k| !k.search_query.trim().is_empty());
                     let mut state = TreePanelState {
                         tree_mode: self.tree_mode,
                         roots: &self.tree_roots,
@@ -5375,11 +5485,13 @@ impl eframe::App for PicCraftApp {
                         selected_folder_key: &self.selected_folder_key,
                         expanded_keys: &mut self.expanded_keys,
                         total_photo_count: self.photos.len(),
-                        search_counts: self.cached_search_counts.as_ref(),
+                        search_counts: self.cached_search_counts.as_ref().filter(|_| counts_are_search),
+                        marks_counts: self.cached_search_counts.as_ref().filter(|_| !counts_are_search),
                         active_watch_count: self.watch_service.active_watch_count(),
                         tags: &self.cached_tag_summaries,
                         selected_tag_key: &self.selected_tag_key,
                         albums: &album_summaries,
+                        album_matches: self.cached_album_matches.as_ref().map(|(_, _, m)| m),
                         albums_height: &mut self.config.sidebar_albums_height,
                         tags_alphabetical: &mut self.config.sidebar_tags_alphabetical,
                         selected_album_id: &self.selected_album_id,
@@ -5535,7 +5647,10 @@ impl eframe::App for PicCraftApp {
                     self.set_single_photo_selection(None);
                     self.filter_cache_key = None;
                 }
-                TreeAction::NewAlbum => self.open_album_dialog(None, Vec::new()),
+                TreeAction::NewAlbum => {
+                    let selected = self.visible_selected_keys();
+                    self.open_album_dialog(None, selected);
+                }
                 TreeAction::TogglePinAlbum(id) => {
                     let now_pinned = !self.album_store.summaries().iter().any(|a| a.id == id && a.pinned);
                     self.album_store.set_pinned(&id, now_pinned);
@@ -8741,6 +8856,43 @@ fn populate_subtree_search_counts(
     sum
 }
 
+fn marks_pass_mask(photos: &[PhotoItem], filter: &MarksFilter, tag_store: &TagStore) -> Vec<bool> {
+    photos
+        .iter()
+        .map(|p| {
+            let (rating, flag) = tag_store.rating_and_flag(p);
+            filter.matches(rating, flag)
+        })
+        .collect()
+}
+
+/// `None` means the Marks filter is off, so every photo passes.
+fn passes_marks(mask: Option<&[bool]>, index: usize) -> bool {
+    mask.map(|m| m.get(index).copied().unwrap_or(false))
+        .unwrap_or(true)
+}
+
+/// How many of each album's photos are among `matched` (indices into the photo list).
+fn album_match_counts(
+    albums: &crate::albums::AlbumStore,
+    photo_index_by_key: &HashMap<String, usize>,
+    matched: &HashSet<usize>,
+) -> HashMap<String, usize> {
+    albums
+        .summaries()
+        .into_iter()
+        .map(|album| {
+            let count = albums
+                .photo_set(&album.id)
+                .unwrap_or_default()
+                .iter()
+                .filter(|key| photo_index_by_key.get(**key).is_some_and(|i| matched.contains(i)))
+                .count();
+            (album.id, count)
+        })
+        .collect()
+}
+
 /// Computes exact direct, recursive subtree, and total search match counts across every
 /// folder in the sidebar so users can see at a glance which folders match their search.
 #[allow(dead_code)]
@@ -8761,6 +8913,7 @@ fn compute_folder_search_counts(
         SearchOptions::default(),
         None,
         tag_store,
+        None,
     )
 }
 
@@ -8774,6 +8927,7 @@ fn compute_folder_search_counts_with_options(
     search_options: SearchOptions,
     date_taken_map: Option<&HashMap<String, Option<String>>>,
     tag_store: &TagStore,
+    marks_mask: Option<&[bool]>,
 ) -> FolderSearchCounts {
     let raw_query = search_query.trim().to_ascii_lowercase();
     let tag_only_query = raw_query
@@ -8782,8 +8936,12 @@ fn compute_folder_search_counts_with_options(
         .filter(|s| !s.is_empty());
 
     let mut total_matches = 0usize;
+    let mut matched: HashSet<usize> = HashSet::new();
     let mut direct_by_canon: HashMap<String, usize> = HashMap::new();
     for (i, p) in photos.iter().enumerate() {
+        if !passes_marks(marks_mask, i) {
+            continue;
+        }
         if photo_matches_search_and_tag(
             p,
             selected_tag_key,
@@ -8794,6 +8952,7 @@ fn compute_folder_search_counts_with_options(
             tag_store,
         ) {
             total_matches += 1;
+            matched.insert(i);
             let ck = photo_canon_folders
                 .get(i)
                 .cloned()
@@ -8809,6 +8968,7 @@ fn compute_folder_search_counts_with_options(
         total_matches,
         direct_by_canon,
         subtree_by_canon,
+        matched,
     }
 }
 
@@ -8828,6 +8988,7 @@ fn compute_search_tag_summaries(
         SearchOptions::default(),
         None,
         tag_store,
+        None,
     )
 }
 
@@ -8840,10 +9001,16 @@ fn compute_search_tag_summaries_with_options(
     search_options: SearchOptions,
     date_taken_map: Option<&HashMap<String, Option<String>>>,
     tag_store: &TagStore,
+    marks_mask: Option<&[bool]>,
 ) -> Vec<TagSummary> {
     let raw_query = search_query.trim().to_ascii_lowercase();
     if raw_query.is_empty() {
-        return tag_store.summarize_tags(photos);
+        return tag_store.summarize_tags_iter(
+            photos
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| passes_marks(marks_mask, i).then_some(p)),
+        );
     }
     let tag_only_query = raw_query
         .strip_prefix("tag:")
@@ -8854,6 +9021,9 @@ fn compute_search_tag_summaries_with_options(
     let mut all_matches: Vec<&PhotoItem> = Vec::new();
     let mut folder_matches: Vec<&PhotoItem> = Vec::new();
     for (i, p) in photos.iter().enumerate() {
+        if !passes_marks(marks_mask, i) {
+            continue;
+        }
         if !photo_matches_search_and_tag(
             p,
             &None,
@@ -10648,6 +10818,110 @@ mod tests {
     }
 
     #[test]
+    fn sidebar_counts_follow_the_marks_filter() {
+        let make_photo = |folder: &str, file: &str| PhotoItem {
+            key: format!("{folder}/{file}"),
+            source: crate::model::PhotoSource::Disk(std::path::PathBuf::from(format!("{folder}/{file}"))),
+            filename: file.to_string(),
+            folder_key: folder.to_string(),
+            folder_name: folder.to_string(),
+            file_size: 1024,
+            modified_secs: 1000,
+            format_label: "JPG".to_string(),
+            dimensions: None,
+        };
+        let photos = vec![
+            make_photo("/marks/a", "one.jpg"),
+            make_photo("/marks/a", "two.jpg"),
+            make_photo("/marks/b", "three.jpg"),
+        ];
+        let canons: Vec<String> = photos
+            .iter()
+            .map(|p| canonical_folder_key(&p.folder_key))
+            .collect();
+        let mut store = TagStore::new(false);
+        store.add_tags_to_photos(&[&photos[0]], &["Kept".to_string()]);
+        store.add_tags_to_photos(&[&photos[1], &photos[2]], &["Left".to_string()]);
+        let before = store.marks_generation;
+        store.set_rating_and_flag(&photos[0], Some(5), None);
+        assert_ne!(store.marks_generation, before);
+
+        let filter = MarksFilter { min_rating: 3, flag: crate::tags::FlagFilter::Any };
+        let mask = marks_pass_mask(&photos, &filter, &store);
+        assert_eq!(mask, vec![true, false, false]);
+
+        let counts = compute_folder_search_counts_with_options(
+            &photos,
+            &canons,
+            &[],
+            &None,
+            "",
+            SearchOptions::default(),
+            None,
+            &store,
+            Some(&mask),
+        );
+        assert_eq!(counts.total_matches, 1);
+
+        // Albums count only their matching members, and an album with none is still reported.
+        let mut albums = crate::albums::AlbumStore::default();
+        let both = albums.create("Both").unwrap();
+        albums.add_photos(&both, &[photos[0].key.clone(), photos[1].key.clone()]);
+        let none = albums.create("None").unwrap();
+        albums.add_photos(&none, &[photos[2].key.clone()]);
+        let index: HashMap<String, usize> =
+            photos.iter().enumerate().map(|(i, p)| (p.key.clone(), i)).collect();
+        let per_album = album_match_counts(&albums, &index, &counts.matched);
+        assert_eq!(per_album.get(&both), Some(&1));
+        assert_eq!(per_album.get(&none), Some(&0));
+        assert_eq!(counts.direct_by_canon.get(&canons[0]), Some(&1));
+        assert_eq!(counts.direct_by_canon.get(&canons[2]), None);
+
+        for query in ["", "jpg"] {
+            let tags = compute_search_tag_summaries_with_options(
+                &photos,
+                &canons,
+                &None,
+                query,
+                SearchOptions::default(),
+                None,
+                &store,
+                Some(&mask),
+            );
+            let names: Vec<(&str, usize)> = tags
+                .iter()
+                .map(|t| (t.display_name.as_str(), t.photo_count))
+                .collect();
+            assert_eq!(names, vec![("Kept", 1)], "query {query:?}");
+        }
+
+        // The large-library search worker applies the same mask.
+        let snapshot = std::sync::Arc::new(crate::search_engine::SearchIndexSnapshot::build(
+            &photos, &canons, &store, None, 1, 1,
+        ));
+        let bundle = crate::search_engine::execute_search(
+            &SearchRequest {
+                epoch: 1,
+                snapshot,
+                tree_roots: Vec::new(),
+                selected_folder_key: None,
+                selected_tag_key: None,
+                search_query: "jpg".to_string(),
+                search_options: SearchOptions::default(),
+                sort_field: SortField::Name,
+                sort_reverse: false,
+                marks_mask: Some(std::sync::Arc::new(mask)),
+                submitted_at: Instant::now(),
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(bundle.filtered_indices, vec![0]);
+        assert_eq!(bundle.folder_search_counts.unwrap().total_matches, 1);
+        assert_eq!(bundle.search_tag_summaries.unwrap().len(), 1);
+    }
+
+    #[test]
     fn search_tag_summaries_only_include_tags_from_matching_search_results() {
         let make_photo = |folder: &str, folder_name: &str, file: &str| PhotoItem {
             key: format!("{}\\{}", folder, file),
@@ -10998,9 +11272,14 @@ mod tests {
         // 10. Persistence round-trip via AppConfig JSON
         let mut cfg = AppConfig::default();
         cfg.search_options = o;
+        // Search Options are not remembered: nothing is saved, and a value written by an earlier
+        // version is ignored, so each session starts with the defaults.
         let saved = serde_json::to_string(&cfg).unwrap();
-        let reloaded: AppConfig = serde_json::from_str(&saved).unwrap();
-        assert_eq!(reloaded.search_options, o);
+        assert!(!saved.contains("search_options"));
+        let mut older: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        older["search_options"] = serde_json::to_value(o).unwrap();
+        let reloaded: AppConfig = serde_json::from_value(older).unwrap();
+        assert_eq!(reloaded.search_options, SearchOptions::default());
 
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -11323,6 +11602,7 @@ mod tests {
                 search_options: opts,
                 sort_field: SortField::Name,
                 sort_reverse: false,
+                marks_mask: None,
                 submitted_at: t0,
             });
             let deadline = Instant::now() + Duration::from_secs(3);
@@ -11396,6 +11676,7 @@ mod tests {
                 search_options: people_only,
                 sort_field: SortField::Name,
                 sort_reverse: false,
+                marks_mask: None,
                 submitted_at: t6,
             },
             None,
@@ -11514,6 +11795,7 @@ mod tests {
             SearchOptions::default(),
             None,
             &store,
+            None,
         );
         assert_eq!(sc.total_matches, 1);
         assert_eq!(
@@ -11671,6 +11953,7 @@ mod tests {
             SearchOptions::default(),
             None,
             &store,
+            None,
         );
         assert_eq!(
             *sc_after
@@ -12007,6 +12290,7 @@ mod tests {
                     search_options: opts,
                     sort_field: SortField::Name,
                     sort_reverse: false,
+                    marks_mask: None,
                     submitted_at: t_search,
                 },
                 None,
@@ -12106,6 +12390,7 @@ mod tests {
             search_opts,
             None,
             &store,
+            None,
         );
         assert_eq!(sc.total_matches, 1);
 

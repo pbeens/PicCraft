@@ -136,6 +136,9 @@ pub struct SearchRequest {
     pub search_options: SearchOptions,
     pub sort_field: SortField,
     pub sort_reverse: bool,
+    /// Which photos pass the Library Marks filter, indexed like `snapshot.records`.
+    /// `None` when the filter is off.
+    pub marks_mask: Option<Arc<Vec<bool>>>,
     #[allow(dead_code)]
     pub submitted_at: Instant,
 }
@@ -390,6 +393,7 @@ pub fn execute_search(
     let records = &req.snapshot.records;
     let mut filtered_indices: Vec<usize> = Vec::new();
     let mut total_folder_matches = 0usize;
+    let mut matched: HashSet<usize> = HashSet::new();
     let mut direct_by_canon: HashMap<String, usize> = HashMap::new();
     let mut tag_all_matches: Vec<&SearchPhotoRecord> = Vec::new();
     let mut tag_folder_matches: Vec<&SearchPhotoRecord> = Vec::new();
@@ -400,6 +404,12 @@ pub fn execute_search(
                 if latest.load(Ordering::Relaxed) != req.epoch {
                     return None;
                 }
+            }
+        }
+
+        if let Some(mask) = &req.marks_mask {
+            if !mask.get(rec.photo_idx).copied().unwrap_or(false) {
+                continue;
             }
         }
 
@@ -420,6 +430,7 @@ pub fn execute_search(
                 let matches_tag = sel_tag.map(|t| record_has_tag(rec, t)).unwrap_or(true);
                 if matches_tag {
                     total_folder_matches += 1;
+                    matched.insert(rec.photo_idx);
                     *direct_by_canon.entry(rec.canon_folder.clone()).or_insert(0) += 1;
                     if in_selected_folder {
                         filtered_indices.push(rec.photo_idx);
@@ -462,6 +473,7 @@ pub fn execute_search(
             total_matches: total_folder_matches,
             direct_by_canon,
             subtree_by_canon,
+            matched,
         })
     } else {
         None
@@ -665,6 +677,7 @@ mod tests {
                 search_options: opts,
                 sort_field: SortField::Name,
                 sort_reverse: false,
+                marks_mask: None,
                 submitted_at: Instant::now(),
             };
             execute_search(&req, None).unwrap()
@@ -875,6 +888,7 @@ mod tests {
             search_options: opts,
             sort_field: SortField::Name,
             sort_reverse: false,
+            marks_mask: None,
             submitted_at: Instant::now(),
         };
 
@@ -978,6 +992,7 @@ mod tests {
                     search_options: opts,
                     sort_field: SortField::Name,
                     sort_reverse: false,
+                    marks_mask: None,
                     submitted_at: Instant::now(),
                 },
                 None,

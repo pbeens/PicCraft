@@ -711,8 +711,8 @@ pub struct AppConfig {
     pub last_thumb_slider: Option<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub last_expanded_folders: Vec<String>,
-    // Persisted Search Options pop-up toggles (backward-compatible default)
-    #[serde(default)]
+    /// Search Options pop-up toggles. Never saved: every session starts with the defaults.
+    #[serde(skip)]
     pub search_options: SearchOptions,
     // Persisted sidebar folder-tree visibility mode during active search (strictly separate from SearchOptions)
     #[serde(default)]

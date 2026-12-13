@@ -16,6 +16,8 @@ pub struct FolderSearchCounts {
     pub direct_by_canon: HashMap<String, usize>,
     /// Recursive subtree match count per canonical folder key (used in Tree & Simplified views).
     pub subtree_by_canon: HashMap<String, usize>,
+    /// Indices of the matching photos, used to count matches in each album.
+    pub matched: HashSet<usize>,
 }
 
 pub enum TreeAction {
@@ -127,12 +129,17 @@ pub struct TreePanelState<'a> {
     pub total_photo_count: usize,
     /// When `Some`, overrides displayed folder & All Photos counts with active search match counts.
     pub search_counts: Option<&'a FolderSearchCounts>,
+    /// Match counts for the Marks filter when there is no search. Changes the numbers only; which
+    /// folders are listed stays the same.
+    pub marks_counts: Option<&'a FolderSearchCounts>,
     pub active_watch_count: usize,
     pub tags: &'a [TagSummary],
     pub selected_tag_key: &'a Option<String>,
     /// List tags A to Z rather than most used first.
     pub tags_alphabetical: &'a mut bool,
     pub albums: &'a [crate::albums::AlbumSummary],
+    /// Matching photos per album id while a search or the Marks filter is on.
+    pub album_matches: Option<&'a HashMap<String, usize>>,
     /// Saved height of the Albums list (0 = fit its content).
     pub albums_height: &'a mut f32,
     pub selected_album_id: &'a Option<String>,
@@ -423,9 +430,11 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
 
     let header_count = state
         .search_counts
+        .or(state.marks_counts)
         .map(|sc| sc.total_matches)
         .unwrap_or(state.total_photo_count);
     let search_active = state.search_counts.is_some();
+    let counting = search_active || state.marks_counts.is_some();
     let effective_visibility = if *state.show_empty_folders_in_search {
         SearchFolderVisibility::ShowAllFolders
     } else {
@@ -528,13 +537,13 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 let all_count_label = format_folder_count_label(
                     header_count,
                     state.total_photo_count,
-                    search_active,
+                    counting,
                 );
                 if draw_tree_row(
                     ui,
                     0,
                     "All Photos",
-                    Some(if search_active {
+                    Some(if counting {
                         "Show all matching photos across every watched folder (matching / total)"
                     } else {
                         "Show photos from every watched folder"
@@ -546,7 +555,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                     false,
                     false,
                     None,
-                    search_active,
+                    counting,
                     false,
                 )
                 .0
@@ -566,6 +575,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 selected_canon.as_deref(),
                                 state.expanded_keys,
                                 state.search_counts,
+                                state.marks_counts,
                                 state.newly_created_keys,
                                 effective_visibility,
                                 state.is_dragging_photos,
@@ -590,7 +600,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                         let mut rendered_any = false;
                         for entry in state.flat_folders {
                             let ck = canonical_folder_key(&entry.key);
-                            let display_count = match state.search_counts {
+                            let display_count = match state.search_counts.or(state.marks_counts) {
                                 Some(sc) => *sc.direct_by_canon.get(&ck).unwrap_or(&0),
                                 None => entry.photo_count,
                             };
@@ -615,7 +625,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             let count_label = format_folder_count_label(
                                 display_count,
                                 entry.photo_count,
-                                search_active,
+                                counting,
                             );
                             let status_badge = folder_status_badge(
                                 entry.photo_count,
@@ -623,7 +633,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 search_active,
                                 is_selected,
                             );
-                            let tip = match (entry.watch_mode, search_active) {
+                            let tip = match (entry.watch_mode, counting) {
                                 (Some(mode), true) => format!(
                                     "{} ({})\n{} matching of {} total photo{}",
                                     entry.full_path_display,
@@ -656,7 +666,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 false,
                                 false,
                                 entry.watch_mode,
-                                search_active,
+                                counting,
                                 state.is_dragging_photos,
                             );
                             scroll_if_requested(is_selected, &resp);
@@ -739,6 +749,8 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             ui.label(
                                 egui::RichText::new(if search_active {
                                     "No tags in matching search results."
+                                } else if state.marks_counts.is_some() {
+                                    "No tags on photos matching the Marks filter."
                                 } else {
                                     "No tags yet. Open Tags or Photo Properties to add keywords."
                                 })
@@ -788,7 +800,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             ui,
                             "#",
                             &tag.display_name,
-                            tag.photo_count,
+                            &format!("({})", tag.photo_count),
                             is_selected,
                         );
                         if resp.clicked() {
@@ -869,7 +881,15 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                     });
                 for album in state.albums {
                     let is_selected = state.selected_album_id.as_deref() == Some(album.id.as_str());
-                    let resp = draw_tag_row(ui, "\u{2022}", &album.name, album.count, is_selected);
+                    let matches = state
+                        .album_matches
+                        .map(|m| m.get(&album.id).copied().unwrap_or(0));
+                    let count_label = format_folder_count_label(
+                        matches.unwrap_or(album.count),
+                        album.count,
+                        matches.is_some(),
+                    );
+                    let resp = draw_tag_row(ui, "\u{2022}", &album.name, &count_label, is_selected);
                     let hovering_drop = state.is_dragging_photos
                         && resp.rect.contains(
                             ui.input(|i| i.pointer.hover_pos())
@@ -1317,7 +1337,7 @@ fn draw_tag_row(
     ui: &mut Ui,
     glyph: &str,
     label: &str,
-    count: usize,
+    count_text: &str,
     selected: bool,
 ) -> egui::Response {
     let width = ui.available_width();
@@ -1356,9 +1376,8 @@ fn draw_tag_row(
         },
     );
 
-    let count_text = format!("({})", count);
     let count_galley = painter.layout_no_wrap(
-        count_text,
+        count_text.to_owned(),
         egui::FontId::proportional(11.0),
         muted_color,
     );
@@ -1523,6 +1542,7 @@ fn render_folder_node(
     selected_canon: Option<&str>,
     expanded_keys: &mut HashSet<String>,
     search_counts: Option<&FolderSearchCounts>,
+    marks_counts: Option<&FolderSearchCounts>,
     newly_created_keys: &HashSet<String>,
     visibility: SearchFolderVisibility,
     is_dragging_photos: bool,
@@ -1540,7 +1560,8 @@ fn render_folder_node(
     ) {
         return false;
     }
-    let display_count = match search_counts {
+    let counting = search_active || marks_counts.is_some();
+    let display_count = match search_counts.or(marks_counts) {
         Some(sc) => *sc.subtree_by_canon.get(&canon_key).unwrap_or(&0),
         None => node.total_photo_count,
     };
@@ -1561,10 +1582,10 @@ fn render_folder_node(
         .map(|k| folder_keys_equal(k, &node.key))
         .unwrap_or(false);
     let is_new = newly_created_keys.contains(&canon_key);
-    let count_label = format_folder_count_label(display_count, node.total_photo_count, search_active);
+    let count_label = format_folder_count_label(display_count, node.total_photo_count, counting);
     let status_badge = folder_status_badge(node.total_photo_count, is_new, search_active, is_selected);
 
-    let tip = match (node.watch_mode, search_active) {
+    let tip = match (node.watch_mode, counting) {
         (Some(mode), true) => format!(
             "{} ({})\n{} matching of {} total photo{}",
             node.full_path_display,
@@ -1597,7 +1618,7 @@ fn render_folder_node(
         has_visible_children,
         is_expanded,
         node.watch_mode,
-        search_active,
+        counting,
         drop_enabled,
     );
 
@@ -1640,6 +1661,7 @@ fn render_folder_node(
                 selected_canon,
                 expanded_keys,
                 search_counts,
+                marks_counts,
                 newly_created_keys,
                 visibility,
                 is_dragging_photos,

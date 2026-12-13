@@ -2,6 +2,46 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-13T07:31:54-05:00 — Album counts follow search and filters
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make album counts consistent with folder counts.
+
+Prompt summary: Confirmed that the count beside each album should change with search results, while all albums stay listed.
+
+## 2026-12-13T07:20:31-05:00 — Keep damaged sidecar files
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Never destroy saved tags that could be recovered.
+
+Prompt summary: Approved keeping a damaged `.piccraft.json` instead of overwriting it.
+
+## 2026-12-13T07:19:55-05:00 — Keep albums listed while filtering
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Keep albums available as targets for filtered photos.
+
+Prompt summary: Stated that albums must not disappear while a filter is on, because people may want to add filtered photos to an existing album.
+
+## 2026-12-13T07:17:15-05:00 — New Album takes the selected photos
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the sidebar's New Album button match the right-click menu.
+
+Prompt summary: Asked for **New Album** to include any selected photos, and reported that the rotation-after-move bug appears to be resolved.
+
+## 2026-12-13T07:12:25-05:00 — Marks filter counts, fresh search options, beta 6 notes
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Start beta 6 with two filter changes.
+
+Prompt summary: Asked for sidebar folder and tag counts to reflect the Marks filter; for search filters to return to their defaults at every start instead of being remembered; for hidden-folder behavior to be dropped from the known limitations because it is intended; for beta 6 release notes to be started early; and for a list of other small fixes to do before larger work.
+
 ## 2026-12-13T07:00:21-05:00 — Rebuild the beta 5 macOS DMG
 
 Environment: m4-mini | Agent: Claude Code

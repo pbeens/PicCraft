@@ -142,7 +142,7 @@ The following is the current feature inventory. Items described as planned or in
 - Use case-insensitive token-aware matching for people, tags, and keywords, so `Andy` does not match `Randy`.
 - Use normal filename and folder-name substring matching or opt into exact matching.
 - Filter results by selecting folders, tags, or people.
-- Filter by minimum star rating and by flag (Picked, Rejected, Unflagged, or hide rejected) from the **Marks** menu in the toolbar, and sort by rating.
+- Filter by minimum star rating and by flag (Picked, Rejected, Unflagged, or hide rejected) from the **Marks** menu in the toolbar, and sort by rating. The sidebar's folder, album and tag counts follow the filter.
 - Show only folders containing search matches, show the complete folder tree, or show the selected folder and its descendants.
 - Keep empty folders, selected folders, newly created folders, and valid drag-and-drop targets available while searching.
 - Search asynchronously on large libraries so filtering does not block the interface.
