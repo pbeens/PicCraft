@@ -2,6 +2,24 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-13T15:00:58-05:00 — Show website screenshots in a pop-up window
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let visitors enlarge a screenshot without losing the page.
+
+Prompt summary: Asked for website screenshots to open in a pop-up window instead of taking over the whole screen.
+
+## 2026-12-13T08:02:19-05:00 — Start the PicCraft website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Create a one-page public site for the current beta.
+
+Prompt summary: Asked for a one-page Quarto site in the `docs` folder about the latest beta, with screenshots, a features list and plans for upcoming versions.
+
+Technical context: source in `website/`, rendered to `docs/`; screenshots show only the Sample Gallery.
+
 ## 2026-12-13T07:00:21-05:00 — Rebuild the beta 5 macOS DMG
 
 Environment: m4-mini | Agent: Claude Code

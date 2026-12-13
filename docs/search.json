@@ -1,0 +1,44 @@
+[
+  {
+    "objectID": "index.html#new",
+    "href": "index.html#new",
+    "title": "PicCraft",
+    "section": "New in Beta 5",
+    "text": "New in Beta 5\n\nA Sample Gallery you can really use. PicCraft comes with 37 sample pictures, and they’re now real files. Move, rename, tag or delete them to learn your way around, then reset them when you’re done.\nSee when a view is filtered. An amber FILTERED label tells you which search, rating or tag is hiding photos. Click it to see everything again.\nSort your tags by most used or from A to Z.\nFind the file. Click a photo’s location in the Inspector to show it in File Explorer or Finder.\nAn important fix. Tagging or rating a photo while a large library was still loading could erase other tags, ratings and captions saved for that folder. If you use an earlier beta, please update.\n\nThe release notes have the full list."
+  },
+  {
+    "objectID": "index.html#screenshots",
+    "href": "index.html#screenshots",
+    "title": "PicCraft",
+    "section": "Screenshots",
+    "text": "Screenshots\nThese show Beta 5 with its built-in Sample Gallery. Click a picture to enlarge it.\n\n\n\n\nTag several photos at once. +All gives a tag to every selected photo, and PicCraft suggests tags based on ones you’ve used before.\n\n\n\n\n\nThe Photo Viewer, with star ratings, Pick and Reject buttons, a caption and a filmstrip.\n\n\n\n\n\nSearching for the tag “night” with at least four stars. The amber label shows that the view is filtered."
+  },
+  {
+    "objectID": "index.html#features",
+    "href": "index.html#features",
+    "title": "PicCraft",
+    "section": "Features",
+    "text": "Features\n\n\nFolders and albums\n\nAdd the folders you already use. PicCraft can watch them for new photos.\nHide folders, or exclude the ones you don’t want to see.\nDrag photos between folders, with undo.\nGroup photos from any folder into albums without copying or moving them.\n\n\n\nTags, ratings and captions\n\nTag one photo or hundreds at a time.\nGet tag suggestions learned from your own tagging, on your own computer.\nGive photos 1 to 5 stars, mark them Picked or Rejected, and add captions.\nSee keywords already stored in your photos, and people’s names from Picasa.\n\n\n\nSearch and filters\n\nSearch by file name, folder, tag, person, caption, file type or date.\nSearch just one of these, for example tag:waterfall or type:jpg.\nFilter by star rating, or by Picked and Rejected.\nSee which folders contain matches.\n\n\n\nViewing\n\nMake thumbnails as small or as large as you like.\nZoom, pan and rotate photos, with a filmstrip for moving between them.\nRate and sort photos from the keyboard.\nSee camera details and the date a photo was taken.\n\n\n\nLarge libraries\n\nThumbnails are saved, so folders you’ve already viewed open quickly.\nThe photos you’re looking at are prepared first.\nA progress banner shows what PicCraft is working on and lets you pause it.\n\n\n\nWhen something goes wrong\n\nFailed Files lists photos that couldn’t be read and explains why when the reason is known.\nDeleted photos go to the Recycle Bin or Trash, and PicCraft asks first.\nPicCraft tells you when there’s a new version. You can turn this off."
+  },
+  {
+    "objectID": "index.html#your-photos",
+    "href": "index.html#your-photos",
+    "title": "PicCraft",
+    "section": "Your photos stay as they are",
+    "text": "Your photos stay as they are\nAt this stage of the beta, PicCraft never changes your photo files. Tags, ratings, captions and rotation are saved beside your photos in a small text file called .piccraft.json, one for each folder. If you delete it, you lose PicCraft’s notes but your photos are untouched.\nPicCraft only moves, renames or deletes files when you ask it to.\n\nThis is beta software. Keep your normal backups. PicCraft doesn’t edit photos, play videos or make slideshows yet. Scanning a whole drive can take many minutes, and images over about 120 megapixels are skipped."
+  },
+  {
+    "objectID": "index.html#install",
+    "href": "index.html#install",
+    "title": "PicCraft",
+    "section": "Install",
+    "text": "Install\nPicCraft isn’t yet signed with Microsoft or Apple, so both systems warn you the first time. Only continue if you downloaded it from this page or from PicCraft’s GitHub releases.\n\n\nWindows\n\nOpen the file you downloaded.\nIf you see Windows protected your PC, click More info.\nCheck that the app is PicCraft-0.1.0-beta.5-setup.exe, then click Run anyway.\nFollow the steps. You don’t need an administrator password.\n\n\n\nMac\n\nOpen the file you downloaded and drag PicCraft into Applications.\nOpen PicCraft. When macOS says it was not opened, click Done, not Move to Trash.\nGo to System Settings → Privacy & Security, scroll down to Security, and click Open Anyway.\nConfirm, then enter your password or use Touch ID.\n\nOn macOS 14 or earlier, you can right-click PicCraft and choose Open instead.\n\n\n\nUpgrading from an earlier beta\nInstall the new version over the old one. On a Mac, replace PicCraft in Applications; you may need to repeat the Open Anyway step. Your tags, albums and settings are kept.\nThere’s no Linux installer yet, but you can build PicCraft from source."
+  },
+  {
+    "objectID": "index.html#plans",
+    "href": "index.html#plans",
+    "title": "PicCraft",
+    "section": "What’s planned",
+    "text": "What’s planned\nThese are plans, not promises. The order may change as people use the beta and report what they need.\n\n\nNext\n\nShare tags, ratings and captions with programs such as Lightroom, using XMP files\nOpen some older GIFs that PicCraft can’t read yet\nView Snagit captures (.snagx)\n\n\n\nAfter that\n\nSave tags, keywords and ratings in the photos themselves, so other programs can see them\nSmart albums that fill themselves from a saved search\nDate filters and a timeline\n\n\n\nLater\n\nPhoto editing, always keeping the original\nExport, slideshows and video\nA map of where photos were taken\n\n\n\nHave a suggestion, or found a problem? Tell us on GitHub."
+  }
+]

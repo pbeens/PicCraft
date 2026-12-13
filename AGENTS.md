@@ -10,7 +10,8 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa.
 - PicCraft-level roadmap and cross-project notes: `tasks.md`
 - Craft Anything application implementation tracking: `app/tasks.md`
 - Architecture and storage notes: `app/*.md`
-- Future website design standard: `DESIGN.md`
+- Website source (Quarto): `website/`; rendered site for GitHub Pages: `docs/`
+- Website design standard: `DESIGN.md`
 - Prompt traceability: `prompts.md`
 - User-visible and architectural history: `CHANGELOG.md`
 
@@ -24,7 +25,7 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa.
 - Prefer small, reviewable changes with tests or other proportional verification.
 - Ask before major structural changes, dependency migrations, or changes to persistence formats.
 - Keep generated build artifacts and machine-local files out of source documentation.
-- The future website is planned as a Quarto site deployed to GitHub Pages; do not create its structure until the user requests that phase.
+- The website is a one-page Quarto site. Edit `website/` and run `quarto render` there; never edit `docs/` by hand, because each render replaces it. See `website/README.md`.
 
 ## Organization conventions
 

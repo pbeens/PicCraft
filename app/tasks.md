@@ -136,7 +136,7 @@ Full technical audit, verified crate availability, and concrete file/API impact 
 
 ## Future Website & Distribution
 
-- [ ] Create a public PicCraft website when the desktop application is ready for that phase.
+- [x] Create a public PicCraft website (one-page Quarto site in `website/`, rendered to `docs/`; see the root `tasks.md`).
   - Use Quarto and deploy through GitHub Pages.
   - Follow the root `DESIGN.md` standard, including responsive light/dark themes and accessible software/product presentation.
   - Include platform information, screenshots or interface previews, repository/download links, version information, and support options.

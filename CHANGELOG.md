@@ -6,6 +6,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Project website:** a one-page Quarto site about the current beta, with downloads, screenshots, features, install steps and plans. The source is in `website/` and the rendered site is in `docs/`, ready for GitHub Pages.
+
 ## [0.1.0-beta.5] - 2026-12-13
 
 ### Changed

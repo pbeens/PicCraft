@@ -1,0 +1,58 @@
+project:
+  type: website
+  post-render: publish-to-docs.ts
+  resources:
+    - .nojekyll
+    - assets/fonts/*
+
+website:
+  title: "PicCraft"
+  description: "A free photo organizer and viewer for Windows and Mac, inspired by Picasa."
+  site-url: https://peter.beens.ca/PicCraft/
+  favicon: assets/images/piccraft-icon.png
+  search: false
+  open-graph:
+    image: assets/images/social-card.png
+    image-alt: "The PicCraft library view with folders, tags and photo thumbnails"
+  twitter-card:
+    card-style: summary_large_image
+  navbar:
+    logo: assets/images/piccraft-icon.png
+    logo-alt: "PicCraft icon"
+    pinned: false
+    right:
+      - text: "Screenshots"
+        href: index.qmd#screenshots
+      - text: "Features"
+        href: index.qmd#features
+      - text: "Install"
+        href: index.qmd#install
+      - text: "Plans"
+        href: index.qmd#plans
+      - text: "GitHub"
+        icon: github
+        href: https://github.com/pbeens/PicCraft
+      - text: "Buy Me a Coffee"
+        icon: cup-hot
+        href: https://buymeacoffee.com/pbeens
+  page-footer:
+    left: |
+      PicCraft is free and open source under the [MIT License](https://github.com/pbeens/PicCraft/blob/main/LICENSE).
+    right: |
+      An independent project, not affiliated with Google, Picasa, ArtCraft or Craft Anything.
+
+format:
+  html:
+    theme:
+      light: [default, light.scss]
+      dark: [default, dark.scss]
+    respect-user-color-scheme: true
+    css: styles.css
+    include-after-body:
+      text: |
+        <script src="assets/js/theme.js"></script>
+        <script src="assets/js/screenshots.js"></script>
+    page-layout: custom
+    toc: false
+    anchor-sections: false
+    lightbox: false

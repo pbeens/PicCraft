@@ -290,20 +290,22 @@ This builds a universal `PicCraft.app`, signs it (ad-hoc, or with a Developer ID
 
 ```text
 AGENTS.md       Agent instructions and project conventions
-DESIGN.md       Website design standard for the future public site
+DESIGN.md       Website design standard
 CHANGELOG.md    User-visible and architectural history
 prompts.md      Reverse-chronological program prompt log
 releases/       Release notes, tester copy, Windows installer definition, macOS DMG
 scripts/        Packaging utilities (package-macos.sh)
+website/        Website source (Quarto)
+docs/           Rendered website for GitHub Pages; do not edit by hand
 app/            Rust desktop application
   src/          Application source
   tasks.md      PicCraft roadmap and cross-project notes
   app/tasks.md  Craft Anything application implementation tracking
 ```
 
-## Future website
+## Website
 
-The future public website will use Quarto and be hosted on GitHub Pages. It will follow the root [`DESIGN.md`](DESIGN.md) standard. Website creation and generated output are intentionally deferred until the desktop application is ready for that phase.
+The one-page public website is built with Quarto from [`website/`](website/README.md) into `docs/`, ready for GitHub Pages, and follows the root [`DESIGN.md`](DESIGN.md) standard.
 
 ## License
 
