@@ -282,6 +282,8 @@ pub fn open_folder_in_file_manager(folder: &Path) -> Result<(), String> {
 /// Normalizes a path for Windows Shell APIs (`SHOpenFolderAndSelectItems` and `explorer.exe`),
 /// converting forward slashes to backslashes and stripping `\\?\` extended-path prefixes that
 /// Windows File Explorer does not accept in `/select` or `ILCreateFromPathW`.
+// Only Windows calls this; the tests check it on every platform.
+#[cfg(any(windows, test))]
 pub fn normalize_windows_shell_path(path: &Path) -> String {
     let raw = path.to_string_lossy().replace('/', "\\");
     if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {

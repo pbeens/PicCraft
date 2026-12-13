@@ -2,6 +2,38 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-12T21:07:50-05:00 — Lock down 0.1.0-beta.5
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Finish the beta 5 release on the Mac.
+
+Prompt summary: Asked for the release notes, all documentation updates and the macOS DMG.
+
+## 2026-12-12T19:38:51-05:00 — Move the tag sort buttons right and clear warnings
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Tidy the Tags bar and the build.
+
+Prompt summary: Asked for the "Popular" and "A-Z" buttons to sit further right, with a gap before the count, and pointed out that the code still produced warnings.
+
+## 2026-12-12T19:19:17-05:00 — Put the tag sort choice on the Tags bar
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Stop the sort control taking up a tag's row.
+
+Prompt summary: Asked for clickable "Popular" and "A-Z" on the Tags header bar itself, without the word "Sort", and confirmed the Albums resize and Location link work.
+
+## 2026-12-12T18:57:10-05:00 — Quick beta 5 fixes
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Clear small open tasks.
+
+Prompt summary: Confirmed Ctrl+A and Ctrl+D work; asked for the Albums resize to stop pulling the Watch List up, for the Inspector's location path to open in Finder, and for a tag sort order choice.
+
 ## 2026-12-12T16:42:23-05:00 — Plan view-only Snagit support
 
 Environment: m4-mini | Agent: Claude Code

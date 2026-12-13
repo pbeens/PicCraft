@@ -130,6 +130,8 @@ pub struct TreePanelState<'a> {
     pub active_watch_count: usize,
     pub tags: &'a [TagSummary],
     pub selected_tag_key: &'a Option<String>,
+    /// List tags A to Z rather than most used first.
+    pub tags_alphabetical: &'a mut bool,
     pub albums: &'a [crate::albums::AlbumSummary],
     /// Saved height of the Albums list (0 = fit its content).
     pub albums_height: &'a mut f32,
@@ -147,6 +149,67 @@ pub struct TreePanelState<'a> {
     pub newly_created_keys: &'a HashSet<String>,
     pub show_empty_folders_in_search: &'a mut bool,
     pub search_folder_visibility: SearchFolderVisibility,
+}
+
+/// Draws "Popular" and "A-Z" towards the right of the Tags header, whose top-left corner is
+/// `header_min`. Returns true when the order changes.
+fn draw_tag_sort_choice(ui: &mut Ui, header_min: Pos2, header_width: f32, alphabetical: &mut bool) -> bool {
+    /// Room kept at the right for the tag count and the minimize button, plus a clear gap.
+    const RIGHT_ROOM: f32 = 72.0;
+    const SPACING: f32 = 4.0;
+    let font = egui::FontId::proportional(11.0);
+    let choices = [
+        (false, "Popular", "Most used tags first"),
+        (true, "A-Z", "Alphabetical"),
+    ];
+    let widths = choices.map(|(_, label, _)| {
+        ui.painter()
+            .layout_no_wrap(label.to_string(), font.clone(), palette::TEXT_MUTED)
+            .size()
+            .x
+            + 8.0
+    });
+    let mut changed = false;
+    // Never further left than the end of the "TAGS" title.
+    let mut left = (header_min.x + header_width - RIGHT_ROOM - widths[0] - SPACING - widths[1])
+        .max(header_min.x + 56.0);
+    for ((value, label, hover), width) in choices.into_iter().zip(widths) {
+        let rect = Rect::from_min_size(Pos2::new(left, header_min.y + 3.0), Vec2::new(width, 17.0));
+        // Added after the header, so a click here sorts instead of minimizing the section.
+        let resp = ui
+            .interact(rect, ui.id().with(("tag_sort", label)), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(hover);
+        let chosen = *alphabetical == value;
+        if chosen {
+            ui.painter()
+                .rect_filled(rect, Rounding::same(3.0), palette::ALIST_SELECTED);
+        }
+        let colour = if chosen {
+            Color32::WHITE
+        } else if resp.hovered() {
+            palette::ALIST_SELECTED
+        } else {
+            palette::TEXT_MUTED
+        };
+        ui.painter()
+            .text(rect.center(), egui::Align2::CENTER_CENTER, label, font.clone(), colour);
+        if resp.clicked() && !chosen {
+            *alphabetical = value;
+            changed = true;
+        }
+        left = rect.right() + SPACING;
+    }
+    changed
+}
+
+/// The tags in display order. They arrive most used first.
+fn sorted_tags(tags: &[TagSummary], alphabetical: bool) -> Vec<&TagSummary> {
+    let mut sorted: Vec<&TagSummary> = tags.iter().collect();
+    if alphabetical {
+        sorted.sort_by_cached_key(|tag| tag.display_name.to_lowercase());
+    }
+    sorted
 }
 
 pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<TreeAction> {
@@ -651,8 +714,14 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
     }
 
     // Collapsible/minimizable Tag Browser section
+    let header_min = ui.cursor().min;
+    let header_width = ui.available_width();
     if draw_minimizable_category_header(ui, "TAGS", state.tags.len(), *state.tags_expanded) {
         *state.tags_expanded = !*state.tags_expanded;
+        action = Some(TreeAction::SidebarLayoutChanged);
+    }
+    // The sort choice sits on the header itself, so it takes no room from the list.
+    if *state.tags_expanded && draw_tag_sort_choice(ui, header_min, header_width, state.tags_alphabetical) {
         action = Some(TreeAction::SidebarLayoutChanged);
     }
 
@@ -678,7 +747,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             );
                         });
                 } else {
-                    for tag in state.tags {
+                    for tag in sorted_tags(state.tags, *state.tags_alphabetical) {
                         let is_selected = state
                             .selected_tag_key
                             .as_deref()
@@ -782,8 +851,10 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
     if albums_open {
         egui::ScrollArea::vertical()
             .id_salt("sidebar_albums_scroll")
+            .min_scrolled_height(albums_list_h)
             .max_height(albums_list_h)
-            .auto_shrink([false, true])
+            // Keep the dragged height even when the albums don't fill it, so the Watch List stays put.
+            .auto_shrink([false, false])
             .show(ui, |ui| {
                 egui::Frame::none()
                     .inner_margin(egui::Margin::symmetric(8.0, 2.0))
@@ -1936,6 +2007,25 @@ fn draw_tree_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tags_sort_by_use_or_name() {
+        let tag = |name: &str, photo_count| TagSummary {
+            canonical_key: name.to_lowercase(),
+            display_name: name.to_string(),
+            photo_count,
+            is_embedded_only: false,
+        };
+        let tags = [tag("water", 3), tag("City", 2), tag("autumn", 1)];
+        let names = |alphabetical| -> Vec<&str> {
+            sorted_tags(&tags, alphabetical)
+                .iter()
+                .map(|t| t.display_name.as_str())
+                .collect()
+        };
+        assert_eq!(names(false), ["water", "City", "autumn"]);
+        assert_eq!(names(true), ["autumn", "City", "water"]);
+    }
 
     #[test]
     fn zero_count_folders_are_suppressed_only_during_active_search() {

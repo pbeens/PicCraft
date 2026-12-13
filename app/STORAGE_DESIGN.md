@@ -77,7 +77,8 @@ Owned by **Milestone 1** (extended in future milestones only with backward-compa
     }
   ],
   "show_sample_gallery": true,
-  "sample_gallery_only": false
+  "sample_gallery_only": false,
+  "sidebar_tags_alphabetical": false
 }
 ```
 

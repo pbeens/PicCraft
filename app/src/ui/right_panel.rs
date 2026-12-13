@@ -57,6 +57,8 @@ pub struct RightPanelOutcome {
     /// `(photo key, new caption)` when the user finished editing a caption.
     pub caption_commit: Option<(String, String)>,
     pub layout_changed: bool,
+    /// Photo key whose Location was clicked, to show it in the system file manager.
+    pub reveal_photo: Option<String>,
     /// Album id the user clicked in the "Add to Albums" section.
     pub add_to_album: Option<String>,
 }
@@ -308,6 +310,7 @@ pub fn show_right_panel(
                                     state.single_info.as_ref(),
                                     state.caption_edit,
                                     &mut outcome.caption_commit,
+                                    &mut outcome.reveal_photo,
                                 );
                             });
                     });
@@ -493,6 +496,7 @@ fn render_photo_info_body(
     single_info: Option<&SinglePhotoInfo<'_>>,
     caption_edit: &mut CaptionEditState,
     caption_commit: &mut Option<(String, String)>,
+    reveal_photo: &mut Option<String>,
 ) {
     if let Some(info) = single_info {
         // Re-seed the buffer whenever a different photo (or an external change) is shown.
@@ -548,7 +552,9 @@ fn render_photo_info_body(
                 }
                 info_row(ui, "Modified", &info.photo.display_date());
                 info_row(ui, "Folder", &info.photo.folder_name);
-                info_row(ui, "Location", &location);
+                if link_row(ui, "Location", &location, crate::platform::reveal_file_label()) {
+                    *reveal_photo = Some(info.photo.key.clone());
+                }
             });
     } else if selected_count > 1 {
         ui.label(
@@ -576,6 +582,31 @@ fn render_photo_info_body(
                 .color(palette::TEXT_MUTED),
         );
     }
+}
+
+/// An `info_row` whose value can be clicked. Returns true when it is.
+fn link_row(ui: &mut Ui, label: &str, value: &str, hover: &str) -> bool {
+    ui.label(
+        egui::RichText::new(label)
+            .size(11.5)
+            .color(palette::TEXT_MUTED),
+    );
+    let clicked = ui
+        .add(
+            egui::Label::new(
+                egui::RichText::new(value)
+                    .size(11.5)
+                    .underline()
+                    .color(palette::ALIST_SELECTED),
+            )
+            .wrap()
+            .sense(Sense::click()),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(hover)
+        .clicked();
+    ui.end_row();
+    clicked
 }
 
 fn info_row(ui: &mut Ui, label: &str, value: &str) {

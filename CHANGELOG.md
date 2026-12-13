@@ -6,18 +6,21 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
-## [0.1.0-beta.5] - In development
+## [0.1.0-beta.5] - 2026-12-13
 
 ### Changed
 
 - **The Sample Gallery is now made of real files.** PicCraft creates them in a **PicCraft Sample Gallery** folder in your home folder and adds it to the Watch List. Sample photos work like your own: the same right-click menus, Move to Trash / Recycle Bin, Exclude, moving between folders, renaming, Show in Finder / File Explorer and file properties. Tags, ratings and captions are saved in `.piccraft.json` files there, so changes now last until you reset.
 - The button above the thumbnails that opens the side panel is now called **Inspector** (it was **Tags**), matching the Photo Viewer.
+- Dragging the sidebar's **Albums** section taller than its contents no longer pulls the Watch List up.
 - **Tools → Sample Gallery** is now a submenu with **Sample Gallery Only**, **Show Sample Gallery** and **Reset Sample Gallery**.
 - **Reset Sample Gallery** brings back deleted, moved and excluded samples and their original tags, ratings, picks, captions and rotation. Files you added to the folder yourself are left alone.
 
 ### Added
 
 - **Filtered indicator:** while search text, the Marks filter or a tag filter is narrowing the view, an amber **FILTERED** pill beside the folder or album name says which, the count reads for example "6 of 37 photos", and clicking the pill clears them all. It replaces the small tag-filter chip.
+- **Tag sort order:** choose **Popular** (most used first) or **A-Z** on the sidebar's Tags bar. The choice is remembered (a new optional `sidebar_tags_alphabetical` entry in the settings file).
+- Click **Location** in the Inspector to show the photo in Finder / File Explorer.
 - **Sample Gallery Only:** hides your own folders, photos, albums and tag suggestions while you demonstrate, without removing anything. Folder Manager and Failed Files still list your folders. The setting is remembered (a new optional `sample_gallery_only` entry in the settings file; older settings work unchanged).
 
 ## [0.1.0-beta.4] - 2026-12-12

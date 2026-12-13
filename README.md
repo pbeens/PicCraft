@@ -18,11 +18,11 @@ The only time PicCraft touches files on disk is when you ask it to: moving photo
 
 ## Download PicCraft (free)
 
-PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.4**.
+PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.5**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.1.0-beta.4-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.4/PicCraft-0.1.0-beta.4-setup.exe)
-- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.4-macos.dmg, about 17 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.4/PicCraft-0.1.0-beta.4-macos.dmg)
+- **Windows:** [Download the installer (PicCraft-0.1.0-beta.5-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.5/PicCraft-0.1.0-beta.5-setup.exe)
+- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.5-macos.dmg, about 17 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.5/PicCraft-0.1.0-beta.5-macos.dmg)
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
@@ -48,7 +48,7 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 ## Project status and scope
 
-PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.4) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.5) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
 ### What makes PicCraft distinctive
 
@@ -70,7 +70,7 @@ PicCraft is an active-development beta, not a production-ready photo-management 
 
 Because early beta executables are not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **“Windows protected your PC”** when the PicCraft setup installer is run. This warning means Windows cannot yet verify the publisher; it does not by itself indicate that PicCraft contains malware.
 
-Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.1.0-beta.4-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
+Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.1.0-beta.5-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
 
 The project plans to revisit code signing as distribution matures. Until then, download installers only from the official GitHub Releases page, which also lists a SHA-256 checksum for each file.
 
@@ -164,6 +164,8 @@ The following is the current feature inventory. Items described as planned or in
 - View cache statistics, verify cache integrity, remove orphaned cache files safely, and explicitly rebuild the regenerable cache.
 - Report cache and performance information through Performance Diagnostics.
 - Practise on the built-in **Sample Gallery**: 37 original pictures drawn by PicCraft itself, in nested folders, with tags, star ratings, picks, rejects, captions and dates already set, plus untagged photos to organise and one photo stored sideways to rotate. From 0.1.0-beta.5 they are real files in a **PicCraft Sample Gallery** folder in your home folder, so you can delete, move and rename them like your own. **Tools → Sample Gallery** can show only the samples (for demonstrations), hide them, or reset them to how they started.
+- See when a view is narrowed: an amber **FILTERED** pill names the search, Marks or tag filter and clears them all when clicked.
+- List sidebar tags by popularity or A-Z, and click a photo's **Location** in the Inspector to show it in Finder / File Explorer.
 - Keep the viewer-preview cache under a size limit (1 GB by default; **Tools → Cache Maintenance → Preview Cache Limit**). The least recently viewed previews are removed automatically while the app is idle; thumbnails are never deleted.
 
 ### Photo browsing and viewing

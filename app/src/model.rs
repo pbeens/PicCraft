@@ -657,6 +657,9 @@ pub struct AppConfig {
     pub sample_gallery_only: bool,
     #[serde(default = "default_preview_max_edge")]
     pub preview_max_edge: u32,
+    /// List sidebar tags A to Z instead of most used first. Omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sidebar_tags_alphabetical: bool,
     #[serde(default = "default_sidebar_tags_height")]
     pub sidebar_tags_height: f32,
     /// Height of the sidebar Albums list in pixels; 0 means fit the albums (up to five rows).
@@ -804,6 +807,7 @@ impl Default for AppConfig {
             show_sample_gallery: true,
             sample_gallery_only: false,
             preview_max_edge: default_preview_max_edge(),
+            sidebar_tags_alphabetical: false,
             sidebar_tags_height: default_sidebar_tags_height(),
             sidebar_albums_height: 0.0,
             sidebar_watch_list_height: default_sidebar_watch_list_height(),

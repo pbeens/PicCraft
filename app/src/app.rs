@@ -5381,6 +5381,7 @@ impl eframe::App for PicCraftApp {
                         selected_tag_key: &self.selected_tag_key,
                         albums: &album_summaries,
                         albums_height: &mut self.config.sidebar_albums_height,
+                        tags_alphabetical: &mut self.config.sidebar_tags_alphabetical,
                         selected_album_id: &self.selected_album_id,
                         folders_expanded: &mut self.config.sidebar_folders_expanded,
                         tags_expanded: &mut self.config.sidebar_tags_expanded,
@@ -5652,6 +5653,7 @@ impl eframe::App for PicCraftApp {
         //     right edge when collapsed and remembering open/minimized/resized state across restarts.
         let mut right_panel_tag_action: Option<(TagEditAction, Vec<String>)> = None;
         let caption_commit: Option<(String, String)>;
+        let reveal_photo: Option<String>;
         let right_panel_layout_changed;
         let mut album_to_add: Option<(String, Vec<String>)> = None;
         {
@@ -5792,6 +5794,7 @@ impl eframe::App for PicCraftApp {
                 album_to_add = Some((album_id, target_keys.clone()));
             }
             caption_commit = outcome.caption_commit;
+            reveal_photo = outcome.reveal_photo;
             frame_sample.right_panel_render_ms += t_rp_ui.elapsed().as_secs_f64() * 1000.0;
         }
         if right_panel_layout_changed {
@@ -5808,6 +5811,11 @@ impl eframe::App for PicCraftApp {
         }
         if let Some((album_id, keys)) = album_to_add {
             self.add_photos_to_album(&album_id, &keys);
+        }
+        if let Some(path) = reveal_photo.and_then(|key| self.photo_disk_path(&key)) {
+            if let Err(err) = platform::reveal_file_in_file_manager(&path) {
+                self.status_message = err;
+            }
         }
         if let Some((key, text)) = caption_commit {
             if let Some(photo) = self.photos.iter().find(|p| p.key == key).cloned() {
@@ -7935,6 +7943,8 @@ impl eframe::App for PicCraftApp {
                     for line in [
                         "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
                         "Albums: group photos from any folder without moving the files",
+                        "A Sample Gallery of real files to practise on, with a Sample Gallery Only mode",
+                        "An amber FILTERED pill shows when you're not seeing everything; click it to clear",
                         "Watched folders in Tree, Simplified, and Flat views, sortable by name, size, image count, or last edited",
                         "Hide watched folders you don't need day to day; their thumbnails stay ready",
                         "Fast thumbnails and viewer previews, cached so large libraries stay quick",
