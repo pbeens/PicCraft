@@ -216,7 +216,7 @@ The following is the current feature inventory. Items described as planned or in
 - Provide a headless `--screenshot` check for automated visual verification.
 - Include unit and regression tests for search boundaries, folder visibility, caching, pause/resume, metadata import, persistence, and large-library behavior.
 - Record performance timings and diagnostic information for startup, searching, scanning, caching, and viewer loading.
-- **Failed Files** under the Tools menu with per-file Retry, a live-updating list, and an option to ignore images too large to process.
+- **Failed Files** under the Tools menu with per-file Retry, a live-updating list, the plain reason when it is known (such as an empty file), and an option to ignore images too large to process.
 - **Check for Updates** (Help menu) plus a quiet check at launch that shows a green **Update available** button; it can be switched off and sends nothing about you or your photos.
 
 ## Preview releases

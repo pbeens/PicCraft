@@ -6,6 +6,10 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 
 - [x] **Document PicCraft's differentiators and limitations**: Updated the root README to identify PicCraft as active-development alpha software, describe the transparent Library Preparation banner, search-aware folder-tree visibility, browsing-first large-library cache, read-only Picasa people import, and non-destructive organization workflows, and state current limitations including performance work, regenerable cache behavior, unsupported proprietary Picasa databases, incomplete editing/album/video/export features, and Windows-focused verification (superseded: macOS build now ships; see CHANGELOG).
 - [ ] Carry the same concise feature/limitation summary into the future Quarto website when the website phase begins, keeping README and website claims aligned with `CHANGELOG.md` and the active application roadmap.
+- [ ] **Website support page: "Why is my photo in Failed Files?"** Explain the common causes in plain language:
+  - **Zero-byte (empty) files:** the name is still there but the file holds no picture data, for example after disk corruption or an interrupted copy. PicCraft lists these as "Empty file (0 bytes)" (from 0.1.0-beta.5), and Retry won't help; the fix is to restore the file from a backup. Suggest checking for a size of 0 bytes in File Explorer or Finder.
+  - **Images too large to process:** the usual case is big TIFF scans. PicCraft skips images over about 120 megapixels, 32,768 pixels on a side, or 512 MB of memory once decoded. Make clear that 512 MB is not the file size: a compressed TIFF well under 512 MB on disk can still be too large, and 16-bit images reach the limit at fewer megapixels. Mention the **Ignore images that are too large to process** checkbox.
+  - Say that PicCraft never changes or deletes the files in this list.
 
 ## Metadata interoperability
 
@@ -38,7 +42,7 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [x] Build the Windows setup installer for `0.1.0-beta.3` on the PC from `releases/0.1.0-beta.3/PicCraft-0.1.0-beta.3.iss` (built 2026-12-12; checksum in the release notes). Upload both installers to the GitHub Release `v0.1.0-beta.3`.
 - [x] Build the Windows setup installer for `0.1.0-beta.4` (`releases/0.1.0-beta.4/`, built 2026-12-12 with no compiler warnings; checksum in the release notes).
 - [x] `0.1.0-beta.4` published: the `v0.1.0-beta.4` tag is on GitHub.
-- [ ] `0.1.0-beta.5`: macOS DMG built and docs updated (2026-12-12); still to do: build the Windows installer from `releases/0.1.0-beta.5/PicCraft-0.1.0-beta.5.iss`, then create the GitHub Release `v0.1.0-beta.5` with both installers.
+- [ ] `0.1.0-beta.5`: Windows installer built and docs updated (2026-12-13). Still to do: **rebuild the macOS DMG** (the 2026-12-12 one lacks the saved-data fix), record its checksum in the release notes, then create the GitHub Release `v0.1.0-beta.5` with both installers.
 - [x] Build the Windows setup installer for `0.1.0-beta.2` (`PicCraft-0.1.0-beta.2-setup.exe`; release notes and tester email updated).
 - [ ] Build the `0.1.0-beta.2` macOS DMG on a Mac, then create the GitHub pre-release `v0.1.0-beta.2` and upload both installers.
 - [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering). Decision: keep the in-window menu bar on macOS rather than a native menu bar, so the Buy Me a Coffee button can stay in it.

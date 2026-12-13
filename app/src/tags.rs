@@ -1388,8 +1388,6 @@ pub struct PeopleImportStats {
 pub struct TagStore {
     /// Keyed by `canonical_folder_key(&folder_path)` for disk folders.
     folders: HashMap<String, LoadedFolderSidecar>,
-    /// True once the Sample Gallery presets have been applied this session, so a rescan
-    /// never overwrites changes the user made to sample photos.
     /// Increments whenever any rating or flag changes (used by the Library marks filter).
     pub marks_generation: u64,
     /// Read-only embedded XMP/IPTC/EXIF keywords extracted during thumbnail/preview generation
@@ -2027,6 +2025,16 @@ impl TagStore {
         changed
     }
 
+    fn ensure_photo_sidecar_loaded(&mut self, photo: &PhotoItem) {
+        let PhotoSource::Disk(path) = &photo.source;
+        if let Some(parent) = path.parent() {
+            let canon = canonical_folder_key(&normalize_folder_key(parent));
+            self.ensure_folder_sidecar_loaded(parent, &canon);
+        }
+    }
+
+    /// Loads a folder's `.piccraft.json` if it isn't loaded yet. Every edit must do this first:
+    /// saving rewrites the whole file, so editing an unloaded folder would erase what it holds.
     fn ensure_folder_sidecar_loaded(&mut self, folder_path: &Path, canon: &str) {
         if self.folders.contains_key(canon) {
             return;
@@ -2142,6 +2150,7 @@ impl TagStore {
         rating: Option<u8>,
         flag: Option<PhotoFlag>,
     ) -> bool {
+        self.ensure_photo_sidecar_loaded(photo);
         let (cur_rating, cur_flag) = self.rating_and_flag(photo);
         let new_rating = rating.map(|r| r.min(MAX_RATING)).unwrap_or(cur_rating);
         let new_flag = flag.unwrap_or(cur_flag);
@@ -2210,6 +2219,7 @@ impl TagStore {
     /// if it changed. Never touches the original file, tag indexes, or search generations.
     pub fn set_rotation(&mut self, photo: &PhotoItem, steps: u8) -> bool {
         let steps = steps % 4;
+        self.ensure_photo_sidecar_loaded(photo);
         if self.rotation_for_photo(photo) == steps {
             return false;
         }
@@ -2256,6 +2266,7 @@ impl TagStore {
     /// Returns `true` if the stored caption changed. Does not touch tag indexes.
     pub fn set_caption(&mut self, photo: &PhotoItem, caption: &str) -> bool {
         let new_caption = caption.trim().to_string();
+        self.ensure_photo_sidecar_loaded(photo);
         if self.caption_for_photo(photo) == new_caption {
             return false;
         }
@@ -2691,6 +2702,7 @@ impl TagStore {
                         continue;
                     };
                     let canon = canonical_folder_key(&normalize_folder_key(parent));
+                    self.ensure_folder_sidecar_loaded(parent, &canon);
                     let loaded = self.folders.entry(canon.clone()).or_insert_with(|| {
                         LoadedFolderSidecar {
                             folder_path: parent.to_path_buf(),
@@ -2761,6 +2773,7 @@ impl TagStore {
                     let has_embedded_match =
                         self.has_readonly_imported_tag(&photo.key, &target_ck);
                     let canon = canonical_folder_key(&normalize_folder_key(parent));
+                    self.ensure_folder_sidecar_loaded(parent, &canon);
                     let mut changed = false;
                     if let Some(loaded) = self.folders.get_mut(&canon) {
                         if let Some(fname_key) =
@@ -2907,6 +2920,7 @@ impl TagStore {
                 continue;
             };
             let canon = canonical_folder_key(&normalize_folder_key(parent));
+            self.ensure_folder_sidecar_loaded(parent, &canon);
             let loaded = self.folders.entry(canon.clone()).or_insert_with(|| {
                 LoadedFolderSidecar {
                     folder_path: parent.to_path_buf(),
@@ -2968,6 +2982,7 @@ impl TagStore {
                 continue;
             };
             let canon = canonical_folder_key(&normalize_folder_key(parent));
+            self.ensure_folder_sidecar_loaded(parent, &canon);
             let loaded = self.folders.entry(canon.clone()).or_insert_with(|| {
                 LoadedFolderSidecar {
                     folder_path: parent.to_path_buf(),
@@ -3063,6 +3078,8 @@ impl TagStore {
             return false;
         }
 
+        self.ensure_folder_sidecar_loaded(old_folder, &old_canon);
+        self.ensure_folder_sidecar_loaded(new_folder, &new_canon);
         let extracted = self.folders.get_mut(&old_canon).and_then(|loaded| {
             let key = find_filename_key(&loaded.sidecar, old_filename)?;
             loaded.sidecar.photos.remove(&key)
@@ -4087,6 +4104,47 @@ mod tests {
         assert_eq!(fs::read(root.join("family_01.jpg")).unwrap(), b"original-image-bytes");
         assert_eq!(fs::read(&ini_path).unwrap(), ini_bytes);
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn editing_before_a_folder_is_loaded_keeps_its_saved_metadata() {
+        let root = temp_test_dir("edit_before_load");
+        let tagged = make_disk_photo(&root, "tagged.jpg");
+        let edited = make_disk_photo(&root, "edited.jpg");
+        let edits: [(&str, fn(&mut TagStore, &PhotoItem)); 5] = [
+            ("tag", |s, p| {
+                s.add_tags_to_photos(&[p], &["New".to_string()]);
+            }),
+            ("rating", |s, p| {
+                s.set_rating_and_flag(p, Some(2), None);
+            }),
+            ("caption", |s, p| {
+                s.set_caption(p, "Hello");
+            }),
+            ("rotation", |s, p| {
+                s.set_rotation(p, 1);
+            }),
+            ("hide imported tag", |s, p| {
+                s.set_embedded_keywords_batch(vec![(p.key.clone(), vec!["Lake".to_string()])]);
+                s.remove_tag_from_photos(&[p], "lake");
+            }),
+        ];
+        for (name, edit) in edits {
+            let mut saved = TagStore::with_registry_path(true, None);
+            saved.add_tags_to_photos(&[&tagged], &["Keep".to_string()]);
+            saved.set_rating_and_flag(&edited, None, Some(PhotoFlag::Picked));
+
+            // As at startup, or just after Sample Gallery Only is turned off: nothing loaded yet.
+            let mut fresh = TagStore::with_registry_path(true, None);
+            edit(&mut fresh, &edited);
+
+            let mut reloaded = TagStore::with_registry_path(true, None);
+            reloaded.load_for_photos(&[tagged.clone(), edited.clone()], true);
+            assert!(reloaded.photo_has_tag(&tagged, "keep"), "{name} edit lost another photo's tag");
+            assert_eq!(reloaded.rating_and_flag(&edited).1, PhotoFlag::Picked, "{name} edit lost the flag");
+            let _ = fs::remove_file(root.join(SIDECAR_FILENAME));
+        }
         let _ = fs::remove_dir_all(&root);
     }
 }

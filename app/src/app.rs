@@ -6975,16 +6975,14 @@ impl eframe::App for PicCraftApp {
                                                     );
                                                 }
                                             }
-                                            ui.label(
-                                                egui::RichText::new(format!(
-                                                    "{} — {} attempt{}",
-                                                    record.reason,
-                                                    record.attempts,
-                                                    if record.attempts == 1 { "" } else { "s" }
-                                                ))
-                                                .size(11.0)
-                                                .color(palette::TEXT_MUTED),
+                                            let reason = ui.label(
+                                                egui::RichText::new(record.display_reason())
+                                                    .size(11.0)
+                                                    .color(palette::TEXT_MUTED),
                                             );
+                                            if record.is_empty_file() {
+                                                reason.on_hover_text("This file has no contents, so it can't be opened or repaired. Restore it from a backup if you have one.");
+                                            }
                                         });
                                     }
                                 });

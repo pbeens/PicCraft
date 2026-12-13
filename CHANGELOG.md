@@ -23,6 +23,11 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - Click **Location** in the Inspector to show the photo in Finder / File Explorer.
 - **Sample Gallery Only:** hides your own folders, photos, albums and tag suggestions while you demonstrate, without removing anything. Folder Manager and Failed Files still list your folders. The setting is remembered (a new optional `sample_gallery_only` entry in the settings file; older settings work unchanged).
 
+### Fixed
+
+- **Editing a photo before its folder's saved data had loaded could erase that folder's other tags, ratings, captions, flags and rotations.** It could happen when you tagged, rated, captioned or rotated a photo while a large library was still loading after PicCraft started, or just after showing hidden folders. PicCraft now always reads the folder's `.piccraft.json` before changing it. Photo files were never affected.
+- **Failed Files gives the plain reason when it is known.** An empty file now just says "Empty file (0 bytes)", and images that are too large no longer carry extra technical wording. Files already in the list are shown the new way without a rescan.
+
 ## [0.1.0-beta.4] - 2026-12-12
 
 ### Added

@@ -125,7 +125,38 @@ impl UnreadableFileRecord {
     pub fn is_too_large(&self) -> bool {
         self.reason.starts_with("Image too large") || self.reason.contains("memory limit")
     }
+
+    /// True when the file has no contents at all. Also recognises records saved by earlier
+    /// versions, which kept the decoder's own message.
+    pub fn is_empty_file(&self) -> bool {
+        self.reason == EMPTY_FILE_REASON
+            || (self.file_size == 0 && !self.reason.starts_with("Unable to"))
+    }
+
+    /// What to show in the Failed Files list: just the cause when it is known, otherwise the
+    /// decoder's message and the number of attempts.
+    pub fn display_reason(&self) -> String {
+        if self.is_empty_file() {
+            return EMPTY_FILE_REASON.to_string();
+        }
+        if self.is_too_large() {
+            // Earlier versions added the decoder's own wording after the closing bracket.
+            return match self.reason.split_once("): ") {
+                Some((cause, _)) => format!("{cause})"),
+                None => self.reason.clone(),
+            };
+        }
+        format!(
+            "{} — {} attempt{}",
+            self.reason,
+            self.attempts,
+            if self.attempts == 1 { "" } else { "s" }
+        )
+    }
 }
+
+/// Failure reason for a file with no contents, such as one left behind by disk corruption.
+pub const EMPTY_FILE_REASON: &str = "Empty file (0 bytes)";
 
 /// Layout version 1 = legacy flat `thumbs/<hash>.jpg` & `previews/<hash>.jpg`.
 pub const CACHE_LAYOUT_VERSION_FLAT: u32 = 1;
@@ -2656,9 +2687,8 @@ fn decode_source_with_keywords(
 fn classify_decode_error(e: image::ImageError) -> DecodeError {
     match e {
         image::ImageError::Limits(_) => DecodeError::TooLarge(format!(
-            "Image too large to decode safely (exceeds the {} MB memory limit): {}",
-            MAX_SAFE_DECODE_BYTES / (1024 * 1024),
-            e
+            "Image too large to decode safely (exceeds the {} MB memory limit)",
+            MAX_SAFE_DECODE_BYTES / (1024 * 1024)
         )),
         other => DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", other)),
     }
@@ -2690,6 +2720,9 @@ fn decode_source_safely(
     cfg: &CacheConfig,
     picasa_steps: u8,
 ) -> Result<(DynamicImage, (u32, u32)), DecodeError> {
+    if fs::metadata(path).is_ok_and(|m| m.len() == 0) {
+        return Err(DecodeError::UnsupportedOrCorrupt(EMPTY_FILE_REASON.into()));
+    }
     let meta = crate::embedded_keywords::extract_embedded_metadata(path);
     let reader = ImageReader::open(path)
         .map_err(|e| DecodeError::Io(format!("Unable to open file: {}", e)))?
@@ -4305,6 +4338,53 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn known_failures_show_only_their_cause() {
+        let root = temp_test_dir("empty_file");
+        let path = root.join("empty.jpg");
+        fs::write(&path, b"").unwrap();
+        let photo = PhotoDescriptor {
+            key: path.to_string_lossy().to_string(),
+            folder_key: root.to_string_lossy().to_string(),
+            source: PhotoSource::Disk(path),
+            file_size: 0,
+            modified_secs: 1,
+        };
+        let cache = DiskCache::new(CacheConfig {
+            cache_dir: Some(root.join("cache")),
+            thumb_max_edge: 320,
+            preview_max_edge: 2048,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        });
+        for tier in [ImageTier::Thumbnail, ImageTier::Preview, ImageTier::Original] {
+            match cache.load_or_generate(&photo, tier, 0, true) {
+                Err(e) => assert_eq!(e.message(), EMPTY_FILE_REASON),
+                Ok(_) => panic!("an empty file cannot decode"),
+            }
+        }
+        let _ = fs::remove_dir_all(&root);
+
+        let mk = |file_size, reason: &str| UnreadableFileRecord {
+            path: "x".into(),
+            file_size,
+            modified_secs: 1,
+            reason: reason.into(),
+            attempts: 2,
+            last_attempt_secs: 0,
+        };
+        // Records saved by earlier versions are shortened too.
+        let old = "Unsupported or corrupt image: Not enough bytes, expected 2 but found 0";
+        assert_eq!(mk(0, old).display_reason(), EMPTY_FILE_REASON);
+        assert_eq!(
+            mk(9, "Image too large to decode safely (exceeds the 512 MB memory limit): Memory limit exceeded")
+                .display_reason(),
+            "Image too large to decode safely (exceeds the 512 MB memory limit)"
+        );
+        assert!(mk(9, old).display_reason().ends_with("2 attempts"));
+        assert!(!mk(0, "Unable to open file: denied").is_empty_file());
     }
 
     #[test]

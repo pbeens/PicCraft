@@ -4,10 +4,10 @@
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel)  
 **Status:** Beta
 
-> **Build status:** macOS built; Windows still to build. Publish only when both are attached.
+> **Build status:** Windows built; **the macOS DMG must be rebuilt** before publishing. Publish only when both are attached.
 >
-> - **Windows:** not built yet. On the PC, pull, run `cargo test` and `cargo build --release` in `app/`, then compile `PicCraft-0.1.0-beta.5.iss` with Inno Setup 6 and record the size and SHA-256 here.
-> - **macOS:** `PicCraft-0.1.0-beta.5-macos.dmg`, 16.6 MB (17,455,757 bytes), SHA-256 `46d18fa5269c7ff186f27c3dfbbe20b5fc50b744d9d33c01ddd158b94a551ad9`. Universal (Apple Silicon and Intel), ad-hoc signed. Built on 2026-12-12 with `scripts/package-macos.sh` (158 tests passing on the Mac).
+> - **Windows:** `PicCraft-0.1.0-beta.5-setup.exe`, 7.3 MB (7,631,470 bytes), SHA-256 `39510ca48a175787c71ad8b0341ee38357286ca30105a96e84400523e7e02a0f`. Built on 2026-12-13 from `PicCraft-0.1.0-beta.5.iss` with Inno Setup 6 (160 tests passing, no compiler warnings).
+> - **macOS:** the DMG built on 2026-12-12 is out of date: it lacks the saved-data fix and the shorter Failed Files messages added on 2026-12-13. On the Mac, pull, run `cargo test` in `app/`, run `scripts/package-macos.sh`, and record the new size and SHA-256 here. Do not upload the old DMG.
 >
 > Installers are not committed to Git; upload them to the GitHub Release by hand.
 
@@ -55,11 +55,17 @@ While search text, the Marks filter or a tag filter is narrowing what you see, a
 - **Click Location in the Inspector** to show the photo in Finder or File Explorer.
 - The button above the thumbnails that opens the side panel is now called **Inspector** (it was **Tags**), matching the Photo Viewer.
 - Fixed: making the sidebar's **Albums** section taller no longer pulls the Watch List up.
+- Fixed: tagging, rating, captioning or rotating a photo while a large library was still loading could erase the other tags, ratings and captions saved for that folder. Your photo files were never affected.
+- **Failed Files** now gives the plain reason when it's known. For example, an empty file just says "Empty file (0 bytes)".
 
 ### Installing on Windows
 
-1. Download and run `PicCraft-0.1.0-beta.5-setup.exe`. It installs for your user account only (`%LocalAppData%\Programs\PicCraft`), so no administrator password is needed. An existing earlier beta is upgraded in place, and your tags, albums, cache, and settings are kept.
-2. The installer is not yet code-signed, so Windows SmartScreen may show **Windows protected your PC**. Select **More info**, check that the file is `PicCraft-0.1.0-beta.5-setup.exe` downloaded from this page, then select **Run anyway**.
+1. Download `PicCraft-0.1.0-beta.5-setup.exe` from this page and open it.
+2. Windows will probably show a blue **Windows protected your PC** message, because this beta is not yet code-signed. The only button you'll see at first is **Don't run**. Click the **More info** link instead.
+3. Check that the app name shown is `PicCraft-0.1.0-beta.5-setup.exe`, then click **Run anyway**, which now appears.
+4. Follow the installer's steps. PicCraft installs for your user account only, so no administrator password is needed.
+
+If you have an earlier beta, this one replaces it and keeps your tags, albums, cache and settings.
 
 ### Installing on macOS
 
@@ -78,13 +84,11 @@ Only do either of these for a copy downloaded from this page. You may need to do
 ### Known limitations
 
 - Hiding works on whole watched folders. To hide one subfolder of a watched folder, use **Exclude from Watch List** for now, which also stops it being scanned.
-- Albums are manual only, and **New Album...** in the sidebar makes an empty album. To start an album with the selected photos, right-click them and choose **Add to Album → New Album...**.
-- On high-resolution Mac screens, the largest thumbnail sizes can look slightly soft.
 - Scanning a whole drive or home folder can still take many minutes. Folder counts are only final when the "Library preparation" banner finishes.
 - Folder and tag counts in the sidebar do not yet reflect the Marks filter, and the Marks filter is not remembered between sessions.
 - A saved rotation affects PicCraft only; other programs will not show it. Picasa `.picasa.ini` entries are not moved along with photos.
 - A few old GIF files that other programs open may be reported as failed. Very large images (over about 120 megapixels) are skipped by design.
-- The macOS build is not notarized. Date-range filtering and a slideshow are not available yet.
+- The macOS build is not notarized. Date-range filtering is not available yet.
 
 ### Feedback
 
@@ -122,5 +126,11 @@ Start from an installed beta 4, so the first section tests the update itself.
 - [ ] Click **Popular** and **A-Z** on the Tags bar: the order changes, the section doesn't minimize, and the choice survives a restart.
 - [ ] Drag Albums taller than its contents: the Watch List stays put.
 - [ ] Click **Location** in the Inspector: Finder or File Explorer opens with the photo selected.
+
+### 5. Saved tags and Failed Files
+
+- [ ] In a large library, start PicCraft and rate a photo straight away, in a folder that already has tagged photos. When loading finishes, the other photos in that folder still have their tags and ratings.
+- [ ] Turn **Sample Gallery Only** on, then off, and straight away tag one of your own photos in a folder that already has tags. The other photos keep theirs.
+- [ ] Put an empty (0 byte) `.jpg` in a watched folder: **Tools → Failed Files** lists it as "Empty file (0 bytes)".
 
 When reporting a problem, include the steps, what you expected, what happened, and the approximate library size.

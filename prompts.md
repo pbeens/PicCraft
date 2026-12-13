@@ -2,6 +2,32 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-13T06:49:44-05:00 — Clarify the Windows install steps
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the beta 5 install instructions match what Windows shows.
+
+Prompt summary: Reported that installing showed "Windows protected your PC", then needed **More info** and **Run anyway**, and asked for the release notes to describe this accurately.
+
+## 2026-12-13T06:45:54-05:00 — Check beta 5 against beta 4 and prepare the Windows release
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Confirm nothing was lost and finish beta 5 on Windows.
+
+Prompt summary: Asked for Failed Files to state just the reason when it is known, such as a zero-byte file; for a check that the Mac's unused-code cleanup did not remove any beta 4 capability or introduce errors, especially on Windows; and, if all is well, for the beta 5 setup file and updated documentation.
+
+Technical context: the check also found and fixed a case where editing a photo in a folder that had not loaded yet overwrote its `.piccraft.json`.
+
+## 2026-12-13T06:37:34-05:00 — Note failed-file causes for the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep support notes for the future website.
+
+Prompt summary: Asked for a note that zero-byte files are one reason photos appear in Failed Files, to go in the supporting notes and on the website later, and to confirm that the size limit affecting large TIFFs is already noted.
+
 ## 2026-12-12T21:07:50-05:00 — Lock down 0.1.0-beta.5
 
 Environment: m4-mini | Agent: Claude Code
