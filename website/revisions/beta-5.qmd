@@ -1,0 +1,42 @@
+---
+pagetitle: "What's new in PicCraft beta 5"
+description: "A Sample Gallery you can really use, and a clear sign when a filter is hiding photos."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 5
+
+[A Sample Gallery you can really use, and a clear sign when a filter is hiding photos.]{.lead-line}
+
+[0.1.0-beta.5, released December 13, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.5)]{.revision-date}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+## A Sample Gallery made of real files
+
+PicCraft's 37 sample pictures are now real files in your home folder. Move, rename, delete, tag or rate them to learn your way around, then choose **Tools → Sample Gallery → Reset Sample Gallery** to bring them all back.
+
+![The Sample Gallery in beta 5.](../assets/images/revisions/beta-5/library.webp){fig-alt="The beta 5 library view showing the Sample Gallery, with folders, tags and albums in the sidebar."}
+
+**Sample Gallery Only** hides your own folders, photos and albums, which is handy for showing PicCraft to someone.
+
+## See when a view is filtered
+
+An amber **FILTERED** label says which search, rating or tag is hiding photos. Click it to see everything again.
+
+![A search for night photos with at least four stars.](../assets/images/revisions/beta-5/filtered.webp){fig-alt="Search results for tag:night with 4 or more stars, showing 4 of 37 photos and an amber FILTERED label."}
+
+## Smaller changes
+
+- Sort your tags by most used or from A to Z.
+- Click a photo's location in the Inspector to show it in File Explorer or Finder.
+- The button that opens the side panel is now called **Inspector**.
+
+## Fixes
+
+- Tagging, rating, captioning or rotating a photo while a large library was still loading could erase other tags, ratings and captions saved for that folder. Photo files were never affected.
+- Making the Albums section taller no longer pulls up the Watch List.
+- Failed Files gives the plain reason when it's known, such as "Empty file (0 bytes)".

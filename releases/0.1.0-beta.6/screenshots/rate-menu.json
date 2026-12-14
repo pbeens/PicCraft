@@ -1,0 +1,52 @@
+{
+  "source": "rate-menu-raw.webp",
+  "output": "rate-menu.webp",
+  "crop": [
+    498,
+    130,
+    1980,
+    930
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Rate all three\nat once",
+      "at": [
+        2100,
+        560
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        2096,
+        610
+      ],
+      "to": [
+        2010,
+        616
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "label",
+      "text": "Pick or reject",
+      "at": [
+        2100,
+        800
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        2096,
+        826
+      ],
+      "to": [
+        1935,
+        832
+      ],
+      "bend": 0.1
+    }
+  ]
+}

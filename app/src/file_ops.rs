@@ -1,5 +1,5 @@
 use crate::model::{canonical_folder_key, normalize_folder_key};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -64,15 +64,20 @@ pub struct MoveBatchReport {
 
 /// Validates a user-entered single folder name for cross-platform safety (Windows, macOS, Linux).
 pub fn validate_folder_name(raw: &str) -> Result<String, String> {
+    validate_name(raw, "Folder name")
+}
+
+/// Checks a folder or file name typed by the user. `what` starts the message, as in "Folder name".
+fn validate_name(raw: &str, what: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err("Folder name cannot be empty.".to_string());
+        return Err(format!("{what} cannot be empty."));
     }
     if trimmed == "." || trimmed == ".." {
-        return Err("Folder name cannot be '.' or '..'.".to_string());
+        return Err(format!("{what} cannot be '.' or '..'."));
     }
     if trimmed.ends_with('.') {
-        return Err("Folder name cannot end with a dot.".to_string());
+        return Err(format!("{what} cannot end with a dot."));
     }
     for ch in trimmed.chars() {
         if ch.is_control()
@@ -82,7 +87,7 @@ pub fn validate_folder_name(raw: &str) -> Result<String, String> {
             )
         {
             return Err(format!(
-                "Folder name contains an invalid character ('{}').",
+                "{what} contains an invalid character ('{}').",
                 ch
             ));
         }
@@ -386,6 +391,94 @@ pub fn plan_photo_moves(
     })
 }
 
+/// The lowercased names of everything in a set of folders, for spotting names already in use.
+#[derive(Debug, Clone, Default)]
+pub struct FolderNames(HashMap<PathBuf, HashSet<String>>);
+
+impl FolderNames {
+    /// Lists the folders that contain `files`.
+    pub fn read<'a>(files: impl Iterator<Item = &'a Path>) -> Self {
+        let mut folders = HashMap::new();
+        for folder in files.filter_map(Path::parent) {
+            folders.entry(folder.to_path_buf()).or_insert_with(|| {
+                fs::read_dir(folder)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|e| e.file_name().to_string_lossy().to_lowercase())
+                    .collect()
+            });
+        }
+        Self(folders)
+    }
+
+    fn contains(&self, folder: &Path, name: &str) -> bool {
+        self.0.get(folder).is_some_and(|names| names.contains(&name.to_lowercase()))
+    }
+}
+
+/// Plans new names for `photos` in the folders they are in, keeping each extension. One photo gets
+/// `name` itself; several get `name 001`, `name 002` and so on, in the order given. Fails if a name
+/// is already in use, so no file is ever replaced.
+pub fn plan_photo_renames(
+    photos: &[(String, PathBuf)],
+    name: &str,
+    names_in_use: &FolderNames,
+) -> Result<Vec<PlannedPhotoMove>, String> {
+    let digits = photos.len().to_string().len().max(3);
+    let mut items = Vec::with_capacity(photos.len());
+    for (i, (key, path)) in photos.iter().enumerate() {
+        let (Some(folder), Some(old_name)) = (path.parent(), path.file_name()) else {
+            return Err(format!("Cannot rename {}.", path.display()));
+        };
+        let old_name = old_name.to_string_lossy().to_string();
+        let extension = path
+            .extension()
+            .map(|e| format!(".{}", e.to_string_lossy()))
+            .unwrap_or_default();
+        // Accept a name typed with its extension.
+        let mut stem = name.trim();
+        if let Some(cut) = stem.len().checked_sub(extension.len()) {
+            if cut > 0 && stem.is_char_boundary(cut) && stem[cut..].eq_ignore_ascii_case(&extension) {
+                stem = &stem[..cut];
+            }
+        }
+        let stem = validate_name(stem, "The name")?;
+        let new_name = if photos.len() == 1 {
+            format!("{stem}{extension}")
+        } else {
+            format!("{stem} {:0digits$}{extension}", i + 1)
+        };
+        // Changing only capital letters is not a clash: the name belongs to this same photo.
+        let own_name = new_name.to_lowercase() == old_name.to_lowercase();
+        if !own_name && names_in_use.contains(folder, &new_name) {
+            return Err(format!("\"{new_name}\" already exists in this folder. Choose another name."));
+        }
+        items.push(PlannedPhotoMove {
+            source_key: key.clone(),
+            source_path: path.clone(),
+            dest_path: folder.join(&new_name),
+            was_renamed: new_name != old_name,
+            source_filename: old_name,
+            dest_filename: new_name,
+            conflict_skipped: false,
+        });
+    }
+    if items.iter().all(|it| !it.was_renamed) {
+        return Err("Enter a different name.".to_string());
+    }
+    Ok(items)
+}
+
+/// Whether `dst` is `src` itself with different capital letters, on a drive that ignores case.
+fn is_case_only_rename(src: &Path, dst: &Path) -> bool {
+    let lower = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    src != dst
+        && src.parent() == dst.parent()
+        && lower(src) == lower(dst)
+        && matches!((fs::canonicalize(src), fs::canonicalize(dst)), (Ok(a), Ok(b)) if a == b)
+}
+
 /// Moves a single file on disk without ever overwriting `dst`, preserving file contents and
 /// modification timestamp (using atomic `fs::rename` on same volume, or verified copy + mtime
 /// preservation + atomic rename + verified source removal across volumes).
@@ -393,7 +486,7 @@ pub fn move_file_preserving_timestamps(src: &Path, dst: &Path) -> Result<(), Str
     if !src.is_file() {
         return Err(format!("Source file not found: {}", src.display()));
     }
-    if dst.exists() {
+    if dst.exists() && !is_case_only_rename(src, dst) {
         return Err(format!(
             "Refusing to overwrite existing destination file: {}",
             dst.display()
@@ -555,6 +648,68 @@ pub fn undo_photo_move_batch(moves: &[CompletedPhotoMove]) -> MoveBatchReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renaming_photos_keeps_extensions_numbers_batches_and_never_replaces_a_file() {
+        let dir = temp_dir("rename");
+        let other = dir.join("other");
+        fs::create_dir_all(&other).unwrap();
+        let photo = |path: PathBuf, bytes: &[u8]| {
+            fs::write(&path, bytes).unwrap();
+            (path.to_string_lossy().to_string(), path)
+        };
+        let a = photo(dir.join("a.JPG"), b"a");
+        let b = photo(other.join("b.png"), b"b");
+        photo(dir.join("Taken.jpg"), b"taken");
+        let both = [a.clone(), b.clone()];
+        let in_use = FolderNames::read(both.iter().map(|(_, p)| p.as_path()));
+        let names = |photos: &[(String, PathBuf)], name: &str| {
+            plan_photo_renames(photos, name, &in_use)
+                .map(|items| items.into_iter().map(|i| i.dest_filename).collect::<Vec<_>>())
+        };
+        let one = std::slice::from_ref(&a);
+
+        assert_eq!(names(one, " Lake ").unwrap(), ["Lake.JPG"]);
+        assert_eq!(names(one, "Lake.jpg").unwrap(), ["Lake.JPG"]);
+        assert_eq!(names(one, "v1.2").unwrap(), ["v1.2.JPG"]);
+        assert_eq!(names(one, "A").unwrap(), ["A.JPG"]);
+        assert_eq!(names(&both, "Trip").unwrap(), ["Trip 001.JPG", "Trip 002.png"]);
+        for bad in ["a", "", "  ", "x/y", "what?", "CON", "TAKEN"] {
+            assert!(names(one, bad).is_err(), "{bad:?} must be refused");
+        }
+
+        let run = |photos: &[(String, PathBuf)], name: &str| {
+            let items = plan_photo_renames(photos, name, &in_use).unwrap();
+            execute_photo_move_batch(&MovePlan {
+                destination_dir: dir.clone(),
+                items,
+                conflict_count: 0,
+                same_folder_skipped: 0,
+            })
+        };
+        // Changing only the capitals works, and so does undoing it.
+        let report = run(one, "A");
+        assert_eq!(report.succeeded.len(), 1, "{:?}", report.failed);
+        let on_disk = || -> Vec<String> {
+            let mut v: Vec<String> = fs::read_dir(&dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+                .collect();
+            v.sort();
+            v
+        };
+        assert_eq!(on_disk(), ["A.JPG", "Taken.jpg", "other"]);
+        assert!(undo_photo_move_batch(&report.succeeded).failed.is_empty());
+        assert_eq!(on_disk(), ["Taken.jpg", "a.JPG", "other"]);
+
+        // A file that appeared after the window opened is not replaced either.
+        fs::write(dir.join("Late.JPG"), b"late").unwrap();
+        let report = run(one, "Late");
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(fs::read(dir.join("Late.JPG")).unwrap(), b"late");
+        assert_eq!(fs::read(&a.1).unwrap(), b"a");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

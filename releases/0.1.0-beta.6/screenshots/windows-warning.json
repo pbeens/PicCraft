@@ -1,0 +1,48 @@
+{
+  "source": "windows-warning-raw.webp",
+  "output": "windows-warning.webp",
+  "marks": [
+    {
+      "type": "label",
+      "text": "First click More info",
+      "at": [
+        330,
+        330
+      ],
+      "size": 1.3
+    },
+    {
+      "type": "arrow",
+      "from": [
+        320,
+        360
+      ],
+      "to": [
+        150,
+        282
+      ],
+      "bend": 0.2
+    },
+    {
+      "type": "label",
+      "text": "Then click Run anyway",
+      "at": [
+        1300,
+        560
+      ],
+      "size": 1.3
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1700,
+        640
+      ],
+      "to": [
+        1840,
+        862
+      ],
+      "bend": 0.1
+    }
+  ]
+}

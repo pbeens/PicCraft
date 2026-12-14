@@ -1,0 +1,11 @@
+{
+  "source": "export-menu-raw.webp",
+  "output": "export-menu.webp",
+  "crop": [498, 256, 1970, 1124],
+  "marks": [
+    {"type": "label", "text": "Save in a folder named\nafter the size", "at": [1960, 560]},
+    {"type": "arrow", "from": [2080, 672], "to": [1916, 806], "bend": -0.2},
+    {"type": "label", "text": "Choose a size", "at": [2010, 1120]},
+    {"type": "arrow", "from": [2008, 1150], "to": [1580, 1036], "bend": 0.15}
+  ]
+}

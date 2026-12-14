@@ -1,0 +1,57 @@
+---
+pagetitle: "Albums in PicCraft"
+description: "Group photos from any folder without copying or moving them, and add to your favourite albums with one click."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Albums
+
+[Group photos from any folder, without copying or moving them.]{.lead-line}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+An album is a list of photos. The photos stay in their own folders, and one photo can be in as many albums as you like.
+
+## Make an album {#new}
+
+1. Select the photos you want in it. You can also skip this and add photos later.
+2. Click **+ New Album...** under **Albums** in the sidebar.
+3. Type a name.
+
+## Add photos with one click {#one-click}
+
+If you're filling the same few albums, put them in the **Add to Albums** panel at the bottom right. Then you can select photos and click the album, as often as you like.
+
+**First, choose which albums go in the panel.** Right-click an album in the sidebar and choose **Show in Add to Albums panel**. Do the same for each one you use often.
+
+![Putting an album in the panel.](../assets/images/features/album-menu.webp){fig-alt="The right-click menu for an album, with Show in Add to Albums panel, Rename Album and Delete Album. A callout on the first reads: Puts this album in the Inspector, one click away."}
+
+**Then add your photos.** Select them and click the album's name. The number beside it goes up.
+
+![Three photos selected, and three albums ready to click.](../assets/images/features/add-to-albums.webp){fig-alt="Three selected lighthouse photos, with the Inspector open. At its bottom, the Add to Albums panel lists Best of 2024, Family Calendar and Garden Club. A callout reads: Click an album to add the selected photos."}
+
+The panel is part of the **Inspector**. If you don't see it, click **Inspector** above the thumbnails. It works in the Photo Viewer too, so you can add photos as you look through them.
+
+When you've finished with an album, right-click it and choose **Remove from Add to Albums panel**. The album itself stays.
+
+## Other ways to add photos {#other}
+
+- Drag photos onto an album in the sidebar.
+- Right-click a photo and choose **Add to Album**. The albums you used last are at the top.
+
+## Take photos out {#remove}
+
+Open the album, select the photos, then right-click and choose **Remove from This Album**. The photos stay in their folders.
+
+To rename or delete an album, right-click it in the sidebar. Deleting an album never deletes its photos.
+
+## Good to know {#notes}
+
+- Searching, sorting and filters all work inside an album.
+- When you move or rename a photo in PicCraft, it stays in its albums. If you do it in another program, PicCraft can't follow it.
+- Your list of albums is saved in PicCraft's settings on this computer, not beside your photos. Copying your photo folders to another computer doesn't bring the albums along.
+
+See also: [Ratings and marks](ratings.qmd) and [Tags and suggestions](tags.qmd).

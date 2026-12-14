@@ -1,0 +1,89 @@
+---
+pagetitle: "Install or update PicCraft"
+description: "How to download, install and update PicCraft on Windows and Mac, with the security warnings explained."
+---
+
+::: {.page-head}
+# Install or update PicCraft
+
+[It takes a couple of minutes, and it's free.]{.lead-line}
+
+::: {.jump}
+[Download](#download) [Windows](#windows) [Mac](#mac) [Update](#update) [Remove](#remove)
+:::
+:::
+
+## Download the latest version {#download}
+
+1. Go to [PicCraft's releases page](https://github.com/pbeens/PicCraft/releases). The newest version is at the top.
+2. Under **Assets**, click the file for your computer:
+    - **Windows:** the file ending in `-setup.exe`
+    - **Mac:** the file ending in `-macos.dmg`
+
+The other files in the list are for programmers. You don't need them.
+
+Both Windows and macOS will warn you the first time, because PicCraft isn't yet signed with Microsoft or Apple. Signing tells your computer who made a program. The steps below show what you'll see. Only continue with a file that came from the releases page or this website.
+
+## Windows {#windows}
+
+You need a 64-bit version of Windows.
+
+1. Open the file you downloaded. If your browser says it isn't commonly downloaded, choose to keep it.
+2. A blue **Windows protected your PC** message will probably appear. The only button is **Don't run**, so click the words **More info** instead.
+3. Check that the app's name matches the file you downloaded, then click **Run anyway**, which has now appeared.
+4. Follow the installer's steps. You don't need an administrator password.
+
+![The two steps of the Windows warning. These show an early beta, so you'll see a newer file name.](assets/images/install/windows-warning.webp){fig-alt="Two Windows protected your PC messages. The first has only a Don't run button, and a callout on the More info link reads: First click More info. The second shows the app's name and a Run anyway button, and a callout reads: Then click Run anyway."}
+
+PicCraft is then in your **Start** menu and on your desktop.
+
+## Mac {#mac}
+
+You need macOS 11 or later. PicCraft runs on both Apple Silicon and Intel Macs.
+
+1. Open the file you downloaded and drag **PicCraft** onto **Applications**.
+2. Open PicCraft from **Applications**. When macOS says **"PicCraft.app" Not Opened**, click **Done**, not **Move to Trash**.
+3. Go to **System Settings → Privacy & Security** and scroll down to **Security**. Beside the message about PicCraft, click **Open Anyway**.
+4. Click **Open Anyway** again, then enter your password or use Touch ID.
+
+![The message you'll see on a Mac.](assets/images/install/mac-not-opened.webp){fig-alt="A Mac message titled PicCraft.app Not Opened, saying Apple could not verify it is free of malware, with Move to Trash and Done buttons. A callout pointing to Done reads: Click Done, not Move to Trash."}
+
+On macOS 14 or earlier, you can right-click PicCraft in **Applications** and choose **Open** instead.
+
+::: {.panel}
+**If macOS says PicCraft is damaged,** open **Terminal**, paste this line and press Return. Then open PicCraft as usual.
+
+`xattr -dr com.apple.quarantine /Applications/PicCraft.app`
+:::
+
+## Update to a newer version {#update}
+
+There are four ways to get the newest version. They all lead to the same file, so use whichever is handy.
+
+| Where | What to do |
+| --- | ------ |
+| **The green button in PicCraft** | Click **Update available** at the top right. It appears when there's a newer version. |
+| **PicCraft's Help menu** | Choose **Help → Check for Updates...** to look right now. |
+| **This website** | Use the download buttons on the [home page](index.qmd). |
+| **GitHub** | Go to the [releases page](https://github.com/pbeens/PicCraft/releases). The newest version is at the top. |
+
+Then install it over the old version:
+
+1. Download the new file. From the green button or the **Help** menu, click **Open the download page** first.
+2. Close PicCraft.
+3. Install the new file as you did the first time. On a Mac, choose **Replace** when you're asked.
+
+Your tags, ratings, albums and settings are kept. You may see the Windows or Mac warning again, because each version is a new file.
+
+![What PicCraft shows when there's a newer version.](assets/images/install/update.webp){fig-alt="PicCraft with a green Update available button at the top right, and the Check for Updates window open with three steps and an Open the download page button. A callout reads: A green button tells you about new versions."}
+
+PicCraft looks for a new version when it starts, but never downloads or installs anything by itself. If you'd rather it didn't look, untick **Check for updates when PicCraft starts** in the **Help** menu.
+
+## Remove PicCraft {#remove}
+
+- **Windows:** go to **Settings → Apps → Installed apps**, find PicCraft and choose **Uninstall**.
+- **Mac:** drag PicCraft from **Applications** to the Trash.
+
+Your photos aren't touched. The small `.piccraft.json` files in your photo folders stay too, so your tags and ratings are there if you come back.
+
+There's no Linux installer yet, but you can [build PicCraft from source](https://github.com/pbeens/PicCraft#build-and-run).

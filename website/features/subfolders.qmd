@@ -1,0 +1,53 @@
+---
+pagetitle: "Subfolders and grouping in PicCraft"
+description: "See a folder with or without its subfolders, sort everything together, or give each folder its own heading."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Subfolders and grouping
+
+[When a folder has other folders inside it, you decide how their photos are shown.]{.lead-line}
+
+[New in [beta 6](../revisions/beta-6.qmd#subfolders). Click a picture to enlarge it.]{.revision-date}
+:::
+
+The two checkboxes are above the thumbnails, and also in the **View** menu. PicCraft remembers what you choose.
+
+| You want to see | Include subfolders | Group by folder |
+| --- | --- | --- |
+| Each folder under its own heading | Ticked | Ticked |
+| Everything sorted together | Ticked | Unticked |
+| Only the photos directly in this folder | Unticked | Not available |
+
+## Give each folder a heading {#group}
+
+Tick both boxes. The photos are sorted within each folder, and the folders follow the same order as the sidebar.
+
+![Group by folder gives every folder its own heading.](../assets/images/revisions/beta-6/group-by-folder.webp){fig-alt="The library with Include subfolders and Group by folder ticked, shown enlarged. Photos appear under headings for Architecture, Celebrations and Color Studies. A callout reads: Each folder gets its own heading."}
+
+This suits a year of photos with a folder for each event.
+
+## Sort everything together {#together}
+
+Leave **Group by folder** unticked, and all the photos are sorted as one list, whichever folder they're in.
+
+![The same photos as one list, sorted by date.](../assets/images/features/sorted-together.webp){fig-alt="The library with Include subfolders ticked and Group by folder unticked. Photos from many folders are mixed together. A callout on the Sort menu reads: All the folders, sorted by date."}
+
+This suits a trip with photos from two cameras in two folders. Sort by **Date** to mix the two together, newest first. PicCraft uses the date on the file, which is usually when the photo was taken, unless the file was changed later.
+
+## See only this folder {#only}
+
+Untick **Include subfolders** to leave out the folders inside. Searches and tag filters leave them out too.
+
+If all the photos are in subfolders, PicCraft tells you, and a button brings them back.
+
+![The Travel folder has no photos of its own.](../assets/images/features/folder-only.webp){fig-alt="The Travel folder with Include subfolders unticked. A message says there are no photos directly in this folder and that 10 photos in its subfolders are not shown, with an Include Subfolders button. A callout reads: Unticked: only photos directly in the folder."}
+
+## Good to know {#notes}
+
+- The numbers beside folders in the sidebar always count the subfolders too.
+- **All Photos** and albums always show everything in them, without headings.
+
+See also: [Watched and hidden folders](folders.qmd) and [Albums](albums.qmd).

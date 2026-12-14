@@ -1,0 +1,10 @@
+{
+  "source": "snagit-raw.webp",
+  "output": "snagit.webp",
+  "crop": [498, 130, 1934, 1250],
+  "marks": [
+    {"type": "box", "rect": [1000, 146, 294, 44]},
+    {"type": "label", "text": "Rate, tag and caption Snagit\ncaptures like any other photo", "at": [1230, 1135]},
+    {"type": "arrow", "from": [1330, 1240], "to": [1200, 1335], "bend": -0.15}
+  ]
+}

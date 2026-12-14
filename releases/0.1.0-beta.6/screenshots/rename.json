@@ -1,0 +1,9 @@
+{
+  "source": "rename-raw.webp",
+  "output": "rename.webp",
+  "crop": [498, 130, 1934, 900],
+  "marks": [
+    {"type": "label", "text": "Six photos, one name,\nnumbered in order", "at": [1830, 620]},
+    {"type": "arrow", "from": [1828, 690], "to": [1590, 768], "bend": -0.15}
+  ]
+}

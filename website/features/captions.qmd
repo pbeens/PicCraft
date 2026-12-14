@@ -1,0 +1,71 @@
+---
+pagetitle: "Captions and alt text in PicCraft"
+description: "Write captions for your photos, and alt text that describes them for people who can't see them."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Captions and alt text
+
+[Say what a photo means to you, and describe it for people who can't see it.]{.lead-line}
+
+[Alt text is new in [beta 6](../revisions/beta-6.qmd#alt-text). Click a picture to enlarge it.]{.revision-date}
+:::
+
+Both are in the **Inspector**, under **Photo Info**. Select one photo to see them. They do different jobs:
+
+| | Caption | Alt text |
+| -- | ------ | -------- |
+| **For** | People looking at the photo | People who can't see the photo |
+| **Says** | What it means: who, where, when, the story | What's in the picture |
+| **Example** | First light on the ridge | A pale sun rising behind layered blue mountains, with the sky fading from orange near the ridge to deep blue above. |
+
+## Write a caption {#caption}
+
+Select a photo, type in the **Caption** box, then click somewhere else. It's saved for you.
+
+The caption appears over the bottom of the photo in the Photo Viewer.
+
+![A caption in the Inspector and on the photo.](../assets/images/features/captions.webp){fig-alt="The Photo Viewer showing a mountain sunrise, with the Inspector beside it. Callouts read: Write a caption, and The caption shows over the photo."}
+
+The search box looks in captions too. To search only captions, type `caption:` first, such as `caption:ridge`.
+
+## What is alt text? {#what}
+
+Alt text, short for *alternative text*, is a written description of a picture. People who are blind or have low vision often use a **screen reader**, a program that reads the screen aloud. A screen reader can't tell what's in a photo, so it reads the alt text instead. Without it, the person may hear only "image", or a file name such as `IMG_2041.jpg`.
+
+It helps in other ways too:
+
+- On a website, it can appear in place of a picture that doesn't load.
+- Many schools, governments and workplaces require it on their websites.
+- Facebook, Instagram, Bluesky, Mastodon and other sites have a place for it when you post a photo.
+
+## Write alt text {#alt-text}
+
+Select a photo and type in the **Alt text** box. For more room, click **Pop Out**.
+
+![The larger alt text window.](../assets/images/revisions/beta-6/alt-text.webp){fig-alt="The Alt Text window with a description of a mountain sunrise and a count of 115 characters. The Pop Out button is marked. A callout reads: Describe a photo for people who cannot see it."}
+
+The **Pop Out** window is there for longer descriptions:
+
+- You can make it as big as you like by dragging its corner.
+- It counts your characters, which helps when a website has a limit.
+- It stays with its photo, so you can look at others while you write.
+- Click **Save** or **Done** to keep your words, or **Cancel** to throw them away.
+
+## Tips for good alt text {#tips}
+
+- **Start with what matters most.** "Two children building a sandcastle" says more than "A sunny day at the beach".
+- **Keep it short.** A sentence or two is usually enough.
+- **Skip "photo of".** The screen reader already says it's an image.
+- **Include any words in the picture,** such as a sign.
+- **Don't repeat the caption.** People using a screen reader hear both.
+
+## Use your alt text elsewhere {#use}
+
+PicCraft saves captions and alt text in one small file in each folder, not in your photos, so a website won't pick them up by itself yet. When you post a photo, copy the alt text from PicCraft and paste it into the website's alt text box.
+
+Both go along when you move, rename or [export](export.qmd) the photo in PicCraft.
+
+See also: [Tags and suggestions](tags.qmd) and [Export smaller copies](export.qmd).

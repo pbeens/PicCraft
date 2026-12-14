@@ -1,0 +1,43 @@
+---
+pagetitle: "What's new in PicCraft beta 4"
+description: "Albums, hidden folders and much larger thumbnails."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 4
+
+[Albums, hidden folders and much larger thumbnails.]{.lead-line}
+
+[0.1.0-beta.4, released December 12, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.4)]{.revision-date}
+:::
+
+## Albums
+
+Group photos from any folder without moving or copying them. Right-click photos and choose **Add to Album**, or drag them onto an album in the sidebar. You can search, sort and filter inside an album.
+
+## Hidden folders
+
+Hide a watched folder you don't need every day. PicCraft keeps it up to date in the background, so it's ready as soon as you show it again.
+
+## A bigger Sample Gallery
+
+The built-in gallery grew from 8 to 37 pictures, with tags, ratings and captions already set, so you can try everything before adding your own folders.
+
+## Thumbnails
+
+- Thumbnails can be up to 576 pixels wide, twice as large as before.
+- Hold Ctrl (Cmd on a Mac) and scroll to resize them.
+
+## Watched folders
+
+- Select several folders in Folder Manager to change them all at once.
+- Change how a folder is watched by right-clicking it in the sidebar.
+- Find a folder in a long watch list by typing part of its name.
+
+## Fixes
+
+- Closing PicCraft while it's scanning a large library no longer freezes the window.
+- Folder Manager stays on the screen however many folders you watch.
+- The status bar no longer shows details of a photo that isn't selected, and pressing Delete with nothing selected does nothing.

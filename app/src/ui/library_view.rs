@@ -13,6 +13,8 @@ pub enum LibraryAction {
         ctrl: bool,
         shift: bool,
     },
+    /// Unselect every photo.
+    ClearSelection,
     OpenPhoto(String),
     OpenFolderManager,
     Refresh,
@@ -44,8 +46,12 @@ pub enum LibraryAction {
     ExcludePhotos(Vec<String>),
     /// Ask to move these photos to the system Trash / Recycle Bin.
     TrashPhotos(Vec<String>),
+    /// Ask for a new name for these photos.
+    RenamePhotos(Vec<String>),
     /// Save copies of these photos with the longest side at most `edge` pixels.
     ExportPhotos { keys: Vec<String>, edge: u32 },
+    /// Put exported photos in a subfolder named after the size, or beside the original.
+    SetExportToSizeSubfolder(bool),
     /// Add these photos to an album.
     AddToAlbum { keys: Vec<String>, album_id: String },
     /// Ask for a name, create an album, and put these photos in it.
@@ -114,6 +120,8 @@ pub struct LibraryViewParams<'a> {
     pub include_subfolders: Option<bool>,
     /// State of the "Group by folder" checkbox, which needs "Include subfolders".
     pub group_by_folder: bool,
+    /// State of the subfolder checkbox in the export menu.
+    pub export_to_size_subfolder: bool,
     /// Folder headings, in the order of `photos`; empty when the photos are sorted together.
     pub folder_sections: &'a [FolderSection],
     pub search_query: &'a str,
@@ -178,10 +186,29 @@ pub fn album_pick_menu(ui: &mut Ui, albums: &[crate::albums::AlbumSummary]) -> O
     choice
 }
 
-/// A submenu of export sizes. Returns the size picked, as the longest side in pixels.
-pub fn export_size_menu(ui: &mut Ui, label: String) -> Option<u32> {
+pub enum ExportChoice {
+    /// Export now, with the longest side at most this many pixels.
+    Size(u32),
+    /// The subfolder checkbox was changed; the menu stays open.
+    SizeSubfolder(bool),
+}
+
+/// The "subfolder for each size" checkbox, shared by the export menus and the Tools menu.
+pub fn size_subfolder_checkbox(ui: &mut Ui, on: &mut bool) -> egui::Response {
+    ui.checkbox(on, "Export into a subfolder for each size").on_hover_text(
+        "Exported photos go into a subfolder named after the size, such as \"1200 px\", inside the photo's folder. When off, they are saved beside the original.",
+    )
+}
+
+/// A submenu of export sizes, with the subfolder checkbox above them.
+pub fn export_size_menu(ui: &mut Ui, label: String, size_subfolder: bool) -> Option<ExportChoice> {
     let mut choice = None;
     ui.menu_button(label, |ui| {
+        let mut subfolder = size_subfolder;
+        if size_subfolder_checkbox(ui, &mut subfolder).changed() {
+            choice = Some(ExportChoice::SizeSubfolder(subfolder));
+        }
+        ui.separator();
         ui.label(
             egui::RichText::new("Longest side")
                 .size(11.0)
@@ -189,7 +216,7 @@ pub fn export_size_menu(ui: &mut Ui, label: String) -> Option<u32> {
         );
         for &edge in crate::export::EXPORT_EDGES {
             if ui.button(crate::export::size_label(edge)).clicked() {
-                choice = Some(edge);
+                choice = Some(ExportChoice::Size(edge));
                 ui.close_menu();
             }
         }
@@ -632,6 +659,11 @@ pub fn show_library_view(
     GRID_VIEWPORT_W.store(vp.x.to_bits(), std::sync::atomic::Ordering::Relaxed);
     GRID_VIEWPORT_H.store(vp.y.to_bits(), std::sync::atomic::Ordering::Relaxed);
 
+    // Added before the thumbnails, so they and the scroll bar get their own clicks first.
+    if clicked_empty_space(ui) && !params.selected_photo_keys.is_empty() {
+        action = Some(LibraryAction::ClearSelection);
+    }
+
     ui.add_space(6.0);
     let scroll_area = egui::ScrollArea::vertical()
         .id_salt("library_grid_scroll")
@@ -1014,15 +1046,30 @@ pub fn show_library_view(
 
                             if is_disk {
                                 let label = if marks_keys.len() > 1 {
+                                    format!("Rename {} Photos...", marks_keys.len())
+                                } else {
+                                    "Rename...".to_string()
+                                };
+                                if ui.button(label).clicked() {
+                                    action = Some(LibraryAction::RenamePhotos(marks_keys.clone()));
+                                    ui.close_menu();
+                                }
+                                let label = if marks_keys.len() > 1 {
                                     format!("Export {} Photos", marks_keys.len())
                                 } else {
                                     "Export".to_string()
                                 };
-                                if let Some(edge) = export_size_menu(ui, label) {
-                                    action = Some(LibraryAction::ExportPhotos {
-                                        keys: marks_keys.clone(),
-                                        edge,
-                                    });
+                                match export_size_menu(ui, label, params.export_to_size_subfolder) {
+                                    Some(ExportChoice::Size(edge)) => {
+                                        action = Some(LibraryAction::ExportPhotos {
+                                            keys: marks_keys.clone(),
+                                            edge,
+                                        });
+                                    }
+                                    Some(ExportChoice::SizeSubfolder(on)) => {
+                                        action = Some(LibraryAction::SetExportToSizeSubfolder(on));
+                                    }
+                                    None => {}
                                 }
                             }
 
@@ -1226,6 +1273,22 @@ fn rows_between(rows: &[GridRow], top: f32, bottom: f32) -> std::ops::Range<usiz
     let start = rows.partition_point(|r| r.top <= top).saturating_sub(1);
     let end = rows.partition_point(|r| r.top < bottom).max(start);
     start..end
+}
+
+/// Whether the space around the thumbnails was clicked. Clicks that only close an open menu do not
+/// count, nor do those with Ctrl or Shift held, which are usually a near miss while selecting.
+fn clicked_empty_space(ui: &Ui) -> bool {
+    let id = ui.id().with("library_grid_background");
+    let resp = ui.interact(ui.available_rect_before_wrap(), id, Sense::click());
+    if ui.input(|i| i.pointer.any_pressed()) {
+        let menu_open = ui.memory(|m| {
+            m.areas().visible_layer_ids().iter().any(|layer| layer.order == egui::Order::Foreground)
+        });
+        ui.data_mut(|d| d.insert_temp(id, menu_open));
+    }
+    resp.clicked()
+        && !ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false)
+        && ui.input(|i| !i.modifiers.any())
 }
 
 /// Like `ScrollArea::show_rows`, for rows of different heights: only the rows in sight are drawn.

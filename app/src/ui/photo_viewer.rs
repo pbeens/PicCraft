@@ -163,8 +163,12 @@ pub enum ViewerAction {
     OpenWithDefaultApp(String),
     OpenOsProperties(String),
     CopyFilePath(String),
+    /// Ask for a new name for this photo.
+    RenamePhoto(String),
     /// Save a copy of this photo with the longest side at most `edge` pixels.
     ExportPhoto { key: String, edge: u32 },
+    /// Put exported photos in a subfolder named after the size, or beside the original.
+    SetExportToSizeSubfolder(bool),
     RefreshThumbnail(String),
     /// Set the current photo's star rating (`0` clears it).
     SetRating(u8),
@@ -335,6 +339,7 @@ pub fn show_photo_viewer(
     marks: (u8, PhotoFlag),
     caption: &str,
     albums: &[crate::albums::AlbumSummary],
+    export_to_size_subfolder: bool,
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -650,8 +655,19 @@ pub fn show_photo_viewer(
                 ui.close_menu();
             }
             if is_disk {
-                if let Some(edge) = crate::ui::library_view::export_size_menu(ui, "Export".to_string()) {
-                    action = Some(ViewerAction::ExportPhoto { key: cur_key.clone(), edge });
+                if ui.button("Rename...").clicked() {
+                    action = Some(ViewerAction::RenamePhoto(cur_key.clone()));
+                    ui.close_menu();
+                }
+                use crate::ui::library_view::{export_size_menu, ExportChoice};
+                match export_size_menu(ui, "Export".to_string(), export_to_size_subfolder) {
+                    Some(ExportChoice::Size(edge)) => {
+                        action = Some(ViewerAction::ExportPhoto { key: cur_key.clone(), edge });
+                    }
+                    Some(ExportChoice::SizeSubfolder(on)) => {
+                        action = Some(ViewerAction::SetExportToSizeSubfolder(on));
+                    }
+                    None => {}
                 }
             }
             ui.separator();

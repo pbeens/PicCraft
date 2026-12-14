@@ -1,0 +1,10 @@
+{
+  "source": "alt-text-raw.webp",
+  "output": "alt-text.webp",
+  "crop": [498, 130, 1982, 1010],
+  "marks": [
+    {"type": "box", "rect": [2346, 364, 118, 42]},
+    {"type": "label", "text": "Describe a photo for\npeople who can't see it", "at": [1040, 820], "size": 1.1},
+    {"type": "arrow", "from": [1180, 818], "to": [1000, 574], "bend": -0.15}
+  ]
+}

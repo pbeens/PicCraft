@@ -17,6 +17,7 @@ use crate::model::{
     WatchMode,
 };
 use crate::platform;
+use crate::ui::rename_dialog::{RenameChoice, RenameDialog};
 use crate::scanner::{
     scan_library, scan_library_streaming_cancellable, FolderWatchService, ScanMessage,
 };
@@ -379,6 +380,7 @@ pub struct PicCraftApp {
     dragging_photo_keys: Option<Vec<String>>,
     move_photos_dialog: Option<MovePhotosDialog>,
     last_completed_move: Option<Vec<CompletedPhotoMove>>,
+    rename_dialog: Option<RenameDialog>,
     cache_maint_modal: Option<CacheMaintModal>,
     cache_stats_rx: Option<Receiver<CacheStatistics>>,
     prune_report_rx: Option<Receiver<cache_maintenance::PruneReport>>,
@@ -774,6 +776,7 @@ impl PicCraftApp {
             dragging_photo_keys: None,
             move_photos_dialog: None,
             last_completed_move: None,
+            rename_dialog: None,
             cache_maint_modal: None,
             cache_stats_rx: None,
             prune_report_rx: None,
@@ -1223,25 +1226,7 @@ impl PicCraftApp {
             }
         };
 
-        let moving_refs: Vec<&PhotoItem> = plan
-            .items
-            .iter()
-            .filter(|it| !it.conflict_skipped)
-            .filter_map(|it| self.photo_index_by_key.get(&it.source_key))
-            .filter_map(|&idx| self.photos.get(idx))
-            .collect();
-        self.image_cache.invalidate_photos(&moving_refs);
-
-        let report = file_ops::execute_photo_move_batch(&plan);
-
-        for mv in &report.succeeded {
-            self.tag_store
-                .migrate_moved_photo(&mv.old_path, &mv.new_path);
-            self.album_store.retarget_photo(
-                &mv.old_path.to_string_lossy(),
-                &mv.new_path.to_string_lossy(),
-            );
-        }
+        let report = self.run_photo_move_plan(&plan);
 
         if !report.succeeded.is_empty() {
             self.last_completed_move = Some(report.succeeded.clone());
@@ -1288,6 +1273,93 @@ impl PicCraftApp {
         };
         self.status_message = summary;
         true
+    }
+
+    /// Moves or renames the planned files, and takes their tags, albums and so on along.
+    fn run_photo_move_plan(&mut self, plan: &file_ops::MovePlan) -> file_ops::MoveBatchReport {
+        let moving_refs: Vec<&PhotoItem> = plan
+            .items
+            .iter()
+            .filter(|it| !it.conflict_skipped)
+            .filter_map(|it| self.photo_index_by_key.get(&it.source_key))
+            .filter_map(|&idx| self.photos.get(idx))
+            .collect();
+        self.image_cache.invalidate_photos(&moving_refs);
+
+        let report = file_ops::execute_photo_move_batch(plan);
+
+        for mv in &report.succeeded {
+            self.tag_store
+                .migrate_moved_photo(&mv.old_path, &mv.new_path);
+            self.album_store.retarget_photo(
+                &mv.old_path.to_string_lossy(),
+                &mv.new_path.to_string_lossy(),
+            );
+        }
+        report
+    }
+
+    /// The photos that File > Rename and F2 act on: the open photo, or the selected thumbnails.
+    fn current_photo_keys(&self) -> Vec<String> {
+        if self.view_mode == ViewMode::Viewer {
+            self.selected_photo_key.iter().cloned().collect()
+        } else {
+            self.visible_selected_keys()
+        }
+    }
+
+    /// Opens the window for renaming these photos, numbered in the order they are shown.
+    fn open_rename_dialog(&mut self, keys: &[String]) {
+        let wanted: HashSet<&str> = keys.iter().map(String::as_str).collect();
+        let photos = self
+            .cached_filtered_indices
+            .iter()
+            .filter_map(|&idx| self.photos.get(idx))
+            .filter(|p| wanted.contains(p.key.as_str()))
+            .map(|p| {
+                let PhotoSource::Disk(path) = &p.source;
+                (p.key.clone(), path.clone())
+            })
+            .collect();
+        self.rename_dialog = RenameDialog::new(photos);
+    }
+
+    /// Renames the files on disk. Returns the reason if none could be renamed.
+    fn execute_photo_renames(
+        &mut self,
+        mut items: Vec<file_ops::PlannedPhotoMove>,
+    ) -> Result<(), String> {
+        items.retain(|it| it.was_renamed);
+        let plan = file_ops::MovePlan {
+            destination_dir: PathBuf::new(),
+            items,
+            conflict_count: 0,
+            same_folder_skipped: 0,
+        };
+        let report = self.run_photo_move_plan(&plan);
+        let problem = report
+            .failed
+            .first()
+            .map(|(path, reason)| format!("{}: {}", path.display(), reason));
+        if report.succeeded.is_empty() {
+            return Err(problem.unwrap_or_else(|| "Nothing was renamed.".to_string()));
+        }
+        self.apply_completed_moves_to_library(&report.succeeded, true);
+        let undo = crate::platform::keys("Ctrl+Z to undo");
+        self.status_message = match (report.succeeded.as_slice(), problem) {
+            ([one], None) => {
+                format!("Renamed {} to {}. ({undo})", one.old_filename, one.new_filename)
+            }
+            (done, None) => format!("Renamed {} photos. ({undo})", done.len()),
+            (done, Some(problem)) => format!(
+                "Renamed {}, {} failed. {} ({undo})",
+                done.len(),
+                report.failed.len(),
+                problem
+            ),
+        };
+        self.last_completed_move = Some(report.succeeded);
+        Ok(())
     }
 
     fn apply_completed_moves_to_library(
@@ -1552,24 +1624,28 @@ impl PicCraftApp {
                     self.status_message = format!("Exporting photos: {} of {}...", done, run.total);
                 }
                 Ok(ExportMsg::Done(report)) => {
-                    finished = Some(report.summary(run.edge));
+                    finished = Some((report.summary(run.edge), report.copies_to_reveal()));
                     break;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    finished = Some(
+                    finished = Some((
                         "The export stopped unexpectedly. Some photos may not have been exported."
                             .to_string(),
-                    );
+                        Vec::new(),
+                    ));
                     break;
                 }
             }
         }
-        let Some(summary) = finished else {
+        let Some((mut summary, reveal)) = finished else {
             ctx.request_repaint_after(Duration::from_millis(200));
             return;
         };
         self.store_exported_data();
+        if let Err(err) = platform::reveal_files_in_file_manager(&reveal) {
+            summary.push_str(&format!(" {err}"));
+        }
         self.status_message = summary.clone();
         self.export_summary = Some((summary, Instant::now()));
         ctx.request_repaint();
@@ -1750,12 +1826,19 @@ impl PicCraftApp {
                 &mv.new_path.to_string_lossy(),
             );
         }
+        let renamed = is_rename(&prev_moves);
         if !report.succeeded.is_empty() {
-            self.start_background_scan();
+            if renamed {
+                // The photos never left the library, so they can stay selected.
+                self.apply_completed_moves_to_library(&report.succeeded, true);
+            } else {
+                self.start_background_scan();
+            }
         }
         self.status_message = if report.failed.is_empty() {
             format!(
-                "Undid move for {} photo{}.",
+                "Undid {} for {} photo{}.",
+                if renamed { "rename" } else { "move" },
                 report.succeeded.len(),
                 if report.succeeded.len() == 1 { "" } else { "s" }
             )
@@ -2828,6 +2911,12 @@ impl PicCraftApp {
         );
     }
 
+    /// Chooses where exported photos go, and remembers the choice.
+    fn set_export_to_size_subfolder(&mut self, on: bool) {
+        self.config.export_to_size_subfolder = on;
+        self.save_config_if_normal();
+    }
+
     /// Turns "Group by folder" on or off and remembers the choice.
     fn set_group_by_folder(&mut self, group: bool) {
         self.config.group_by_folder = group;
@@ -3745,6 +3834,16 @@ impl PicCraftApp {
             return true;
         }
 
+        if self.rename_dialog.is_none()
+            && ctx.input(|i| i.key_pressed(egui::Key::F2) && i.modifiers.is_none())
+        {
+            let keys = self.current_photo_keys();
+            if !keys.is_empty() {
+                self.open_rename_dialog(&keys);
+                return true;
+            }
+        }
+
         // Delete (or Cmd/Ctrl+Backspace) asks to move the open photo, or the selected thumbnails,
         // to the Trash / Recycle Bin. The same confirmation window as the right-click menu appears.
         if self.pending_trash.is_none()
@@ -4303,18 +4402,36 @@ impl eframe::App for PicCraftApp {
                             self.folder_manager.open = true;
                         }
                         ui.separator();
-                        let export_keys: Vec<String> = if self.view_mode == ViewMode::Viewer {
-                            self.selected_photo_key.iter().cloned().collect()
-                        } else {
-                            self.visible_selected_keys()
+                        let export_keys = self.current_photo_keys();
+                        let rename_label = match export_keys.len() {
+                            0 | 1 => "Rename Photo... (F2)".to_string(),
+                            n => format!("Rename {n} Photos... (F2)"),
                         };
+                        if ui
+                            .add_enabled(
+                                !export_keys.is_empty(),
+                                egui::Button::new(crate::platform::keys(&rename_label)),
+                            )
+                            .on_disabled_hover_text("Select one or more photos first.")
+                            .clicked()
+                        {
+                            ui.close_menu();
+                            self.open_rename_dialog(&export_keys);
+                        }
                         ui.add_enabled_ui(!export_keys.is_empty(), |ui| {
                             let label = match export_keys.len() {
                                 0 | 1 => "Export Photo".to_string(),
                                 n => format!("Export {n} Photos"),
                             };
-                            if let Some(edge) = crate::ui::library_view::export_size_menu(ui, label) {
-                                self.export_photos(&export_keys, edge, ctx);
+                            use crate::ui::library_view::{export_size_menu, ExportChoice};
+                            match export_size_menu(ui, label, self.config.export_to_size_subfolder) {
+                                Some(ExportChoice::Size(edge)) => {
+                                    self.export_photos(&export_keys, edge, ctx);
+                                }
+                                Some(ExportChoice::SizeSubfolder(on)) => {
+                                    self.set_export_to_size_subfolder(on);
+                                }
+                                None => {}
                             }
                         });
                         ui.separator();
@@ -4471,7 +4588,13 @@ impl eframe::App for PicCraftApp {
                         if ui
                             .add_enabled(
                                 self.last_completed_move.is_some(),
-                                egui::Button::new(crate::platform::keys("Undo Last Move (Ctrl+Z)")),
+                                egui::Button::new(crate::platform::keys(
+                                    if self.last_completed_move.as_deref().is_some_and(is_rename) {
+                                        "Undo Last Rename (Ctrl+Z)"
+                                    } else {
+                                        "Undo Last Move (Ctrl+Z)"
+                                    },
+                                )),
                             )
                             .clicked()
                         {
@@ -4716,15 +4839,11 @@ impl eframe::App for PicCraftApp {
                         {
                             self.save_config_if_normal();
                         }
-                        if ui
-                            .checkbox(
-                                &mut self.config.export_to_size_subfolder,
-                                "Export into a subfolder for each size",
-                            )
-                            .on_hover_text(
-                                "Exported photos go into a subfolder named after the size, such as \"1200 px\", inside the photo's folder. When off, they are saved beside the original.",
-                            )
-                            .changed()
+                        if crate::ui::library_view::size_subfolder_checkbox(
+                            ui,
+                            &mut self.config.export_to_size_subfolder,
+                        )
+                        .changed()
                         {
                             self.save_config_if_normal();
                         }
@@ -6578,6 +6697,7 @@ impl eframe::App for PicCraftApp {
                                 .is_some()
                                 .then(|| self.config.include_subfolders()),
                             group_by_folder: self.config.group_by_folder,
+                            export_to_size_subfolder: self.config.export_to_size_subfolder,
                             folder_sections: &self.cached_folder_sections,
                             search_query: &self.search_query,
                             search_options: self.config.search_options,
@@ -6613,6 +6733,7 @@ impl eframe::App for PicCraftApp {
                                 .unwrap_or((0, PhotoFlag::None)),
                             &viewer_caption,
                             &album_recent,
+                            self.config.export_to_size_subfolder,
                         );
                         frame_sample.filmstrip_render_ms +=
                             t_center.elapsed().as_secs_f64() * 1000.0;
@@ -6627,6 +6748,7 @@ impl eframe::App for PicCraftApp {
                     self.diagnostics.mark_thumb_click(&key, Instant::now());
                     self.handle_library_photo_selection(key, ctrl, shift);
                 }
+                LibraryAction::ClearSelection => self.set_single_photo_selection(None),
                 LibraryAction::OpenPhoto(key) => {
                     self.diagnostics.mark_thumb_click(&key, Instant::now());
                     self.set_single_photo_selection(Some(key));
@@ -6730,7 +6852,9 @@ impl eframe::App for PicCraftApp {
                         self.pending_trash = Some(keys);
                     }
                 }
+                LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),
                 LibraryAction::ExportPhotos { keys, edge } => self.export_photos(&keys, edge, ctx),
+                LibraryAction::SetExportToSizeSubfolder(on) => self.set_export_to_size_subfolder(on),
                 LibraryAction::AddToAlbum { keys, album_id } => {
                     self.add_photos_to_album(&album_id, &keys);
                 }
@@ -6849,7 +6973,9 @@ impl eframe::App for PicCraftApp {
                         }
                     }
                 }
+                ViewerAction::RenamePhoto(key) => self.open_rename_dialog(&[key]),
                 ViewerAction::ExportPhoto { key, edge } => self.export_photos(&[key], edge, ctx),
+                ViewerAction::SetExportToSizeSubfolder(on) => self.set_export_to_size_subfolder(on),
                 ViewerAction::CopyFilePath(key) => {
                     if let Some(path) = self.photo_disk_path(&key) {
                         let s = path.display().to_string();
@@ -7181,6 +7307,21 @@ impl eframe::App for PicCraftApp {
                 }
             } else if open && !cancel {
                 self.folder_op_dialog = Some(dlg);
+            }
+        }
+
+        // Rename Photo window
+        if let Some(mut dialog) = self.rename_dialog.take() {
+            match dialog.show(ctx) {
+                RenameChoice::KeepOpen => self.rename_dialog = Some(dialog),
+                RenameChoice::Cancel => {}
+                RenameChoice::Rename(items) => match self.execute_photo_renames(items) {
+                    Ok(()) => ui_state_mutated = Some("photos_renamed"),
+                    Err(reason) => {
+                        dialog.show_error(reason);
+                        self.rename_dialog = Some(dialog);
+                    }
+                },
             }
         }
 
@@ -8499,17 +8640,18 @@ impl eframe::App for PicCraftApp {
                     ui.label(egui::RichText::new("What's in this version").strong());
                     ui.add_space(2.0);
                     for line in [
+                        "Rename photos, one at a time or a whole selection with numbers",
+                        "Export smaller copies, with their tags, ratings, and captions",
+                        "View Snagit captures (.snagx) with their annotations",
+                        "Show or leave out photos in subfolders, or group them by folder",
                         "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
+                        "Star ratings, Picked/Rejected flags, captions, and alt text, with a Marks filter and rating sort",
                         "Albums: group photos from any folder without moving the files",
-                        "A Sample Gallery of real files to practise on, with a Sample Gallery Only mode",
-                        "An amber FILTERED pill shows when you're not seeing everything; click it to clear",
-                        "Watched folders in Tree, Simplified, and Flat views, sortable by name, size, image count, or last edited",
-                        "Hide watched folders you don't need day to day; their thumbnails stay ready",
-                        "Fast thumbnails and viewer previews, cached so large libraries stay quick",
-                        "Search by file name, folder, tag, keyword, person, file type, or date",
-                        "Star ratings, Picked/Rejected flags, captions, and tags, with a Marks filter and rating sort",
+                        "Search by file name, folder, tag, person, caption, file type, or date",
                         "A Photo Viewer with zoom, a filmstrip, and one-key rating and flagging",
-                        "Drag-and-drop moves with undo, and folder exclusion from your watch list",
+                        "Watched folders that you can sort, hide, or exclude, and drag-and-drop moves with undo",
+                        "Fast thumbnails and viewer previews, cached so large libraries stay quick",
+                        "A Sample Gallery of real files to practise on",
                     ] {
                         ui.horizontal_wrapped(|ui| {
                             ui.label("•");
@@ -8519,7 +8661,7 @@ impl eframe::App for PicCraftApp {
                     ui.add_space(4.0);
                     ui.label(
                         egui::RichText::new(
-                            "Your original photos are never modified. Ratings, flags, captions, and tags are stored in small files beside them.",
+                            "PicCraft never changes the pictures themselves, and only moves, renames, or deletes files when you ask. Tags, ratings, flags, captions, and alt text are kept in one small file in each folder.",
                         )
                         .size(12.0)
                         .color(palette::TEXT_MUTED),
@@ -9427,6 +9569,11 @@ fn compute_folder_search_counts_with_options(
         subtree_by_canon,
         matched,
     }
+}
+
+/// Whether these moves were renames: every photo stayed in its folder.
+fn is_rename(moves: &[CompletedPhotoMove]) -> bool {
+    moves.iter().all(|mv| mv.old_path.parent() == mv.new_path.parent())
 }
 
 /// Whether `photo` belongs to the view of the folder `folder_canon` (see `canonical_key_in_view`).

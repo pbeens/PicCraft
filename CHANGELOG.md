@@ -6,13 +6,18 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
-In development as 0.1.0-beta.6.
+## [0.1.0-beta.6] - 2026-12-14
 
 ### Added
 
 - **View Snagit captures.** `.snagx` files now appear in thumbnails and the viewer with their annotations, and can be tagged, rated, captioned and organized like other photos. PicCraft never changes them and never opens the unannotated original stored inside, so blurred areas stay blurred. The older `.snag` format is not supported.
+- **Rename photos:** right-click and choose **Rename...**, use the **File** menu, or press `F2` (`Fn+F2` on a Mac), in the thumbnails or the Photo Viewer. One photo gets the name you type; a selection gets that name with numbers, such as `Trip 001.jpg` and `Trip 002.jpg`, in the order shown.
+  - The file on disk is renamed and its extension stays the same. Tags, ratings, flags, captions, alt text and albums stay with the photo.
+  - A name that is already in use is refused, so no file is ever replaced. **Folder → Undo Last Rename** or `Ctrl+Z` puts the old names back.
+  - Faces and rotations in Picasa's own `.picasa.ini` are listed by file name and can't be renamed there; the window says so when a photo has them.
 - **Export resized copies:** right-click one photo or a selection and choose **Export**, then a size from 640 to 3840 px (the longest side). Also in the Photo Viewer's right-click menu and the **File** menu.
-  - The copy is saved beside the original with the size added to its name, for example `IMG_0042_1200 px.jpg`. Turn on **Tools → Export into a subfolder for each size** to put it in a subfolder such as `1200 px` instead (a new optional `export_to_size_subfolder` entry in the settings file).
+  - The copy is saved beside the original with the size added to its name, for example `IMG_0042_1200 px.jpg`. Tick **Export into a subfolder for each size** at the top of any export menu (or in the **Tools** menu) to put it in a subfolder such as `1200 px` instead. The choice is remembered (a new optional `export_to_size_subfolder` entry in the settings file).
+  - When the export finishes, File Explorer or Finder opens with the copy selected. If copies went to several folders, only the first folder opens.
   - Originals are never changed and existing files are never replaced; a repeated name gets a number. Photos already smaller than the chosen size are not enlarged.
   - Rotation is applied, and everything else comes along: tags, rating, flag, caption and alt text (saved in `.piccraft.json` for the copy), plus the original file's color profile, camera details (date taken, camera, location), keywords, people's names and other embedded XMP and IPTC details. PNG files, Snagit captures and images with transparency are saved as PNG, everything else as JPEG.
 - **Include subfolders:** a checkbox above the thumbnails, and in the **View** menu, chooses whether a folder also shows the photos in the folders inside it. It starts ticked, as PicCraft has always worked, and the choice is remembered (a new optional `this_folder_only` entry in the settings file).
@@ -21,16 +26,21 @@ In development as 0.1.0-beta.6.
 - **Group by folder:** with **Include subfolders** on, a second checkbox below it (also in the **View** menu) shows each folder's photos under its own heading, sorted within that folder. Leave it unticked to sort the photos from all the folders together, as before. The choice is remembered (a new optional `group_by_folder` entry in the settings file).
   - The selected folder's own photos come first, then its subfolders in the same order as the sidebar. Headings show the path below the selected folder and the number of photos shown.
   - The Photo Viewer, its filmstrip and Shift-click selection follow the same order.
+- **Click an empty spot to unselect:** clicking between or below the thumbnails unselects all photos. A click that only closes a menu, or one made with Ctrl, Cmd or Shift held, leaves the selection alone.
 - **Alt text:** describe a photo for people who can't see it, in a new box below the caption in the Inspector. It can be any length: the box scrolls when the text is long, and **Pop Out** opens a larger window with a character count. Alt text is saved in the folder's `.piccraft.json` (a new optional `alt_text` entry per photo, so older files work unchanged). Exported copies get it too, in their own `.piccraft.json` entry; it is not written into image files yet.
 - **The Inspector says when tags are out of sight.** If a photo has more tags than fit, a line under them shows, for example, "30 more below". Click it to open the section so all the tags fit, or as many as the window has room for; Recommended Tags and Photo Info make way. **Show less**, or selecting another photo, puts the sections back.
 - **Type to jump in the sidebar's tag list:** click a tag, then press a letter or digit to go to the first tag that starts with it. Press it again for the next one, or type more quickly, for example "be" or "196". The tag is outlined and the photos shown don't change. Until you click somewhere else, `0`–`5`, `P`, `X` and `U` go to the tag list instead of marking photos.
-- **Project website:** a one-page Quarto site about the current beta, with downloads, screenshots, features, install steps and plans. The source is in `website/` and the rendered site is in `docs/`, ready for GitHub Pages.
+- **Features pages on the website:** an overview of the main features, with how-to pages for renaming, exporting, tagging, watched and hidden folders, subfolders and grouping, albums, ratings and marks, and captions and alt text so far.
+- **Install page on the website:** steps for Windows and Mac with the security warnings explained, how to update, and how to remove PicCraft.
+- **Revisions pages on the website:** a list of every version, newest first, and a page for each with the full changes. Beta 6 has annotated screenshots, made with the new `scripts/annotate_screenshot.py`.
+- **Project website:** a Quarto site about the current beta, with downloads, screenshots, features, install steps, plans and a search. The source is in `website/` and the rendered site is in `docs/`, ready for GitHub Pages.
 
 ### Changed
 
 - **Folder and tag counts in the sidebar follow the Marks filter.** While it is on, folders and All Photos show matching and total photos, for example (3/6), and the tag list counts only matching photos. Every folder stays listed.
 - **Album counts follow searches and the Marks filter** in the same way, for example (2/8). Every album stays listed, so filtered photos can still be added to it.
 - **+ New Album...** in the sidebar now puts the selected photos in the new album, and the name box says how many.
+- The About box lists what this version can do, including the new features.
 - **Moving photos always takes their tags, ratings, flags and captions with them.** The "Migrate PicCraft metadata" checkbox is gone from the Move dialog.
 - **Search Options are no longer remembered.** Each session starts with the default search fields. (Folder Tree Visibility is still remembered.)
 - Long folder names and paths above the thumbnails are shortened with "…" instead of running under the buttons. The photo count always shows.
@@ -223,7 +233,8 @@ In development as 0.1.0-beta.6.
 - Logged a P0 task in `app/tasks.md` to debounce and pre-index live search so typing in the search field stays snappy across tens of thousands of photos.
 - Updated sidebar folder counts (Tree View, Simplified Tree View, Flat Folder View, `All Photos`, and the `FOLDERS` header) to show live per-folder search result counts and suppress zero-match folders whenever a search is active, and updated the sidebar `TAGS` list to show only tags associated with the matching search results (automatically restoring the full folder tree and tag list when search is cleared).
 
-[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.5...HEAD
+[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.6...HEAD
+[0.1.0-beta.6]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.5...v0.1.0-beta.6
 [0.1.0-beta.5]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.4...v0.1.0-beta.5
 [0.1.0-beta.4]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.3...v0.1.0-beta.4
 [0.1.0-beta.3]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.2...v0.1.0-beta.3

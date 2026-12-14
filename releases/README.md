@@ -6,6 +6,8 @@ Each release should have its own Markdown file, copied from [`RELEASE_TEMPLATE.m
 
 Installer binaries (`.exe`, `.msi`, `.dmg`, `.pkg`, `.zip`, and similar) are built into the release folder but are ignored by Git. Upload them manually to the GitHub Release. Release notes, `.iss` installer definitions, and `.sha256` checksum files remain tracked.
 
+Each release's `screenshots/` folder holds three files per picture: the clean capture (`<feature>-raw.webp`, saved losslessly), the annotations (`<feature>.json`) and the finished picture (`<feature>.webp`). To redraw one, edit the `.json` file and run `python scripts/annotate_screenshot.py <feature>.json`.
+
 ## Windows distribution policy
 
 PicCraft will be distributed as a setup installer, not as a portable application. The initial installer should use a per-user default location:
@@ -33,11 +35,14 @@ Application data stays outside the app bundle (`~/Library/Application Support/co
 ## Release checklist
 
 - [ ] Confirm the version and release channel.
+- [ ] Update the About box (**Help → About PicCraft**): its feature list and the note about what PicCraft changes.
 - [ ] Build and test the Windows setup installer and the macOS DMG (`scripts/package-macos.sh`).
 - [ ] Record the exact installer/DMG filenames (checksums are optional; GitHub shows one for each uploaded file).
 - [ ] Add the GitHub Release/download URL.
 - [ ] Summarize improvements and known limitations.
 - [ ] List focused tester scenarios and what feedback to report.
-- [ ] Add screenshots or short videos when they clarify a workflow.
+- [ ] Finish the annotated screenshots in `releases/<version>/screenshots/` for every significant change that a picture can show.
+- [ ] Add the release to the website's Revisions page and write its own page, with those screenshots (see [`website/README.md`](../website/README.md)). Link to that page from the GitHub Release description.
+- [ ] Update the website's Features pages for anything that was added or works differently.
 - [ ] Prepare the tester email using the release page's reusable copy.
 - [ ] Keep original photos and normal backups clearly protected in the instructions.

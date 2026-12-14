@@ -1,0 +1,41 @@
+{
+  "source": "sorted-together-raw.webp",
+  "output": "sorted-together.webp",
+  "crop": [
+    498,
+    60,
+    1940,
+    1000
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1470,
+        62,
+        210,
+        48
+      ]
+    },
+    {
+      "type": "label",
+      "text": "All the folders, sorted by date",
+      "at": [
+        1092,
+        186
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1500,
+        182
+      ],
+      "to": [
+        1560,
+        116
+      ],
+      "bend": 0.15
+    }
+  ]
+}

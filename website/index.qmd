@@ -18,7 +18,7 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 :::
 
 ::: {.note}
-{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 7 MB. macOS 11 or later, Apple Silicon and Intel, about 17 MB. The first time you open it, your computer will show a security warning; [here's what to do](#install).
+{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 7 MB. macOS 11 or later, Apple Silicon and Intel, about 17 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
 :::
 
 ![The library view: folders, tags and albums on the left, with star ratings and picks shown on the thumbnails.](assets/images/library.webp){fig-alt="PicCraft's library view, with a folder tree, tag list and albums in the sidebar and a grid of photo thumbnails showing star ratings and tags."}
@@ -27,13 +27,13 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 
 ## New in {{< var beta >}} {#new}
 
-- **A Sample Gallery you can really use.** PicCraft comes with 37 sample pictures, and they're now real files. Move, rename, tag or delete them to learn your way around, then reset them when you're done.
-- **See when a view is filtered.** An amber **FILTERED** label tells you which search, rating or tag is hiding photos. Click it to see everything again.
-- **Sort your tags** by most used or from A to Z.
-- **Find the file.** Click a photo's location in the Inspector to show it in File Explorer or Finder.
-- **An important fix.** Tagging or rating a photo while a large library was still loading could erase other tags, ratings and captions saved for that folder. If you use an earlier beta, please update.
+- **Rename photos** from the right-click menu or the File menu, one at a time or a whole selection with numbers.
+- **Export smaller copies** to share, with their tags and captions.
+- **See your Snagit captures** beside your photos, with their arrows and text.
+- **Choose how folders are shown.** Leave out subfolders, or give each folder its own heading.
+- **Add alt text** for people who can't see a photo.
 
-The [release notes](https://github.com/pbeens/PicCraft/releases/tag/v{{< var version >}}) have the full list.
+[See everything in {{< var beta >}}, with pictures](revisions/beta-6.qmd), or look back at [earlier revisions](revisions/index.qmd).
 
 ## Screenshots {#screenshots}
 
@@ -45,9 +45,13 @@ These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to
 ![The Photo Viewer, with star ratings, Pick and Reject buttons, a caption and a filmstrip.](assets/images/viewer.webp){fig-alt="The Photo Viewer showing a mountain sunrise with a caption, a filmstrip below it, and a bar for star ratings and Pick, Reject and Unflag."}
 
 ![Searching for the tag "night" with at least four stars. The amber label shows that the view is filtered.](assets/images/filtered.webp){fig-alt="Search results for tag:night with a 4+ stars filter, showing 4 of 37 photos and an amber FILTERED label."}
+
+![Group by folder gives every folder its own heading.](assets/images/revisions/beta-6/group-by-folder.webp){fig-alt="The library with the Include subfolders and Group by folder checkboxes shown enlarged, and photos under a heading for each folder."}
 :::
 
 ## Features {#features}
+
+Here is the short version. The [Features pages](features/index.qmd) show how things work, with pictures.
 
 ::::: {.features}
 
@@ -56,7 +60,7 @@ These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to
 
 - Add the folders you already use. PicCraft can watch them for new photos.
 - Hide folders, or exclude the ones you don't want to see.
-- Drag photos between folders, with undo.
+- Rename photos, and drag them between folders, with undo.
 - Group photos from any folder into albums without copying or moving them.
 :::
 
@@ -65,7 +69,7 @@ These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to
 
 - Tag one photo or hundreds at a time.
 - Get tag suggestions learned from your own tagging, on your own computer.
-- Give photos 1 to 5 stars, mark them Picked or Rejected, and add captions.
+- Give photos 1 to 5 stars, mark them Picked or Rejected, and add captions and alt text.
 - See keywords already stored in your photos, and people's names from Picasa.
 :::
 
@@ -85,6 +89,8 @@ These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to
 - Zoom, pan and rotate photos, with a filmstrip for moving between them.
 - Rate and sort photos from the keyboard.
 - See camera details and the date a photo was taken.
+- See Snagit captures (`.snagx`) with their annotations.
+- Export smaller copies, from 640 to 3840 pixels.
 :::
 
 ::: {}
@@ -107,7 +113,11 @@ These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to
 
 ## Your photos stay as they are {#your-photos}
 
-At this stage of the beta, PicCraft never changes your photo files. Tags, ratings, captions and rotation are saved beside your photos in a small text file called `.piccraft.json`, one for each folder. If you delete it, you lose PicCraft's notes but your photos are untouched.
+At this stage of the beta, PicCraft never changes the pictures themselves. Tags, ratings, captions and rotation are saved beside your photos in a small text file.
+
+**One small file per folder.** Many photo programs add an extra file for every photo. PicCraft keeps its notes for a whole folder in a single file called `.piccraft.json`. That means less clutter, and when you copy or back up a folder, its tags and captions go too.
+
+Rename and move photos in PicCraft, so their notes stay with them. Other programs can't read this file yet. If you delete it, you lose PicCraft's notes but your photos are untouched.
 
 PicCraft only moves, renames or deletes files when you ask it to.
 
@@ -117,37 +127,11 @@ PicCraft only moves, renames or deletes files when you ask it to.
 
 ## Install {#install}
 
-PicCraft isn't yet signed with Microsoft or Apple, so both systems warn you the first time. Only continue if you downloaded it from this page or from [PicCraft's GitHub releases](https://github.com/pbeens/PicCraft/releases).
+1. Download PicCraft for [Windows or Mac](https://github.com/pbeens/PicCraft/releases).
+2. Open the file and follow the steps.
+3. Your computer will warn you the first time, because PicCraft isn't yet signed with Microsoft or Apple.
 
-:::: {.install}
-
-::: {}
-### Windows
-
-1. Open the file you downloaded.
-2. If you see **Windows protected your PC**, click **More info**.
-3. Check that the app is `PicCraft-{{< var version >}}-setup.exe`, then click **Run anyway**.
-4. Follow the steps. You don't need an administrator password.
-:::
-
-::: {}
-### Mac
-
-1. Open the file you downloaded and drag PicCraft into **Applications**.
-2. Open PicCraft. When macOS says it was not opened, click **Done**, not **Move to Trash**.
-3. Go to **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway**.
-4. Confirm, then enter your password or use Touch ID.
-
-On macOS 14 or earlier, you can right-click PicCraft and choose **Open** instead.
-:::
-
-::::
-
-### Upgrading from an earlier beta {#upgrading}
-
-Install the new version over the old one. On a Mac, replace PicCraft in **Applications**; you may need to repeat the **Open Anyway** step. Your tags, albums and settings are kept.
-
-There's no Linux installer yet, but you can [build PicCraft from source](https://github.com/pbeens/PicCraft#build-and-run).
+[See the steps for Windows and Mac, with pictures](install.qmd), including how to get past the warning and how to [update from an earlier beta](install.qmd#update).
 
 ## What's planned {#plans}
 
@@ -160,7 +144,7 @@ These are plans, not promises. The order may change as people use the beta and r
 
 - Share tags, ratings and captions with programs such as Lightroom, using XMP files
 - Open some older GIFs that PicCraft can't read yet
-- View Snagit captures (`.snagx`)
+- Choose where exported copies go and how they're named
 :::
 
 ::: {}
@@ -175,7 +159,7 @@ These are plans, not promises. The order may change as people use the beta and r
 ### Later
 
 - Photo editing, always keeping the original
-- Export, slideshows and video
+- Slideshows and video
 - A map of where photos were taken
 :::
 

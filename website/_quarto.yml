@@ -10,7 +10,6 @@ website:
   description: "A free photo organizer and viewer for Windows and Mac, inspired by Picasa."
   site-url: https://peter.beens.ca/PicCraft/
   favicon: assets/images/piccraft-icon.png
-  search: false
   open-graph:
     image: assets/images/social-card.png
     image-alt: "The PicCraft library view with folders, tags and photo thumbnails"
@@ -20,15 +19,18 @@ website:
     logo: assets/images/piccraft-icon.png
     logo-alt: "PicCraft icon"
     pinned: false
+    search: true
     right:
       - text: "Screenshots"
         href: index.qmd#screenshots
       - text: "Features"
-        href: index.qmd#features
+        href: features/index.qmd
       - text: "Install"
-        href: index.qmd#install
+        href: install.qmd
       - text: "Plans"
         href: index.qmd#plans
+      - text: "Revisions"
+        href: revisions/index.qmd
       - text: "GitHub"
         icon: github
         href: https://github.com/pbeens/PicCraft
@@ -50,8 +52,8 @@ format:
     css: styles.css
     include-after-body:
       text: |
-        <script src="assets/js/theme.js"></script>
-        <script src="assets/js/screenshots.js"></script>
+        <script src="/assets/js/theme.js"></script>
+        <script src="/assets/js/screenshots.js"></script>
     page-layout: custom
     toc: false
     anchor-sections: false

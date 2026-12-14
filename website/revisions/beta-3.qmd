@@ -1,0 +1,43 @@
+---
+pagetitle: "What's new in PicCraft beta 3"
+description: "Update notices, better search, and ways to hide or delete photos."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 3
+
+[Update notices, better search, and ways to hide or delete photos.]{.lead-line}
+
+[0.1.0-beta.3, released December 12, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.3)]{.revision-date}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+## Know when there's a new version
+
+PicCraft checks GitHub when it starts and shows a green **Update available** button if there's a newer version. It sends nothing about you or your photos, never installs anything by itself, and can be turned off in the **Help** menu.
+
+## Search for exactly what you mean
+
+Limit a word to one kind of detail, for example `tag:waterfall`, `type:jpg` or `caption:"golden gate"`. Searches also look in captions.
+
+![Search Options, with the list of prefixes.](../assets/images/revisions/beta-3/search-options.png){fig-alt="The Search Options window with checkboxes for the fields to search, and prefixes such as file, folder, tag, people, caption, type and date."}
+
+## Tidy up
+
+- **Exclude from PicCraft** hides photos and leaves the files where they are.
+- **Move to Recycle Bin** (or **Trash** on a Mac) asks first, and you can restore the files from there.
+
+## Smaller changes
+
+- Rotating a photo is remembered, without changing the file.
+- **Tools → Failed Files** lists photos that couldn't be read, with a Retry button for each.
+- Saved previews stay under a size limit, 1 GB unless you change it.
+- Folders named `temp` or `tmp` are now scanned.
+
+## Fixes
+
+- Very large images are reported as too large, not damaged.
+- Dragging a photo during a search no longer opens the whole folder tree.

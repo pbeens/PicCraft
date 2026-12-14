@@ -1,0 +1,62 @@
+---
+pagetitle: "Tag your photos in PicCraft"
+description: "Tag one photo or hundreds at once, with suggestions learned from your own tagging, and find them again with a click."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Tags and suggestions
+
+[Tag one photo or hundreds at once, then find them again with a click.]{.lead-line}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+## Add a tag {#add}
+
+1. Select a photo. If the **Inspector** isn't open, click its button above the thumbnails.
+2. Type in the **Add tag** box. PicCraft offers tags you've used before, so you don't end up with both "Sunset" and "Sunsets".
+3. Press Tab to use the first one, then Enter to add it.
+
+![Adding a tag to one photo.](../assets/images/features/tag-suggest.webp){fig-alt="The Inspector for a lake photo tagged Landscape, Mountains and Water. The letters sun are typed in the Add tag box and PicCraft offers Sunrise. A callout reads: Type a few letters, then press Tab."}
+
+To take a tag off, click the **x** beside it.
+
+## Tag many photos at once {#many}
+
+Select several photos (`Ctrl`-click on Windows, `Cmd`-click on a Mac). The Inspector shows every tag they have between them, and anything you add goes on all of them.
+
+When only some of the photos have a tag, you'll see how many, such as **City (3/4)**. Click **+All** to give it to the rest.
+
+![Four photos selected. Three of them are tagged City.](../assets/images/features/tag-several.webp){fig-alt="Four selected photos and the Inspector, with the tags Night, City 3 of 4, Celebration, Fireworks and Moon. Callouts read: Click +All to tag all four photos, and Or pick a suggestion."}
+
+## Use the suggestions {#suggestions}
+
+**Recommended Tags** lists tags that fit the photos you've selected. Click one to add it.
+
+The suggestions come only from your own tagging. If you often use *Landscape* and *Mountains* together, PicCraft suggests one when it sees the other. This happens on your computer, and nothing is sent anywhere.
+
+## Find photos by tag {#find}
+
+Click a tag in the sidebar to see only the photos that have it. Click the amber **FILTERED** label to see everything again.
+
+![Showing the eight photos tagged Landscape.](../assets/images/features/tag-filter.webp){fig-alt="The library showing 8 of 37 photos, with the tag Landscape selected in the sidebar. Callouts read: Click a tag to see just those photos, and Click here to see everything again."}
+
+- List your tags by most used (**Popular**) or from **A-Z**.
+- After you click a tag, press a letter to jump to the tags that start with it.
+- To search for one, type `tag:` and the name, such as `tag:night`.
+
+## Rename or delete a tag {#change}
+
+Right-click a tag in the sidebar.
+
+- **Rename Tag...** changes it on every photo. Use it to join two tags: rename one to match the other.
+- **Delete Tag from Library** takes it off every photo. It doesn't ask first and there's no undo, so check that you have the right one.
+
+## Good to know {#notes}
+
+- PicCraft also shows keywords other programs saved in your photos. If you remove one, it's hidden in PicCraft but stays in the file.
+- Your tags are saved in one small file in each folder, not in your photos. Other programs can't see them yet. [Saving them into your photos is planned](../index.qmd#plans).
+
+See also: [Rename photos](rename.qmd) and [Export smaller copies](export.qmd).

@@ -1,0 +1,55 @@
+---
+pagetitle: "Export smaller copies with PicCraft"
+description: "Make smaller copies of your photos to share, from 640 to 3840 pixels. Your originals stay as they are."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Export smaller copies
+
+[Make copies that are easy to email or post. Your originals stay as they are.]{.lead-line}
+
+[New in [beta 6](../revisions/beta-6.qmd#export). Click a picture to enlarge it.]{.revision-date}
+:::
+
+## Export your photos {#how}
+
+1. Select one or more photos.
+2. Right-click and choose **Export**. It's also in the **File** menu and in the Photo Viewer.
+3. Pick a size, from 640 to 3840 pixels. This is the length of the longest side.
+
+![The Export menu.](../assets/images/revisions/beta-6/export-menu.webp){fig-alt="The right-click menu open at Export. Callouts point to the checkbox Export into a subfolder for each size, and to 1200 px in the list of sizes."}
+
+File Explorer or Finder opens when the copies are ready, with the new files selected. If they went to several folders, only the first one opens.
+
+## Choose where copies go {#where}
+
+Copies go beside the originals, with the size added to the name, such as `Beach_1200 px.jpg`.
+
+To keep them apart, tick **Export into a subfolder for each size** at the top of the menu. A 1200-pixel copy then goes in a folder named `1200 px`. PicCraft remembers your choice.
+
+## Pick a size {#size}
+
+| For | Try |
+| --- | --- |
+| Email and messages | 1024 or 1200 |
+| Social media and websites | 1600 or 2048 |
+| A 4K screen | 3840 |
+
+Photos that are already smaller than the size you pick aren't enlarged.
+
+## What goes with the copy {#details}
+
+- The date taken, camera details, location and any keywords saved in the original.
+- The tags, rating, caption and alt text you added in PicCraft. They're saved beside the copy, so only PicCraft shows them for now.
+- The rotation you chose in PicCraft.
+
+**Before you share a photo:** the copy still says where and when it was taken, if the original does.
+
+## Good to know {#notes}
+
+- PicCraft never replaces a file. If the name is taken, the copy gets a different one.
+- PNG files, Snagit captures and pictures with see-through areas are saved as PNG. Everything else is saved as JPEG.
+
+See also: [Rename photos](rename.qmd) and [Tags and suggestions](tags.qmd).

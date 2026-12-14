@@ -611,10 +611,11 @@ pub fn open_in_terminal(folder: &Path) -> Result<(), String> {
 ///
 /// Source strings are written with Windows/Linux names (`Ctrl`, `Alt`). On macOS these
 /// become `Cmd` and `Option` so hints match the real keys; elsewhere the text is unchanged.
+/// `F2` becomes `Fn+F2`, because Mac keyboards use F2 alone for screen brightness.
 pub fn keys(text: &str) -> String {
     #[cfg(target_os = "macos")]
     {
-        text.replace("Ctrl", "Cmd").replace("Alt", "Option")
+        text.replace("Ctrl", "Cmd").replace("Alt", "Option").replace("F2", "Fn+F2")
     }
     #[cfg(not(target_os = "macos"))]
     {

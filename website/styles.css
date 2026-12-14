@@ -81,7 +81,8 @@ html {
 }
 
 body p code:not(.sourceCode),
-body li code:not(.sourceCode) {
+body li code:not(.sourceCode),
+body td code:not(.sourceCode) {
   padding: 2px 4px;
   border-radius: 6px;
   background: var(--color-surface-soft);
@@ -191,6 +192,14 @@ figure img {
   border-radius: 8px;
 }
 
+/* Search results fill their panel. */
+.aa-Panel li,
+.aa-Panel p,
+.aa-DetachedContainer li,
+.aa-DetachedContainer p {
+  max-width: none;
+}
+
 figcaption {
   max-width: 72ch;
   margin-top: 8px;
@@ -202,8 +211,13 @@ figcaption {
   gap: 16px 24px;
 }
 
-.shots > :last-child {
-  grid-column: 1 / -1;
+/* Elsewhere, pictures are kept small: a click enlarges them. */
+#quarto-content figure {
+  max-width: 720px;
+}
+
+#quarto-content .hero figure {
+  max-width: 900px;
 }
 
 .shot-open {
@@ -260,6 +274,119 @@ figcaption {
 .shot-window p {
   margin: 0;
   padding: 8px 16px 16px;
+}
+
+/* Revisions */
+
+#quarto-content > section.page-head {
+  padding-top: 40px;
+}
+
+.page-head h1 {
+  margin: 0 0 16px;
+  font-size: clamp(2rem, 4.5vw, 2.8rem);
+}
+
+.lead-line {
+  color: var(--color-muted);
+  font-size: 1.2rem;
+}
+
+.revision-date {
+  color: var(--color-muted);
+}
+
+.revision {
+  margin-top: 40px;
+  padding-top: 40px;
+  border-top: 1px solid var(--color-line);
+}
+
+.revision section.level2 {
+  margin-top: 0;
+}
+
+.revision h2 {
+  margin-bottom: 4px;
+}
+
+/* Features pages */
+
+#quarto-content table {
+  width: auto;
+}
+
+#quarto-content td:first-child,
+#quarto-content th:first-child {
+  padding-right: 48px;
+}
+
+.jump p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: none;
+  margin: 24px 0 0;
+}
+
+.jump a {
+  padding: 8px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface-soft);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.jump a:hover {
+  border-color: var(--color-accent);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 32px 24px;
+  margin-top: 24px;
+}
+
+/* A card's link covers the whole card, picture included. */
+.card {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+
+.card p {
+  margin: 0;
+}
+
+.card p br {
+  display: none;
+}
+
+.card img {
+  width: 100%;
+  height: auto;
+  margin-bottom: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+
+.card section,
+.card h3 {
+  margin-top: 0;
+}
+
+.card h3 a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.card:has(h3 a):hover img {
+  border-color: var(--color-accent);
 }
 
 /* Feature list and plans */

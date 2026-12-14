@@ -31,8 +31,12 @@ ul.task-list li input[type="checkbox"] {
 
 <script src="site_libs/quarto-nav/quarto-nav.js"></script>
 <script src="site_libs/quarto-nav/headroom.min.js"></script>
-<link href="./assets/images/piccraft-icon.png" rel="icon" type="image/png">
 <script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./assets/images/piccraft-icon.png" rel="icon" type="image/png">
 <script src="site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
 <script src="site_libs/quarto-html/popper.min.js"></script>
@@ -47,6 +51,18 @@ ul.task-list li input[type="checkbox"] {
 <link href="site_libs/bootstrap/bootstrap-dark-a49e164ee92cb98ba2dd09df52a6fe7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
 <link href="site_libs/bootstrap/bootstrap-48798ad5fe4ae7c254a69253d625fba2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
   "language": {
     "search-no-results-text": "No results",
     "search-matching-documents-text": "matching documents",
@@ -260,6 +276,7 @@ ul.task-list li input[type="checkbox"] {
     <span class="navbar-title">PicCraft</span>
     </a>
   </div>
+            <div id="quarto-search" class="" title="Search"></div>
           <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
   <span class="navbar-toggler-icon"></span>
 </button>
@@ -270,16 +287,20 @@ ul.task-list li input[type="checkbox"] {
 <span class="menu-text">Screenshots</span></a>
   </li>  
   <li class="nav-item">
-    <a class="nav-link" href="./index.html#features"> 
+    <a class="nav-link" href="./features/index.html"> 
 <span class="menu-text">Features</span></a>
   </li>  
   <li class="nav-item">
-    <a class="nav-link" href="./index.html#install"> 
+    <a class="nav-link" href="./install.html"> 
 <span class="menu-text">Install</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="./index.html#plans"> 
 <span class="menu-text">Plans</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./revisions/index.html"> 
+<span class="menu-text">Revisions</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="https://github.com/pbeens/PicCraft"> <i class="bi bi-github" role="img">
@@ -315,10 +336,10 @@ ul.task-list li input[type="checkbox"] {
 <p>PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by Google’s Picasa. It works with the folders you already have.</p>
 </div>
 <div class="actions">
-<p><a href="https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.5/PicCraft-0.1.0-beta.5-setup.exe">Download for Windows</a> <a href="https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.5/PicCraft-0.1.0-beta.5-macos.dmg">Download for Mac</a></p>
+<p><a href="https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.6/PicCraft-0.1.0-beta.6-setup.exe">Download for Windows</a> <a href="https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.6/PicCraft-0.1.0-beta.6-macos.dmg">Download for Mac</a></p>
 </div>
 <div class="note">
-<p>Beta 5 (0.1.0-beta.5), released December 13, 2026. Windows 64-bit, about 7 MB. macOS 11 or later, Apple Silicon and Intel, about 17 MB. The first time you open it, your computer will show a security warning; <a href="#install">here’s what to do</a>.</p>
+<p>Beta 6 (0.1.0-beta.6), released December 14, 2026. Windows 64-bit, about 7 MB. macOS 11 or later, Apple Silicon and Intel, about 17 MB. The first time you open it, your computer will show a security warning; <a href="./install.html">here’s what to do</a>.</p>
 </div>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
@@ -328,19 +349,19 @@ ul.task-list li input[type="checkbox"] {
 </div>
 </section>
 <section id="new" class="level2">
-<h2 data-anchor-id="new">New in Beta 5</h2>
+<h2 data-anchor-id="new">New in Beta 6</h2>
 <ul>
-<li><strong>A Sample Gallery you can really use.</strong> PicCraft comes with 37 sample pictures, and they’re now real files. Move, rename, tag or delete them to learn your way around, then reset them when you’re done.</li>
-<li><strong>See when a view is filtered.</strong> An amber <strong>FILTERED</strong> label tells you which search, rating or tag is hiding photos. Click it to see everything again.</li>
-<li><strong>Sort your tags</strong> by most used or from A to Z.</li>
-<li><strong>Find the file.</strong> Click a photo’s location in the Inspector to show it in File Explorer or Finder.</li>
-<li><strong>An important fix.</strong> Tagging or rating a photo while a large library was still loading could erase other tags, ratings and captions saved for that folder. If you use an earlier beta, please update.</li>
+<li><strong>Rename photos</strong> from the right-click menu or the File menu, one at a time or a whole selection with numbers.</li>
+<li><strong>Export smaller copies</strong> to share, with their tags and captions.</li>
+<li><strong>See your Snagit captures</strong> beside your photos, with their arrows and text.</li>
+<li><strong>Choose how folders are shown.</strong> Leave out subfolders, or give each folder its own heading.</li>
+<li><strong>Add alt text</strong> for people who can’t see a photo.</li>
 </ul>
-<p>The <a href="https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.5">release notes</a> have the full list.</p>
+<p><a href="./revisions/beta-6.html">See everything in Beta 6, with pictures</a>, or look back at <a href="./revisions/index.html">earlier revisions</a>.</p>
 </section>
 <section id="screenshots" class="level2">
 <h2 data-anchor-id="screenshots">Screenshots</h2>
-<p>These show Beta 5 with its built-in Sample Gallery. Click a picture to enlarge it.</p>
+<p>These show Beta 6 with its built-in Sample Gallery. Click a picture to enlarge it.</p>
 <div class="shots">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
@@ -360,17 +381,24 @@ ul.task-list li input[type="checkbox"] {
 <figcaption>Searching for the tag “night” with at least four stars. The amber label shows that the view is filtered.</figcaption>
 </figure>
 </div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="assets/images/revisions/beta-6/group-by-folder.webp" class="img-fluid figure-img" alt="The library with the Include subfolders and Group by folder checkboxes shown enlarged, and photos under a heading for each folder."></p>
+<figcaption>Group by folder gives every folder its own heading.</figcaption>
+</figure>
+</div>
 </div>
 </section>
 <section id="features" class="level2">
 <h2 data-anchor-id="features">Features</h2>
+<p>Here is the short version. The <a href="./features/index.html">Features pages</a> show how things work, with pictures.</p>
 <div class="features">
 <section id="folders-and-albums" class="level3">
 <h3 data-anchor-id="folders-and-albums">Folders and albums</h3>
 <ul>
 <li>Add the folders you already use. PicCraft can watch them for new photos.</li>
 <li>Hide folders, or exclude the ones you don’t want to see.</li>
-<li>Drag photos between folders, with undo.</li>
+<li>Rename photos, and drag them between folders, with undo.</li>
 <li>Group photos from any folder into albums without copying or moving them.</li>
 </ul>
 </section>
@@ -379,7 +407,7 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li>Tag one photo or hundreds at a time.</li>
 <li>Get tag suggestions learned from your own tagging, on your own computer.</li>
-<li>Give photos 1 to 5 stars, mark them Picked or Rejected, and add captions.</li>
+<li>Give photos 1 to 5 stars, mark them Picked or Rejected, and add captions and alt text.</li>
 <li>See keywords already stored in your photos, and people’s names from Picasa.</li>
 </ul>
 </section>
@@ -399,6 +427,8 @@ ul.task-list li input[type="checkbox"] {
 <li>Zoom, pan and rotate photos, with a filmstrip for moving between them.</li>
 <li>Rate and sort photos from the keyboard.</li>
 <li>See camera details and the date a photo was taken.</li>
+<li>See Snagit captures (<code>.snagx</code>) with their annotations.</li>
+<li>Export smaller copies, from 640 to 3840 pixels.</li>
 </ul>
 </section>
 <section id="large-libraries" class="level3">
@@ -421,7 +451,9 @@ ul.task-list li input[type="checkbox"] {
 </section>
 <section id="your-photos" class="level2">
 <h2 data-anchor-id="your-photos">Your photos stay as they are</h2>
-<p>At this stage of the beta, PicCraft never changes your photo files. Tags, ratings, captions and rotation are saved beside your photos in a small text file called <code>.piccraft.json</code>, one for each folder. If you delete it, you lose PicCraft’s notes but your photos are untouched.</p>
+<p>At this stage of the beta, PicCraft never changes the pictures themselves. Tags, ratings, captions and rotation are saved beside your photos in a small text file.</p>
+<p><strong>One small file per folder.</strong> Many photo programs add an extra file for every photo. PicCraft keeps its notes for a whole folder in a single file called <code>.piccraft.json</code>. That means less clutter, and when you copy or back up a folder, its tags and captions go too.</p>
+<p>Rename and move photos in PicCraft, so their notes stay with them. Other programs can’t read this file yet. If you delete it, you lose PicCraft’s notes but your photos are untouched.</p>
 <p>PicCraft only moves, renames or deletes files when you ask it to.</p>
 <div class="panel">
 <p><strong>This is beta software.</strong> Keep your normal backups. PicCraft doesn’t edit photos, play videos or make slideshows yet. Scanning a whole drive can take many minutes, and images over about 120 megapixels are skipped.</p>
@@ -429,33 +461,12 @@ ul.task-list li input[type="checkbox"] {
 </section>
 <section id="install" class="level2">
 <h2 data-anchor-id="install">Install</h2>
-<p>PicCraft isn’t yet signed with Microsoft or Apple, so both systems warn you the first time. Only continue if you downloaded it from this page or from <a href="https://github.com/pbeens/PicCraft/releases">PicCraft’s GitHub releases</a>.</p>
-<div class="install">
-<section id="windows" class="level3">
-<h3 data-anchor-id="windows">Windows</h3>
 <ol type="1">
-<li>Open the file you downloaded.</li>
-<li>If you see <strong>Windows protected your PC</strong>, click <strong>More info</strong>.</li>
-<li>Check that the app is <code>PicCraft-0.1.0-beta.5-setup.exe</code>, then click <strong>Run anyway</strong>.</li>
-<li>Follow the steps. You don’t need an administrator password.</li>
+<li>Download PicCraft for <a href="https://github.com/pbeens/PicCraft/releases">Windows or Mac</a>.</li>
+<li>Open the file and follow the steps.</li>
+<li>Your computer will warn you the first time, because PicCraft isn’t yet signed with Microsoft or Apple.</li>
 </ol>
-</section>
-<section id="mac" class="level3">
-<h3 data-anchor-id="mac">Mac</h3>
-<ol type="1">
-<li>Open the file you downloaded and drag PicCraft into <strong>Applications</strong>.</li>
-<li>Open PicCraft. When macOS says it was not opened, click <strong>Done</strong>, not <strong>Move to Trash</strong>.</li>
-<li>Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll down to <strong>Security</strong>, and click <strong>Open Anyway</strong>.</li>
-<li>Confirm, then enter your password or use Touch ID.</li>
-</ol>
-<p>On macOS 14 or earlier, you can right-click PicCraft and choose <strong>Open</strong> instead.</p>
-</section>
-</div>
-<section id="upgrading" class="level3">
-<h3 data-anchor-id="upgrading">Upgrading from an earlier beta</h3>
-<p>Install the new version over the old one. On a Mac, replace PicCraft in <strong>Applications</strong>; you may need to repeat the <strong>Open Anyway</strong> step. Your tags, albums and settings are kept.</p>
-<p>There’s no Linux installer yet, but you can <a href="https://github.com/pbeens/PicCraft#build-and-run">build PicCraft from source</a>.</p>
-</section>
+<p><a href="./install.html">See the steps for Windows and Mac, with pictures</a>, including how to get past the warning and how to <a href="./install.html#update">update from an earlier beta</a>.</p>
 </section>
 <section id="plans" class="level2">
 <h2 data-anchor-id="plans">What’s planned</h2>
@@ -466,7 +477,7 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li>Share tags, ratings and captions with programs such as Lightroom, using XMP files</li>
 <li>Open some older GIFs that PicCraft can’t read yet</li>
-<li>View Snagit captures (<code>.snagx</code>)</li>
+<li>Choose where exported copies go and how they’re named</li>
 </ul>
 </section>
 <section id="after-that" class="level3">
@@ -481,7 +492,7 @@ ul.task-list li input[type="checkbox"] {
 <h3 data-anchor-id="later">Later</h3>
 <ul>
 <li>Photo editing, always keeping the original</li>
-<li>Export, slideshows and video</li>
+<li>Slideshows and video</li>
 <li>A map of where photos were taken</li>
 </ul>
 </section>
@@ -912,8 +923,8 @@ ul.task-list li input[type="checkbox"] {
 </div>
   </div>
 </footer>
-<script src="assets/js/theme.js"></script>
-<script src="assets/js/screenshots.js"></script>
+<script src="./assets/js/theme.js"></script>
+<script src="./assets/js/screenshots.js"></script>
 
 
 

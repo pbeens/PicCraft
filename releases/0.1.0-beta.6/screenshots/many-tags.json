@@ -1,0 +1,9 @@
+{
+  "source": "many-tags-raw.webp",
+  "output": "many-tags.webp",
+  "crop": [1190, 560, 1290, 770],
+  "marks": [
+    {"type": "zoom", "rect": [2270, 842, 200, 48], "at": [1240, 980], "scale": 2.7},
+    {"type": "label", "text": "Click to make room\nfor all the tags", "at": [1300, 1180]}
+  ]
+}

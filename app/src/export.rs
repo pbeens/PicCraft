@@ -14,6 +14,9 @@ pub const EXPORT_EDGES: &[u32] = &[640, 800, 1024, 1200, 1600, 1920, 2048, 2560,
 
 const JPEG_QUALITY: u8 = 90;
 
+/// How many copies Finder is asked to select, since they all go on one command line.
+const MAX_REVEALED: usize = 200;
+
 /// A JPEG stores each metadata block in one segment, which cannot hold more than this.
 const MAX_JPEG_BLOCK_BYTES: usize = 65_000;
 
@@ -40,6 +43,13 @@ pub struct ExportReport {
 }
 
 impl ExportReport {
+    /// Copies to show in File Explorer or Finder afterwards. Only the first folder's, so exporting
+    /// photos from many folders opens one window rather than many.
+    pub fn copies_to_reveal(&self) -> Vec<PathBuf> {
+        let folder = self.saved.first().and_then(|p| p.parent());
+        self.saved.iter().filter(|p| p.parent() == folder).take(MAX_REVEALED).cloned().collect()
+    }
+
     /// One-line result for the status bar.
     pub fn summary(&self, edge: u32) -> String {
         let n = self.saved.len();
@@ -441,6 +451,14 @@ mod tests {
 
         let inside = export_photos(&[job(&src, 0)], 1200, true, |_, _| {});
         assert_eq!(inside.saved, [dir.0.join("1200 px").join("Beach_1200 px.JPG")]);
+
+        // Afterwards only the first folder is shown, however many the copies went to.
+        let both = ExportReport {
+            saved: [beside.saved.clone(), inside.saved.clone()].concat(),
+            ..Default::default()
+        };
+        assert_eq!(both.copies_to_reveal(), beside.saved);
+        assert!(ExportReport::default().copies_to_reveal().is_empty());
         assert_eq!(fs::read(&src).unwrap(), before, "the original must not change");
     }
 

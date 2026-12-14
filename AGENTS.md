@@ -25,12 +25,14 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa.
 - Prefer small, reviewable changes with tests or other proportional verification.
 - Ask before major structural changes, dependency migrations, or changes to persistence formats.
 - Keep generated build artifacts and machine-local files out of source documentation.
-- The website is a one-page Quarto site. Edit `website/` and run `quarto render` there; never edit `docs/` by hand, because each render replaces it. See `website/README.md`.
+- The website is a Quarto site. Edit `website/` and run `quarto render` there; never edit `docs/` by hand, because each render replaces it. See `website/README.md`.
 
 ## Organization conventions
 
 - Use `app/src/` for Rust source and `app/tests/` only if a separate integration-test directory becomes necessary.
 - Keep reusable utilities in `scripts/` only when a concrete shared utility is needed; do not create that folder speculatively.
+- **Keep the website's revisions pages current; the owner considers them essential.** `website/revisions/index.qmd` lists every release, newest first, with a short summary of additions and fixes. Each release has its own page (`beta-N.qmd`) with the full changes and annotated screenshots from development. A release is not ready until both are done. See `website/README.md`.
+- When a visible feature is finished, save a clean double-size screenshot of it in `releases/<version>/screenshots/` for the website's release page. Use only the Sample Gallery, with no personal albums, folders or paths showing. Annotate it with `scripts/annotate_screenshot.py` (arrows, callouts, boxes and zoomed-in insets); do this for every significant change that a picture can show. Beta 6's folder is the model.
 - Put reusable agent workflows in `skills/` only when a recurring workflow justifies one.
 - Keep documentation beside the project area it describes, with root-level navigation documents linking to it.
 - Use versioned, portable JSON for PicCraft-generated application data, caches, indexes, albums, and per-folder metadata unless an explicit decision changes this rule.

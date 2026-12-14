@@ -1,0 +1,86 @@
+---
+pagetitle: "Rate and mark photos in PicCraft"
+description: "Give photos stars, pick your favourites and reject the rest, then find them again by stars or marks."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Ratings and marks
+
+[Give your photos stars, pick the keepers and reject the rest. Then show only the best.]{.lead-line}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+**Stars** say how good a photo is, from 1 to 5. **Marks** are a quicker yes or no: **Picked** or **Rejected**. Use either one, or both.
+
+Rejecting a photo only marks it. Nothing is deleted.
+
+## The fastest way: the keyboard {#keys}
+
+These keys work on the thumbnails and in the Photo Viewer.
+
+| Key | What it does |
+| --- | --- |
+| `1` to `5` | Give that many stars |
+| `0` | Clear the stars |
+| `P` | Pick |
+| `X` | Reject |
+| `U` | Remove the pick or reject |
+
+On the thumbnails, the key applies to every photo you've selected.
+
+## While looking at photos {#viewer}
+
+Double-click a photo to open the Photo Viewer. The stars and marks are along the bottom.
+
+![The bar at the bottom of the Photo Viewer.](../assets/images/features/rating-bar.webp){fig-alt="The bottom of the Photo Viewer, with five stars, then Pick, Reject and Unflag buttons, and an Auto-advance checkbox. Callouts read: Click a star, or press 1 to 5, and Pick or reject."}
+
+Click a star to give that rating. Click the same star again to clear it.
+
+Going through a whole shoot? Tick **Auto-advance**, and PicCraft moves to the next photo each time you rate or mark one. You can keep one finger on `P` and another on `X`.
+
+## With the right-click menu {#menu}
+
+Select one or more photos, right-click and choose **Rate / Flag**.
+
+![Rating three photos together.](../assets/images/features/rate-menu.webp){fig-alt="Three selected flower photos and the right-click menu open at Rate / Flag 3 Photos, showing one to five stars, Clear rating, Pick, Reject and Unflag. Callouts read: Rate all three at once, and Pick or reject."}
+
+## Find your best photos {#find}
+
+Click **Marks** at the top, then choose the fewest stars you want to see, a mark, or both.
+
+![The Marks menu.](../assets/images/features/marks-menu.webp){fig-alt="The Marks menu, with a minimum rating from any to 5 stars, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, and Only your picks."}
+
+| To see | Choose |
+| --- | --- |
+| Your best photos | **4+ stars** |
+| Only the keepers | **Picked** |
+| What's left to go through | **Unflagged** |
+| Everything except the rejects | **Hide rejected** |
+
+While the filter is on, the folders and albums in the sidebar show how many of their photos match.
+
+![Showing photos with four stars or more.](../assets/images/revisions/beta-6/filter-counts.webp){fig-alt="The library filtered to 4 or more stars. Boxes mark the counts beside folders, such as 2/4, and albums, such as 4/9. A callout reads: Every folder and album shows how many photos match."}
+
+To see everything again, click the amber **FILTERED** label above the thumbnails.
+
+- **Search at the same time.** Type `tag:night` in the search box with **4+ stars** on, and you get your best night photos.
+- **Sort by stars.** Choose **Rating** in the **Sort** menu to put the highest first.
+
+## Delete the rejects {#rejects}
+
+1. Choose **Rejected** in the **Marks** menu.
+2. Check that you really don't want them.
+3. Press `Ctrl+A` (`Cmd+A` on a Mac) to select them all.
+4. Right-click and choose **Move to Recycle Bin...** (**Move to Trash...** on a Mac).
+
+PicCraft asks first, and you can still get the photos back from the Recycle Bin or Trash.
+
+## Good to know {#notes}
+
+- Stars and marks are saved in one small file in each folder, not in your photos. Other programs can't see them yet. [Saving them into your photos is planned](../index.qmd#plans).
+- The filter turns off when you close PicCraft. Your stars and marks are kept.
+
+See also: [Albums](albums.qmd) and [Tags and suggestions](tags.qmd).

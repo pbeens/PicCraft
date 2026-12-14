@@ -1,0 +1,32 @@
+{
+  "source": "tag-suggest-raw.webp",
+  "output": "tag-suggest.webp",
+  "crop": [
+    1200,
+    400,
+    1280,
+    760
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Type a few letters,\nthen press Tab",
+      "at": [
+        1236,
+        900
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1640,
+        950
+      ],
+      "to": [
+        1850,
+        960
+      ],
+      "bend": -0.15
+    }
+  ]
+}

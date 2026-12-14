@@ -1,0 +1,43 @@
+---
+pagetitle: "Rename photos in PicCraft"
+description: "Give one photo a better name, or number a whole selection. Tags, ratings, captions and albums stay with your photos."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Rename photos
+
+[Swap a camera's file names for ones you'll recognize, one photo at a time or many at once.]{.lead-line}
+
+[New in [beta 6](../revisions/beta-6.qmd#rename). Click a picture to enlarge it.]{.revision-date}
+:::
+
+## Rename one photo {#one}
+
+1. Right-click the photo and choose **Rename...**. You can also choose **File → Rename Photo...**, or press `F2` (`Fn+F2` on a Mac).
+2. Type the new name. The ending, such as `.jpg`, stays the same, so you don't need to type it.
+3. Press Enter.
+
+![Renaming one photo.](../assets/images/revisions/beta-6/rename-one.webp){fig-alt="The Rename Photo window for IMG_2041.jpg, with the new name Lake at dusk typed in. A callout reads: Swap a camera's file name for one you'll recognize."}
+
+## Rename many photos {#many}
+
+Select the photos first, then choose **Rename...** the same way. They all get the name you type, with numbers: `Cape Point 001.jpg`, `Cape Point 002.jpg` and so on.
+
+![Six selected photos, about to be renamed together.](../assets/images/revisions/beta-6/rename.webp){fig-alt="The Rename 6 Photos window over six selected lighthouse photos. The name Cape Point will give files numbered 001 to 006. A callout reads: Six photos, one name, numbered in order."}
+
+The numbers follow the order the photos are shown in. To number them by date, sort by **Date** before you rename. That puts the newest first; choose **Folder → Reverse Order** to start with the oldest.
+
+## Change your mind {#undo}
+
+Choose **Folder → Undo Last Rename**, or press `Ctrl+Z` (`Cmd+Z` on a Mac), to put the old names back.
+
+## Good to know {#notes}
+
+- This renames the files on your drive, so other programs will see the new names too.
+- Tags, ratings, captions and albums stay with your photos.
+- A name that's already in use is refused, so no file is ever replaced.
+- If Picasa saved faces or a rotation for a photo, they may stop showing once it's renamed. PicCraft warns you first.
+
+See also: [Tags and suggestions](tags.qmd) and [Export smaller copies](export.qmd).

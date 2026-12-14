@@ -1,0 +1,68 @@
+---
+pagetitle: "Add, watch and hide folders in PicCraft"
+description: "Choose which folders PicCraft shows, when it looks for new photos, and which ones to hide."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Watched and hidden folders
+
+[PicCraft works with the folders you already have. Nothing is copied or moved.]{.lead-line}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+## Add your folders {#add}
+
+1. Click **+ Watch Folders** at the top, or **+ Add Folders** under **Watch List** in the sidebar.
+2. Choose a folder. To add several, hold `Ctrl` (`Cmd` on a Mac) and click each one.
+
+PicCraft includes the folders inside it, so you only need to add the top one. For most people, that's **Pictures**.
+
+The first scan can take a while if you have a lot of photos, but you can start browsing right away.
+
+## Choose when PicCraft looks for new photos {#when}
+
+| Setting | What it does | Good for |
+| --- | -------- | ------ |
+| **Scan Always** | New photos show up while PicCraft is open. This is the usual setting. | Folders you add to often |
+| **Scan Once** | PicCraft looks when it starts, or when you click **Scan**. It doesn't keep watching in between. | Folders that rarely change, such as old scans |
+
+To change it, right-click the folder in the sidebar and choose **Watch List**.
+
+![The Watch List menu for one folder.](../assets/images/features/watch-list-menu.webp){fig-alt="The right-click menu for a folder, open at Watch List, with Scan Always, Scan Once, Hide and Remove from Watch List. Callouts read: Choose when PicCraft looks for new photos, and Or hide the folder."}
+
+## Hide a folder {#hide}
+
+Hiding a folder is handy for photos you don't want to see every day, or don't want someone else to see while you're showing your pictures.
+
+- **To hide it:** right-click the folder and choose **Watch List → Hide**.
+- **To show it again:** find it in the **Watch List** at the bottom of the sidebar, where its name is grey. Right-click it and untick **Hide**.
+
+A hidden folder's photos leave the folder list, the thumbnails and search. PicCraft still keeps it up to date in the background, so it comes back right away when you show it.
+
+Hiding isn't a lock. Anyone using your computer can still show the folder again, or open it outside PicCraft.
+
+## Look after all your folders {#manage}
+
+Click **Folder Manager** at the top to see every folder in one place.
+
+![Folder Manager, with two folders ticked.](../assets/images/features/folder-manager.webp){fig-alt="Folder Manager with four watched folders, one of them hidden. Two are ticked, and a row of buttons changes them together. Callouts read: Tick several folders to change them together, and Choose when PicCraft looks for new photos."}
+
+- Tick several folders to change, hide or remove them together.
+- Type part of a name, such as `1975`, to shorten a long list.
+- Tick **Hidden** before you add a folder to keep it out of sight from the start.
+- Click **Rescan All Now** to look for new photos everywhere.
+
+## Skip or remove a folder {#remove}
+
+| To | Do this |
+| --- | --- |
+| Skip one folder inside a watched folder | Right-click it and choose **Exclude from Watch List** |
+| Bring a skipped folder back | Open **Folder Manager** and click **Restore** beside it |
+| Stop watching a folder | Right-click it and choose **Watch List → Remove from Watch List...** |
+
+None of these delete anything from your drive.
+
+See also: [Subfolders and grouping](subfolders.qmd) and [Albums](albums.qmd).

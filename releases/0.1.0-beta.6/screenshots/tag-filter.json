@@ -1,0 +1,52 @@
+{
+  "source": "tag-filter-raw.webp",
+  "output": "tag-filter.webp",
+  "crop": [
+    0,
+    130,
+    1690,
+    1100
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Click a tag to see\njust those photos",
+      "at": [
+        560,
+        960
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        556,
+        1000
+      ],
+      "to": [
+        210,
+        655
+      ],
+      "bend": 0.15
+    },
+    {
+      "type": "label",
+      "text": "Click here to see\neverything again",
+      "at": [
+        1340,
+        236
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1500,
+        232
+      ],
+      "to": [
+        1302,
+        166
+      ],
+      "bend": 0.25
+    }
+  ]
+}

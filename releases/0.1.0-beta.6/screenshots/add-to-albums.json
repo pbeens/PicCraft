@@ -1,0 +1,32 @@
+{
+  "source": "add-to-albums-raw.webp",
+  "output": "add-to-albums.webp",
+  "crop": [
+    498,
+    130,
+    1982,
+    1240
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Click an album to add\nthe selected photos",
+      "at": [
+        1250,
+        1060
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1640,
+        1110
+      ],
+      "to": [
+        1836,
+        1240
+      ],
+      "bend": -0.2
+    }
+  ]
+}

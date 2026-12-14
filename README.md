@@ -18,11 +18,11 @@ The only time PicCraft touches files on disk is when you ask it to: moving photo
 
 ## Download PicCraft (free)
 
-PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.5**.
+PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.6**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.1.0-beta.5-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.5/PicCraft-0.1.0-beta.5-setup.exe)
-- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.5-macos.dmg, about 17 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.5/PicCraft-0.1.0-beta.5-macos.dmg)
+- **Windows:** [Download the installer (PicCraft-0.1.0-beta.6-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.6/PicCraft-0.1.0-beta.6-setup.exe)
+- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.6-macos.dmg, about 17 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.6/PicCraft-0.1.0-beta.6-macos.dmg)
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
@@ -42,13 +42,13 @@ PicCraft doesn't change your original photos ([how](#your-photos-are-not-changed
 
 It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
 
-![PicCraft library view with the Inspector and non-destructive photo tags](shots/0.1.0-beta.2_screenshot.png)
+![PicCraft tagging four photos in an album, with the Inspector open](website/assets/images/tagging.webp)
 
-*PicCraft library view showing the photo grid, Inspector panel, and tags saved in the folder's `.piccraft.json` file.*
+*Tagging several photos at once in the Sample Gallery. Tags are saved in the folder's `.piccraft.json` file. [See what's new in each version](https://peter.beens.ca/PicCraft/revisions/).*
 
 ## Project status and scope
 
-PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.5) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.6) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
 ### What makes PicCraft distinctive
 
@@ -70,7 +70,7 @@ PicCraft is an active-development beta, not a production-ready photo-management 
 
 Because early beta executables are not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **“Windows protected your PC”** when the PicCraft setup installer is run. This warning means Windows cannot yet verify the publisher; it does not by itself indicate that PicCraft contains malware.
 
-Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.1.0-beta.5-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
+Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.1.0-beta.6-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
 
 The project plans to revisit code signing as distribution matures. Until then, download installers only from the official GitHub Releases page, which also lists a SHA-256 checksum for each file.
 
@@ -122,8 +122,8 @@ The following is the current feature inventory. Items described as planned or in
 - Sort library results by name, date, size, or rating in either direction, and undo the most recent photo move.
 - Skip the insides of macOS `.app` bundles when scanning (a Folder Manager checkbox can scan inside them).
 - Sort the sidebar folders by name, size, number of images, or last edited (Folder → Sort Folders By).
-- Thumbnail sizes run from 72 to 576 px, so large monitors can show big, sharp thumbnails (large tiles use the viewer preview). Double-click the thumbnail size slider to size thumbnails so every photo in the view fits without scrolling, or Ctrl+scroll (Cmd+scroll on a Mac) over the thumbnails to resize them. Ctrl/Cmd+A selects all and Ctrl/Cmd+D deselects. Delete (Windows) or Cmd+Backspace (Mac) moves the selected photos, or the photo open in the viewer, to the Trash / Recycle Bin after a confirmation.
-- **Export resized copies** of one or many photos: right-click and choose **Export**, then a size from 640 to 3840 px. Copies are saved beside the originals, or in a subfolder for each size (**Tools → Export into a subfolder for each size**). Tags, ratings, captions and other details go with the copy. Originals are never changed.
+- Thumbnail sizes run from 72 to 576 px, so large monitors can show big, sharp thumbnails (large tiles use the viewer preview). Double-click the thumbnail size slider to size thumbnails so every photo in the view fits without scrolling, or Ctrl+scroll (Cmd+scroll on a Mac) over the thumbnails to resize them. Ctrl/Cmd+A selects all; Ctrl/Cmd+D, or a click on an empty spot, deselects. Delete (Windows) or Cmd+Backspace (Mac) moves the selected photos, or the photo open in the viewer, to the Trash / Recycle Bin after a confirmation.
+- **Export resized copies** of one or many photos: right-click and choose **Export**, then a size from 640 to 3840 px. Copies are saved beside the originals, or in a subfolder for each size (a checkbox in the export menu), and File Explorer or Finder opens to show them. Tags, ratings, captions and other details go with the copy. Originals are never changed.
 - Rate and flag one or many photos straight from the thumbnail grid with the keyboard (`1`–`5`, `0`, `P`, `X`, `U`) or the right-click **Rate / Flag** menu.
 - Add a caption to any photo from the Inspector; the Photo Viewer displays it. Captions are stored in the folder's `.piccraft.json` file, not in the image file.
 - Optionally move dragged photos without a confirmation prompt (Tools menu); tags, ratings, flags, and captions move with them.
@@ -192,6 +192,7 @@ The following is the current feature inventory. Items described as planned or in
 ### Tags, metadata, and people
 
 - Add alt text of any length to a photo, in the Inspector or a larger pop-out window. It is also stored in `.piccraft.json`.
+- Rename one photo, or a selection with a shared name and numbers, from the right-click menu, the **File** menu or `F2` (`Fn+F2` on a Mac). Tags, ratings, captions and albums stay with the photo, names already in use are refused, and the rename can be undone.
 - Maintain PicCraft-managed tags non-destructively in a versioned `.piccraft.json` file in each folder.
 - Add, remove, rename, and apply tags to one or many photos. With several photos selected, tags only some of them have show a count and a one-click **+All** button to apply the tag to the whole selection.
 - Browse tags in the sidebar and filter the library by tag. After clicking a tag, type a letter or the start of a name to jump to it in the list.

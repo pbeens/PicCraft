@@ -1,0 +1,10 @@
+{
+  "source": "group-by-folder-raw.webp",
+  "output": "group-by-folder.webp",
+  "crop": [498, 130, 1934, 930],
+  "marks": [
+    {"type": "zoom", "rect": [1698, 150, 270, 90], "at": [1490, 370], "scale": 3},
+    {"type": "label", "text": "Each folder gets\nits own heading", "at": [1990, 860], "size": 1.15},
+    {"type": "arrow", "from": [2080, 858], "to": [1175, 710], "bend": 0.14}
+  ]
+}

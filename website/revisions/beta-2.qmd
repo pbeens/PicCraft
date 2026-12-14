@@ -1,0 +1,43 @@
+---
+pagetitle: "What's new in PicCraft beta 2"
+description: "Star ratings, captions, and tagging many photos at once."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 2
+
+[Star ratings, captions, and tagging many photos at once.]{.lead-line}
+
+[0.1.0-beta.2, released December 11, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.2)]{.revision-date}
+:::
+
+## Tag many photos at once
+
+Select several photos and look at the Inspector. Tags that only some of them have show a count, such as `Family (2/5)`, and an **+All** button that gives the tag to every selected photo.
+
+## Ratings, marks and captions
+
+- Give photos 1 to 5 stars, or mark them Picked or Rejected, with the mouse or the keyboard.
+- Filter by stars or marks, and sort by rating.
+- Add a caption, which the Photo Viewer shows over the picture.
+
+## Folders
+
+- Leave out folders you don't want to see, and bring them back any time.
+- Sort folders by name, size, number of photos or last change.
+- Move photos by dragging them, without being asked each time if you prefer.
+
+## Smaller changes
+
+- Double-click the thumbnail slider to fit every photo on the screen.
+- **Prune Cache** removes saved thumbnails for photos that are no longer in your library.
+- Scans are faster and skip folders that only hold program files.
+
+## Fixes
+
+- Busy folders no longer cause endless rescans.
+- PicCraft no longer crashes at the end of some scans.
+- Transparent PNG pictures no longer turn black.
+- Small photos are no longer enlarged beyond 200% to fit the window.

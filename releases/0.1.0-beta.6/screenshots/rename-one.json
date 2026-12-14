@@ -1,0 +1,10 @@
+{
+  "source": "rename-one-raw.webp",
+  "output": "rename-one.webp",
+  "crop": [498, 130, 1934, 960],
+  "marks": [
+    {"type": "arrow", "from": [692, 556], "to": [808, 728], "bend": 0.25},
+    {"type": "label", "text": "Swap a camera's file name\nfor one you'll recognize", "at": [1040, 920]},
+    {"type": "arrow", "from": [1130, 918], "to": [930, 762], "bend": 0.2}
+  ]
+}

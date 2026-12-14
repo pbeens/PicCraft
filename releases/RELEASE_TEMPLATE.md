@@ -22,6 +22,8 @@ The installer should not modify the original photo files. PicCraft's cache, inde
 
 ## What changed
 
+[See what's new, with pictures](https://peter.beens.ca/PicCraft/revisions/beta-[N].html)
+
 - [Improvement or feature]
 - [Bug fix or performance improvement]
 - [Documentation or diagnostics change]

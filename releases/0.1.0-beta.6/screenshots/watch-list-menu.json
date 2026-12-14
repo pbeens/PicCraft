@@ -1,0 +1,52 @@
+{
+  "source": "watch-list-menu-raw.webp",
+  "output": "watch-list-menu.webp",
+  "crop": [
+    0,
+    180,
+    1480,
+    920
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Choose when PicCraft\nlooks for new photos",
+      "at": [
+        1060,
+        690
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1056,
+        745
+      ],
+      "to": [
+        790,
+        872
+      ],
+      "bend": -0.15
+    },
+    {
+      "type": "label",
+      "text": "Or hide the folder",
+      "at": [
+        1060,
+        960
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1056,
+        988
+      ],
+      "to": [
+        700,
+        984
+      ],
+      "bend": 0.1
+    }
+  ]
+}

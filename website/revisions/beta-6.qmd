@@ -1,0 +1,105 @@
+---
+pagetitle: "What's new in PicCraft beta 6"
+description: "Rename and export your photos, see your Snagit captures, and choose how folders are shown."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 6
+
+[Rename and export your photos, see your Snagit captures, and choose how folders are shown.]{.lead-line}
+
+[0.1.0-beta.6, released December 14, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.6)]{.revision-date}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+## Rename photos {#rename}
+
+Right-click a photo and choose **Rename...**, choose **File → Rename Photo...** from the main menu, or press `F2` (`Fn+F2` on a Mac). Type the new name and press Enter. The ending, such as `.jpg`, stays the same.
+
+![Renaming one photo.](../assets/images/revisions/beta-6/rename-one.webp){fig-alt="The Rename Photo window for IMG_2041.jpg, with the new name Lake at dusk typed in. A callout reads: Swap a camera's file name for one you'll recognize."}
+
+Select several photos to give them all one name with numbers, such as `Cape Point 001.jpg` and `Cape Point 002.jpg`.
+
+![Six selected photos, about to be renamed together.](../assets/images/revisions/beta-6/rename.webp){fig-alt="The Rename 6 Photos window over six selected lighthouse photos. The name Cape Point will give files numbered 001 to 006. A callout reads: Six photos, one name, numbered in order."}
+
+- This renames the files on your drive. Their tags, ratings, captions and albums stay with them.
+- A name that's already in use is refused, so no file is ever replaced.
+- Changed your mind? Choose **Folder → Undo Last Rename**, or press `Ctrl+Z` (`Cmd+Z` on a Mac), to put the old names back.
+
+## Export smaller copies {#export}
+
+Right-click one or more photos, choose **Export** and pick a size, from 640 to 3840 pixels on the longest side. It's also in the **File** menu.
+
+![The Export menu, with the new checkbox at the top.](../assets/images/revisions/beta-6/export-menu.webp){fig-alt="The right-click menu open at Export. Callouts point to the checkbox Export into a subfolder for each size, and to 1200 px in the list of sizes."}
+
+- Copies go beside the originals with the size added to the name, such as `Beach_1200 px.jpg`. Tick the checkbox to put them in a folder named after the size instead.
+- File Explorer or Finder opens when the copies are ready.
+- Tags, ratings, captions and other details go with the copy. Tags and captions you added in PicCraft are saved beside the copy, so only PicCraft shows them for now.
+- Your originals are never changed.
+- The place and time a photo was taken stay in the copy, so keep that in mind before you share it.
+
+## See your Snagit captures {#snagit}
+
+Snagit's `.snagx` files now show up beside your photos, with their arrows, text and blurring.
+
+![A .snagx capture in the Photo Viewer.](../assets/images/revisions/beta-6/snagit.webp){fig-alt="The Photo Viewer showing a Snagit capture with a red arrow and callout drawn on it. A label reads: Rate, tag and caption Snagit captures like any other photo."}
+
+- PicCraft only shows them. It never changes the file, and it never opens the unmarked original inside, so anything you blurred stays blurred.
+- It can't edit the annotations or open the older `.snag` files.
+- If your captures are in a **Scan Once** folder, scan that folder again to see them.
+
+## Subfolders, your way {#subfolders}
+
+Two checkboxes above the thumbnails choose what you see when a folder has other folders inside it.
+
+![Group by folder gives every folder its own heading.](../assets/images/revisions/beta-6/group-by-folder.webp){fig-alt="The library with Include subfolders and Group by folder ticked, shown enlarged. Photos appear under headings for Architecture, Celebrations and Color Studies. A callout reads: Each folder gets its own heading."}
+
+- Untick **Include subfolders** to see only the photos directly in the folder.
+- Tick **Group by folder** to see each folder's photos under its own heading.
+- Untick it to sort everything together, for example to see a whole year by date.
+
+## Counts that follow your filters {#counts}
+
+Filter by stars, or by Picked and Rejected, and each folder shows how many of its photos match. Tag counts follow too. Albums do the same, and they also follow searches.
+
+![Showing photos with four stars or more.](../assets/images/revisions/beta-6/filter-counts.webp){fig-alt="The library filtered to 4 or more stars. Boxes mark the counts beside folders, such as 2/4, and albums, such as 4/9. A callout reads: Every folder and album shows how many photos match."}
+
+## Alt text {#alt-text}
+
+Describe a photo for people who can't see it, in a new box below the caption. Click **Pop Out** for more room.
+
+![The larger alt text window.](../assets/images/revisions/beta-6/alt-text.webp){fig-alt="The Alt Text window with a description of a mountain sunrise and a count of 115 characters. The Pop Out button is marked. A callout reads: Describe a photo for people who cannot see it."}
+
+Alt text is saved beside your photos with your tags and captions, not in the photo files.
+
+## Room for all your tags {#tags}
+
+When a photo has more tags than fit, PicCraft now says how many are out of sight. Click the message to make room for them.
+
+![This photo has 34 tags.](../assets/images/revisions/beta-6/many-tags.webp){fig-alt="The Inspector for a photo with 34 tags, with the message 22 more below shown enlarged. A callout reads: Click to make room for all the tags."}
+
+The **Add tag** box always stays in view. It used to disappear when a photo had many tags.
+
+## Smaller changes {#more}
+
+- Click an empty spot to unselect all photos.
+- Click a tag in the sidebar and press a letter to jump to the tags that start with it.
+- Select photos before clicking **+ New Album...**, and they're added to the new album.
+- Drag the Inspector's left edge to make it up to half the width of the window.
+- Photos always keep their tags, ratings and captions when you move them. The checkbox to leave them behind is gone.
+- Search looks in the usual places each time PicCraft starts, so last week's search options can't hide your photos.
+
+## Fixes {#fixes}
+
+- Scrolling quickly through a big folder shows far fewer "Loading..." thumbnails.
+- Thumbnails no longer overlap the folder's name and path.
+- A tag no longer appears twice because another program saved an invisible character in it.
+- Clicking a photo always scrolls the sidebar to its folder.
+- The scroll bar no longer flashes when you point at the edge of a side panel.
+- If a folder's saved tags file is damaged, PicCraft keeps a copy of it instead of overwriting it.
+- The star and flag filters update when saved ratings finish loading.
+
+[Snagit is a trademark of TechSmith Corporation. PicCraft isn't affiliated with TechSmith. These pictures use PicCraft's built-in Sample Gallery and a capture made for this page.]{.revision-date}

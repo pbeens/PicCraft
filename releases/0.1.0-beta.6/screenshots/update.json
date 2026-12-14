@@ -1,0 +1,32 @@
+{
+  "source": "update-raw.webp",
+  "output": "update.webp",
+  "crop": [
+    860,
+    0,
+    1620,
+    990
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "A green button tells you\nabout new versions",
+      "at": [
+        1780,
+        180
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1960,
+        176
+      ],
+      "to": [
+        2060,
+        50
+      ],
+      "bend": 0.1
+    }
+  ]
+}

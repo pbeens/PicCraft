@@ -1,0 +1,52 @@
+{
+  "source": "rating-bar-raw.webp",
+  "output": "rating-bar.webp",
+  "crop": [
+    498,
+    860,
+    1408,
+    536
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Click a star, or\npress 1 to 5",
+      "at": [
+        560,
+        900
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        690,
+        1015
+      ],
+      "to": [
+        720,
+        1326
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "label",
+      "text": "Pick or reject",
+      "at": [
+        1380,
+        900
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1470,
+        965
+      ],
+      "to": [
+        1262,
+        1322
+      ],
+      "bend": -0.1
+    }
+  ]
+}

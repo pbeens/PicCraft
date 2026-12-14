@@ -1,0 +1,32 @@
+{
+  "source": "album-menu-raw.webp",
+  "output": "album-menu.webp",
+  "crop": [
+    0,
+    800,
+    1200,
+    400
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Puts this album in the\nInspector, one click away",
+      "at": [
+        640,
+        880
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        636,
+        935
+      ],
+      "to": [
+        484,
+        1004
+      ],
+      "bend": 0.15
+    }
+  ]
+}

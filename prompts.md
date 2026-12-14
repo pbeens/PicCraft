@@ -2,6 +2,154 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-14T13:28:26-05:00 — Complete the update steps and record the date-sorting question
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Cover every way to update, and leave a clear decision to make about sorting by date.
+
+Prompt summary: Approved adding the Mac "Not Opened" picture to the Install page, asked that the update instructions cover all the different ways to update, and asked for a detailed task explaining that sorting by date uses the file's date, so it can be considered later.
+
+## 2026-12-14T13:20:00-05:00 — Give installation its own page
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the install and update steps accurate and easy to follow.
+
+Prompt summary: Reported that the website's Windows install steps are not entirely accurate, and suggested a separate Install page with screenshots, a link to the releases page for the latest version, and updating from either the releases page or PicCraft's menu.
+
+## 2026-12-14T13:19:00-05:00 — Write five more feature pages
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Explain the main features in depth, with screenshots.
+
+Prompt summary: Asked for pages on watched and hidden folders (adding, changing how they are scanned, hiding), subfolders and grouping, albums (including one-click adding from the bottom-right panel), ratings and marks (the ways to add them, and searching by them), and captions and alt text (including Pop Out, and what alt text is and why it is used).
+
+## 2026-12-14T12:56:00-05:00 — Build the Features page and its first three feature pages
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Give every main feature a place on the website.
+
+Prompt summary: Approved building the Features contents page and the pages for Rename, Export and Tags, as a sample of the style before the rest are written.
+
+## 2026-12-14T12:53:30-05:00 — Consider a features section for the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Present all of PicCraft's features, not only what is new in a release.
+
+Prompt summary: Praised the beta 6 page's feature write-ups and asked for an opinion on a Features page with a table of contents, where each feature has its own page.
+
+## 2026-12-14T12:51:49-05:00 — Add search to the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let visitors search the website.
+
+Prompt summary: Asked whether the website uses Quarto, since it has no search.
+
+## 2026-12-14T12:47:07-05:00 — Make the website's screenshots smaller
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep the website's pages compact.
+
+Prompt summary: Asked for smaller screenshots on the website, as long as they stay legible, since a click enlarges them.
+
+## 2026-12-14T12:45:17-05:00 — Correct the About box for beta 6
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Ship beta 6 with an accurate About box.
+
+Prompt summary: Asked to check that the About box is accurate, fix it if not, and then recreate the setup file.
+
+## 2026-12-14T12:44:45-05:00 — Correct the rename shortcut for the Mac
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Give Mac users a shortcut that works.
+
+Prompt summary: Pointed out that the documentation gives F2 for renaming, which isn't the right key on a Mac.
+
+Technical context: Mac keyboards use F2 for brightness, so the documents, the website and the Mac menu now say Fn+F2.
+
+## 2026-12-14T12:44:17-05:00 — Document renaming from the main menu
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: List every way to rename a photo.
+
+Prompt summary: Pointed out that Rename is also in the main menu, and asked for the documentation and website to say so.
+
+## 2026-12-14T12:43:07-05:00 — Show a single rename on the beta 6 page
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show both ways of renaming photos.
+
+Prompt summary: After viewing the beta 6 page, asked for it to also show what renaming just one file looks like.
+
+## 2026-12-14T12:28:41-05:00 — Lock beta 6 and add revisions pages to the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Prepare 0.1.0-beta.6 for release and show what changed in every version.
+
+Prompt summary: Asked for a website page listing all revisions, newest first, with high-level changes and fixes, each linking to a fuller page with screenshots from development; for the support documents to record that this matters, whichever computer is used; for beta 6 to be locked with its release notes and setup file; and for annotated screenshots of every significant change that a picture can show.
+
+## 2026-12-14T12:20:17-05:00 — Show exported photos in the file manager
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Get straight to an exported copy.
+
+Prompt summary: Asked that File Explorer or Finder open to the exported image when an export finishes.
+
+## 2026-12-14T12:19:24-05:00 — Click an empty spot to unselect photos
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Clear a selection with the mouse.
+
+Prompt summary: Asked that clicking an empty spot in the library unselect all selected photos.
+
+## 2026-12-14T12:12:50-05:00 — Put the export subfolder option in the export menus
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make it easy to export into a folder named after the size.
+
+Prompt summary: Asked for a checkbox, in the right-click export menu and the Export Photo menu, that saves exported photos in a subfolder named after the resolution, such as "1200 px".
+
+Technical context: the option already existed, but only in the Tools menu; the export menus now show the same `export_to_size_subfolder` setting.
+
+## 2026-12-14T10:00:43-05:00 — Plan release pages with annotated screenshots
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show what is new in each release on the website, with presentation-quality pictures.
+
+Prompt summary: Asked for a website Releases page with short summaries, each linking to a fuller page with screenshots; for screenshots to be saved as features are developed; and whether they can be dressed up with arrows and zoomed-in areas, as in Snagit.
+
+## 2026-12-14T09:56:14-05:00 — Promote and later synchronize the folder sidecar file
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the most of keeping one data file per folder.
+
+Prompt summary: Asked that the website highlight PicCraft's single sidecar file per folder instead of one per photo. Raised the idea of a utility to synchronize these files between folders, for editing on two computers or keeping a backup.
+
+## 2026-12-14T09:41:14-05:00 — Rename photo files
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Rename photos without leaving PicCraft.
+
+Prompt summary: Asked to be able to rename files from the right-click menu and from the menu bar.
+
 ## 2026-12-14T09:36:51-05:00 — Bring the Mac's Snagit work into main
 
 Environment: XPS-8950 | Agent: Claude Code

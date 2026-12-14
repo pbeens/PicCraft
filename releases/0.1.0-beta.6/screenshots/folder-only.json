@@ -1,0 +1,32 @@
+{
+  "source": "folder-only-raw.webp",
+  "output": "folder-only.webp",
+  "crop": [
+    498,
+    130,
+    1940,
+    500
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Unticked: only photos\ndirectly in the folder",
+      "at": [
+        1960,
+        440
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        2120,
+        436
+      ],
+      "to": [
+        2020,
+        200
+      ],
+      "bend": 0.2
+    }
+  ]
+}

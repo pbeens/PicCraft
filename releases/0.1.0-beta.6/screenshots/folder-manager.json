@@ -1,0 +1,61 @@
+{
+  "source": "folder-manager-raw.webp",
+  "output": "folder-manager.webp",
+  "crop": [
+    470,
+    30,
+    1540,
+    930
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        492,
+        450,
+        966,
+        48
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Tick several folders to\nchange them together",
+      "at": [
+        560,
+        850
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        680,
+        846
+      ],
+      "to": [
+        540,
+        768
+      ],
+      "bend": 0.15
+    },
+    {
+      "type": "label",
+      "text": "Choose when PicCraft\nlooks for new photos",
+      "at": [
+        1290,
+        850
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1500,
+        846
+      ],
+      "to": [
+        1640,
+        766
+      ],
+      "bend": 0.15
+    }
+  ]
+}

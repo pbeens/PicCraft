@@ -1,0 +1,11 @@
+{
+  "source": "filter-counts-raw.webp",
+  "output": "filter-counts.webp",
+  "crop": [0, 130, 1890, 1230],
+  "marks": [
+    {"type": "box", "rect": [396, 248, 98, 292]},
+    {"type": "box", "rect": [396, 956, 98, 152]},
+    {"type": "label", "text": "Every folder and album shows\nhow many photos match", "at": [640, 1215]},
+    {"type": "arrow", "from": [638, 1280], "to": [462, 1118], "bend": 0.25}
+  ]
+}

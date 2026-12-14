@@ -1,0 +1,61 @@
+{
+  "source": "tag-several-raw.webp",
+  "output": "tag-several.webp",
+  "crop": [
+    1200,
+    130,
+    1280,
+    1140
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        2074,
+        550,
+        54,
+        46
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Click +All to tag\nall four photos",
+      "at": [
+        2150,
+        790
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        2436,
+        784
+      ],
+      "to": [
+        2140,
+        572
+      ],
+      "bend": 0.62
+    },
+    {
+      "type": "label",
+      "text": "Or pick a suggestion",
+      "at": [
+        1860,
+        1170
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        2262,
+        1195
+      ],
+      "to": [
+        2290,
+        1080
+      ],
+      "bend": 0.2
+    }
+  ]
+}

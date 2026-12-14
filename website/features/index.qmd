@@ -1,0 +1,162 @@
+---
+pagetitle: "PicCraft features"
+description: "What PicCraft can do: organize, tag, rate, find, view and export your photos."
+---
+
+::: {.page-head}
+# Features
+
+[What PicCraft can do, and how to do it. Follow a link for pictures and the details.]{.lead-line}
+
+::: {.jump}
+[Organize](#organize) [Describe](#describe) [Find](#find) [View and share](#view) [Behind the scenes](#behind)
+:::
+:::
+
+## Organize {#organize}
+
+::::: {.cards}
+::: {.card}
+![](../assets/images/features/cards/watched-folders.webp)\
+
+### [Watched and hidden folders](folders.qmd)
+
+Add the folders you already use, and PicCraft can watch them for new photos. Hide any you don't want to see.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/subfolders.webp)\
+
+### [Subfolders and grouping](subfolders.qmd)
+
+See a folder with or without its subfolders, or give each folder its own heading.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/albums.webp)\
+
+### [Albums](albums.qmd)
+
+Group photos from any folder without copying or moving them.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/rename.webp)\
+
+### [Rename photos](rename.qmd)
+
+Give one photo a better name, or number a whole selection.
+:::
+:::::
+
+## Describe {#describe}
+
+::::: {.cards}
+::: {.card}
+![](../assets/images/features/cards/tags.webp)\
+
+### [Tags and suggestions](tags.qmd)
+
+Tag one photo or hundreds, with suggestions learned from your own tagging.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/ratings.webp)\
+
+### [Ratings and marks](ratings.qmd)
+
+Give photos 1 to 5 stars, and mark them Picked or Rejected, with one key.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/captions.webp)\
+
+### [Captions and alt text](captions.qmd)
+
+Write a caption, and describe a photo for people who can't see it.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/people.webp)\
+
+### People from Picasa
+
+Find photos by the names you gave people in Picasa.
+:::
+:::::
+
+## Find {#find}
+
+::::: {.cards}
+::: {.card}
+![](../assets/images/features/cards/search.webp)\
+
+### Search
+
+Look through names, folders, tags, people, captions and dates, or just one of them.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/filters.webp)\
+
+### Filters and counts
+
+Show only your best photos, and see how many are in each folder and album.
+:::
+:::::
+
+## View and share {#view}
+
+::::: {.cards}
+::: {.card}
+![](../assets/images/features/cards/viewer.webp)\
+
+### Thumbnails and Photo Viewer
+
+Make thumbnails any size, then zoom, pan and rotate photos in the viewer.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/snagit.webp)\
+
+### Snagit captures
+
+See `.snagx` files beside your photos, with their arrows and text.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/export.webp)\
+
+### [Export smaller copies](export.qmd)
+
+Make copies that are easy to share. Your originals stay as they are.
+:::
+:::::
+
+## Behind the scenes {#behind}
+
+::::: {.cards}
+::: {.card}
+![](../assets/images/features/cards/your-photos.webp)\
+
+### Your photos stay as they are
+
+PicCraft never changes your pictures. Your tags and ratings go in one small file in each folder.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/large-libraries.webp)\
+
+### Large libraries
+
+Thumbnails are saved, so folders you've already viewed open quickly.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/sample-gallery.webp)\
+
+### Sample Gallery
+
+Practise on 37 pictures made for PicCraft before you add your own.
+:::
+:::::

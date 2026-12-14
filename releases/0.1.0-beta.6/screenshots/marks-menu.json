@@ -1,0 +1,52 @@
+{
+  "source": "marks-menu-raw.webp",
+  "output": "marks-menu.webp",
+  "crop": [
+    1240,
+    50,
+    1240,
+    720
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "This many stars\nor more",
+      "at": [
+        1950,
+        290
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1946,
+        340
+      ],
+      "to": [
+        1796,
+        342
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "label",
+      "text": "Only your picks",
+      "at": [
+        1950,
+        500
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1946,
+        526
+      ],
+      "to": [
+        1780,
+        520
+      ],
+      "bend": 0.1
+    }
+  ]
+}

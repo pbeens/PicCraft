@@ -1,0 +1,117 @@
+---
+pagetitle: "PicCraft revisions"
+description: "Every version of PicCraft, newest first, with the main changes and fixes in each."
+---
+
+::: {.page-head}
+# Revisions
+
+[Every version of PicCraft, newest first. Each one has its own page with the full details.]{.lead-line}
+:::
+
+:::: {.revision}
+## [Beta 6](beta-6.qmd) {#beta-6}
+
+[0.1.0-beta.6 · December 14, 2026]{.revision-date}
+
+**New**
+
+- Rename photos, one at a time or a whole selection with numbers
+- Export smaller copies, with their tags and captions
+- See Snagit captures, with their arrows and text
+- Show or hide the photos in subfolders, and group photos by folder
+- Alt text, for people who can't see a photo
+- Folder and album counts that follow your filters
+
+**Fixed**
+
+- The Add tag box no longer disappears when a photo has many tags
+- Far fewer "Loading..." thumbnails when you scroll quickly
+- Thumbnails no longer overlap the folder's name
+
+[See everything in beta 6, with pictures](beta-6.qmd)
+::::
+
+:::: {.revision}
+## [Beta 5](beta-5.qmd) {#beta-5}
+
+[0.1.0-beta.5 · December 13, 2026]{.revision-date}
+
+**New**
+
+- A Sample Gallery made of real files that you can move, rename and delete, then reset
+- A FILTERED label that shows when photos are hidden, and why
+- Tags sorted by most used or from A to Z
+
+**Fixed**
+
+- Tagging a photo while a large library was loading could erase other saved tags and ratings in that folder
+
+[See everything in beta 5](beta-5.qmd)
+::::
+
+:::: {.revision}
+## [Beta 4](beta-4.qmd) {#beta-4}
+
+[0.1.0-beta.4 · December 12, 2026]{.revision-date}
+
+**New**
+
+- Albums, which group photos without moving or copying them
+- Hidden folders that stay ready in the background
+- Thumbnails twice as large as before, and Ctrl+scroll to resize them
+
+**Fixed**
+
+- Closing PicCraft during a scan no longer freezes the window
+
+[See everything in beta 4](beta-4.qmd)
+::::
+
+:::: {.revision}
+## [Beta 3](beta-3.qmd) {#beta-3}
+
+[0.1.0-beta.3 · December 12, 2026]{.revision-date}
+
+**New**
+
+- A notice when a new version is out
+- Searches limited to one kind of detail, such as `tag:waterfall`
+- Move photos to the Recycle Bin or Trash, or just hide them from PicCraft
+- Rotation that's remembered
+
+**Fixed**
+
+- Very large images are now reported as too large, not damaged
+
+[See everything in beta 3](beta-3.qmd)
+::::
+
+:::: {.revision}
+## [Beta 2](beta-2.qmd) {#beta-2}
+
+[0.1.0-beta.2 · December 11, 2026]{.revision-date}
+
+**New**
+
+- Star ratings, Picked and Rejected marks, and captions
+- Folder sorting, and a way to leave out folders you don't want
+
+**Fixed**
+
+- Endless rescans in busy folders
+- A crash at the end of some scans
+- Transparent PNG pictures no longer turn black
+
+[See everything in beta 2](beta-2.qmd)
+::::
+
+:::: {.revision}
+## [Beta 1](beta-1.qmd) {#beta-1}
+
+[0.1.0-beta.1 · December 11, 2026]{.revision-date}
+
+The first public version, with folder browsing, fast thumbnails, tags, search and a photo viewer, for Windows and Mac.
+
+[See what was in beta 1](beta-1.qmd)
+::::

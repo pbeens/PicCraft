@@ -1,0 +1,25 @@
+---
+pagetitle: "What's new in PicCraft beta 1"
+description: "The first public version, for Windows and Mac."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 1
+
+[The first public version, for Windows and Mac.]{.lead-line}
+
+[0.1.0-beta.1, released December 11, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.1)]{.revision-date}
+:::
+
+## What it could do
+
+- Show the folders you already have, as a tree or a list.
+- Make thumbnails quickly, with the photos you're looking at first, and save them for next time.
+- Add, rename and remove tags without changing your photo files.
+- Search by name, folder, tag, person, file type or date.
+- Show people's names saved by Picasa.
+- Zoom, pan and move between photos in the Photo Viewer, with a filmstrip.
+- Create folders, move photos by dragging, and undo the last move.
+- List photos that couldn't be read, with advice on what to try.
