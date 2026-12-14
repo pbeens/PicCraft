@@ -2753,6 +2753,48 @@ fn decode_source_safely(
     Ok((img, oriented_dims))
 }
 
+/// A full-resolution photo, turned upright, with what an exported copy should carry over.
+pub(crate) struct ExportSource {
+    pub image: DynamicImage,
+    pub format: Option<image::ImageFormat>,
+    pub icc_profile: Option<Vec<u8>>,
+    pub exif: Option<Vec<u8>>,
+    pub xmp: Option<Vec<u8>>,
+    /// Photoshop resource blocks holding the IPTC data of a JPEG.
+    pub iptc: Option<Vec<u8>>,
+    /// Keywords and people's names found inside the file.
+    pub embedded_tags: Vec<String>,
+}
+
+/// Decodes a photo at full resolution for export, within the same safety limits as the viewer.
+/// EXIF/XMP orientation is applied; Picasa and PicCraft rotation are left to the caller.
+pub(crate) fn decode_source_for_export(path: &Path) -> Result<ExportSource, DecodeError> {
+    let cfg = CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE);
+    let bytes = fs::read(path).map_err(|e| DecodeError::Io(format!("Unable to read file: {}", e)))?;
+    if bytes.is_empty() {
+        return Err(DecodeError::UnsupportedOrCorrupt(EMPTY_FILE_REASON.into()));
+    }
+    let meta = crate::embedded_keywords::extract_embedded_metadata_from_bytes(&bytes);
+    let mut reader = ImageReader::new(Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
+    reader.limits(decode_limits(&cfg));
+    let format = reader.format();
+    let mut decoder = reader.into_decoder().map_err(classify_decode_error)?;
+    let (w, h) = decoder.dimensions();
+    validate_dimensions(w, h, &cfg)?;
+    let orientation = resolve_orientation(&meta, decoder.orientation().ok());
+    let icc_profile = decoder.icc_profile().ok().flatten();
+    let exif = decoder.exif_metadata().ok().flatten();
+    let xmp = decoder.xmp_metadata().ok().flatten();
+    let iptc = decoder.iptc_metadata().ok().flatten().filter(|b| b.starts_with(b"8BIM"));
+    let mut image = DynamicImage::from_decoder(decoder).map_err(classify_decode_error)?;
+    image.apply_orientation(orientation);
+    let mut embedded_tags = meta.keywords;
+    embedded_tags.extend(meta.people);
+    Ok(ExportSource { image, format, icc_profile, exif, xmp, iptc, embedded_tags })
+}
+
 fn decode_cached_file(path: &Path, cfg: &CacheConfig) -> Result<DynamicImage, DecodeError> {
     let mut decoder = ImageReader::open(path)
         .map_err(|e| DecodeError::Io(e.to_string()))?
@@ -2766,7 +2808,7 @@ fn decode_cached_file(path: &Path, cfg: &CacheConfig) -> Result<DynamicImage, De
 
 /// Converts to RGB for JPEG output. Images with transparency are composited over a light
 /// neutral background instead of simply dropping alpha (which turns transparent areas black).
-fn flatten_onto_light_background(img: &DynamicImage) -> image::RgbImage {
+pub(crate) fn flatten_onto_light_background(img: &DynamicImage) -> image::RgbImage {
     if !img.color().has_alpha() {
         return img.to_rgb8();
     }
@@ -2881,7 +2923,7 @@ fn write_index_json_atomic(cache_dir: &Path, json: &str) -> std::io::Result<(u64
     }
 }
 
-fn apply_rotation(img: DynamicImage, rotation_steps: u8) -> DynamicImage {
+pub(crate) fn apply_rotation(img: DynamicImage, rotation_steps: u8) -> DynamicImage {
     match rotation_steps % 4 {
         1 => img.rotate90(),
         2 => img.rotate180(),

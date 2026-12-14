@@ -14,10 +14,21 @@ This release is intended for beta testing and feedback. It is not production-rea
 
 ### Changes
 
+- **Export resized copies.** Right-click one or more photos, choose **Export** and pick a size from 640 to 3840 px. Copies are saved beside the originals with the size in the name, or in a subfolder for each size if you turn that on in the Tools menu. Tags, ratings, captions and other details go with the copy. Originals are never changed. Location details saved by your camera or phone stay in the copy, so keep that in mind before sharing.
+- **Include subfolders, or not.** Untick **Include subfolders** above the thumbnails to see only the photos directly in a folder. It's also in the View menu, and PicCraft remembers your choice.
+- **Alt text.** Describe a photo for people who can't see it, in a new box below the caption in the Inspector. Click **Pop Out** for a larger window. It's saved beside your photos with your tags and captions, not in the photo files.
 - **The sidebar counts follow the Marks filter.** Turn on a star or flag filter and each folder shows how many of its photos match, for example (3/6). Tag counts follow too.
 - **Album counts follow searches and filters**, for example (2/8). Every album stays listed, so you can still add filtered photos to it.
 - **New albums include your selection.** Select photos, then click **+ New Album...** in the sidebar, and they're added to it.
 - **Search Options start fresh.** Each time PicCraft starts, search looks in the default fields, so a narrowed search from last time can't hide results.
+- **Jump to a tag by typing.** Click a tag in the sidebar, then press B to go to the first tag that starts with B. Press B again for the next, or type more letters. Click a photo to go back to rating with the keyboard.
+- **A wider Inspector.** Drag its left edge to make it up to half the width of the window.
+- Fixed: the Add tag box stays in sight when a photo has many tags, and a line above it says how many tags are out of sight. Click it to make room for them all.
+- Fixed: scrolling quickly through a big folder shows far fewer "Loading..." thumbnails, especially when you scroll back up.
+- Fixed: thumbnails no longer overlap the heading with the folder's name and path.
+- Fixed: a tag could be listed twice with the same name, because some programs add an invisible character to the keywords they save in photos.
+- Fixed: clicking a photo now always scrolls the sidebar to its folder, even if you're already viewing that folder and it's out of sight.
+- Fixed: the scroll bar no longer flashes when you point at the edge of a side panel, and the edge is easy to grab.
 - Fixed: if a folder's saved tags file is damaged, PicCraft now keeps a copy of it instead of overwriting it.
 - Fixed: the Marks filter updates when saved ratings finish loading after you turn it on.
 

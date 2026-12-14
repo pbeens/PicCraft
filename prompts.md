@@ -2,6 +2,116 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-14T00:15:59-05:00 — Open the Tags section to fit every tag
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: See all of a photo's tags with one click.
+
+Prompt summary: Asked that clicking "n more below" open the Tags section and size it to fit all the tags.
+
+## 2026-12-14T00:11:36-05:00 — Show when tags are out of sight
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make it clear that a photo has more tags than the Inspector is showing.
+
+Prompt summary: Asked for some way to indicate hidden tags. Taken to mean tags scrolled out of sight in the Inspector's Tags section.
+
+## 2026-12-13T23:38:00-05:00 — Keep the Add tag box in sight
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add a tag without scrolling, however many tags a photo has.
+
+Prompt summary: Reported that the Add tag box disappears when there are many tags, and suggested keeping it at the bottom of that panel. Also asked whether sizing the panel automatically would be worthwhile.
+
+## 2026-12-13T23:25:51-05:00 — Stop thumbnails reloading during fast scrolling
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Scroll back through a big folder without seeing thumbnails load again.
+
+Prompt summary: Asked why thumbnails that were already shown reload when scrolling quickly up and down. Approved the suggested fixes, but with 1,000 thumbnails kept in memory rather than 2,000. Also reported that the folder name and path above the thumbnails look cramped.
+
+## 2026-12-13T23:02:19-05:00 — Choose whether a folder view includes subfolders
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let people see only the photos directly in a folder.
+
+Prompt summary: Asked for the best place for a checkbox that includes or leaves out subfolders in the view, then approved adding it both above the thumbnails and in the View menu.
+
+Technical context: on by default and remembered; new optional `this_folder_only` setting.
+
+## 2026-12-13T16:19:58-05:00 — Copy all data with exported photos
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep tags and other details on exported copies.
+
+Prompt summary: Reported that exporting a photo at another size did not copy its tags, and asked that all data go with the copy. Also asked where the subfolder option is.
+
+Technical context: the copy gets its own `.piccraft.json` entry (without rotation, which is already applied) and the original's embedded XMP and IPTC blocks.
+
+## 2026-12-13T16:11:36-05:00 — Save alt text for photos
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep a description of each photo for people who can't see it.
+
+Prompt summary: After asking whether there is a standard for alt text in images, asked to support alt text of any length, saved only in the folder's sidecar file for now. Long text should scroll inside a small box in the side panel, with a way to pop it open for editing.
+
+Technical context: new optional `alt_text` field per photo in `.piccraft.json`; writing the IPTC field into files is on the roadmap.
+
+## 2026-12-13T15:49:45-05:00 — Export resized copies of photos
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Save photos at standard sizes from inside PicCraft.
+
+Prompt summary: Asked to export one or several photos from the right-click menu at all the standard sizes, keeping the file name and adding the resolution, for example "_1200 px". A setting should choose whether exports go into a subfolder named after the size. Naming could become more flexible later, and a menu entry was left open.
+
+Technical context: new `app/src/export.rs`, run on a background thread; new optional `export_to_size_subfolder` setting; also added to the File menu.
+
+## 2026-12-13T15:40:20-05:00 — Plan to write corrected tags into files
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make sure faulty keywords are corrected when PicCraft starts writing to photos.
+
+Prompt summary: Asked that, once PicCraft writes tags into files, problems such as invisible characters in keywords be corrected automatically in the saved file.
+
+## 2026-12-13T15:39:09-05:00 — Explain and fix a duplicate B&W tag
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: List each tag once.
+
+Prompt summary: Asked why the sidebar listed two B&W tags, one with 379 photos and one with a single photo.
+
+Technical context: one photo's embedded keywords end in a NUL character. `normalize_tag_text` now drops control characters, which also cleans keywords already saved in `library-index.json` and `tags.json` as they load.
+
+## 2026-12-13T15:35:06-05:00 — Jump to sidebar tags by typing
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find tags in a long list from the keyboard.
+
+Prompt summary: Asked that, after clicking a tag in the sidebar (for example 1959), pressing a letter such as B should move the list to the first tag starting with that letter.
+
+Technical context: the tag list takes typing only while it was the last thing clicked, so the photo rating and flag keys still work everywhere else.
+
+## 2026-12-13T15:22:16-05:00 — Fix sidebar folder focus and side panel resizing
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make clicking a photo show its folder, and make the side panels resize properly.
+
+Prompt summary: Reported that on Windows, clicking a photo did not center or highlight its folder in the folder view; that the scroll bar flashed when the mouse was over the Inspector's resize edge; and that the Inspector could not be resized.
+
+Technical context: egui gave the mouse to a thin scroll bar lying inside the panel's resize area, which then widened and lost it again every frame. Scroll bars now have an outer margin larger than the resize grab radius, with simulated-mouse tests.
+
 ## 2026-12-13T07:31:54-05:00 — Album counts follow search and filters
 
 Environment: m4-mini | Agent: Claude Code

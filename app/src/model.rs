@@ -726,6 +726,13 @@ pub struct AppConfig {
     /// Move photos dragged onto a watched folder immediately, without the confirmation dialog.
     #[serde(default)]
     pub auto_confirm_moves: bool,
+    /// Save exported photos in a subfolder named after the size, such as `1200 px`. Omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub export_to_size_subfolder: bool,
+    /// Show only the photos directly in the selected folder, not those in its subfolders
+    /// ("Include subfolders" is unticked). Omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub this_folder_only: bool,
     /// Sidebar folder ordering; defaults keep the original name order.
     #[serde(default)]
     pub folder_sort: FolderSort,
@@ -837,6 +844,8 @@ impl Default for AppConfig {
             filmstrip_height: default_filmstrip_height(),
             viewer_auto_advance: false,
             auto_confirm_moves: false,
+            export_to_size_subfolder: false,
+            this_folder_only: false,
             folder_sort: FolderSort::Name,
             folder_sort_reverse: false,
             scan_inside_app_bundles: false,
@@ -850,6 +859,11 @@ impl Default for AppConfig {
 }
 
 impl AppConfig {
+    /// Whether the selected folder's view includes photos in its subfolders.
+    pub fn include_subfolders(&self) -> bool {
+        !self.this_folder_only
+    }
+
     /// Returns the sanitized startup grace period before background thumbnail caching begins.
     pub fn startup_grace_duration(&self) -> std::time::Duration {
         let secs = if self.startup_grace_period_secs.is_finite() {
@@ -1081,6 +1095,16 @@ pub fn canonical_folder_key(raw: &str) -> String {
 /// Checks whether two folder keys represent the same folder after path/case normalization.
 pub fn folder_keys_equal(a: &str, b: &str) -> bool {
     canonical_folder_key(a) == canonical_folder_key(b)
+}
+
+/// Whether a photo in folder `cand_canon` belongs to the view of folder `folder_canon`: in the folder
+/// itself, or anywhere below it when `include_subfolders` is on.
+pub fn canonical_key_in_view(cand_canon: &str, folder_canon: &str, include_subfolders: bool) -> bool {
+    if include_subfolders {
+        canonical_key_is_within(cand_canon, folder_canon)
+    } else {
+        cand_canon == folder_canon
+    }
 }
 
 /// Fast, zero-allocation exact path-boundary check operating on pre-canonicalized keys
@@ -2325,6 +2349,10 @@ mod tests {
         assert!(parsed.right_info_expanded);
         assert!(parsed.right_tags_expanded);
         assert!(parsed.right_recs_expanded);
+        assert!(!parsed.export_to_size_subfolder);
+        assert!(!parsed.this_folder_only);
+        assert!(!serde_json::to_string(&parsed).unwrap().contains("this_folder_only"));
+        assert!(!serde_json::to_string(&parsed).unwrap().contains("export_to_size_subfolder"));
         assert_eq!(parsed.right_panel_width, default_right_panel_width());
 
         // Round-trip persisted collapsed/minimized state preserves exact choices.

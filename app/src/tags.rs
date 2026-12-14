@@ -81,6 +81,9 @@ static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 /// Normalizes a user-entered tag string by trimming outer whitespace and collapsing internal
 /// runs of whitespace to single spaces. Returns `None` if nothing remains.
+///
+/// Invisible control characters are dropped: some programs end the keywords they write into photos
+/// with a NUL, which made a second tag that looked the same as the first.
 pub fn normalize_tag_text(raw: &str) -> Option<String> {
     let mut out = String::with_capacity(raw.len());
     let mut prev_space = true;
@@ -90,7 +93,7 @@ pub fn normalize_tag_text(raw: &str) -> Option<String> {
                 out.push(' ');
                 prev_space = true;
             }
-        } else {
+        } else if !ch.is_control() {
             out.push(ch);
             prev_space = false;
         }
@@ -297,6 +300,9 @@ pub struct PhotoSidecarEntry {
     pub starred: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub caption: String,
+    /// Description of the picture for people who can't see it. Any length; omitted when empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alt_text: String,
     /// Star rating `1..=5`; `0` (the default) means unrated and is never written.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub rating: u8,
@@ -326,6 +332,7 @@ impl PhotoSidecarEntry {
             && self.flag.is_none()
             && self.rotation % 4 == 0
             && self.caption.trim().is_empty()
+            && self.alt_text.trim().is_empty()
             && self.tags.is_empty()
             && self.hidden_tags.is_empty()
             && self.edits.is_none()
@@ -421,6 +428,9 @@ fn merge_photo_entries(target: &mut PhotoSidecarEntry, incoming: PhotoSidecarEnt
     }
     if target.caption.is_empty() && !incoming.caption.is_empty() {
         target.caption = incoming.caption;
+    }
+    if target.alt_text.is_empty() {
+        target.alt_text = incoming.alt_text;
     }
     if target.edits.is_none() && incoming.edits.is_some() {
         target.edits = incoming.edits;
@@ -2031,6 +2041,61 @@ impl TagStore {
         changed
     }
 
+    /// Everything PicCraft has saved for a photo, for giving to an upright copy of it, plus the
+    /// keywords and people's names imported from its file or from Picasa.
+    pub fn data_for_copy(&mut self, photo: &PhotoItem) -> (PhotoSidecarEntry, Vec<String>) {
+        self.ensure_photo_sidecar_loaded(photo);
+        let canon = canonical_folder_key(&photo.folder_key);
+        let mut entry = self
+            .folders
+            .get(&canon)
+            .and_then(|loaded| find_photo_entry(&loaded.sidecar, &photo.filename))
+            .cloned()
+            .unwrap_or_default();
+        entry.rotation = 0; // The copy's pixels are already turned.
+        let mut imported = self.embedded_keywords_for_photo(photo);
+        imported.extend(self.imported_people_for_photo(photo));
+        (entry, imported)
+    }
+
+    /// Saves `data_for_copy` entries for newly created files, writing each folder once.
+    pub fn attach_copied_data(&mut self, copies: Vec<(PathBuf, PhotoSidecarEntry)>) {
+        let mut touched: HashSet<String> = HashSet::new();
+        for (path, entry) in copies {
+            let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+                continue;
+            };
+            let name = name.to_string_lossy();
+            let canon = canonical_folder_key(&normalize_folder_key(parent));
+            self.ensure_folder_sidecar_loaded(parent, &canon);
+            let loaded = self
+                .folders
+                .entry(canon.clone())
+                .or_insert_with(|| LoadedFolderSidecar {
+                    folder_path: parent.to_path_buf(),
+                    sidecar: FolderSidecar::default(),
+                    newer_schema_version: None,
+                });
+            // Replaces anything left from an earlier file of the same name.
+            let key = resolve_or_insert_filename_key(&loaded.sidecar, &name);
+            if entry.is_empty() {
+                if loaded.sidecar.photos.remove(&key).is_none() {
+                    continue;
+                }
+            } else {
+                loaded.sidecar.photos.insert(key, entry);
+            }
+            touched.insert(canon);
+        }
+        if touched.is_empty() {
+            return;
+        }
+        for canon in &touched {
+            let _ = self.save_folder_sidecar(canon);
+        }
+        self.bump_user_generation();
+    }
+
     fn ensure_photo_sidecar_loaded(&mut self, photo: &PhotoItem) {
         let PhotoSource::Disk(path) = &photo.source;
         if let Some(parent) = path.parent() {
@@ -2253,6 +2318,32 @@ impl TagStore {
 
     /// Returns the photo's caption (empty when it has none).
     pub fn caption_for_photo(&self, photo: &PhotoItem) -> String {
+        self.entry_text(photo, |e| &e.caption)
+    }
+
+    /// Sets (or, when blank, clears) a photo's caption and persists the folder sidecar.
+    /// Returns `true` if the stored caption changed. Does not touch tag indexes.
+    pub fn set_caption(&mut self, photo: &PhotoItem, caption: &str) -> bool {
+        let changed = self.set_entry_text(photo, caption, |e| &mut e.caption);
+        if changed {
+            // Captions are searchable, so refresh the search snapshot (no tag-edit generation bump).
+            self.generation = self.generation.wrapping_add(1);
+        }
+        changed
+    }
+
+    /// Returns the photo's alt text (empty when it has none).
+    pub fn alt_text_for_photo(&self, photo: &PhotoItem) -> String {
+        self.entry_text(photo, |e| &e.alt_text)
+    }
+
+    /// Sets (or, when blank, clears) a photo's alt text and persists the folder sidecar.
+    /// Returns `true` if it changed. There is no length limit.
+    pub fn set_alt_text(&mut self, photo: &PhotoItem, alt_text: &str) -> bool {
+        self.set_entry_text(photo, alt_text, |e| &mut e.alt_text)
+    }
+
+    fn entry_text(&self, photo: &PhotoItem, field: fn(&PhotoSidecarEntry) -> &String) -> String {
         match &photo.source {
             PhotoSource::Disk(_) => {
                 if self.folders.is_empty() {
@@ -2262,26 +2353,36 @@ impl TagStore {
                 self.folders
                     .get(&canon)
                     .and_then(|loaded| find_photo_entry(&loaded.sidecar, &photo.filename))
-                    .map(|e| e.caption.clone())
+                    .map(|e| field(e).clone())
                     .unwrap_or_default()
             }
         }
     }
 
-    /// Sets (or, when blank, clears) a photo's caption and persists the folder sidecar.
-    /// Returns `true` if the stored caption changed. Does not touch tag indexes.
-    pub fn set_caption(&mut self, photo: &PhotoItem, caption: &str) -> bool {
-        let new_caption = caption.trim().to_string();
+    /// Stores trimmed text in one field of the photo's sidecar entry. Returns `true` if it changed.
+    fn set_entry_text(
+        &mut self,
+        photo: &PhotoItem,
+        text: &str,
+        field: fn(&mut PhotoSidecarEntry) -> &mut String,
+    ) -> bool {
+        let text = text.trim();
         self.ensure_photo_sidecar_loaded(photo);
-        if self.caption_for_photo(photo) == new_caption {
-            return false;
-        }
         match &photo.source {
             PhotoSource::Disk(path) => {
                 let Some(parent) = path.parent() else {
                     return false;
                 };
                 let canon = canonical_folder_key(&normalize_folder_key(parent));
+                let mut current = self
+                    .folders
+                    .get(&canon)
+                    .and_then(|loaded| find_photo_entry(&loaded.sidecar, &photo.filename))
+                    .cloned()
+                    .unwrap_or_default();
+                if field(&mut current).as_str() == text {
+                    return false;
+                }
                 let loaded = self
                     .folders
                     .entry(canon.clone())
@@ -2292,12 +2393,10 @@ impl TagStore {
                     });
                 let key_name = resolve_or_insert_filename_key(&loaded.sidecar, &photo.filename);
                 let entry = loaded.sidecar.photos.entry(key_name).or_default();
-                entry.caption = new_caption;
+                *field(entry) = text.to_string();
                 let _ = self.save_folder_sidecar(&canon);
             }
         }
-        // Captions are searchable, so refresh the search snapshot (no tag-edit generation bump).
-        self.generation = self.generation.wrapping_add(1);
         true
     }
 
@@ -3321,6 +3420,16 @@ mod tests {
         );
         assert_eq!(canonical_tag_key("  NIAGARA\tfalls "), Some("niagara falls".to_string()));
         assert_eq!(normalize_tag_text("   \t  "), None);
+        // Keywords that end in a NUL are the same tag as those that don't.
+        assert_eq!(normalize_tag_text("B&W\0"), Some("B&W".to_string()));
+        assert_eq!(canonical_tag_key("B&W \0"), canonical_tag_key("b&w"));
+        assert_eq!(normalize_tag_text("\0"), None);
+        let mut store = TagStore::new_with_os_registry(false);
+        store.set_embedded_keywords_batch(vec![(
+            "photo".into(),
+            vec!["B&W\0".into(), "B&W".into(), "HDR\0".into()],
+        )]);
+        assert_eq!(store.embedded_keywords["photo"], ["B&W", "HDR"]);
         assert_eq!(
             parse_tag_input("  Niagara Falls , niagara  falls; Ontario ,  "),
             vec!["Niagara Falls".to_string(), "Ontario".to_string()]
@@ -3401,6 +3510,71 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_gets_all_saved_data_except_rotation() {
+        let root = temp_test_dir("copy_data");
+        let photo = make_disk_photo(&root, "lake.jpg");
+        let other = make_disk_photo(&root, "other.jpg");
+        let mut store = TagStore::with_registry_path(true, None);
+        store.add_tags_to_photos(&[&photo, &other], &["Lake".to_string()]);
+        store.set_caption(&photo, "Grandma");
+        store.set_alt_text(&photo, "A woman by a lake");
+        store.set_rating_and_flag(&photo, Some(4), Some(PhotoFlag::Picked));
+        store.set_rotation(&photo, 1);
+        store.set_embedded_keywords_batch(vec![(photo.key.clone(), vec!["Summer".to_string()])]);
+
+        let (entry, imported) = store.data_for_copy(&photo);
+        assert_eq!(imported, ["Summer"]);
+        let sub = root.join("1200 px");
+        fs::create_dir_all(&sub).unwrap();
+        let beside = make_disk_photo(&root, "lake_1200 px.jpg");
+        let inside = make_disk_photo(&sub, "lake_1200 px.jpg");
+        let to_path = |p: &PhotoItem| PathBuf::from(&p.key);
+        store.attach_copied_data(vec![(to_path(&beside), entry.clone()), (to_path(&inside), entry)]);
+
+        let mut reloaded = TagStore::with_registry_path(true, None);
+        reloaded.load_for_photos(&[photo.clone(), other.clone(), beside.clone(), inside.clone()], true);
+        for copy in [&beside, &inside] {
+            assert_eq!(reloaded.tags_for_photo(copy), ["Lake"]);
+            assert_eq!(reloaded.caption_for_photo(copy), "Grandma");
+            assert_eq!(reloaded.alt_text_for_photo(copy), "A woman by a lake");
+            assert_eq!(reloaded.rating_and_flag(copy), (4, PhotoFlag::Picked));
+            assert_eq!(reloaded.rotation_for_photo(copy), 0);
+        }
+        assert_eq!(reloaded.rotation_for_photo(&photo), 1, "the original keeps its own data");
+        assert!(reloaded.photo_has_tag(&other, "lake"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn long_alt_text_persists_beside_the_caption_and_clears_cleanly() {
+        let root = temp_test_dir("alt_text");
+        let photo = make_disk_photo(&root, "lake.jpg");
+        let long = "An older woman stands by a lake.\n\nShe is \u{201C}waving\u{201D}. ".repeat(100);
+        let long = long.trim();
+        assert!(long.len() > 4000);
+
+        let mut store = TagStore::with_registry_path(true, None);
+        assert_eq!(store.alt_text_for_photo(&photo), "");
+        assert!(store.set_caption(&photo, "Grandma"));
+        assert!(store.set_alt_text(&photo, &format!("  {long}\n")));
+        assert!(!store.set_alt_text(&photo, long), "same text is a no-op");
+
+        let mut reloaded = TagStore::with_registry_path(true, None);
+        reloaded.load_for_photos(&[photo.clone()], true);
+        assert_eq!(reloaded.alt_text_for_photo(&photo), long);
+        assert_eq!(reloaded.caption_for_photo(&photo), "Grandma");
+
+        // Alt text alone is enough to keep the photo's entry.
+        assert!(reloaded.set_caption(&photo, ""));
+        assert_eq!(reloaded.alt_text_for_photo(&photo), long);
+        assert!(reloaded.set_caption(&photo, "Grandma"));
+        assert!(reloaded.set_alt_text(&photo, "  "));
+        let raw = fs::read_to_string(root.join(SIDECAR_FILENAME)).unwrap();
+        assert!(!raw.contains("alt_text"), "blank alt text must not be written");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -4168,7 +4342,7 @@ mod tests {
         let root = temp_test_dir("edit_before_load");
         let tagged = make_disk_photo(&root, "tagged.jpg");
         let edited = make_disk_photo(&root, "edited.jpg");
-        let edits: [(&str, fn(&mut TagStore, &PhotoItem)); 5] = [
+        let edits: [(&str, fn(&mut TagStore, &PhotoItem)); 6] = [
             ("tag", |s, p| {
                 s.add_tags_to_photos(&[p], &["New".to_string()]);
             }),
@@ -4177,6 +4351,9 @@ mod tests {
             }),
             ("caption", |s, p| {
                 s.set_caption(p, "Hello");
+            }),
+            ("alt text", |s, p| {
+                s.set_alt_text(p, "Hello");
             }),
             ("rotation", |s, p| {
                 s.set_rotation(p, 1);

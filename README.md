@@ -63,7 +63,7 @@ PicCraft is an active-development beta, not a production-ready photo-management 
 
 - The application is still beta software.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
-- Photo editing, smart albums, timeline/GPS views, video support, slideshow/export workflows, and advanced face analysis are incomplete or planned.
+- Photo editing, smart albums, timeline/GPS views, video support, slideshows, and advanced face analysis are incomplete or planned.
 - There is no Linux installer yet. Linux users need to build PicCraft from the source code.
 
 ### Windows SmartScreen warning
@@ -111,6 +111,7 @@ The following is the current feature inventory. Items described as planned or in
 - Remove folders from PicCraft without deleting anything from disk.
 - Right-click a subfolder and choose **Exclude from Watch List** to skip it (for example, a folder of corrupted pictures) while keeping the rest of its watched parent; restore it later in Folder Manager.
 - Browse folders in hierarchical Tree, Flat Folder, or Simplified Tree views.
+- Show a folder with or without the photos in its subfolders, using **Include subfolders** above the thumbnails or in the **View** menu.
 - Group watched folders under shared parent paths without duplicating the hierarchy.
 - Expand and collapse folders, with persisted selection and expansion state.
 - Display folder photo counts, matching-versus-total counts, empty-folder labels, and newly created-folder indicators.
@@ -121,6 +122,7 @@ The following is the current feature inventory. Items described as planned or in
 - Skip the insides of macOS `.app` bundles when scanning (a Folder Manager checkbox can scan inside them).
 - Sort the sidebar folders by name, size, number of images, or last edited (Folder → Sort Folders By).
 - Thumbnail sizes run from 72 to 576 px, so large monitors can show big, sharp thumbnails (large tiles use the viewer preview). Double-click the thumbnail size slider to size thumbnails so every photo in the view fits without scrolling, or Ctrl+scroll (Cmd+scroll on a Mac) over the thumbnails to resize them. Ctrl/Cmd+A selects all and Ctrl/Cmd+D deselects. Delete (Windows) or Cmd+Backspace (Mac) moves the selected photos, or the photo open in the viewer, to the Trash / Recycle Bin after a confirmation.
+- **Export resized copies** of one or many photos: right-click and choose **Export**, then a size from 640 to 3840 px. Copies are saved beside the originals, or in a subfolder for each size (**Tools → Export into a subfolder for each size**). Tags, ratings, captions and other details go with the copy. Originals are never changed.
 - Rate and flag one or many photos straight from the thumbnail grid with the keyboard (`1`–`5`, `0`, `P`, `X`, `U`) or the right-click **Rate / Flag** menu.
 - Add a caption to any photo from the Inspector; the Photo Viewer displays it. Captions are stored in the folder's `.piccraft.json` file, not in the image file.
 - Optionally move dragged photos without a confirmation prompt (Tools menu); tags, ratings, flags, and captions move with them.
@@ -187,9 +189,10 @@ The following is the current feature inventory. Items described as planned or in
 
 ### Tags, metadata, and people
 
+- Add alt text of any length to a photo, in the Inspector or a larger pop-out window. It is also stored in `.piccraft.json`.
 - Maintain PicCraft-managed tags non-destructively in a versioned `.piccraft.json` file in each folder.
 - Add, remove, rename, and apply tags to one or many photos. With several photos selected, tags only some of them have show a count and a one-click **+All** button to apply the tag to the whole selection.
-- Browse tags in the sidebar and filter the library by tag.
+- Browse tags in the sidebar and filter the library by tag. After clicking a tag, type a letter or the start of a name to jump to it in the list.
 - Use persistent tag vocabulary, preferred capitalization, usage counts, and autocomplete.
 - **Recommended tags** in the Inspector suggest tags for the selected photos, learned only from your own tagging, on your computer. For a photo that already has tags, PicCraft suggests tags you often use together with them (for example *Landscape* for a photo tagged *Mountains*), ranked higher when they often go together in the current folder. For an untagged photo, it suggests the tags used most in that folder. Click a suggestion to add it to every selected photo, or its **x** to hide it. Hover over the **RECOMMENDED TAGS** heading for a short explanation. Suggestions start once at least two photos have tags.
 - Read embedded XMP, IPTC, and EXIF keywords without changing the original files.

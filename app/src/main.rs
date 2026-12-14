@@ -6,6 +6,7 @@ mod cache_maintenance;
 mod diagnostics;
 mod disk_cache;
 mod embedded_keywords;
+mod export;
 mod file_ops;
 mod icon;
 mod image_loader;

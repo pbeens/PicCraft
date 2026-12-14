@@ -2,12 +2,14 @@ use crate::model::{format_bytes, PhotoItem, PhotoSource};
 use crate::tags::{AutocompleteSuggestion, SelectionTagState, TagRecommendation};
 use crate::theme::palette;
 use crate::ui::tag_editor::{
-    show_recommended_tags_body, show_tags_panel_body, TagEditAction, TagEditorUiState,
+    show_more_tags_line, show_recommended_tags_body, show_tag_chips, show_tag_inputs,
+    MORE_TAGS_HEIGHT, MoreTagsClick, TagEditAction, TagEditorUiState,
 };
 use crate::ui::tree_panel::{draw_minimizable_section_header, draw_vertical_splitter};
 use egui::{Color32, Pos2, Rounding, Sense, Stroke, Ui, Vec2};
 
 pub const RIGHT_PANEL_MIN_WIDTH: f32 = 220.0;
+/// The panel can always be this wide, and up to half the window when that is wider.
 pub const RIGHT_PANEL_MAX_WIDTH: f32 = 420.0;
 const DOCKED_RAIL_WIDTH: f32 = 24.0;
 
@@ -20,6 +22,8 @@ pub struct SinglePhotoInfo<'a> {
     pub display_tier_label: Option<String>,
     /// Stored caption for the photo (empty when none).
     pub caption: String,
+    /// Stored alt text for the photo (empty when none).
+    pub alt_text: String,
 }
 
 /// Text buffer for the caption editor; `key` is the photo the buffer belongs to.
@@ -27,6 +31,52 @@ pub struct SinglePhotoInfo<'a> {
 pub struct CaptionEditState {
     pub key: String,
     pub text: String,
+}
+
+/// Text buffer for the alt text box; `key` is the photo the buffer belongs to.
+#[derive(Debug, Default)]
+pub struct AltTextEditState {
+    pub key: String,
+    pub text: String,
+    /// Typed but not saved yet.
+    pub dirty: bool,
+    /// Photo open in the separate alt text window, which takes over from the box meanwhile.
+    pub window_key: Option<String>,
+}
+
+impl AltTextEditState {
+    /// Takes the unsaved text, if any, as `(photo key, text)`.
+    pub fn take_unsaved(&mut self) -> Option<(String, String)> {
+        std::mem::take(&mut self.dirty).then(|| (self.key.clone(), self.text.clone()))
+    }
+}
+
+/// Dragging a divider while the Tags section is opened carries on from the sizes on screen.
+fn keep_opened_sizes(state: &mut RightPanelState<'_>, opened: bool, info_h: f32, recs_h: f32) {
+    if opened && state.tag_editor_ui.opened_for.take().is_some() {
+        if *state.info_expanded {
+            *state.info_height = info_h;
+        }
+        if *state.recs_expanded {
+            *state.recs_height = recs_h;
+        }
+    }
+}
+
+/// Finds room for a Tags section that needs `needed` height: first from Recommended Tags, then from
+/// Photo Info. A leftover too small to be useful goes to the tags as well.
+fn make_room_for_tags(needed: f32, info_h: f32, tags_h: f32, recs_h: f32) -> (f32, f32, f32) {
+    const SMALLEST_USEFUL: f32 = 30.0;
+    let mut missing = (needed - tags_h).max(0.0);
+    let mut take = |h: f32| {
+        let left = (h - missing).max(0.0);
+        let left = if left < h && left < SMALLEST_USEFUL { 0.0 } else { left };
+        missing = (missing - (h - left)).max(0.0);
+        left
+    };
+    let recs = take(recs_h);
+    let info = take(info_h);
+    (info, tags_h + (info_h - info) + (recs_h - recs), recs)
 }
 
 pub struct RightPanelState<'a> {
@@ -47,6 +97,7 @@ pub struct RightPanelState<'a> {
     pub recommendations: &'a [TagRecommendation],
     pub tag_editor_ui: &'a mut TagEditorUiState,
     pub caption_edit: &'a mut CaptionEditState,
+    pub alt_text_edit: &'a mut AltTextEditState,
     /// Pinned albums (newest first) for the one-click "Add to Albums" section.
     pub pinned_albums: &'a [crate::albums::AlbumSummary],
 }
@@ -56,6 +107,10 @@ pub struct RightPanelOutcome {
     pub tag_action: Option<TagEditAction>,
     /// `(photo key, new caption)` when the user finished editing a caption.
     pub caption_commit: Option<(String, String)>,
+    /// `(photo key, new alt text)` when the user finished editing it.
+    pub alt_text_commit: Option<(String, String)>,
+    /// `(photo key, current text)` when the user asked for the larger alt text window.
+    pub open_alt_text_window: Option<(String, String)>,
     pub layout_changed: bool,
     /// Photo key whose Location was clicked, to show it in the system file manager.
     pub reveal_photo: Option<String>,
@@ -136,14 +191,13 @@ pub fn show_right_panel(
         return outcome;
     }
 
-    let clamped_w = state
-        .panel_width
-        .clamp(RIGHT_PANEL_MIN_WIDTH, RIGHT_PANEL_MAX_WIDTH);
+    let max_width = (ctx.screen_rect().width() * 0.5).max(RIGHT_PANEL_MAX_WIDTH);
+    let clamped_w = state.panel_width.clamp(RIGHT_PANEL_MIN_WIDTH, max_width);
 
     let panel_resp = egui::SidePanel::right("right_inspector_panel")
         .resizable(true)
         .default_width(clamped_w)
-        .width_range(RIGHT_PANEL_MIN_WIDTH..=RIGHT_PANEL_MAX_WIDTH)
+        .width_range(RIGHT_PANEL_MIN_WIDTH..=max_width)
         .frame(
             egui::Frame::none()
                 .fill(palette::ALIST_BG)
@@ -218,7 +272,7 @@ pub fn show_right_panel(
 
             // Compute balanced vertical heights for PHOTO INFO, TAGS, and RECOMMENDED TAGS
             const MIN_INFO_H: f32 = 56.0;
-            const MIN_TAGS_H: f32 = 84.0;
+            const MIN_TAGS_H: f32 = 96.0;
             const MIN_RECS_H: f32 = 56.0;
 
             let info_open = *state.info_expanded;
@@ -277,6 +331,36 @@ pub fn show_right_panel(
                     (false, false, false) => (0.0, 0.0, 0.0, MIN_INFO_H, MIN_RECS_H),
                 };
 
+            // The Add tag box stays at the bottom of the Tags section and only the tags scroll. Its
+            // height changes while a tag is being renamed, so last frame's height is used.
+            const LIST_MARGIN: f32 = 6.0;
+            let inputs_id = egui::Id::new((state.id_prefix, "right_tags_inputs_height"));
+            let inputs_h = if state.selected_count == 0 {
+                0.0
+            } else {
+                ui.ctx().data(|d| d.get_temp(inputs_id)).unwrap_or(34.0)
+            };
+            let more_line_h = MORE_TAGS_HEIGHT + ui.spacing().item_spacing.y;
+
+            // "n more below" opens the Tags section to fit all the tags of this selection.
+            let selection = match &state.single_info {
+                Some(info) => info.photo.key.clone(),
+                None => format!("{} photos", state.selected_count),
+            };
+            let tags_need =
+                state.tag_editor_ui.tags_height + LIST_MARGIN + 4.0 + inputs_h + more_line_h;
+            let opened = tags_open
+                && state.tag_editor_ui.opened_for.as_ref() == Some(&selection)
+                && tags_need > tags_h + more_line_h;
+            if !opened {
+                state.tag_editor_ui.opened_for = None;
+            }
+            let (info_h, tags_h, recs_h) = if opened {
+                make_room_for_tags(tags_need, info_h, tags_h, recs_h)
+            } else {
+                (info_h, tags_h, recs_h)
+            };
+
             // 1. PHOTO INFO collapsible section
             let info_badge = if state.selected_count > 1 {
                 Some(format!("{}", state.selected_count))
@@ -287,13 +371,18 @@ pub fn show_right_panel(
                 ui,
                 "PHOTO INFO",
                 info_badge.as_deref(),
-                *state.info_expanded,
+                *state.info_expanded && info_h > 0.0,
             ) {
-                *state.info_expanded = !*state.info_expanded;
+                if opened && *state.info_expanded && info_h == 0.0 {
+                    // It only looks minimized because the tags took its place: bring it back.
+                    state.tag_editor_ui.opened_for = None;
+                } else {
+                    *state.info_expanded = !*state.info_expanded;
+                }
                 outcome.layout_changed = true;
             }
 
-            if *state.info_expanded {
+            if *state.info_expanded && info_h > 0.0 {
                 egui::ScrollArea::vertical()
                     .id_salt((state.id_prefix, "right_info_scroll"))
                     .min_scrolled_height(info_h)
@@ -309,8 +398,8 @@ pub fn show_right_panel(
                                     state.selected_total_bytes,
                                     state.single_info.as_ref(),
                                     state.caption_edit,
-                                    &mut outcome.caption_commit,
-                                    &mut outcome.reveal_photo,
+                                    state.alt_text_edit,
+                                    &mut outcome,
                                 );
                             });
                     });
@@ -323,6 +412,7 @@ pub fn show_right_panel(
                 "Drag up or down to resize Photo Info",
             );
             if info_drag_y.abs() > 0.0 {
+                keep_opened_sizes(state, opened, info_h, recs_h);
                 if !*state.info_expanded && info_drag_y > 2.0 {
                     *state.info_expanded = true;
                     *state.info_height = MIN_INFO_H;
@@ -349,27 +439,85 @@ pub fn show_right_panel(
             }
 
             if *state.tags_expanded {
-                egui::ScrollArea::vertical()
+                let list_h = tags_h - inputs_h;
+                // When the tags don't fit, a line under them says how many are out of sight.
+                let show_more_line = opened
+                    || (state.selected_count > 0
+                        && state.tag_editor_ui.tags_height + LIST_MARGIN > list_h);
+                let more_line_h = if show_more_line { more_line_h } else { 0.0 };
+                let chips_h = (list_h - more_line_h).max(24.0);
+                let mut list = egui::ScrollArea::vertical()
                     .id_salt((state.id_prefix, "right_tags_scroll"))
-                    .min_scrolled_height(tags_h)
-                    .max_height(tags_h)
+                    .min_scrolled_height(chips_h)
+                    .max_height(chips_h)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         egui::Frame::none()
                             .inner_margin(egui::Margin::symmetric(10.0, 6.0))
                             .show(ui, |ui| {
-                                if let Some(act) = show_tags_panel_body(
+                                if let Some(act) = show_tag_chips(
                                     ui,
-                                    state.id_prefix,
                                     state.selected_count,
                                     state.selection_tags,
-                                    state.autocomplete_suggestions,
                                     state.tag_editor_ui,
                                 ) {
                                     outcome.tag_action = Some(act);
                                 }
                             });
                     });
+                if show_more_line {
+                    let view_h = list.inner_rect.height();
+                    let out_of_sight = state.tag_editor_ui.tags_out_of_sight;
+                    let scroll = match show_more_tags_line(ui, out_of_sight, opened) {
+                        Some(MoreTagsClick::Below) if !opened && info_h + recs_h > 0.0 => {
+                            state.tag_editor_ui.opened_for = Some(selection.clone());
+                            state.tag_editor_ui.resized_at = Some(ui.input(|i| i.time));
+                            list.state.offset.y = 0.0;
+                            list.state.store(ui.ctx(), list.id);
+                            ui.ctx().request_repaint();
+                            0.0
+                        }
+                        Some(MoreTagsClick::ShowLess) => {
+                            state.tag_editor_ui.opened_for = None;
+                            state.tag_editor_ui.resized_at = Some(ui.input(|i| i.time));
+                            ui.ctx().request_repaint();
+                            0.0
+                        }
+                        Some(MoreTagsClick::Below) => 1.0,
+                        Some(MoreTagsClick::Above) => -1.0,
+                        None => 0.0,
+                    };
+                    if scroll != 0.0 {
+                        let step = (view_h - 30.0).max(20.0) * scroll;
+                        let end = (list.content_size.y - view_h).max(0.0);
+                        list.state.offset.y = (list.state.offset.y + step).clamp(0.0, end);
+                        list.state.store(ui.ctx(), list.id);
+                        ui.ctx().request_repaint();
+                    }
+                }
+                if state.selected_count > 0 {
+                    let top = ui.cursor().top();
+                    let inputs = egui::Frame::none()
+                        .inner_margin(egui::Margin { left: 10.0, right: 10.0, top: 5.0, bottom: 4.0 })
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            show_tag_inputs(
+                                ui,
+                                state.id_prefix,
+                                state.selected_count,
+                                state.autocomplete_suggestions,
+                                state.tag_editor_ui,
+                            )
+                        });
+                    if inputs.inner.is_some() {
+                        outcome.tag_action = inputs.inner;
+                    }
+                    let height = ui.cursor().top() - top + ui.spacing().item_spacing.y;
+                    ui.ctx().data_mut(|d| d.insert_temp(inputs_id, height));
+                    if (height - inputs_h).abs() > 0.5 {
+                        ui.ctx().request_repaint();
+                    }
+                }
             }
 
             // Draggable vertical splitter between TAGS and RECOMMENDED TAGS
@@ -379,6 +527,7 @@ pub fn show_right_panel(
                 "Drag up or down to resize Recommended Tags",
             );
             if recs_drag_y.abs() > 0.0 {
+                keep_opened_sizes(state, opened, info_h, recs_h);
                 if !*state.recs_expanded && recs_drag_y < -2.0 {
                     *state.recs_expanded = true;
                     *state.recs_height = MIN_RECS_H;
@@ -398,13 +547,17 @@ pub fn show_right_panel(
                 ui,
                 "RECOMMENDED TAGS",
                 Some(&recs_badge),
-                *state.recs_expanded,
+                *state.recs_expanded && recs_h > 0.0,
             ) {
-                *state.recs_expanded = !*state.recs_expanded;
+                if opened && *state.recs_expanded && recs_h == 0.0 {
+                    state.tag_editor_ui.opened_for = None;
+                } else {
+                    *state.recs_expanded = !*state.recs_expanded;
+                }
                 outcome.layout_changed = true;
             }
 
-            if *state.recs_expanded {
+            if *state.recs_expanded && recs_h > 0.0 {
                 egui::ScrollArea::vertical()
                     .id_salt((state.id_prefix, "right_recs_scroll"))
                     .min_scrolled_height(recs_h)
@@ -476,11 +629,22 @@ pub fn show_right_panel(
             }
         });
 
+    // Opening or shrinking the Tags section moves everything under the mouse. Ignore the second click
+    // of a double-click, which could otherwise filter by a tag or add one.
+    let now = ctx.input(|i| i.time);
+    if state.tag_editor_ui.resized_at.is_some_and(|t| now - t < 0.5)
+        && ctx.input(|i| i.pointer.any_released())
+    {
+        outcome.tag_action = None;
+        outcome.add_to_album = None;
+        state.tag_editor_ui.renaming_tag_key = None;
+    }
+
     let new_w = panel_resp
         .response
         .rect
         .width()
-        .clamp(RIGHT_PANEL_MIN_WIDTH, RIGHT_PANEL_MAX_WIDTH);
+        .clamp(RIGHT_PANEL_MIN_WIDTH, max_width);
     if (new_w - *state.panel_width).abs() > 1.5 {
         *state.panel_width = new_w;
         outcome.layout_changed = true;
@@ -489,14 +653,74 @@ pub fn show_right_panel(
     outcome
 }
 
+/// Tallest the alt text box gets before it scrolls, about five lines.
+const ALT_TEXT_MAX_H: f32 = 84.0;
+
+/// Alt text box: grows with the text up to `ALT_TEXT_MAX_H`, then scrolls.
+fn alt_text_box(
+    ui: &mut Ui,
+    photo_key: &str,
+    stored: &str,
+    edit: &mut AltTextEditState,
+    outcome: &mut RightPanelOutcome,
+) {
+    if edit.key != photo_key {
+        // Another photo was chosen mid-edit: keep what was typed for the previous one.
+        outcome.alt_text_commit = edit.take_unsaved();
+        edit.key = photo_key.to_string();
+        edit.text = stored.to_string();
+    } else if !edit.dirty && edit.text != stored {
+        edit.text = stored.to_string();
+    }
+    let in_window = edit.window_key.as_deref() == Some(photo_key);
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new("Alt text")
+                .size(11.0)
+                .color(palette::TEXT_MUTED),
+        )
+        .on_hover_text("Describes the picture for people who can't see it, for example on a website.");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add_enabled(!in_window, egui::Button::new("Pop Out").small())
+                .on_hover_text("Edit in a larger window")
+                .clicked()
+            {
+                outcome.open_alt_text_window = Some((photo_key.to_string(), edit.text.clone()));
+                edit.dirty = false;
+            }
+        });
+    });
+    egui::ScrollArea::vertical()
+        .id_salt(("alt_text_scroll", photo_key))
+        .max_height(ALT_TEXT_MAX_H)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            let resp = ui.add_enabled(
+                !in_window,
+                egui::TextEdit::multiline(&mut edit.text)
+                    .id(egui::Id::new(("alt_text_editor", photo_key)))
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("Describe the picture…"),
+            );
+            if resp.changed() {
+                edit.dirty = true;
+            }
+            if resp.lost_focus() && edit.dirty {
+                outcome.alt_text_commit = edit.take_unsaved();
+            }
+        });
+}
+
 fn render_photo_info_body(
     ui: &mut Ui,
     selected_count: usize,
     selected_total_bytes: u64,
     single_info: Option<&SinglePhotoInfo<'_>>,
     caption_edit: &mut CaptionEditState,
-    caption_commit: &mut Option<(String, String)>,
-    reveal_photo: &mut Option<String>,
+    alt_text_edit: &mut AltTextEditState,
+    outcome: &mut RightPanelOutcome,
 ) {
     if let Some(info) = single_info {
         // Re-seed the buffer whenever a different photo (or an external change) is shown.
@@ -522,8 +746,10 @@ fn render_photo_info_body(
                 .hint_text("Add a caption…"),
         );
         if resp.lost_focus() && caption_edit.text.trim() != info.caption {
-            *caption_commit = Some((info.photo.key.clone(), caption_edit.text.clone()));
+            outcome.caption_commit = Some((info.photo.key.clone(), caption_edit.text.clone()));
         }
+        ui.add_space(4.0);
+        alt_text_box(ui, &info.photo.key, &info.alt_text, alt_text_edit, outcome);
         ui.add_space(6.0);
 
         let location = match &info.photo.source {
@@ -553,7 +779,7 @@ fn render_photo_info_body(
                 info_row(ui, "Modified", &info.photo.display_date());
                 info_row(ui, "Folder", &info.photo.folder_name);
                 if link_row(ui, "Location", &location, crate::platform::reveal_file_label()) {
-                    *reveal_photo = Some(info.photo.key.clone());
+                    outcome.reveal_photo = Some(info.photo.key.clone());
                 }
             });
     } else if selected_count > 1 {
@@ -624,4 +850,402 @@ fn info_row(ui: &mut Ui, label: &str, value: &str) {
         .wrap(),
     );
     ui.end_row();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Modifiers, PointerButton, RawInput, Rect};
+
+    const SCREEN: Vec2 = Vec2::new(1600.0, 900.0);
+
+    /// Draws the Inspector beside a long scrolling grid, plus a left sidebar with its own scroll
+    /// list, and drives them with a simulated mouse.
+    struct Harness {
+        ctx: egui::Context,
+        width: f32,
+        photo: PhotoItem,
+        time: f64,
+        tags: Vec<SelectionTagState>,
+        selected_count: usize,
+        suggestions: Vec<AutocompleteSuggestion>,
+        tag_ui: TagEditorUiState,
+        tag_action: Option<TagEditAction>,
+    }
+
+    impl Harness {
+        fn new(width: f32) -> Self {
+            let ctx = egui::Context::default();
+            crate::theme::apply_piccraft_style(&ctx);
+            let folder = r"D:\Pictures\2012\201207 Trip Out West Day 14 Alice's Restaurant";
+            let mut h = Self {
+                ctx,
+                width,
+                photo: PhotoItem {
+                    key: "photo".into(),
+                    source: PhotoSource::Disk(format!(r"{folder}\a.jpg").into()),
+                    filename: "S100_1467_20120714_a_long_file_name_from_the_camera.jpg".into(),
+                    folder_key: folder.into(),
+                    folder_name: "201207 Trip Out West Day 14 Alice's Restaurant".into(),
+                    file_size: 1,
+                    modified_secs: 0,
+                    format_label: "JPG".into(),
+                    dimensions: None,
+                },
+                time: 0.0,
+                tags: Vec::new(),
+                selected_count: 1,
+                suggestions: Vec::new(),
+                tag_ui: TagEditorUiState::default(),
+                tag_action: None,
+            };
+            for _ in 0..5 {
+                h.frame(vec![]);
+            }
+            h
+        }
+
+        fn frame(&mut self, events: Vec<Event>) {
+            self.time += 1.0 / 60.0;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            let ctx = self.ctx.clone();
+            let _ = ctx.run(input, |ctx| {
+                let rows = |ui: &mut Ui| {
+                    egui::ScrollArea::vertical()
+                        .drag_to_scroll(false) // as in the library grid
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.allocate_space(Vec2::new(50.0, 9000.0));
+                        });
+                };
+                egui::SidePanel::left("test_sidebar")
+                    .resizable(true)
+                    .default_width(250.0)
+                    .frame(egui::Frame::none())
+                    .show(ctx, rows);
+                let mut state = RightPanelState {
+                    id_prefix: "test",
+                    panel_open: &mut true,
+                    panel_width: &mut self.width,
+                    info_expanded: &mut true,
+                    tags_expanded: &mut true,
+                    recs_expanded: &mut true,
+                    info_height: &mut 180.0,
+                    recs_height: &mut 120.0,
+                    selected_count: self.selected_count,
+                    selected_total_bytes: 1,
+                    single_info: Some(SinglePhotoInfo {
+                        photo: &self.photo,
+                        dimensions_label: "1600 × 1200 px".into(),
+                        date_taken: None,
+                        camera: None,
+                        display_tier_label: None,
+                        caption: String::new(),
+                        alt_text: String::new(),
+                    }),
+                    selection_tags: &self.tags,
+                    autocomplete_suggestions: &self.suggestions,
+                    recommendations: &[],
+                    tag_editor_ui: &mut self.tag_ui,
+                    caption_edit: &mut CaptionEditState::default(),
+                    alt_text_edit: &mut AltTextEditState::default(),
+                    pinned_albums: &[],
+                };
+                let out = show_right_panel(ctx, &mut state);
+                if out.tag_action.is_some() {
+                    self.tag_action = out.tag_action;
+                }
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::none())
+                    .show(ctx, rows);
+            });
+        }
+
+        fn line_hovered(&self, panel: &str) -> bool {
+            self.ctx
+                .read_response(egui::Id::new(panel).with("__resize"))
+                .is_some_and(|r| r.hovered())
+        }
+
+        fn press(&mut self, pos: Pos2, pressed: bool) {
+            self.frame(vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }]);
+        }
+
+        /// Clicks the line between the tags and the Add tag box.
+        fn click_under_tags(&mut self, x: f32) {
+            let add = self.ctx.read_response(egui::Id::new(("test", "add_tag_input"))).unwrap().rect;
+            let pos = Pos2::new(x, add.top() - 17.0);
+            for _ in 0..3 {
+                self.frame(vec![Event::PointerMoved(pos)]);
+            }
+            self.press(pos, true);
+            self.press(pos, false);
+            for _ in 0..40 {
+                self.frame(vec![]);
+            }
+        }
+
+        fn drag(&mut self, from_x: f32, to_x: f32) {
+            let y = 400.0;
+            for _ in 0..7 {
+                self.frame(vec![Event::PointerMoved(Pos2::new(from_x, y))]);
+            }
+            self.press(Pos2::new(from_x, y), true);
+            for step in 1..=20 {
+                let x = from_x + (to_x - from_x) * step as f32 / 20.0;
+                self.frame(vec![Event::PointerMoved(Pos2::new(x, y))]);
+            }
+            // A moment at the end, while the details table rewraps to the new width.
+            for _ in 0..10 {
+                self.frame(vec![]);
+            }
+            self.press(Pos2::new(to_x, y), false);
+            self.frame(vec![]);
+        }
+    }
+
+    /// Draws only the alt text box, as if `key` were selected. Returns its height and the outcome.
+    fn alt_text_frame(
+        ctx: &egui::Context,
+        key: &str,
+        stored: &str,
+        edit: &mut AltTextEditState,
+        events: Vec<Event>,
+    ) -> (f32, RightPanelOutcome) {
+        let mut outcome = RightPanelOutcome::default();
+        let mut height = 0.0;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(300.0, 800.0))),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                height = ui
+                    .scope(|ui| alt_text_box(ui, key, stored, edit, &mut outcome))
+                    .response
+                    .rect
+                    .height();
+            });
+        });
+        (height, outcome)
+    }
+
+    #[test]
+    fn long_alt_text_scrolls_instead_of_filling_the_inspector() {
+        let ctx = egui::Context::default();
+        let long = "A red barn beside a frozen lake at dawn. ".repeat(100);
+        let (mut short_h, mut long_h) = (0.0, 0.0);
+        for _ in 0..3 {
+            short_h = alt_text_frame(&ctx, "a", "A barn.", &mut Default::default(), vec![]).0;
+            long_h = alt_text_frame(&ctx, "b", &long, &mut Default::default(), vec![]).0;
+        }
+        assert!(long_h > short_h + 20.0, "grows with the text: {short_h} {long_h}");
+        assert!(long_h < ALT_TEXT_MAX_H + 40.0, "then scrolls: {long_h}");
+    }
+
+    #[test]
+    fn typed_alt_text_is_kept_when_another_photo_is_chosen() {
+        let ctx = egui::Context::default();
+        let mut edit = AltTextEditState::default();
+        alt_text_frame(&ctx, "a", "", &mut edit, vec![]);
+        ctx.memory_mut(|m| m.request_focus(egui::Id::new(("alt_text_editor", "a"))));
+        let (_, out) = alt_text_frame(&ctx, "a", "", &mut edit, vec![Event::Text("A barn".into())]);
+        assert!(edit.dirty && out.alt_text_commit.is_none(), "still typing");
+
+        let (_, out) = alt_text_frame(&ctx, "b", "A lake", &mut edit, vec![]);
+        assert_eq!(out.alt_text_commit, Some(("a".to_string(), "A barn".to_string())));
+        assert_eq!((edit.key.as_str(), edit.text.as_str(), edit.dirty), ("b", "A lake", false));
+    }
+
+    #[test]
+    fn add_tag_box_stays_in_sight_with_many_tags_and_suggestions_can_be_clicked() {
+        let input = egui::Id::new(("test", "add_tag_input"));
+        let mut h = Harness::new(300.0);
+        let few = h.ctx.read_response(input).unwrap().rect;
+        h.tags = (0..200)
+            .map(|i| SelectionTagState {
+                canonical_key: format!("tag {i}"),
+                display_name: format!("Tag {i}"),
+                applied_count: 1,
+                total_selected: 1,
+            })
+            .collect();
+        for _ in 0..5 {
+            h.frame(vec![]);
+        }
+        let many = h.ctx.read_response(input).unwrap();
+        assert_eq!(many.rect, few, "the box doesn't move");
+        assert!(many.interact_rect.height() > 15.0, "and isn't cut off: {:?}", many.interact_rect);
+
+        // It says how many are out of sight. Clicking that opens the section as far as it can go,
+        // and after that it scrolls.
+        let (above, below) = h.tag_ui.tags_out_of_sight;
+        assert!(above == 0 && (100..200).contains(&below), "{above} {below}");
+        h.click_under_tags(SCREEN.x - 40.0);
+        let opened = h.tag_ui.tags_out_of_sight;
+        assert!(opened.0 == 0 && opened.1 < below - 20, "{opened:?}, was {below}");
+        let mut clicks = 0;
+        while h.tag_ui.tags_out_of_sight.1 > 0 {
+            h.click_under_tags(SCREEN.x - 40.0);
+            clicks += 1;
+            assert!(clicks < 100, "{:?}", h.tag_ui.tags_out_of_sight);
+        }
+        assert!(clicks > 1 && h.tag_ui.tags_out_of_sight.0 > 50);
+        // Clicking once more at the end does nothing, rather than hitting a tag.
+        h.click_under_tags(SCREEN.x - 40.0);
+        assert!(h.tag_action.is_none());
+
+        h.click_under_tags(SCREEN.x - 150.0); // Show less
+        assert!(h.tag_ui.opened_for.is_none());
+        assert_eq!(h.ctx.read_response(input).unwrap().rect, few);
+
+        // Renaming keeps both boxes in sight.
+        h.tag_ui.renaming_tag_key = Some("tag 1".into());
+        for _ in 0..40 {
+            h.frame(vec![]);
+        }
+        let rename = h.ctx.read_response(egui::Id::new(("test", "rename_tag_input"))).unwrap().rect;
+        let add = h.ctx.read_response(input).unwrap().rect;
+        assert!(rename.bottom() < add.top() && (add.top() - few.top()).abs() < 1.0);
+        assert!((h.width - 300.0).abs() < 1.0, "the Inspector got wider: {}", h.width);
+        h.tag_ui.renaming_tag_key = None;
+
+        // Nor does a big selection, with its longer button, push the Inspector wider.
+        h.selected_count = 12_345;
+        for _ in 0..40 {
+            h.frame(vec![]);
+        }
+        assert!((h.width - 300.0).abs() < 1.0, "the Inspector got wider: {}", h.width);
+        h.selected_count = 1;
+        for _ in 0..3 {
+            h.frame(vec![]);
+        }
+
+        // Suggestions drop down below the box, and clicking one adds it.
+        h.suggestions = vec![AutocompleteSuggestion {
+            display_name: "Barn".into(),
+            canonical_key: "barn".into(),
+            photo_count: 3,
+        }];
+        h.ctx.memory_mut(|m| m.request_focus(input));
+        h.frame(vec![Event::Text("Ba".into())]);
+        for _ in 0..3 {
+            h.frame(vec![]);
+        }
+        let popup = h
+            .ctx
+            .memory(|m| m.area_rect(egui::Id::new(("test", "add_tag_suggestions"))))
+            .expect("suggestions are shown");
+        assert!(popup.top() >= few.bottom() && popup.height() > 20.0, "{popup:?}");
+        let pos = popup.center();
+        for _ in 0..3 {
+            h.frame(vec![Event::PointerMoved(pos)]);
+        }
+        h.press(pos, true);
+        h.frame(vec![]);
+        h.press(pos, false);
+        h.frame(vec![]);
+        assert!(
+            matches!(&h.tag_action, Some(TagEditAction::AddTags(t)) if t == &vec!["Barn".to_string()]),
+            "{:?}",
+            h.tag_action
+        );
+    }
+
+    #[test]
+    fn opening_the_tags_section_fits_them_all_for_that_photo_only() {
+        let input = egui::Id::new(("test", "add_tag_input"));
+        let mut h = Harness::new(300.0);
+        let usual = h.ctx.read_response(input).unwrap().rect;
+        h.tags = (0..60)
+            .map(|i| SelectionTagState {
+                canonical_key: format!("tag {i}"),
+                display_name: format!("Tag {i}"),
+                applied_count: 1,
+                total_selected: 1,
+            })
+            .collect();
+        for _ in 0..5 {
+            h.frame(vec![]);
+        }
+        assert!(h.tag_ui.tags_out_of_sight.1 > 0);
+        h.click_under_tags(SCREEN.x - 40.0);
+        assert_eq!(h.tag_ui.tags_out_of_sight, (0, 0));
+        assert!(h.ctx.read_response(input).unwrap().rect.bottom() < SCREEN.y - 60.0);
+
+        h.photo.key = "another photo".into();
+        for _ in 0..5 {
+            h.frame(vec![]);
+        }
+        assert_eq!(h.ctx.read_response(input).unwrap().rect, usual);
+    }
+
+    #[test]
+    fn room_for_tags_comes_from_recommendations_first() {
+        assert_eq!(make_room_for_tags(150.0, 180.0, 200.0, 120.0), (180.0, 200.0, 120.0));
+        assert_eq!(make_room_for_tags(250.0, 180.0, 200.0, 120.0), (180.0, 250.0, 70.0));
+        // 10 px of recommendations would be no use, so the tags get them.
+        assert_eq!(make_room_for_tags(310.0, 180.0, 200.0, 120.0), (180.0, 320.0, 0.0));
+        assert_eq!(make_room_for_tags(400.0, 180.0, 200.0, 120.0), (100.0, 400.0, 0.0));
+        assert_eq!(make_room_for_tags(900.0, 180.0, 200.0, 120.0), (0.0, 500.0, 0.0));
+    }
+
+    /// The thin scroll bar beside a panel's resize line used to swap the mouse with the line on
+    /// every frame, so the scroll bar flashed and the line was hard to grab.
+    #[test]
+    fn scroll_bars_do_not_flicker_beside_panel_resize_lines() {
+        let mut problems = Vec::new();
+        for (panel, line_x) in [
+            ("right_inspector_panel", SCREEN.x - 300.0),
+            ("test_sidebar", 250.0),
+        ] {
+            for half_px in -18_i32..=18 {
+                let offset = half_px as f32 * 0.5;
+                let mut h = Harness::new(300.0);
+                h.frame(vec![Event::PointerMoved(Pos2::new(line_x + offset, 400.0))]);
+                for _ in 0..40 {
+                    h.frame(vec![]);
+                }
+                let first = h.line_hovered(panel);
+                let steady = (0..20).all(|_| {
+                    h.frame(vec![]);
+                    h.line_hovered(panel) == first
+                });
+                if !steady {
+                    problems.push(format!("{panel} flickers at {offset} px"));
+                } else if offset.abs() <= 4.0 && !first {
+                    problems.push(format!("{panel} can't be grabbed at {offset} px"));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    #[test]
+    fn inspector_can_be_dragged_wider_and_narrower() {
+        for grab in [-3.0, 0.0, 3.0] {
+            let mut h = Harness::new(420.0);
+            let line = SCREEN.x - 420.0;
+            h.drag(line + grab, line - 200.0);
+            assert!((h.width - 620.0).abs() < 8.0, "wider: {}", h.width);
+            let line = SCREEN.x - h.width;
+            h.drag(line + grab, SCREEN.x - 260.0);
+            assert!((h.width - 260.0).abs() < 8.0, "narrower: {}", h.width);
+            // It always leaves at least half the window for photos.
+            let line = SCREEN.x - h.width;
+            h.drag(line + grab, 300.0);
+            assert!((h.width - SCREEN.x * 0.5).abs() < 8.0, "widest: {}", h.width);
+        }
+    }
 }

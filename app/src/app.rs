@@ -10,7 +10,7 @@ use crate::file_ops::{self, CompletedPhotoMove, MoveConflictPolicy};
 use crate::image_loader::{CacheProgress, CachingActivityState, ImageCache};
 use crate::model::{
     build_flat_folders_with_extra, build_folder_tree_with_extra_folders, canonical_folder_key,
-    canonical_key_is_within, common_ancestor_key, expand_ancestors_of_folder,
+    canonical_key_in_view, canonical_key_is_within, common_ancestor_key, expand_ancestors_of_folder,
     folder_key_is_within, folder_keys_equal, format_bytes, merge_watched_folders,
     sort_folder_views, FolderSort, normalize_folder_key, reconcile_tree_state, AppConfig, FlatFolderEntry, FolderNode, PhotoItem,
     PhotoSource, SearchFolderVisibility, SearchOptions, SortField, TreeViewMode, ViewMode,
@@ -58,6 +58,7 @@ struct FilterCacheKey {
     photos_generation: u64,
     tags_generation: u64,
     selected_folder_key: Option<String>,
+    include_subfolders: bool,
     selected_tag_key: Option<String>,
     selected_album_id: Option<String>,
     albums_generation: u64,
@@ -92,6 +93,7 @@ struct TagSummaryCacheKey {
     search_query: String,
     search_options: SearchOptions,
     selected_folder_when_searching: Option<String>,
+    include_subfolders: bool,
     marks: MarksKey,
 }
 
@@ -204,10 +206,86 @@ struct AlbumDialog {
     focus_requested: bool,
 }
 
+/// The larger alt text window. It stays with its photo while others are browsed.
+struct AltTextWindow {
+    key: String,
+    filename: String,
+    text: String,
+    focus_requested: bool,
+}
+
+/// Draws the alt text window. Returns `Some(true)` to save and close, `Some(false)` to discard.
+fn alt_text_window_ui(ctx: &egui::Context, win: &mut AltTextWindow) -> Option<bool> {
+    let mut decision = None;
+    egui::Window::new("Alt Text")
+        .title_bar(false)
+        .frame(crate::theme::window_frame(&ctx.style()))
+        .collapsible(false)
+        .resizable(true)
+        .default_size([520.0, 340.0])
+        .min_size([320.0, 200.0])
+        .default_pos(ctx.screen_rect().center() - Vec2::new(260.0, 170.0))
+        .show(ctx, |ui| {
+            // The title bar's button says "Done", so it saves.
+            if crate::theme::window_title_bar(ui, "Alt Text") {
+                decision = Some(true);
+            }
+            crate::theme::window_body(ui, |ui| {
+                ui.label(format!("Describe {} for people who can't see it:", win.filename));
+                egui::TopBottomPanel::bottom("alt_text_window_buttons")
+                    .frame(egui::Frame::none().inner_margin(egui::Margin { top: 8.0, ..Default::default() }))
+                    .show_separator_line(false)
+                    .show_inside(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            if ui.button("Save").clicked() {
+                                decision = Some(true);
+                            }
+                            if ui.button("Cancel").clicked() {
+                                decision = Some(false);
+                            }
+                            let n = win.text.trim().chars().count();
+                            ui.label(
+                                egui::RichText::new(format!("{} character{}", n, if n == 1 { "" } else { "s" }))
+                                    .size(11.0)
+                                    .color(palette::TEXT_MUTED),
+                            );
+                        });
+                    });
+                egui::ScrollArea::vertical()
+                    .id_salt(("alt_text_window_scroll", &win.key))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let resp = ui.add_sized(
+                            ui.available_size(),
+                            egui::TextEdit::multiline(&mut win.text),
+                        );
+                        if std::mem::take(&mut win.focus_requested) {
+                            resp.request_focus();
+                        }
+                    });
+            });
+        });
+    decision
+}
+
 /// Messages from the background Trash worker.
 enum TrashMsg {
     Progress(usize, usize),
     Done(Vec<(String, String, Result<(), String>)>),
+}
+
+enum ExportMsg {
+    Progress(usize, Option<crate::export::ExportedCopy>),
+    Done(crate::export::ExportReport),
+}
+
+/// An export running on a background thread.
+struct ExportRun {
+    rx: Receiver<ExportMsg>,
+    edge: u32,
+    total: usize,
+    /// Saved copies whose tags and other PicCraft data still need to be stored.
+    copies: Vec<crate::export::ExportedCopy>,
 }
 
 pub struct PicCraftApp {
@@ -290,6 +368,8 @@ pub struct PicCraftApp {
     thumb_slider: f32,
     show_captions: bool,
     caption_edit: crate::ui::right_panel::CaptionEditState,
+    alt_text_edit: crate::ui::right_panel::AltTextEditState,
+    alt_text_window: Option<AltTextWindow>,
     sidebar_renaming_tag: Option<String>,
     sidebar_rename_buf: String,
     pending_remove_watch_folder: Option<String>,
@@ -313,6 +393,9 @@ pub struct PicCraftApp {
     update_status: Option<updates::UpdateStatus>,
     update_rx: Option<Receiver<updates::UpdateStatus>>,
     trash_rx: Option<Receiver<TrashMsg>>,
+    export_run: Option<ExportRun>,
+    /// Result of the last export, shown again after the rescan it causes replaces the status text.
+    export_summary: Option<(String, Instant)>,
     album_store: crate::albums::AlbumStore,
     /// When Sample Gallery Only was last turned on (or PicCraft started), in Unix seconds.
     sample_only_since: i64,
@@ -632,6 +715,7 @@ impl PicCraftApp {
                 search_query: String::new(),
                 search_options: initial_search_options,
                 selected_folder_when_searching: None,
+                include_subfolders: true,
                 marks: None,
             },
             last_tag_summary_refresh: Instant::now(),
@@ -678,6 +762,8 @@ impl PicCraftApp {
             thumb_slider,
             show_captions: true,
             caption_edit: Default::default(),
+            alt_text_edit: Default::default(),
+            alt_text_window: None,
             sidebar_renaming_tag: None,
             sidebar_rename_buf: String::new(),
             pending_remove_watch_folder: None,
@@ -698,6 +784,8 @@ impl PicCraftApp {
             update_status: None,
             update_rx: None,
             trash_rx: None,
+            export_run: None,
+            export_summary: None,
             album_store: crate::albums::AlbumStore::load(),
             sample_only_since: chrono::Utc::now().timestamp(),
             selected_album_id: None,
@@ -1384,6 +1472,170 @@ impl PicCraftApp {
         });
     }
 
+    /// Saves resized copies of these photos on a background thread (see `poll_export_worker`).
+    fn export_photos(&mut self, keys: &[String], edge: u32, ctx: &egui::Context) {
+        if self.export_run.is_some() {
+            self.status_message = "An export is already in progress.".to_string();
+            return;
+        }
+        let mut indices: Vec<usize> = keys
+            .iter()
+            .filter_map(|k| self.photo_index_by_key.get(k).copied())
+            .collect();
+        indices.sort_unstable();
+        // Save alt text still being typed, so the copies get it too.
+        if let Some((key, text)) = self.alt_text_edit.take_unsaved() {
+            self.save_alt_text(&key, &text);
+        }
+        let (photos, tag_store) = (&self.photos, &mut self.tag_store);
+        let jobs: Vec<crate::export::ExportJob> = indices
+            .into_iter()
+            .filter_map(|i| photos.get(i))
+            .map(|p| {
+                let PhotoSource::Disk(path) = &p.source;
+                let (data, imported) = tag_store.data_for_copy(p);
+                crate::export::ExportJob {
+                    path: path.clone(),
+                    rotation: tag_store.rotation_for_photo(p),
+                    data,
+                    imported,
+                }
+            })
+            .collect();
+        let total = jobs.len();
+        if total == 0 {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.export_run = Some(ExportRun { rx, edge, total, copies: Vec::new() });
+        self.export_summary = None;
+        self.status_message = format!("Exporting photos: 0 of {total}...");
+        let subfolder = self.config.export_to_size_subfolder;
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let report = crate::export::export_photos(&jobs, edge, subfolder, |done, copy| {
+                let _ = tx.send(ExportMsg::Progress(done, copy));
+                repaint.request_repaint();
+            });
+            let _ = tx.send(ExportMsg::Done(report));
+            repaint.request_repaint();
+        });
+    }
+
+    /// Ends the export, storing tags and other PicCraft data for every copy saved so far.
+    fn store_exported_data(&mut self) {
+        if let Some(mut run) = self.export_run.take() {
+            for msg in run.rx.try_iter() {
+                if let ExportMsg::Progress(_, copy) = msg {
+                    run.copies.extend(copy);
+                }
+            }
+            self.tag_store.attach_copied_data(run.copies);
+        }
+    }
+
+    fn poll_export_worker(&mut self, ctx: &egui::Context) {
+        let Some(run) = &mut self.export_run else {
+            return;
+        };
+        let mut finished = None;
+        loop {
+            match run.rx.try_recv() {
+                Ok(ExportMsg::Progress(done, copy)) => {
+                    run.copies.extend(copy);
+                    self.status_message = format!("Exporting photos: {} of {}...", done, run.total);
+                }
+                Ok(ExportMsg::Done(report)) => {
+                    finished = Some(report.summary(run.edge));
+                    break;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    finished = Some(
+                        "The export stopped unexpectedly. Some photos may not have been exported."
+                            .to_string(),
+                    );
+                    break;
+                }
+            }
+        }
+        let Some(summary) = finished else {
+            ctx.request_repaint_after(Duration::from_millis(200));
+            return;
+        };
+        self.store_exported_data();
+        self.status_message = summary.clone();
+        self.export_summary = Some((summary, Instant::now()));
+        ctx.request_repaint();
+    }
+
+    /// Saves a photo's alt text. Returns `false` if the photo is no longer in the library.
+    fn save_alt_text(&mut self, key: &str, text: &str) -> bool {
+        let Some(photo) = self
+            .photo_index_by_key
+            .get(key)
+            .and_then(|&i| self.photos.get(i))
+            .filter(|p| p.key == key)
+            .cloned()
+        else {
+            return false;
+        };
+        if self.tag_store.set_alt_text(&photo, text) {
+            let what = if text.trim().is_empty() { "cleared" } else { "saved" };
+            self.status_message = format!("Alt text {}: {}", what, photo.filename);
+        }
+        true
+    }
+
+    fn open_alt_text_window(&mut self, key: String, text: String) {
+        // Only one window at a time: opening it for another photo saves the previous one.
+        if !self.save_alt_text_window() {
+            return;
+        }
+        let filename = self
+            .photo_index_by_key
+            .get(&key)
+            .and_then(|&i| self.photos.get(i))
+            .map(|p| p.filename.clone())
+            .unwrap_or_default();
+        self.alt_text_edit.window_key = Some(key.clone());
+        self.alt_text_window = Some(AltTextWindow { key, filename, text, focus_requested: true });
+    }
+
+    /// Saves and closes the alt text window, if it is open. If the photo can't be found, the
+    /// window stays open so the text isn't lost, and this returns `false`.
+    fn save_alt_text_window(&mut self) -> bool {
+        let Some(win) = self.alt_text_window.take() else {
+            return true;
+        };
+        if self.save_alt_text(&win.key, &win.text) {
+            self.alt_text_edit.window_key = None;
+            return true;
+        }
+        self.status_message = format!(
+            "Could not save the alt text: {} is no longer in this place in the library.",
+            win.filename
+        );
+        self.alt_text_window = Some(win);
+        false
+    }
+
+    fn show_alt_text_window(&mut self, ctx: &egui::Context) {
+        let Some(win) = self.alt_text_window.as_mut() else {
+            return;
+        };
+        match alt_text_window_ui(ctx, win) {
+            Some(true) => {
+                self.save_alt_text_window();
+            }
+            Some(false) => {
+                self.alt_text_window = None;
+                self.alt_text_edit.window_key = None;
+            }
+            None => {}
+        }
+    }
+
     fn open_album_dialog(&mut self, rename_id: Option<String>, add_keys: Vec<String>) {
         self.album_dialog = Some(AlbumDialog {
             rename_id,
@@ -1854,6 +2106,7 @@ impl PicCraftApp {
     fn poll_cache_maintenance_workers(&mut self, ctx: &egui::Context) {
         self.run_preview_maintenance_if_due(ctx);
         self.poll_trash_worker(ctx);
+        self.poll_export_worker(ctx);
         if let Some(rx) = &self.preview_trim_rx {
             if let Ok((removed, freed)) = rx.try_recv() {
                 self.preview_trim_rx = None;
@@ -2145,6 +2398,7 @@ impl PicCraftApp {
             } else {
                 None
             },
+            include_subfolders: self.config.include_subfolders(),
             marks: self.marks_key(),
         };
         if self.cached_tag_summaries_key == key {
@@ -2158,6 +2412,7 @@ impl PicCraftApp {
             || self.cached_tag_summaries_key.search_query != key.search_query
             || self.cached_tag_summaries_key.search_options != key.search_options
             || self.cached_tag_summaries_key.marks != key.marks
+            || self.cached_tag_summaries_key.include_subfolders != key.include_subfolders
             || self.cached_tag_summaries_key.selected_folder_when_searching
                 != key.selected_folder_when_searching;
         if force
@@ -2176,6 +2431,7 @@ impl PicCraftApp {
                     &self.photos,
                     &self.photo_canon_folders,
                     &self.selected_folder_key,
+                    self.config.include_subfolders(),
                     &self.search_query,
                     self.config.search_options,
                     Some(self.image_cache.date_taken_map()),
@@ -2236,32 +2492,7 @@ impl PicCraftApp {
                 self.expanded_keys.insert(canonical_folder_key(sel));
             }
         }
-        // Prune selected photos in O(selected_count) via `photo_index_by_key` instead of scanning 56k photos.
-        if !self.selected_photo_keys.is_empty() || self.selected_photo_key.is_some() {
-            if let Some(sel_folder) = self.selected_folder_key.as_deref() {
-                let sel_canon = canonical_folder_key(sel_folder);
-                let index_map = &self.photo_index_by_key;
-                let canon_folders = &self.photo_canon_folders;
-                self.selected_photo_keys.retain(|k| {
-                    index_map
-                        .get(k)
-                        .and_then(|&idx| canon_folders.get(idx))
-                        .map(|pc| canonical_key_is_within(pc, &sel_canon))
-                        .unwrap_or(false)
-                });
-                if let Some(sel_photo) = self.selected_photo_key.as_deref() {
-                    let still_valid = self
-                        .photo_index_by_key
-                        .get(sel_photo)
-                        .and_then(|&idx| self.photo_canon_folders.get(idx))
-                        .map(|pc| canonical_key_is_within(pc, &sel_canon))
-                        .unwrap_or(false);
-                    if !still_valid {
-                        self.selected_photo_key = self.selected_photo_keys.iter().next().cloned();
-                    }
-                }
-            }
-        }
+        self.prune_selection_to_folder();
         self.image_cache.notify_user_interaction(Instant::now());
         self.image_cache
             .set_active_photo_focus(self.selected_photo_key.as_deref());
@@ -2272,6 +2503,68 @@ impl PicCraftApp {
             .recalculate_remaining_for_folder(self.selected_folder_key.as_deref());
         self.schedule_state_save();
         self.diagnostics.mark_folder_switch(&label, t_folder.elapsed());
+    }
+
+    /// Deselects photos that are not in the view of the selected folder.
+    fn prune_selection_to_folder(&mut self) {
+        // Prune selected photos in O(selected_count) via `photo_index_by_key` instead of scanning 56k photos.
+        if !self.selected_photo_keys.is_empty() || self.selected_photo_key.is_some() {
+            if let Some(sel_folder) = self.selected_folder_key.as_deref() {
+                let sel_canon = canonical_folder_key(sel_folder);
+                let include_subfolders = self.config.include_subfolders();
+                let index_map = &self.photo_index_by_key;
+                let canon_folders = &self.photo_canon_folders;
+                self.selected_photo_keys.retain(|k| {
+                    index_map
+                        .get(k)
+                        .and_then(|&idx| canon_folders.get(idx))
+                        .map(|pc| canonical_key_in_view(pc, &sel_canon, include_subfolders))
+                        .unwrap_or(false)
+                });
+                if let Some(sel_photo) = self.selected_photo_key.as_deref() {
+                    let still_valid = self
+                        .photo_index_by_key
+                        .get(sel_photo)
+                        .and_then(|&idx| self.photo_canon_folders.get(idx))
+                        .map(|pc| canonical_key_in_view(pc, &sel_canon, include_subfolders))
+                        .unwrap_or(false);
+                    if !still_valid {
+                        self.selected_photo_key = self.selected_photo_keys.iter().next().cloned();
+                    }
+                }
+            }
+        }
+    }
+
+    /// Turns "Include subfolders" on or off for the folder view and remembers the choice.
+    fn set_include_subfolders(&mut self, include: bool) {
+        if self.config.include_subfolders() == include {
+            return;
+        }
+        self.config.this_folder_only = !include;
+        self.prune_selection_to_folder();
+        self.ensure_filtered_cache();
+        if self.view_mode == ViewMode::Viewer && self.selected_photo_key.is_none() {
+            // The open photo left the view: show the first one that is still in it, or go back to
+            // the thumbnails, which explain why there is nothing to show.
+            let folder = self.selected_folder_key.as_deref().map(canonical_folder_key);
+            let next = self.cached_filtered_indices.iter().copied().find(|&i| {
+                folder.as_deref().map_or(true, |f| {
+                    photo_in_view(&self.photos[i], self.photo_canon_folders.get(i), f, include)
+                })
+            });
+            match next {
+                Some(i) => {
+                    let key = self.photos[i].key.clone();
+                    self.set_single_photo_selection(Some(key));
+                }
+                None => self.view_mode = ViewMode::Library,
+            }
+        }
+        self.image_cache.notify_user_interaction(Instant::now());
+        self.image_cache
+            .set_active_photo_focus(self.selected_photo_key.as_deref());
+        self.save_config_if_normal();
     }
 
     fn add_watched_folders(&mut self, paths: Vec<PathBuf>, mode: WatchMode, hidden: bool) {
@@ -2429,6 +2722,7 @@ impl PicCraftApp {
                 } else {
                     None
                 },
+                include_subfolders: self.config.include_subfolders(),
                 marks: self.marks_key(),
             };
             self.last_tag_summary_refresh = Instant::now();
@@ -2505,6 +2799,7 @@ impl PicCraftApp {
             photos_generation: self.photos_generation,
             tags_generation: effective_tags_gen,
             selected_folder_key: self.selected_folder_key.clone(),
+            include_subfolders: self.config.include_subfolders(),
             selected_tag_key: self.selected_tag_key.clone(),
             selected_album_id: self.selected_album_id.clone(),
             albums_generation: if self.selected_album_id.is_some() { self.album_store.generation } else { 0 },
@@ -2543,6 +2838,7 @@ impl PicCraftApp {
                 snapshot,
                 tree_roots: self.tree_roots.clone(),
                 selected_folder_key: self.selected_folder_key.clone(),
+                include_subfolders: self.config.include_subfolders(),
                 selected_tag_key: self.selected_tag_key.clone(),
                 search_query: self.search_query.clone(),
                 search_options: self.config.search_options,
@@ -2569,6 +2865,7 @@ impl PicCraftApp {
             &self.photos,
             &self.photo_canon_folders,
             &self.selected_folder_key,
+            self.config.include_subfolders(),
             &self.selected_tag_key,
             &self.search_query,
             self.config.search_options,
@@ -2717,8 +3014,9 @@ impl PicCraftApp {
         }
     }
 
-    /// Outlines (and opens the tree down to) the folder that holds a clicked photo when it is not the
-    /// folder currently shown, for example while browsing All Photos or search results.
+    /// Opens the folder list down to the folder that holds a clicked photo and scrolls it into view.
+    /// It is outlined when it is not the folder currently shown, for example while browsing All
+    /// Photos or search results.
     fn focus_folder_of_photo(&mut self, key: &str) {
         let Some(&idx) = self.photo_index_by_key.get(key) else {
             return;
@@ -2729,11 +3027,12 @@ impl PicCraftApp {
             .as_deref()
             .map(|s| canonical_folder_key(s) == folder)
             .unwrap_or(false);
+        expand_ancestors_of_folder(&self.tree_roots, &folder, &mut self.expanded_keys);
         if already_shown {
             crate::ui::tree_panel::set_focus_folder(None);
+            crate::ui::tree_panel::request_scroll_to_selected_folder();
             return;
         }
-        expand_ancestors_of_folder(&self.tree_roots, &folder, &mut self.expanded_keys);
         crate::ui::tree_panel::set_focus_folder(Some(folder));
     }
 
@@ -3039,14 +3338,10 @@ impl PicCraftApp {
                     .map(|s| s.trim())
                     .filter(|s| !s.is_empty());
                 let sel_canon = canonical_folder_key(sel_folder);
+                let include_subfolders = self.config.include_subfolders();
                 let tag_filter = Some(tag_key);
                 let any_in_folder = self.photos.iter().enumerate().any(|(i, p)| {
-                    let in_folder = self
-                        .photo_canon_folders
-                        .get(i)
-                        .map(|pc| canonical_key_is_within(pc, &sel_canon))
-                        .unwrap_or_else(|| folder_key_is_within(&p.folder_key, sel_folder));
-                    in_folder
+                    photo_in_view(p, self.photo_canon_folders.get(i), &sel_canon, include_subfolders)
                         && photo_matches_search_and_tag(
                             p,
                             &tag_filter,
@@ -3144,9 +3439,10 @@ impl PicCraftApp {
         match self.selected_folder_key.as_deref() {
             Some(folder) => {
                 let folder = canonical_folder_key(folder);
+                let include_subfolders = self.config.include_subfolders();
                 self.photo_canon_folders
                     .iter()
-                    .filter(|c| canonical_key_is_within(c, &folder))
+                    .filter(|c| canonical_key_in_view(c, &folder, include_subfolders))
                     .count()
             }
             None => self.photos.len(),
@@ -3416,6 +3712,16 @@ impl PicCraftApp {
                 self.pending_trash = Some(keys);
                 return true;
             }
+        }
+
+        // The viewer, Esc and Select All are about photos, so typing leaves the tag list.
+        if self.view_mode == ViewMode::Viewer
+            || ctx.input(|i| {
+                i.key_pressed(egui::Key::Escape)
+                    || (i.modifiers.command && i.key_pressed(egui::Key::A))
+            })
+        {
+            crate::ui::tree_panel::stop_tag_list_typing(ctx);
         }
 
         let mut mutated = false;
@@ -3842,6 +4148,11 @@ impl eframe::App for PicCraftApp {
                         "s"
                     }
                 );
+                if let Some((summary, at)) = self.export_summary.take() {
+                    if at.elapsed() < Duration::from_secs(600) {
+                        self.status_message = format!("{} {}", summary, self.status_message);
+                    }
+                }
                 let existing_photo_keys: HashSet<&str> =
                     self.photos.iter().map(|p| p.key.as_str()).collect();
                 self.selected_photo_keys
@@ -3910,7 +4221,8 @@ impl eframe::App for PicCraftApp {
             self.pending_watch_rescan = Some(Instant::now() + Duration::from_millis(500));
         }
         if let Some(deadline) = self.pending_watch_rescan {
-            if Instant::now() >= deadline && !self.is_scanning {
+            // Exported copies arrive one by one; wait for the last so they cause a single rescan.
+            if Instant::now() >= deadline && !self.is_scanning && self.export_run.is_none() {
                 self.pending_watch_rescan = None;
                 crate::scanner::trace(|| "watcher-triggered rescan starting".to_string());
                 self.start_background_scan();
@@ -3939,6 +4251,21 @@ impl eframe::App for PicCraftApp {
                             ui.close_menu();
                             self.folder_manager.open = true;
                         }
+                        ui.separator();
+                        let export_keys: Vec<String> = if self.view_mode == ViewMode::Viewer {
+                            self.selected_photo_key.iter().cloned().collect()
+                        } else {
+                            self.visible_selected_keys()
+                        };
+                        ui.add_enabled_ui(!export_keys.is_empty(), |ui| {
+                            let label = match export_keys.len() {
+                                0 | 1 => "Export Photo".to_string(),
+                                n => format!("Export {n} Photos"),
+                            };
+                            if let Some(edge) = crate::ui::library_view::export_size_menu(ui, label) {
+                                self.export_photos(&export_keys, edge, ctx);
+                            }
+                        });
                         ui.separator();
                         if ui.button("Refresh Library").clicked() {
                             ui.close_menu();
@@ -3982,6 +4309,19 @@ impl eframe::App for PicCraftApp {
                             }
                         }
                         ui.separator();
+                        let mut include = self.config.include_subfolders();
+                        if ui
+                            .add_enabled(
+                                self.selected_folder_key.is_some(),
+                                egui::Checkbox::new(&mut include, "Include Subfolders"),
+                            )
+                            .on_hover_text(crate::ui::library_view::INCLUDE_SUBFOLDERS_HINT)
+                            .on_disabled_hover_text("Select a folder in the sidebar first.")
+                            .changed()
+                        {
+                            self.set_include_subfolders(include);
+                            ui_state_mutated = Some("include_subfolders");
+                        }
                         ui.checkbox(&mut self.show_captions, "Show Filename Captions");
                         if ui
                             .checkbox(
@@ -4305,6 +4645,18 @@ impl eframe::App for PicCraftApp {
                             )
                             .on_hover_text(
                                 "Dragging photos onto a watched folder moves them immediately. Tags, ratings, and captions move with them, and name conflicts are renamed, never overwritten. Moves to folders that are not watched still ask first. Undo with Ctrl+Z.",
+                            )
+                            .changed()
+                        {
+                            self.save_config_if_normal();
+                        }
+                        if ui
+                            .checkbox(
+                                &mut self.config.export_to_size_subfolder,
+                                "Export into a subfolder for each size",
+                            )
+                            .on_hover_text(
+                                "Exported photos go into a subfolder named after the size, such as \"1200 px\", inside the photo's folder. When off, they are saved beside the original.",
                             )
                             .changed()
                         {
@@ -5304,11 +5656,12 @@ impl eframe::App for PicCraftApp {
                         .selected_folder_key
                         .as_deref()
                         .map(|f| {
-                            let sel_canon = canonical_folder_key(f);
-                            self.photo_canon_folders
-                                .get(idx)
-                                .map(|pc| canonical_key_is_within(pc, &sel_canon))
-                                .unwrap_or_else(|| folder_key_is_within(&p.folder_key, f))
+                            photo_in_view(
+                                p,
+                                self.photo_canon_folders.get(idx),
+                                &canonical_folder_key(f),
+                                self.config.include_subfolders(),
+                            )
                         })
                         .unwrap_or(true);
                     if in_folder { Some(p) } else { None }
@@ -5768,6 +6121,8 @@ impl eframe::App for PicCraftApp {
         //     right edge when collapsed and remembering open/minimized/resized state across restarts.
         let mut right_panel_tag_action: Option<(TagEditAction, Vec<String>)> = None;
         let caption_commit: Option<(String, String)>;
+        let alt_text_commit: Option<(String, String)>;
+        let open_alt_text_window: Option<(String, String)>;
         let reveal_photo: Option<String>;
         let right_panel_layout_changed;
         let mut album_to_add: Option<(String, Vec<String>)> = None;
@@ -5867,6 +6222,7 @@ impl eframe::App for PicCraftApp {
                     camera,
                     display_tier_label,
                     caption: self.tag_store.caption_for_photo(p),
+                    alt_text: self.tag_store.alt_text_for_photo(p),
                 }
             });
 
@@ -5892,6 +6248,7 @@ impl eframe::App for PicCraftApp {
                 recommendations: &recommendations,
                 tag_editor_ui: &mut self.tag_editor_ui,
                 caption_edit: &mut self.caption_edit,
+                alt_text_edit: &mut self.alt_text_edit,
                 pinned_albums: &album_pinned,
             };
             let rendered_inspector_photo = single_photo_owned.as_ref().map(|p| p.key.clone());
@@ -5909,6 +6266,8 @@ impl eframe::App for PicCraftApp {
                 album_to_add = Some((album_id, target_keys.clone()));
             }
             caption_commit = outcome.caption_commit;
+            alt_text_commit = outcome.alt_text_commit;
+            open_alt_text_window = outcome.open_alt_text_window;
             reveal_photo = outcome.reveal_photo;
             frame_sample.right_panel_render_ms += t_rp_ui.elapsed().as_secs_f64() * 1000.0;
         }
@@ -5943,6 +6302,12 @@ impl eframe::App for PicCraftApp {
                 }
             }
         }
+        if let Some((key, text)) = alt_text_commit {
+            self.save_alt_text(&key, &text);
+        }
+        if let Some((key, text)) = open_alt_text_window {
+            self.open_alt_text_window(key, text);
+        }
         if let Some((act, target_keys)) = right_panel_tag_action {
             self.apply_tag_edit_action(act, &target_keys);
             self.refresh_tag_summaries_if_needed(true);
@@ -5968,6 +6333,7 @@ impl eframe::App for PicCraftApp {
             &self.photos,
             &self.photo_canon_folders,
             &self.selected_folder_key,
+            self.config.include_subfolders(),
             &self.newly_created_folder_keys,
             active_tag_display.as_deref(),
             !self.search_query.trim().is_empty(),
@@ -6140,6 +6506,10 @@ impl eframe::App for PicCraftApp {
                             tag_store: &self.tag_store,
                             filter_summary: filter_summary.as_deref(),
                             unfiltered_count,
+                            include_subfolders: self
+                                .selected_folder_key
+                                .is_some()
+                                .then(|| self.config.include_subfolders()),
                             search_query: &self.search_query,
                             search_options: self.config.search_options,
                             tag_panel_open: self.config.right_panel_open,
@@ -6218,6 +6588,9 @@ impl eframe::App for PicCraftApp {
                 LibraryAction::StartDragPhotos(keys) => {
                     self.dragging_photo_keys = Some(keys);
                 }
+                LibraryAction::SetIncludeSubfolders(include) => {
+                    self.set_include_subfolders(include);
+                }
                 LibraryAction::ToggleTagPanel => {
                     self.image_cache.notify_user_interaction(Instant::now());
                     self.config.right_panel_open = !self.config.right_panel_open;
@@ -6285,6 +6658,7 @@ impl eframe::App for PicCraftApp {
                         self.pending_trash = Some(keys);
                     }
                 }
+                LibraryAction::ExportPhotos { keys, edge } => self.export_photos(&keys, edge, ctx),
                 LibraryAction::AddToAlbum { keys, album_id } => {
                     self.add_photos_to_album(&album_id, &keys);
                 }
@@ -6403,6 +6777,7 @@ impl eframe::App for PicCraftApp {
                         }
                     }
                 }
+                ViewerAction::ExportPhoto { key, edge } => self.export_photos(&[key], edge, ctx),
                 ViewerAction::CopyFilePath(key) => {
                     if let Some(path) = self.photo_disk_path(&key) {
                         let s = path.display().to_string();
@@ -7818,6 +8193,8 @@ impl eframe::App for PicCraftApp {
             }
         }
 
+        self.show_alt_text_window(ctx);
+
         // 9y. Album name dialog and delete confirmation
         if self.album_dialog.is_some() {
             let mut submit = false;
@@ -8330,6 +8707,13 @@ impl eframe::App for PicCraftApp {
         let mut steps: Vec<(&'static str, Duration)> = Vec::new();
         let mut step = |name: &'static str, t: Instant| steps.push((name, t.elapsed()));
 
+        // Keep alt text that was still being typed.
+        if let Some((key, text)) = self.alt_text_edit.take_unsaved() {
+            self.save_alt_text(&key, &text);
+        }
+        self.save_alt_text_window();
+        self.store_exported_data();
+
         let t = Instant::now();
         let _ = self.album_store.save_if_dirty();
         step("albums", t);
@@ -8440,8 +8824,12 @@ fn find_empty_disk_subfolders(
 }
 
 /// Rating (`0`-`5`) and flag (`P`, `X`, `U`) shortcuts for the Library grid, as
-/// `(rating, flag)`. Ignored while Ctrl/Cmd or Alt is held.
+/// `(rating, flag)`. Ignored while Ctrl/Cmd or Alt is held, and while the sidebar tag list has the
+/// keyboard.
 fn library_mark_shortcut(ctx: &egui::Context) -> Option<(Option<u8>, Option<PhotoFlag>)> {
+    if crate::ui::tree_panel::tag_list_takes_typing(ctx) {
+        return None;
+    }
     ctx.input(|i| {
         if i.modifiers.command || i.modifiers.alt {
             return None;
@@ -8654,6 +9042,7 @@ fn filter_and_sort_indices_with_options(
         photos,
         &canons,
         selected_folder_key,
+        true,
         selected_tag_key,
         search_query,
         search_options,
@@ -8972,6 +9361,24 @@ fn compute_folder_search_counts_with_options(
     }
 }
 
+/// Whether `photo` belongs to the view of the folder `folder_canon` (see `canonical_key_in_view`).
+/// `canon_folder` is its precomputed canonical folder, when there is one.
+fn photo_in_view(
+    photo: &PhotoItem,
+    canon_folder: Option<&String>,
+    folder_canon: &str,
+    include_subfolders: bool,
+) -> bool {
+    match canon_folder {
+        Some(c) => canonical_key_in_view(c, folder_canon, include_subfolders),
+        None => canonical_key_in_view(
+            &canonical_folder_key(&photo.folder_key),
+            folder_canon,
+            include_subfolders,
+        ),
+    }
+}
+
 #[allow(dead_code)]
 fn compute_search_tag_summaries(
     photos: &[PhotoItem],
@@ -8984,6 +9391,7 @@ fn compute_search_tag_summaries(
         photos,
         photo_canon_folders,
         selected_folder_key,
+        true,
         search_query,
         SearchOptions::default(),
         None,
@@ -8997,6 +9405,7 @@ fn compute_search_tag_summaries_with_options(
     photos: &[PhotoItem],
     photo_canon_folders: &[String],
     selected_folder_key: &Option<String>,
+    include_subfolders: bool,
     search_query: &str,
     search_options: SearchOptions,
     date_taken_map: Option<&HashMap<String, Option<String>>>,
@@ -9036,11 +9445,7 @@ fn compute_search_tag_summaries_with_options(
             continue;
         }
         if let Some(sc) = sel_canon.as_deref() {
-            let in_folder = photo_canon_folders
-                .get(i)
-                .map(|pc| canonical_key_is_within(pc, sc))
-                .unwrap_or_else(|| folder_key_is_within(&p.folder_key, sc));
-            if in_folder {
+            if photo_in_view(p, photo_canon_folders.get(i), sc, include_subfolders) {
                 folder_matches.push(p);
             }
         }
@@ -9059,6 +9464,7 @@ fn filter_and_sort_indices_fast(
     photos: &[PhotoItem],
     photo_canon_folders: &[String],
     selected_folder_key: &Option<String>,
+    include_subfolders: bool,
     selected_tag_key: &Option<String>,
     search_query: &str,
     search_options: SearchOptions,
@@ -9081,11 +9487,7 @@ fn filter_and_sort_indices_fast(
         .enumerate()
         .filter(|(i, p)| {
             if let Some(sc) = sel_canon.as_deref() {
-                let ok = photo_canon_folders
-                    .get(*i)
-                    .map(|pc| canonical_key_is_within(pc, sc))
-                    .unwrap_or_else(|| folder_key_is_within(&p.folder_key, sc));
-                if !ok {
+                if !photo_in_view(p, photo_canon_folders.get(*i), sc, include_subfolders) {
                     return false;
                 }
             }
@@ -9741,28 +10143,33 @@ pub fn determine_empty_view_reason(
     photos: &[PhotoItem],
     photo_canon_folders: &[String],
     selected_folder_key: &Option<String>,
+    include_subfolders: bool,
     newly_created_folder_keys: &HashSet<String>,
     active_tag_display: Option<&str>,
     search_active: bool,
     search_options: SearchOptions,
     is_scanning: bool,
 ) -> EmptyViewReason {
-    let total_in_scope = match selected_folder_key.as_deref() {
+    let count_in_view = |include_subfolders: bool| match selected_folder_key.as_deref() {
         Some(sel) => {
             let sel_canon = canonical_folder_key(sel);
             photos
                 .iter()
                 .enumerate()
                 .filter(|(i, p)| {
-                    photo_canon_folders
-                        .get(*i)
-                        .map(|pc| canonical_key_is_within(pc, &sel_canon))
-                        .unwrap_or_else(|| folder_key_is_within(&p.folder_key, sel))
+                    photo_in_view(p, photo_canon_folders.get(*i), &sel_canon, include_subfolders)
                 })
                 .count()
         }
         None => photos.len(),
     };
+    let total_in_scope = count_in_view(include_subfolders);
+    if total_in_scope == 0 && !include_subfolders {
+        let in_subfolders = count_in_view(true);
+        if in_subfolders > 0 {
+            return EmptyViewReason::OnlyInSubfolders { in_subfolders };
+        }
+    }
 
     let selected_is_new = selected_folder_key
         .as_deref()
@@ -10135,6 +10542,7 @@ mod tests {
             &photos,
             &canons,
             &Some(r"D:\Pictures\FolderB".to_string()),
+            true,
             &None,
             "",
             SearchOptions::default(),
@@ -10381,6 +10789,7 @@ mod tests {
                     &photos,
                     &canons,
                     &selected_folder.map(|s| s.to_string()),
+                    true,
                     &None,
                     "",
                     SearchOptions::default(),
@@ -10882,6 +11291,7 @@ mod tests {
                 &photos,
                 &canons,
                 &None,
+                true,
                 query,
                 SearchOptions::default(),
                 None,
@@ -10905,6 +11315,7 @@ mod tests {
                 snapshot,
                 tree_roots: Vec::new(),
                 selected_folder_key: None,
+                include_subfolders: true,
                 selected_tag_key: None,
                 search_query: "jpg".to_string(),
                 search_options: SearchOptions::default(),
@@ -10919,6 +11330,107 @@ mod tests {
         assert_eq!(bundle.filtered_indices, vec![0]);
         assert_eq!(bundle.folder_search_counts.unwrap().total_matches, 1);
         assert_eq!(bundle.search_tag_summaries.unwrap().len(), 1);
+    }
+
+    #[test]
+    fn leaving_out_subfolders_narrows_the_grid_search_tags_and_explains_an_empty_view() {
+        let make_photo = |folder: &str, file: &str| PhotoItem {
+            key: format!("{folder}\\{file}"),
+            source: crate::model::PhotoSource::Disk(PathBuf::from(format!("{folder}/{file}"))),
+            filename: file.to_string(),
+            folder_key: folder.to_string(),
+            folder_name: folder.rsplit('\\').next().unwrap().to_string(),
+            file_size: 1024,
+            modified_secs: 1000,
+            format_label: "JPG".to_string(),
+            dimensions: None,
+        };
+        let photos = vec![
+            make_photo(r"D:\Pics\Trip", "a.jpg"),
+            make_photo(r"D:\Pics\Trip\Day 1", "b.jpg"),
+            make_photo(r"D:\Pics\Trip 2", "c.jpg"),
+        ];
+        let canons: Vec<String> =
+            photos.iter().map(|p| canonical_folder_key(&p.folder_key)).collect();
+        let mut store = TagStore::new(false);
+        store.add_tags_to_photos(&[&photos[0]], &["Own".to_string()]);
+        store.add_tags_to_photos(&[&photos[1]], &["Below".to_string()]);
+        let trip = Some(r"D:\Pics\Trip".to_string());
+        let snapshot = Arc::new(SearchIndexSnapshot::build(&photos, &canons, &store, None, 1, 1));
+
+        for (include, expected, expected_tags) in
+            [(true, vec![0, 1], vec!["Below", "Own"]), (false, vec![0], vec!["Own"])]
+        {
+            for query in ["", "jpg"] {
+                let shown = filter_and_sort_indices_fast(
+                    &photos,
+                    &canons,
+                    &trip,
+                    include,
+                    &None,
+                    query,
+                    SearchOptions::default(),
+                    None,
+                    SortField::Name,
+                    false,
+                    &store,
+                );
+                assert_eq!(shown, expected, "include {include}, query {query:?}");
+            }
+            let tags = compute_search_tag_summaries_with_options(
+                &photos,
+                &canons,
+                &trip,
+                include,
+                "jpg",
+                SearchOptions::default(),
+                None,
+                &store,
+                None,
+            );
+            let names: Vec<&str> = tags.iter().map(|t| t.display_name.as_str()).collect();
+            assert_eq!(names, expected_tags);
+
+            // The large-library search worker agrees, and sidebar counts still cover every folder.
+            let bundle = crate::search_engine::execute_search(
+                &SearchRequest {
+                    epoch: 1,
+                    snapshot: Arc::clone(&snapshot),
+                    tree_roots: Vec::new(),
+                    selected_folder_key: trip.clone(),
+                    include_subfolders: include,
+                    selected_tag_key: None,
+                    search_query: "jpg".to_string(),
+                    search_options: SearchOptions::default(),
+                    sort_field: SortField::Name,
+                    sort_reverse: false,
+                    marks_mask: None,
+                    submitted_at: Instant::now(),
+                },
+                None,
+            )
+            .unwrap();
+            assert_eq!(bundle.filtered_indices, expected);
+            assert_eq!(bundle.search_tag_summaries.unwrap().len(), expected_tags.len());
+            assert_eq!(bundle.folder_search_counts.unwrap().total_matches, 3);
+        }
+
+        // A folder whose photos are all in subfolders says so instead of looking empty.
+        let reason = |include: bool| {
+            determine_empty_view_reason(
+                &photos,
+                &canons,
+                &Some(r"D:\Pics".to_string()),
+                include,
+                &HashSet::new(),
+                None,
+                false,
+                SearchOptions::default(),
+                false,
+            )
+        };
+        assert_eq!(reason(false), EmptyViewReason::OnlyInSubfolders { in_subfolders: 3 });
+        assert_ne!(reason(true), EmptyViewReason::OnlyInSubfolders { in_subfolders: 3 });
     }
 
     #[test]
@@ -11501,6 +12013,14 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(3);
         while Instant::now() < deadline {
             cache.poll(&ctx);
+            // The viewer asks on every frame. One request is not enough: if the first visit to this
+            // photo was still being decoded, its result is dropped as belonging to an old selection.
+            let _ = cache.request_photo(
+                &photos[cur_idx],
+                crate::disk_cache::ImageTier::Preview,
+                0,
+                crate::image_loader::LoadPriority::Visible,
+            );
             if cache
                 .peek_cached_texture(&photos[cur_idx], crate::disk_cache::ImageTier::Preview, 0)
                 .is_some()
@@ -11597,6 +12117,7 @@ mod tests {
                 snapshot: Arc::clone(&snap_91k),
                 tree_roots: roots.clone(),
                 selected_folder_key: folder.map(|s| s.to_string()),
+                include_subfolders: true,
                 selected_tag_key: None,
                 search_query: q.to_string(),
                 search_options: opts,
@@ -11671,6 +12192,7 @@ mod tests {
                 snapshot: Arc::clone(&snap_91k),
                 tree_roots: roots,
                 selected_folder_key: None,
+                include_subfolders: true,
                 selected_tag_key: None,
                 search_query: "peter".to_string(),
                 search_options: people_only,
@@ -11889,6 +12411,7 @@ mod tests {
             &photos,
             &canons,
             &Some(new_sub_key.clone()),
+            true,
             &newly_created,
             None,
             true,
@@ -11901,6 +12424,7 @@ mod tests {
             &photos,
             &canons,
             &Some(normalize_folder_key(&trips_dir)),
+            true,
             &newly_created,
             None,
             true,
@@ -11916,6 +12440,7 @@ mod tests {
             &photos,
             &canons,
             &Some(normalize_folder_key(&empty_existing)),
+            true,
             &newly_created,
             None,
             false,
@@ -12285,6 +12810,7 @@ mod tests {
                     snapshot: Arc::clone(&snap_91k),
                     tree_roots: roots.clone(),
                     selected_folder_key: None,
+                    include_subfolders: true,
                     selected_tag_key: None,
                     search_query: "peter".into(),
                     search_options: opts,
@@ -12430,6 +12956,7 @@ mod tests {
             &photos,
             &canons,
             &None,
+            true,
             &None,
             search_query,
             search_opts,
@@ -12451,6 +12978,7 @@ mod tests {
                 &photos,
                 &canons,
                 &None,
+                true,
                 &None,
                 search_query,
                 cfg.search_options,
@@ -12798,5 +13326,100 @@ mod tests {
         let text = filter_summary(" beach ", &stars, Some("Travel")).unwrap();
         assert!(text.contains("\u{201C}beach\u{201D}") && text.contains(&stars.summary()));
         assert!(text.ends_with("Tag: Travel"));
+    }
+}
+
+#[cfg(test)]
+mod alt_text_window_tests {
+    use super::*;
+    use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
+
+    struct Harness {
+        ctx: egui::Context,
+        win: AltTextWindow,
+    }
+
+    impl Harness {
+        fn new(text: String) -> Self {
+            let win = AltTextWindow {
+                key: "k".into(),
+                filename: "barn.jpg".into(),
+                text,
+                focus_requested: true,
+            };
+            let mut h = Self { ctx: egui::Context::default(), win };
+            for _ in 0..5 {
+                h.frame(vec![]);
+            }
+            h
+        }
+
+        fn frame(&mut self, events: Vec<Event>) -> Option<bool> {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 900.0))),
+                events,
+                ..Default::default()
+            };
+            let mut decision = None;
+            let _ = self.ctx.run(input, |ctx| decision = alt_text_window_ui(ctx, &mut self.win));
+            decision
+        }
+
+        fn rect(&self) -> Rect {
+            self.ctx
+                .memory(|m| m.area_rect(egui::Id::new("Alt Text")))
+                .expect("window is shown")
+        }
+
+        fn button(&mut self, pos: Pos2, pressed: bool) -> Option<bool> {
+            self.frame(vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ])
+        }
+    }
+
+    #[test]
+    fn size_is_steady_with_any_text_and_can_be_dragged() {
+        for text in [String::new(), "A red barn beside a frozen lake. ".repeat(150)] {
+            let mut h = Harness::new(text);
+            let first = h.rect();
+            for _ in 0..40 {
+                h.frame(vec![]);
+            }
+            let start = h.rect();
+            assert!((start.size() - first.size()).length() < 1.0, "{first} -> {start}");
+            assert!(start.height() < 420.0 && start.width() < 600.0, "{start}");
+
+            let corner = start.max - Vec2::splat(1.0);
+            h.frame(vec![Event::PointerMoved(corner)]);
+            h.button(corner, true);
+            for step in 1..=10 {
+                let p = corner + Vec2::splat(12.0) * step as f32;
+                h.frame(vec![Event::PointerMoved(p)]);
+            }
+            h.button(corner + Vec2::splat(120.0), false);
+            for _ in 0..10 {
+                h.frame(vec![]);
+            }
+            let grown = h.rect().size() - start.size();
+            assert!((grown - Vec2::splat(120.0)).length() < 12.0, "grew by {grown}");
+        }
+    }
+
+    #[test]
+    fn typing_works_at_once_and_done_saves() {
+        let mut h = Harness::new(String::new());
+        h.frame(vec![Event::Text("A red barn".into())]);
+        assert_eq!(h.win.text, "A red barn");
+        let done = h.rect().right_top() + Vec2::new(-28.0, 17.0);
+        h.frame(vec![Event::PointerMoved(done)]);
+        h.button(done, true);
+        assert_eq!(h.button(done, false), Some(true));
     }
 }

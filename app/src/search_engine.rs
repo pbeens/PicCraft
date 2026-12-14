@@ -1,5 +1,5 @@
 use crate::model::{
-    canonical_folder_key, canonical_key_is_within, FolderNode, PhotoItem, SearchOptions, SortField,
+    canonical_folder_key, canonical_key_in_view, FolderNode, PhotoItem, SearchOptions, SortField,
 };
 use crate::tags::{canonical_tag_key, token_aware_matches, TagStore, TagSummary};
 use crate::ui::tree_panel::FolderSearchCounts;
@@ -131,6 +131,8 @@ pub struct SearchRequest {
     pub snapshot: Arc<SearchIndexSnapshot>,
     pub tree_roots: Vec<FolderNode>,
     pub selected_folder_key: Option<String>,
+    /// Whether the selected folder's view includes photos in its subfolders.
+    pub include_subfolders: bool,
     pub selected_tag_key: Option<String>,
     pub search_query: String,
     pub search_options: SearchOptions,
@@ -415,7 +417,7 @@ pub fn execute_search(
 
         let in_selected_folder = sel_canon
             .as_deref()
-            .map(|sc| canonical_key_is_within(&rec.canon_folder, sc))
+            .map(|sc| canonical_key_in_view(&rec.canon_folder, sc, req.include_subfolders))
             .unwrap_or(true);
 
         if search_active {
@@ -672,6 +674,7 @@ mod tests {
                 snapshot: Arc::clone(&snap),
                 tree_roots: roots.clone(),
                 selected_folder_key: None,
+                include_subfolders: true,
                 selected_tag_key: None,
                 search_query: q.to_string(),
                 search_options: opts,
@@ -883,6 +886,7 @@ mod tests {
             snapshot: Arc::clone(&snap),
             tree_roots: Vec::new(),
             selected_folder_key: None,
+            include_subfolders: true,
             selected_tag_key: None,
             search_query: q.to_string(),
             search_options: opts,
@@ -987,6 +991,7 @@ mod tests {
                     snapshot: Arc::clone(&snap),
                     tree_roots: Vec::new(),
                     selected_folder_key: None,
+                    include_subfolders: true,
                     selected_tag_key: None,
                     search_query: q.to_string(),
                     search_options: opts,

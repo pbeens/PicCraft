@@ -22,6 +22,8 @@ pub enum LibraryAction {
     ClearSearch,
     ResetSearchOptions,
     ToggleTagPanel,
+    /// Show or leave out photos in the selected folder's subfolders.
+    SetIncludeSubfolders(bool),
     StartDragPhotos(Vec<String>),
     // Image right-click context menu actions
     ShowPhotoInFileManager(String),
@@ -40,6 +42,8 @@ pub enum LibraryAction {
     ExcludePhotos(Vec<String>),
     /// Ask to move these photos to the system Trash / Recycle Bin.
     TrashPhotos(Vec<String>),
+    /// Save copies of these photos with the longest side at most `edge` pixels.
+    ExportPhotos { keys: Vec<String>, edge: u32 },
     /// Add these photos to an album.
     AddToAlbum { keys: Vec<String>, album_id: String },
     /// Ask for a name, create an album, and put these photos in it.
@@ -56,6 +60,10 @@ pub enum EmptyViewReason {
     FolderEmpty {
         search_active: bool,
     },
+    /// "Include subfolders" is off and every photo is in a subfolder.
+    OnlyInSubfolders {
+        in_subfolders: usize,
+    },
     ExcludedBySearch {
         total_in_folder: usize,
     },
@@ -64,6 +72,24 @@ pub enum EmptyViewReason {
         tag_name: String,
         total_in_folder: usize,
     },
+}
+
+/// Explains the "Include subfolders" checkbox, above the thumbnails and in the View menu.
+pub const INCLUDE_SUBFOLDERS_HINT: &str =
+    "Also show photos from the folders inside this one. Searches and tag filters in this folder follow this setting.";
+
+/// Lays out one line of text, cut off with an ellipsis when it is wider than `max_width`.
+fn one_line(
+    painter: &egui::Painter,
+    text: String,
+    size: f32,
+    color: Color32,
+    max_width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job =
+        egui::text::LayoutJob::simple_singleline(text, egui::FontId::proportional(size), color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
+    painter.layout_job(job)
 }
 
 pub struct LibraryViewParams<'a> {
@@ -78,6 +104,8 @@ pub struct LibraryViewParams<'a> {
     pub filter_summary: Option<&'a str>,
     /// Photos in the folder or album being viewed before any filter.
     pub unfiltered_count: usize,
+    /// State of the "Include subfolders" checkbox, or `None` when no folder is selected.
+    pub include_subfolders: Option<bool>,
     pub search_query: &'a str,
     pub search_options: SearchOptions,
     pub tag_panel_open: bool,
@@ -140,6 +168,25 @@ pub fn album_pick_menu(ui: &mut Ui, albums: &[crate::albums::AlbumSummary]) -> O
     choice
 }
 
+/// A submenu of export sizes. Returns the size picked, as the longest side in pixels.
+pub fn export_size_menu(ui: &mut Ui, label: String) -> Option<u32> {
+    let mut choice = None;
+    ui.menu_button(label, |ui| {
+        ui.label(
+            egui::RichText::new("Longest side")
+                .size(11.0)
+                .color(palette::TEXT_MUTED),
+        );
+        for &edge in crate::export::EXPORT_EDGES {
+            if ui.button(crate::export::size_label(edge)).clicked() {
+                choice = Some(edge);
+                ui.close_menu();
+            }
+        }
+    });
+    choice
+}
+
 pub fn show_library_view(
     ui: &mut Ui,
     params: &LibraryViewParams<'_>,
@@ -148,7 +195,9 @@ pub fn show_library_view(
     let mut action: Option<LibraryAction> = None;
 
     // Folder header bar (`constants.ui`: alabel_fldrcol = #E2E2E2, alayout_titleColor = #634B45)
-    let header_rect = ui.allocate_space(Vec2::new(ui.available_width(), 54.0)).1;
+    let header_rect = ui.allocate_space(Vec2::new(ui.available_width(), 62.0)).1;
+    // Room kept for the buttons on the right of the header.
+    let buttons_width = if params.include_subfolders.is_some() { 390.0 } else { 260.0 };
     let title_right;
     {
         let painter = ui.painter();
@@ -158,34 +207,48 @@ pub fn show_library_view(
             Stroke::new(1.0_f32, palette::BORDER_LIGHT),
         );
 
-        let title_rect = painter.text(
-            Pos2::new(header_rect.left() + 18.0, header_rect.top() + 19.0),
-            egui::Align2::LEFT_CENTER,
-            params.folder_title,
-            egui::FontId::proportional(metrics::ALAYOUT_TITLE_SIZE),
+        // Long names and paths stop short of the header buttons.
+        let text_left = header_rect.left() + 18.0;
+        let text_width = (header_rect.right() - buttons_width - text_left).max(120.0);
+        let title = one_line(
+            painter,
+            params.folder_title.to_string(),
+            metrics::ALAYOUT_TITLE_SIZE,
+            palette::ALAYOUT_TITLE_TEXT,
+            text_width,
+        );
+        title_right = text_left + title.size().x;
+        painter.galley(
+            Pos2::new(text_left, header_rect.top() + 21.0 - title.size().y / 2.0),
+            title,
             palette::ALAYOUT_TITLE_TEXT,
         );
 
-        title_right = title_rect.right();
         let total = params.unfiltered_count;
         let shown = match params.filter_summary {
             Some(_) => format!("{} of {}", params.photos.len(), total),
             None => params.photos.len().to_string(),
         };
         let counted = if params.filter_summary.is_some() { total } else { params.photos.len() };
-        let sub = format!(
-            "{}  •  {} photo{}",
-            params.folder_subtitle,
-            shown,
-            if counted == 1 { "" } else { "s" }
-        );
-        painter.text(
-            Pos2::new(header_rect.left() + 18.0, header_rect.top() + 40.0),
-            egui::Align2::LEFT_CENTER,
-            sub,
-            egui::FontId::proportional(12.0),
+        // Only the path is shortened, so the photo count always shows.
+        let count = one_line(
+            painter,
+            format!("  •  {} photo{}", shown, if counted == 1 { "" } else { "s" }),
+            12.0,
             palette::TEXT_MUTED,
+            f32::INFINITY,
         );
+        let path = one_line(
+            painter,
+            params.folder_subtitle.to_string(),
+            12.0,
+            palette::TEXT_MUTED,
+            (text_width - count.size().x).max(40.0),
+        );
+        let top = header_rect.top() + 45.0 - path.size().y / 2.0;
+        let count_left = text_left + path.size().x;
+        painter.galley(Pos2::new(text_left, top), path, palette::TEXT_MUTED);
+        painter.galley(Pos2::new(count_left, top), count, palette::TEXT_MUTED);
     }
 
     // Amber "FILTERED" pill beside the title, so a narrowed view is hard to miss.
@@ -193,8 +256,8 @@ pub fn show_library_view(
         let left = title_right + 16.0;
         // Stop short of the header buttons; long summaries are cut off with an ellipsis.
         let pill_area = Rect::from_min_max(
-            Pos2::new(left, header_rect.top() + 7.0),
-            Pos2::new((header_rect.right() - 230.0).max(left + 110.0), header_rect.top() + 31.0),
+            Pos2::new(left, header_rect.top() + 9.0),
+            Pos2::new((header_rect.right() - buttons_width).max(left + 110.0), header_rect.top() + 33.0),
         );
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(pill_area), |ui| {
             let pill = egui::Button::new(
@@ -220,7 +283,7 @@ pub fn show_library_view(
     // Header right-aligned action buttons overlaid neatly
     let btn_area = Rect::from_min_max(
         Pos2::new(
-            (header_rect.right() - 420.0).max(header_rect.left() + 180.0),
+            (header_rect.right() - 460.0).max(header_rect.left() + 140.0),
             header_rect.top() + 12.0,
         ),
         Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
@@ -270,8 +333,31 @@ pub fn show_library_view(
             if ui.button("Refresh").clicked() {
                 action = Some(LibraryAction::Refresh);
             }
+            if let Some(mut include) = params.include_subfolders {
+                ui.add_space(6.0);
+                let changed = ui
+                    .scope(|ui| {
+                        // An empty box would otherwise disappear into the grey header.
+                        let widgets = &mut ui.visuals_mut().widgets;
+                        for w in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active] {
+                            w.bg_fill = Color32::WHITE;
+                            w.bg_stroke = Stroke::new(1.0_f32, palette::TEXT_MUTED);
+                        }
+                        ui.checkbox(&mut include, "Include subfolders")
+                            .on_hover_text(INCLUDE_SUBFOLDERS_HINT)
+                            .changed()
+                    })
+                    .inner;
+                if changed {
+                    action = Some(LibraryAction::SetIncludeSubfolders(include));
+                }
+            }
         });
     });
+
+    // Placing the buttons moved the layout position back up into the header, which made the
+    // thumbnails start on top of it.
+    ui.advance_cursor_after_rect(header_rect);
 
     if params.photos.is_empty() {
         ui.add_space(48.0);
@@ -298,6 +384,36 @@ pub fn show_library_view(
                     .size(13.0)
                     .color(palette::TEXT_MUTED),
                 );
+            }
+            EmptyViewReason::OnlyInSubfolders { in_subfolders } => {
+                ui.label(
+                    egui::RichText::new("No photos directly in this folder.")
+                        .size(16.0)
+                        .color(palette::ALAYOUT_TITLE_TEXT),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} photo{} in its subfolders {} not shown because Include subfolders is off.",
+                        in_subfolders,
+                        if *in_subfolders == 1 { "" } else { "s" },
+                        if *in_subfolders == 1 { "is" } else { "are" },
+                    ))
+                    .size(13.0)
+                    .color(palette::TEXT_MUTED),
+                );
+                ui.add_space(12.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("Include Subfolders").color(Color32::WHITE),
+                        )
+                        .fill(palette::ALIST_SELECTED),
+                    )
+                    .clicked()
+                {
+                    action = Some(LibraryAction::SetIncludeSubfolders(true));
+                }
             }
             EmptyViewReason::FolderNotYetScanned => {
                 ui.label(
@@ -477,8 +593,11 @@ pub fn show_library_view(
     GRID_VIEWPORT_W.store(vp.x.to_bits(), std::sync::atomic::Ordering::Relaxed);
     GRID_VIEWPORT_H.store(vp.y.to_bits(), std::sync::atomic::Ordering::Relaxed);
 
+    ui.add_space(6.0);
     egui::ScrollArea::vertical()
         .id_salt("library_grid_scroll")
+        // Dragging the background would otherwise cover half of the resize lines on either side.
+        .drag_to_scroll(false)
         .auto_shrink([false, false])
         .show_rows(ui, row_step_h, total_rows, |ui, row_range| {
             visible_row_range = Some(row_range.clone());
@@ -849,6 +968,20 @@ pub fn show_library_view(
                                     }
                                 }
                             });
+
+                            if is_disk {
+                                let label = if marks_keys.len() > 1 {
+                                    format!("Export {} Photos", marks_keys.len())
+                                } else {
+                                    "Export".to_string()
+                                };
+                                if let Some(edge) = export_size_menu(ui, label) {
+                                    action = Some(LibraryAction::ExportPhotos {
+                                        keys: marks_keys.clone(),
+                                        edge,
+                                    });
+                                }
+                            }
 
                             ui.separator();
 
