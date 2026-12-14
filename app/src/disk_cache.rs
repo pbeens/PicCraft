@@ -2639,6 +2639,11 @@ fn decode_source_with_keywords(
     cfg: &CacheConfig,
     picasa_steps: u8,
 ) -> Result<(DynamicImage, (u32, u32), Vec<String>, Vec<String>, Vec<String>), DecodeError> {
+    // A Snagit capture is an archive: no embedded keywords or people to read from it.
+    if crate::snagit::is_snagx(path) {
+        let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
+        return Ok((img, dims, Vec::new(), Vec::new(), Vec::new()));
+    }
     const SINGLE_READ_MAX_BYTES: u64 = 64 * 1024 * 1024;
     let file_len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     if file_len > 0 && file_len <= SINGLE_READ_MAX_BYTES {
@@ -2723,6 +2728,9 @@ fn decode_source_safely(
     if fs::metadata(path).is_ok_and(|m| m.len() == 0) {
         return Err(DecodeError::UnsupportedOrCorrupt(EMPTY_FILE_REASON.into()));
     }
+    if crate::snagit::is_snagx(path) {
+        return decode_snagit(path, cfg, picasa_steps);
+    }
     let meta = crate::embedded_keywords::extract_embedded_metadata(path);
     let reader = ImageReader::open(path)
         .map_err(|e| DecodeError::Io(format!("Unable to open file: {}", e)))?
@@ -2770,7 +2778,11 @@ pub(crate) struct ExportSource {
 /// EXIF/XMP orientation is applied; Picasa and PicCraft rotation are left to the caller.
 pub(crate) fn decode_source_for_export(path: &Path) -> Result<ExportSource, DecodeError> {
     let cfg = CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE);
-    let bytes = fs::read(path).map_err(|e| DecodeError::Io(format!("Unable to read file: {}", e)))?;
+    let bytes = if crate::snagit::is_snagx(path) {
+        crate::snagit::read_picture(path).map_err(DecodeError::UnsupportedOrCorrupt)?
+    } else {
+        fs::read(path).map_err(|e| DecodeError::Io(format!("Unable to read file: {}", e)))?
+    };
     if bytes.is_empty() {
         return Err(DecodeError::UnsupportedOrCorrupt(EMPTY_FILE_REASON.into()));
     }
@@ -2793,6 +2805,26 @@ pub(crate) fn decode_source_for_export(path: &Path) -> Result<ExportSource, Deco
     let mut embedded_tags = meta.keywords;
     embedded_tags.extend(meta.people);
     Ok(ExportSource { image, format, icc_profile, exif, xmp, iptc, embedded_tags })
+}
+
+/// Decodes the finished (annotated) picture of a Snagit capture, within the usual limits.
+fn decode_snagit(
+    path: &Path,
+    cfg: &CacheConfig,
+    picasa_steps: u8,
+) -> Result<(DynamicImage, (u32, u32)), DecodeError> {
+    let bytes = crate::snagit::read_picture(path).map_err(DecodeError::UnsupportedOrCorrupt)?;
+    let png = || ImageReader::with_format(Cursor::new(&bytes), image::ImageFormat::Png);
+    let (w, h) = png().into_dimensions().map_err(classify_decode_error)?;
+    validate_dimensions(w, h, cfg)?;
+    let mut reader = png();
+    reader.limits(decode_limits(cfg));
+    let mut img = reader.decode().map_err(classify_decode_error)?;
+    if picasa_steps % 4 != 0 {
+        img = apply_rotation(img, picasa_steps);
+    }
+    let dims = (img.width(), img.height());
+    Ok((img, dims))
 }
 
 fn decode_cached_file(path: &Path, cfg: &CacheConfig) -> Result<DynamicImage, DecodeError> {
@@ -2940,6 +2972,75 @@ fn dynamic_to_color_image(img: DynamicImage) -> ColorImage {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn snagit_capture_shows_only_the_finished_picture() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("piccraft_snagx_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let png = |w, h, rgb| {
+            let mut out = Cursor::new(Vec::new());
+            DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb(rgb)))
+                .write_to(&mut out, image::ImageFormat::Png)
+                .unwrap();
+            out.into_inner()
+        };
+        let write = |name: &str, entries: &[(&str, Vec<u8>)]| {
+            let path = dir.join(name);
+            let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+            for (entry, bytes) in entries {
+                zip.start_file(*entry, zip::write::SimpleFileOptions::default()).unwrap();
+                zip.write_all(bytes).unwrap();
+            }
+            zip.finish().unwrap();
+            path
+        };
+        let original = ("0a1b2c3d.png", png(40, 30, [0, 0, 255]));
+        let finished = ("thumbnail.png", png(48, 36, [255, 0, 0]));
+        let cfg = CacheConfig::default_os_cache(1600);
+
+        let good = write("good.snagx", &[original.clone(), finished]);
+        assert!(crate::scanner::is_supported_image(&good));
+        let (img, dims) = decode_source_safely(&good, &cfg, 0).unwrap();
+        assert_eq!(dims, (48, 36));
+        assert_eq!(img.to_rgb8().get_pixel(0, 0).0, [255, 0, 0]);
+        assert_eq!(decode_source_with_keywords(&good, &cfg, 1).unwrap().1, (36, 48));
+        // Exported copies show the finished picture too.
+        let exported = decode_source_for_export(&good).unwrap();
+        assert_eq!(exported.format, Some(image::ImageFormat::Png));
+        assert_eq!(exported.image.to_rgb8().dimensions(), (48, 36));
+        assert_eq!(exported.image.to_rgb8().get_pixel(0, 0).0, [255, 0, 0]);
+
+        // Without the finished picture it fails: the unannotated original is never shown.
+        let missing = write("missing.snagx", &[original]);
+        assert!(decode_source_safely(&missing, &cfg, 0).is_err());
+        assert!(decode_source_with_keywords(&missing, &cfg, 0).is_err());
+        assert!(decode_source_for_export(&missing).is_err());
+
+        let junk = dir.join("junk.snagx");
+        fs::write(&junk, b"not an archive").unwrap();
+        assert!(decode_source_safely(&junk, &cfg, 0).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Manual check against real captures: prints counts only, never names or pictures.
+    #[test]
+    #[ignore]
+    fn zz_snagit_folder_probe() {
+        let Ok(root) = std::env::var("PICCRAFT_SNAGX_DIR") else { return };
+        let cfg = CacheConfig::default_os_cache(1600);
+        let (mut ok, mut failed) = (0, std::collections::BTreeMap::new());
+        for e in walkdir::WalkDir::new(root).into_iter().flatten() {
+            if !crate::snagit::is_snagx(e.path()) || !e.file_type().is_file() {
+                continue;
+            }
+            match decode_source_safely(e.path(), &cfg, 0) {
+                Ok(_) => ok += 1,
+                Err(err) => *failed.entry(format!("{err:?}")).or_insert(0) += 1,
+            }
+        }
+        println!("PROBE decoded={ok} failed={failed:?}");
+    }
+
     #[test]
     fn transparent_pixels_flatten_to_light_background_not_black() {
         let mut img = image::RgbaImage::new(2, 1);

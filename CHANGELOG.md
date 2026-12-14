@@ -10,10 +10,11 @@ In development as 0.1.0-beta.6.
 
 ### Added
 
+- **View Snagit captures.** `.snagx` files now appear in thumbnails and the viewer with their annotations, and can be tagged, rated, captioned and organized like other photos. PicCraft never changes them and never opens the unannotated original stored inside, so blurred areas stay blurred. The older `.snag` format is not supported.
 - **Export resized copies:** right-click one photo or a selection and choose **Export**, then a size from 640 to 3840 px (the longest side). Also in the Photo Viewer's right-click menu and the **File** menu.
   - The copy is saved beside the original with the size added to its name, for example `IMG_0042_1200 px.jpg`. Turn on **Tools → Export into a subfolder for each size** to put it in a subfolder such as `1200 px` instead (a new optional `export_to_size_subfolder` entry in the settings file).
   - Originals are never changed and existing files are never replaced; a repeated name gets a number. Photos already smaller than the chosen size are not enlarged.
-  - Rotation is applied, and everything else comes along: tags, rating, flag, caption and alt text (saved in `.piccraft.json` for the copy), plus the original file's color profile, camera details (date taken, camera, location), keywords, people's names and other embedded XMP and IPTC details. PNG files and images with transparency are saved as PNG, everything else as JPEG.
+  - Rotation is applied, and everything else comes along: tags, rating, flag, caption and alt text (saved in `.piccraft.json` for the copy), plus the original file's color profile, camera details (date taken, camera, location), keywords, people's names and other embedded XMP and IPTC details. PNG files, Snagit captures and images with transparency are saved as PNG, everything else as JPEG.
 - **Include subfolders:** a checkbox above the thumbnails, and in the **View** menu, chooses whether a folder also shows the photos in the folders inside it. It starts ticked, as PicCraft has always worked, and the choice is remembered (a new optional `this_folder_only` entry in the settings file).
   - When it is off, searches and tag filters in that folder leave out its subfolders too. Folder counts in the sidebar still include them.
   - A folder whose photos are all in subfolders says so and offers a button to show them. All Photos and albums are not affected.
@@ -30,6 +31,7 @@ In development as 0.1.0-beta.6.
 - **Folder and tag counts in the sidebar follow the Marks filter.** While it is on, folders and All Photos show matching and total photos, for example (3/6), and the tag list counts only matching photos. Every folder stays listed.
 - **Album counts follow searches and the Marks filter** in the same way, for example (2/8). Every album stays listed, so filtered photos can still be added to it.
 - **+ New Album...** in the sidebar now puts the selected photos in the new album, and the name box says how many.
+- **Moving photos always takes their tags, ratings, flags and captions with them.** The "Migrate PicCraft metadata" checkbox is gone from the Move dialog.
 - **Search Options are no longer remembered.** Each session starts with the default search fields. (Folder Tree Visibility is still remembered.)
 - Long folder names and paths above the thumbnails are shortened with "…" instead of running under the buttons. The photo count always shows.
 - **The Inspector can be made wider:** up to half the window, instead of 420 pixels at most.

@@ -12,6 +12,10 @@ PicCraft 0.1.0-beta.6 is the sixth public beta of an independent, Picasa-inspire
 
 This release is intended for beta testing and feedback. It is not production-ready software. Keep your original photo library and normal backups, and do not treat PicCraft's cache as a backup.
 
+### Highlight: see your Snagit captures
+
+`.snagx` files now show in thumbnails and the viewer, with their arrows, text and blurring, and you can tag, rate, caption and sort them like other photos. PicCraft only views them: it can't edit annotations, search the text inside a capture, or open the older `.snag` format. If a capture is in a **Scan Once** folder, scan that folder again to see it.
+
 ### Changes
 
 - **Export resized copies.** Right-click one or more photos, choose **Export** and pick a size from 640 to 3840 px. Copies are saved beside the originals with the size in the name, or in a subfolder for each size if you turn that on in the Tools menu. Tags, ratings, captions and other details go with the copy. Originals are never changed. Location details saved by your camera or phone stay in the copy, so keep that in mind before sharing.
@@ -21,6 +25,7 @@ This release is intended for beta testing and feedback. It is not production-rea
 - **The sidebar counts follow the Marks filter.** Turn on a star or flag filter and each folder shows how many of its photos match, for example (3/6). Tag counts follow too.
 - **Album counts follow searches and filters**, for example (2/8). Every album stays listed, so you can still add filtered photos to it.
 - **New albums include your selection.** Select photos, then click **+ New Album...** in the sidebar, and they're added to it.
+- **Moving photos always keeps their tags.** Tags, ratings, flags and captions now go with a moved photo every time; the checkbox to leave them behind is gone.
 - **Search Options start fresh.** Each time PicCraft starts, search looks in the default fields, so a narrowed search from last time can't hide results.
 - **Jump to a tag by typing.** Click a tag in the sidebar, then press B to go to the first tag that starts with B. Press B again for the next, or type more letters. Click a photo to go back to rating with the keyboard.
 - **A wider Inspector.** Drag its left edge to make it up to half the width of the window.

@@ -16,6 +16,7 @@ walkdir = "2.5"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 directories = "5.0"
 ureq = { version = "2", default-features = false, features = ["tls"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 # Compile image codec & resizing dependencies with optimizations even in dev builds so
 # thumbnail caching and cached JPEG decoding stay fast while keeping PicCraft rebuilds quick.

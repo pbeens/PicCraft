@@ -27,9 +27,11 @@ pub const EXCLUDED_DIR_NAMES: &[&str] = &[
     "site-packages",
 ];
 
-/// Supported raster photo extensions matching Picasa 3's `options.fen` File Types tab.
+/// Supported raster photo extensions matching Picasa 3's `options.fen` File Types tab, plus
+/// Snagit captures (view only, see `snagit.rs`).
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "bmp", "gif", "webp", "tif", "tiff", "tga",
+    "snagx",
 ];
 
 pub fn is_supported_image(path: &Path) -> bool {

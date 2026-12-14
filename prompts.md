@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-14T09:36:51-05:00 — Bring the Mac's Snagit work into main
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have one main branch with the work from both computers.
+
+Prompt summary: Asked to merge the branch pushed from the Mac, which adds Snagit support, into main alongside the development already done there.
+
 ## 2026-12-14T08:54:13-05:00 — Make the folder headings stand out
 
 Environment: XPS-8950 | Agent: Claude Code
@@ -136,6 +144,22 @@ Goal: Let visitors enlarge a screenshot without losing the page.
 
 Prompt summary: Asked for website screenshots to open in a pop-up window instead of taking over the whole screen.
 
+## 2026-12-13T14:40:00-05:00 — Moves always keep metadata
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Remove a needless choice from the Move dialog and review sidecar wording.
+
+Prompt summary: Asked to remove the "Migrate PicCraft metadata" checkbox so moved photos always keep their metadata, and to see where `.piccraft.json` is mentioned in order to decide whether to call it a folder sidecar file.
+
+## 2026-12-13T14:26:00-05:00 — Snagit follow-up notes
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Record what remains for Snagit support.
+
+Prompt summary: Reported that Snagit captures work on the Mac, asked for a task to update Rust on the Windows PC, noted that tags for Snagit files can only live in the JSON file, and asked whether that single per-folder file counts as a sidecar.
+
 ## 2026-12-13T08:02:19-05:00 — Start the PicCraft website
 
 Environment: XPS-8950 | Agent: Claude Code
@@ -145,6 +169,14 @@ Goal: Create a one-page public site for the current beta.
 Prompt summary: Asked for a one-page Quarto site in the `docs` folder about the latest beta, with screenshots, a features list and plans for upcoming versions.
 
 Technical context: source in `website/`, rendered to `docs/`; screenshots show only the Sample Gallery.
+
+## 2026-12-13T07:40:26-05:00 — View-only Snagit support
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Show Snagit captures without changing them.
+
+Prompt summary: Asked to go ahead with view-only Snagit support, to put XMP sidecar work on hold, and noted that writing into photo files may wait for version 0.2.
 
 ## 2026-12-13T07:31:54-05:00 — Album counts follow search and filters
 
