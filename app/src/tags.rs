@@ -1957,7 +1957,6 @@ impl TagStore {
         &mut self,
         old_path: &Path,
         new_path: &Path,
-        migrate_sidecar: bool,
     ) -> bool {
         let old_key = old_path.to_string_lossy().to_string();
         let new_key = new_path.to_string_lossy().to_string();
@@ -1976,53 +1975,51 @@ impl TagStore {
             changed = true;
         }
 
-        if migrate_sidecar {
-            let (Some(old_parent), Some(new_parent), Some(old_fname), Some(new_fname)) = (
-                old_path.parent(),
-                new_path.parent(),
-                old_path.file_name().map(|n| n.to_string_lossy().to_string()),
-                new_path.file_name().map(|n| n.to_string_lossy().to_string()),
-            ) else {
-                if changed {
-                    self.bump_user_generation();
-                }
-                return changed;
-            };
+        let (Some(old_parent), Some(new_parent), Some(old_fname), Some(new_fname)) = (
+            old_path.parent(),
+            new_path.parent(),
+            old_path.file_name().map(|n| n.to_string_lossy().to_string()),
+            new_path.file_name().map(|n| n.to_string_lossy().to_string()),
+        ) else {
+            if changed {
+                self.bump_user_generation();
+            }
+            return changed;
+        };
 
-            let old_canon = canonical_folder_key(&normalize_folder_key(old_parent));
-            let new_canon = canonical_folder_key(&normalize_folder_key(new_parent));
+        let old_canon = canonical_folder_key(&normalize_folder_key(old_parent));
+        let new_canon = canonical_folder_key(&normalize_folder_key(new_parent));
 
-            // Ensure both source and destination sidecars are loaded from disk if present.
-            self.ensure_folder_sidecar_loaded(old_parent, &old_canon);
-            self.ensure_folder_sidecar_loaded(new_parent, &new_canon);
+        // Ensure both source and destination sidecars are loaded from disk if present.
+        self.ensure_folder_sidecar_loaded(old_parent, &old_canon);
+        self.ensure_folder_sidecar_loaded(new_parent, &new_canon);
 
-            let extracted = if let Some(src_loaded) = self.folders.get_mut(&old_canon) {
-                if let Some(fname_key) = find_filename_key(&src_loaded.sidecar, &old_fname) {
-                    src_loaded.sidecar.photos.remove(&fname_key)
-                } else {
-                    None
-                }
+        let extracted = if let Some(src_loaded) = self.folders.get_mut(&old_canon) {
+            if let Some(fname_key) = find_filename_key(&src_loaded.sidecar, &old_fname) {
+                src_loaded.sidecar.photos.remove(&fname_key)
             } else {
                 None
-            };
-
-            if let Some(entry) = extracted {
-                let dst_loaded = self.folders.entry(new_canon.clone()).or_insert_with(|| {
-                    LoadedFolderSidecar {
-                        folder_path: new_parent.to_path_buf(),
-                        sidecar: FolderSidecar::default(),
-                        newer_schema_version: None,
-                    }
-                });
-                let dst_key = resolve_or_insert_filename_key(&dst_loaded.sidecar, &new_fname);
-                dst_loaded.sidecar.photos.insert(dst_key, entry);
-
-                let _ = self.save_folder_sidecar(&new_canon);
-                if old_canon != new_canon {
-                    let _ = self.save_folder_sidecar(&old_canon);
-                }
-                changed = true;
             }
+        } else {
+            None
+        };
+
+        if let Some(entry) = extracted {
+            let dst_loaded = self.folders.entry(new_canon.clone()).or_insert_with(|| {
+                LoadedFolderSidecar {
+                    folder_path: new_parent.to_path_buf(),
+                    sidecar: FolderSidecar::default(),
+                    newer_schema_version: None,
+                }
+            });
+            let dst_key = resolve_or_insert_filename_key(&dst_loaded.sidecar, &new_fname);
+            dst_loaded.sidecar.photos.insert(dst_key, entry);
+
+            let _ = self.save_folder_sidecar(&new_canon);
+            if old_canon != new_canon {
+                let _ = self.save_folder_sidecar(&old_canon);
+            }
+            changed = true;
         }
 
         if changed {
@@ -3439,14 +3436,14 @@ mod tests {
 
         // Out: A -> B
         let in_b = make_disk_photo(&b, "IMG_40.jpg");
-        assert!(store.migrate_moved_photo(&a.join("IMG_40.jpg"), &b.join("IMG_40.jpg"), true));
+        assert!(store.migrate_moved_photo(&a.join("IMG_40.jpg"), &b.join("IMG_40.jpg")));
         assert_eq!(store.caption_for_photo(&in_b), "Lake");
         assert_eq!(store.rating_and_flag(&in_b).0, 4);
 
         // Rotate while it lives in B, then bring it back: B -> A
         assert!(store.set_rotation(&in_b, 1));
         assert_eq!(store.rotation_for_photo(&in_b), 1);
-        assert!(store.migrate_moved_photo(&b.join("IMG_40.jpg"), &a.join("IMG_40.jpg"), true));
+        assert!(store.migrate_moved_photo(&b.join("IMG_40.jpg"), &a.join("IMG_40.jpg")));
         assert_eq!(store.rotation_for_photo(&in_a), 1, "rotation must follow the photo back");
         assert_eq!(store.caption_for_photo(&in_a), "Lake");
         assert_eq!(store.rating_and_flag(&in_a).0, 4);

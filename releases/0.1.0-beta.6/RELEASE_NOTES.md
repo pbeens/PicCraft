@@ -12,11 +12,16 @@ PicCraft 0.1.0-beta.6 is the sixth public beta of an independent, Picasa-inspire
 
 This release is intended for beta testing and feedback. It is not production-ready software. Keep your original photo library and normal backups, and do not treat PicCraft's cache as a backup.
 
+### Highlight: see your Snagit captures
+
+`.snagx` files now show in thumbnails and the viewer, with their arrows, text and blurring, and you can tag, rate, caption and sort them like other photos. PicCraft only views them: it can't edit annotations, search the text inside a capture, or open the older `.snag` format. If a capture is in a **Scan Once** folder, scan that folder again to see it.
+
 ### Changes
 
 - **The sidebar counts follow the Marks filter.** Turn on a star or flag filter and each folder shows how many of its photos match, for example (3/6). Tag counts follow too.
 - **Album counts follow searches and filters**, for example (2/8). Every album stays listed, so you can still add filtered photos to it.
 - **New albums include your selection.** Select photos, then click **+ New Album...** in the sidebar, and they're added to it.
+- **Moving photos always keeps their tags.** Tags, ratings, flags and captions now go with a moved photo every time; the checkbox to leave them behind is gone.
 - **Search Options start fresh.** Each time PicCraft starts, search looks in the default fields, so a narrowed search from last time can't hide results.
 - Fixed: if a folder's saved tags file is damaged, PicCraft now keeps a copy of it instead of overwriting it.
 - Fixed: the Marks filter updates when saved ratings finish loading after you turn it on.

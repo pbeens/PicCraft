@@ -155,7 +155,6 @@ struct MovePhotosDialog {
     dest_dir: PathBuf,
     dest_is_watched: bool,
     add_dest_to_watch_list: bool,
-    migrate_sidecar: bool,
     conflict_policy: MoveConflictPolicy,
     error: Option<String>,
 }
@@ -1101,7 +1100,6 @@ impl PicCraftApp {
             dest_dir,
             dest_is_watched,
             add_dest_to_watch_list: !dest_is_watched,
-            migrate_sidecar: true,
             conflict_policy: MoveConflictPolicy::RenameAutomatically,
             error: None,
         };
@@ -1138,11 +1136,11 @@ impl PicCraftApp {
             .collect();
         self.image_cache.invalidate_photos(&moving_refs);
 
-        let report = file_ops::execute_photo_move_batch(&plan, dialog.migrate_sidecar);
+        let report = file_ops::execute_photo_move_batch(&plan);
 
         for mv in &report.succeeded {
             self.tag_store
-                .migrate_moved_photo(&mv.old_path, &mv.new_path, mv.migrated_sidecar);
+                .migrate_moved_photo(&mv.old_path, &mv.new_path);
             self.album_store.retarget_photo(
                 &mv.old_path.to_string_lossy(),
                 &mv.new_path.to_string_lossy(),
@@ -1486,7 +1484,7 @@ impl PicCraftApp {
         let report = file_ops::undo_photo_move_batch(&prev_moves);
         for mv in &report.succeeded {
             self.tag_store
-                .migrate_moved_photo(&mv.old_path, &mv.new_path, mv.migrated_sidecar);
+                .migrate_moved_photo(&mv.old_path, &mv.new_path);
             self.album_store.retarget_photo(
                 &mv.old_path.to_string_lossy(),
                 &mv.new_path.to_string_lossy(),
@@ -6800,10 +6798,6 @@ impl eframe::App for PicCraftApp {
                             );
                         });
                     ui.add_space(6.0);
-                    ui.checkbox(
-                        &mut dlg.migrate_sidecar,
-                        "Migrate PicCraft metadata (.piccraft.json tags, hidden tags, edits, and imported people)",
-                    );
                     if !dlg.dest_is_watched {
                         ui.add_space(4.0);
                         ui.label(
@@ -11381,10 +11375,10 @@ mod tests {
         .unwrap();
         let removed_cache = cache.invalidate_photos(&[&p_move]);
         assert!(removed_cache >= 1, "old thumbnail cache entry must be invalidated on move");
-        let report = file_ops::execute_photo_move_batch(&plan, true);
+        let report = file_ops::execute_photo_move_batch(&plan);
         assert_eq!(report.succeeded.len(), 1);
         let mv = &report.succeeded[0];
-        assert!(tag_store.migrate_moved_photo(&mv.old_path, &mv.new_path, true));
+        assert!(tag_store.migrate_moved_photo(&mv.old_path, &mv.new_path));
 
         let moved_item = mk_item(&mv.new_path, &dst_dir, &mv.new_filename);
         // Verify moved photo retained tags, hidden_tags suppression, AND imported people,
@@ -11404,7 +11398,7 @@ mod tests {
         let undo_rep = file_ops::undo_photo_move_batch(&report.succeeded);
         assert_eq!(undo_rep.succeeded.len(), 1);
         let umv = &undo_rep.succeeded[0];
-        assert!(tag_store.migrate_moved_photo(&umv.old_path, &umv.new_path, true));
+        assert!(tag_store.migrate_moved_photo(&umv.old_path, &umv.new_path));
         assert!(moving_path.is_file());
         assert!(!mv.new_path.exists());
         assert!(tag_store.photo_has_tag(&p_move, "vacation"));
@@ -11931,7 +11925,7 @@ mod tests {
             MoveConflictPolicy::RenameAutomatically,
         )
         .unwrap();
-        let report = file_ops::execute_photo_move_batch(&plan, true);
+        let report = file_ops::execute_photo_move_batch(&plan);
         assert_eq!(report.succeeded.len(), 1);
         let mv = &report.succeeded[0];
         photos[0].key = mv.new_path.to_string_lossy().to_string();

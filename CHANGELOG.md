@@ -8,11 +8,16 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 In development as 0.1.0-beta.6.
 
+### Added
+
+- **View Snagit captures.** `.snagx` files now appear in thumbnails and the viewer with their annotations, and can be tagged, rated, captioned and organized like other photos. PicCraft never changes them and never opens the unannotated original stored inside, so blurred areas stay blurred. The older `.snag` format is not supported.
+
 ### Changed
 
 - **Folder and tag counts in the sidebar follow the Marks filter.** While it is on, folders and All Photos show matching and total photos, for example (3/6), and the tag list counts only matching photos. Every folder stays listed.
 - **Album counts follow searches and the Marks filter** in the same way, for example (2/8). Every album stays listed, so filtered photos can still be added to it.
 - **+ New Album...** in the sidebar now puts the selected photos in the new album, and the name box says how many.
+- **Moving photos always takes their tags, ratings, flags and captions with them.** The "Migrate PicCraft metadata" checkbox is gone from the Move dialog.
 - **Search Options are no longer remembered.** Each session starts with the default search fields. (Folder Tree Visibility is still remembered.)
 
 ### Fixed

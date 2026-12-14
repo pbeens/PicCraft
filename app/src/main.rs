@@ -14,6 +14,7 @@ mod platform;
 mod sample_gallery;
 mod scanner;
 mod search_query;
+mod snagit;
 mod search_engine;
 mod tags;
 mod theme;

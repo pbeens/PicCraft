@@ -70,4 +70,5 @@ This sheet documents the verified constants, formulas, and rules extracted direc
 | Filter file parser sections | `DirectoryFilters` (1), `DirectoryIncludes` (2), `FileFilters` (3), `FileIncludes` (4) | Function `0x004FBB90` (`0x004FBFF1`–`0x004FC13F`) |
 | Default excluded directories | `windows`, `winnt`, `temp`, `Program Files`, `Originals` | `runtime/filters.txt:1-7` (loaded by `0x004E4FC6` / `0x004FBB90`) |
 | Supported raster image formats | `jpg`, `jpeg`, `png`, `bmp`, `gif`, `webp`, `tif`, `tiff`, `tga` | `runtime/options.fen:85-95` |
+| Snagit captures (view only, not from Picasa) | `snagx`: only the annotated `thumbnail.png` inside is read | `app/src/snagit.rs` |
 | Filesystem watch debounce | `500` ms | **estimated** |

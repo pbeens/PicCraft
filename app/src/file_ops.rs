@@ -53,7 +53,6 @@ pub struct CompletedPhotoMove {
     pub new_path: PathBuf,
     pub old_filename: String,
     pub new_filename: String,
-    pub migrated_sidecar: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -488,10 +487,7 @@ pub fn move_file_preserving_timestamps(src: &Path, dst: &Path) -> Result<(), Str
 
 /// Phase 2 of the transactional move workflow: executes each planned file move in order,
 /// reporting every succeeded, skipped, and failed file cleanly.
-pub fn execute_photo_move_batch(
-    plan: &MovePlan,
-    migrate_sidecar: bool,
-) -> MoveBatchReport {
+pub fn execute_photo_move_batch(plan: &MovePlan) -> MoveBatchReport {
     let mut report = MoveBatchReport::default();
     for item in &plan.items {
         if item.conflict_skipped {
@@ -509,7 +505,6 @@ pub fn execute_photo_move_batch(
                     new_path: item.dest_path.clone(),
                     old_filename: item.source_filename.clone(),
                     new_filename: item.dest_filename.clone(),
-                    migrated_sidecar: migrate_sidecar,
                 });
             }
             Err(err) => {
@@ -547,7 +542,6 @@ pub fn undo_photo_move_batch(moves: &[CompletedPhotoMove]) -> MoveBatchReport {
                     new_path: mv.old_path.clone(),
                     old_filename: mv.new_filename.clone(),
                     new_filename: mv.old_filename.clone(),
-                    migrated_sidecar: mv.migrated_sidecar,
                 });
             }
             Err(err) => {
@@ -656,7 +650,7 @@ mod tests {
         // 2. Skip policy skips dup.jpg and never overwrites existing destination.
         let skip_plan = plan_photo_moves(&sources, &dst_dir, MoveConflictPolicy::Skip).unwrap();
         assert_eq!(skip_plan.conflict_count, 1);
-        let skip_rep = execute_photo_move_batch(&skip_plan, true);
+        let skip_rep = execute_photo_move_batch(&skip_plan);
         assert_eq!(skip_rep.succeeded.len(), 1);
         assert_eq!(skip_rep.skipped.len(), 1);
         assert!(skip_rep.failed.is_empty());
@@ -684,7 +678,7 @@ mod tests {
             MoveConflictPolicy::RenameAutomatically,
         )
         .unwrap();
-        let auto_rep = execute_photo_move_batch(&auto_plan, true);
+        let auto_rep = execute_photo_move_batch(&auto_plan);
         assert_eq!(auto_rep.succeeded.len(), 2);
         assert_eq!(auto_rep.failed.len(), 1);
         assert_eq!(fs::read(&existing_dup).unwrap(), b"existing-dest-bytes");

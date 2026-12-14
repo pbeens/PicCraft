@@ -2,6 +2,30 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-13T14:40:00-05:00 — Moves always keep metadata
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Remove a needless choice from the Move dialog and review sidecar wording.
+
+Prompt summary: Asked to remove the "Migrate PicCraft metadata" checkbox so moved photos always keep their metadata, and to see where `.piccraft.json` is mentioned in order to decide whether to call it a folder sidecar file.
+
+## 2026-12-13T14:26:00-05:00 — Snagit follow-up notes
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Record what remains for Snagit support.
+
+Prompt summary: Reported that Snagit captures work on the Mac, asked for a task to update Rust on the Windows PC, noted that tags for Snagit files can only live in the JSON file, and asked whether that single per-folder file counts as a sidecar.
+
+## 2026-12-13T07:40:26-05:00 — View-only Snagit support
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Show Snagit captures without changing them.
+
+Prompt summary: Asked to go ahead with view-only Snagit support, to put XMP sidecar work on hold, and noted that writing into photo files may wait for version 0.2.
+
 ## 2026-12-13T07:31:54-05:00 — Album counts follow search and filters
 
 Environment: m4-mini | Agent: Claude Code
