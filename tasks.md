@@ -17,6 +17,12 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 
 - [ ] **Roadmap for changing files (decided 2026-12-12):** PicCraft stays fully non-destructive until the owner is comfortable with how the beta behaves. Then, in order: (1) write tags, keywords and ratings into the photo files themselves (the XMP and rotation items below are part of this step); (2) photo editing, always saving the untouched original in a hidden folder beside the photo before the first change, similar to Picasa's `.picasaoriginals`. Do not describe PicCraft as "not an editor" in public docs; say it does not change files *at this stage*. The README section "Your photos are not changed" states this plan.
 
+- [ ] **Write corrected tags into files (part of step 1 above; requested 2026-12-13):** when PicCraft saves tags into a photo, it must automatically write the cleaned-up tags, not the faulty originals.
+  - Use the same clean-up as reading (`normalize_tag_text`): no invisible control characters, no extra spaces, and no tag repeated with different capitals.
+  - Replace the faulty keyword everywhere the photo stores it (XMP `dc:subject`, IPTC keywords, Windows `XPKeywords`). Otherwise the old version comes back on the next read, here or in another program.
+  - Test with a photo whose keywords end in a NUL, such as `B&W\0`: after saving, every location holds `B&W` once and the picture data is unchanged.
+  - To decide: correct a photo only when it is being saved anyway (suggested), or also offer to correct all affected photos at once.
+
 - [ ] **XMP sidecar interoperability (decision pending final go-ahead):** write a per-photo `.xmp` file alongside the existing `.piccraft.json` (which stays the master record) holding only shareable fields: keywords (`dc:subject`), rating (`xmp:Rating`), caption (`dc:description`). Plan: (1) read-only import when a folder opens, triggered by XMP date newer than last sync and confirmed by a stored content hash; (2) write XMP when a tag, rating, or caption changes, moving the `.xmp` with the photo; (3) merge into an existing XMP and never overwrite other apps' data (including Lightroom/Camera Raw `crs:` edit settings, which are preserved untouched); (4) merge keywords on conflict and ask only when rating/caption differ. Pick/Reject flags have no standard XMP field. Needs sample XMP files from the PC to confirm what Lightroom writes (face regions especially). **Reminder for when editing is built:** decide whether PicCraft edits stay in the JSON `edits` field only or are also mapped to XMP edit fields for Lightroom interoperability. JPEG XL support and conversion are deferred.
 
 - [ ] **Develop the XMP sidecar support on the Windows PC (target 0.1.0-beta.6; not done in beta 4 or 5):** the XMP plan above needs real sample `.xmp` files (especially Lightroom/Camera Raw output with face regions and `crs:` settings), which live on the PC. Do the design and build there, not in 0.1.0-beta.3.
@@ -44,7 +50,8 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [x] Build the Windows setup installer for `0.1.0-beta.3` on the PC from `releases/0.1.0-beta.3/PicCraft-0.1.0-beta.3.iss` (built 2026-12-12; checksum in the release notes). Upload both installers to the GitHub Release `v0.1.0-beta.3`.
 - [x] Build the Windows setup installer for `0.1.0-beta.4` (`releases/0.1.0-beta.4/`, built 2026-12-12 with no compiler warnings; checksum in the release notes).
 - [x] `0.1.0-beta.4` published: the `v0.1.0-beta.4` tag is on GitHub.
-- [ ] `0.1.0-beta.5`: Windows installer and macOS DMG built and docs updated (2026-12-13). Still to do: create the GitHub Release `v0.1.0-beta.5` with both installers.
+- [x] `0.1.0-beta.5` published: the `v0.1.0-beta.5` tag is on GitHub.
+- [ ] `0.1.0-beta.6`: in development on `dev/0.1.0-beta.6`; draft release notes in `releases/0.1.0-beta.6/`.
 - [x] Build the Windows setup installer for `0.1.0-beta.2` (`PicCraft-0.1.0-beta.2-setup.exe`; release notes and tester email updated).
 - [ ] Build the `0.1.0-beta.2` macOS DMG on a Mac, then create the GitHub pre-release `v0.1.0-beta.2` and upload both installers.
 - [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering). Decision: keep the in-window menu bar on macOS rather than a native menu bar, so the Buy Me a Coffee button can stay in it.

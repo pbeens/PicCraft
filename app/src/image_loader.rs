@@ -9,8 +9,14 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-pub const MAX_GPU_THUMB_TEXTURES: usize = 512;
+/// Thumbnails kept ready to draw, about 300 KB each. The least recently shown are dropped first, but
+/// never one that is on screen.
+pub const MAX_GPU_THUMB_TEXTURES: usize = 1000;
 pub const MAX_GPU_PREVIEW_TEXTURES: usize = 16;
+/// Image data sent to the graphics card per frame: about 25 thumbnails, or one large preview, while
+/// the user is scrolling or clicking, and three times that when idle.
+const INTERACTIVE_UPLOAD_PIXELS_PER_FRAME: u64 = 2_000_000;
+const NORMAL_UPLOAD_PIXELS_PER_FRAME: u64 = 6_000_000;
 pub const MAX_SELECTED_FOLDER_QUEUE: usize = 128;
 pub const MAX_BACKGROUND_QUEUE: usize = 256;
 
@@ -49,8 +55,8 @@ impl Default for InteractionThrottleConfig {
             idle_resume_delay: Duration::from_millis(750),
             paused_bg_workers: 0,
             idle_bg_workers,
-            interactive_uploads_per_frame: 2,
-            normal_uploads_per_frame: 12,
+            interactive_uploads_per_frame: 32,
+            normal_uploads_per_frame: 64,
             resumed_notice_duration: Duration::from_secs(3),
         }
     }
@@ -438,6 +444,35 @@ impl PriorityWorkQueue {
         (promoted, demoted, cancelled)
     }
 
+    /// Takes queued jobs for `unwanted` thumbnails out of the on-screen queues, because the user has
+    /// scrolled past them. With `keep_warming`, they are still prepared on disk in the background.
+    /// Returns the keys that were found; jobs already on a worker thread are not affected.
+    fn retire(&mut self, unwanted: &HashSet<TextureKey>, keep_warming: bool) -> Vec<TextureKey> {
+        let mut retired = Vec::new();
+        for deque in [&mut self.visible, &mut self.nearby] {
+            deque.retain(|k| {
+                let stale = unwanted.contains(k);
+                if stale {
+                    retired.push(k.clone());
+                }
+                !stale
+            });
+        }
+        for key in &retired {
+            if keep_warming {
+                if let Some(job) = self.jobs.get_mut(key) {
+                    job.priority = LoadPriority::Background;
+                    job.need_pixels = false;
+                    job.request_epoch = None;
+                }
+                self.background.push_back(key.clone());
+            } else {
+                self.jobs.remove(key);
+            }
+        }
+        retired
+    }
+
     pub fn clear_pending(&mut self) {
         self.visible.clear();
         self.selected_folder.clear();
@@ -583,6 +618,17 @@ struct PausedDisplaySnapshot {
     metadata_backfill_completed: usize,
 }
 
+/// Which thumbnails the screen has asked for lately.
+#[derive(Default)]
+struct OnScreen {
+    /// Thumbnails asked for since the last `poll` that were not ready to draw.
+    wanted: HashSet<TextureKey>,
+    /// Whether any thumbnail at all was asked for since the last `poll`.
+    any_requested: bool,
+    /// `lru_clock` at the last `poll`: textures used after it are on screen now.
+    clock_at_last_poll: u64,
+}
+
 pub struct ImageCache {
     disk_cache: Arc<DiskCache>,
     /// Dedicated fast-lane queue for already-cached disk hits and synthetic samples so
@@ -601,6 +647,7 @@ pub struct ImageCache {
     failed: HashMap<TextureKey, String>,
     failed_thumb_photos: HashSet<String>,
     pending: HashMap<TextureKey, LoadPriority>,
+    on_screen: OnScreen,
     lru_clock: u64,
     ready_total: usize,
     remaining_total: usize,
@@ -936,6 +983,7 @@ impl ImageCache {
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
+            on_screen: OnScreen::default(),
             lru_clock: 0,
             ready_total: 0,
             remaining_total: 0,
@@ -1630,6 +1678,7 @@ impl ImageCache {
         let mut gpu_upload_dur = Duration::ZERO;
         let mut upload_pixels_this_frame = 0u64;
         let mut updated = false;
+        self.drop_scrolled_past_requests();
         if let Some(rx) = &self.meta_rx {
             while let Ok((photo_key, date_taken, camera)) = rx.try_recv() {
                 self.camera_cache.insert(photo_key.clone(), camera);
@@ -1656,16 +1705,25 @@ impl ImageCache {
                 }
             }
         }
-        let max_uploads = if self.is_background_paused() {
-            self.throttle_config.interactive_uploads_per_frame.max(1)
+        let (max_uploads, max_pixels) = if self.is_background_paused() {
+            (
+                self.throttle_config.interactive_uploads_per_frame.max(1),
+                INTERACTIVE_UPLOAD_PIXELS_PER_FRAME,
+            )
         } else {
-            self.throttle_config.normal_uploads_per_frame.max(1)
+            (
+                self.throttle_config.normal_uploads_per_frame.max(1),
+                NORMAL_UPLOAD_PIXELS_PER_FRAME,
+            )
         };
         let mut uploads_this_frame = 0usize;
         let mut processed_this_frame = 0usize;
         const MAX_RESULTS_PER_FRAME: usize = 256;
 
-        while uploads_this_frame < max_uploads && processed_this_frame < MAX_RESULTS_PER_FRAME {
+        while uploads_this_frame < max_uploads
+            && upload_pixels_this_frame < max_pixels
+            && processed_this_frame < MAX_RESULTS_PER_FRAME
+        {
             let Ok(res) = self.res_rx.try_recv() else {
                 break;
             };
@@ -1787,11 +1845,14 @@ impl ImageCache {
                                 last_used: self.lru_clock,
                             },
                         );
-                        self.evict_gpu_lru_if_needed();
                     }
                 }
             }
         }
+        if uploads_this_frame > 0 {
+            self.evict_gpu_lru_if_needed();
+        }
+        self.on_screen.clock_at_last_poll = self.lru_clock;
         self.instrumentation.last_frame_uploads = uploads_this_frame;
         let total_poll_dur = poll_start.elapsed();
         self.last_frame_gpu_upload_ms = gpu_upload_dur.as_secs_f64() * 1000.0;
@@ -2141,10 +2202,15 @@ impl ImageCache {
             if let Some(entry) = self.textures.get_mut(&key) {
                 entry.last_used = self.lru_clock;
             }
+            self.on_screen.any_requested |= tier == ImageTier::Thumbnail;
             return TextureLookup::Ready(&self.textures.get(&key).unwrap().handle);
         }
         if self.failed.contains_key(&key) {
             return TextureLookup::Failed(self.failed.get(&key).unwrap().as_str());
+        }
+        if tier == ImageTier::Thumbnail {
+            self.on_screen.any_requested = true;
+            self.on_screen.wanted.insert(key.clone());
         }
 
         let was_pending = self.pending.contains_key(&key);
@@ -2211,6 +2277,9 @@ impl ImageCache {
         let need_pixels = matches!(priority, LoadPriority::Visible | LoadPriority::Nearby);
         if !need_pixels && self.is_background_paused() {
             return;
+        }
+        if need_pixels && tier == ImageTier::Thumbnail {
+            self.on_screen.wanted.insert(key.clone());
         }
         let photo_desc = PhotoDescriptor::from_item(photo);
         // For background Thumbnail warming, use the O(1) in-memory disk-hit index instead of
@@ -2371,8 +2440,50 @@ impl ImageCache {
         enqueued > 0 || *library_cursor < photos.len()
     }
 
+    /// Forgets queued thumbnails that were on screen earlier but have been scrolled past, so the
+    /// ones on screen now load first. Does nothing while no thumbnails are being shown.
+    fn drop_scrolled_past_requests(&mut self) {
+        let wanted = std::mem::take(&mut self.on_screen.wanted);
+        if !std::mem::take(&mut self.on_screen.any_requested) {
+            return;
+        }
+        let unwanted: HashSet<TextureKey> = self
+            .pending
+            .iter()
+            .filter(|(k, prio)| {
+                k.tier == ImageTier::Thumbnail
+                    && matches!(prio, LoadPriority::Visible | LoadPriority::Nearby)
+                    && !wanted.contains(*k)
+            })
+            .map(|(k, _)| k.clone())
+            .collect();
+        if unwanted.is_empty() {
+            return;
+        }
+        // The fast queue only holds thumbnails that are already on disk.
+        if let Ok(mut q) = self.fast_queue.0.lock() {
+            for key in q.retire(&unwanted, false) {
+                self.pending.remove(&key);
+            }
+        }
+        let keep_warming = self.disk_cache.cache_dir().is_some();
+        if let Ok(mut q) = self.queue.0.lock() {
+            for key in q.retire(&unwanted, keep_warming) {
+                if keep_warming {
+                    self.pending.insert(key, LoadPriority::Background);
+                } else {
+                    self.pending.remove(&key);
+                }
+            }
+        }
+    }
+
     fn evict_gpu_lru_if_needed(&mut self) {
-        evict_tier_lru(&mut self.textures, ImageTier::Thumbnail, MAX_GPU_THUMB_TEXTURES);
+        evict_thumbnails(
+            &mut self.textures,
+            MAX_GPU_THUMB_TEXTURES,
+            self.on_screen.clock_at_last_poll,
+        );
         let non_thumb_count = self
             .textures
             .keys()
@@ -2394,25 +2505,27 @@ impl ImageCache {
     }
 }
 
-fn evict_tier_lru(
+/// Drops the least recently shown thumbnails until `max_entries` are left. Those used after
+/// `on_screen_since` are kept even if there are more, or a screen full of tiny thumbnails would
+/// never finish loading.
+fn evict_thumbnails(
     textures: &mut HashMap<TextureKey, CachedTexture>,
-    tier: ImageTier,
     max_entries: usize,
+    on_screen_since: u64,
 ) {
-    let count = textures.keys().filter(|k| k.tier == tier).count();
-    if count <= max_entries {
+    let mut times: Vec<u64> = textures
+        .iter()
+        .filter(|(k, _)| k.tier == ImageTier::Thumbnail)
+        .map(|(_, t)| t.last_used)
+        .collect();
+    if times.len() <= max_entries {
         return;
     }
-    let to_remove = count - max_entries;
-    let mut candidates: Vec<(TextureKey, u64)> = textures
-        .iter()
-        .filter(|(k, _)| k.tier == tier)
-        .map(|(k, v)| (k.clone(), v.last_used))
-        .collect();
-    candidates.sort_by_key(|(_, ts)| *ts);
-    for (k, _) in candidates.into_iter().take(to_remove) {
-        textures.remove(&k);
-    }
+    // Every use gets its own clock value, so a cut-off time removes an exact number.
+    let excess = times.len() - max_entries;
+    let (_, &mut newest_to_drop, _) = times.select_nth_unstable(excess - 1);
+    let cutoff = newest_to_drop.min(on_screen_since);
+    textures.retain(|k, t| k.tier != ImageTier::Thumbnail || t.last_used > cutoff);
 }
 
 impl Drop for ImageCache {
@@ -2514,6 +2627,7 @@ mod tests {
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
+            on_screen: OnScreen::default(),
             lru_clock: 0,
             ready_total: 0,
             remaining_total: 0,
@@ -3261,6 +3375,75 @@ mod tests {
     }
 
     #[test]
+    fn thumbnails_scrolled_past_give_way_to_the_ones_on_screen() {
+        let (mut cache, dir) = paused_cache_with_dir("scrolled_past");
+        let photos: Vec<PhotoItem> =
+            (0..40).map(|i| make_disk_photo_item("folder", &format!("{i}.jpg"))).collect();
+        let ctx = egui::Context::default();
+        let show = |cache: &mut ImageCache, range: std::ops::Range<usize>| {
+            for p in &photos[range] {
+                let _ = cache.request_photo(p, ImageTier::Thumbnail, 0, LoadPriority::Visible);
+            }
+        };
+        show(&mut cache, 0..10);
+        cache.poll(&ctx);
+        show(&mut cache, 5..15);
+        cache.prefetch_photo(&photos[15], ImageTier::Thumbnail, LoadPriority::Nearby);
+        cache.poll(&ctx);
+
+        // None are on disk yet, so the five scrolled past are still prepared, after the rest.
+        let mut q = cache.queue.0.lock().unwrap();
+        assert_eq!(q.counts(), (10, 0, 1, 5, 0));
+        let next = q.pop_next().unwrap();
+        assert!(next.need_pixels && next.photo.key.ends_with("5.jpg"));
+        drop(q);
+
+        // Scrolling back asks for them again, and a frame without thumbnails drops nothing.
+        show(&mut cache, 0..10);
+        cache.poll(&ctx);
+        cache.poll(&ctx);
+        let first = cache.make_key(&photos[0], ImageTier::Thumbnail, 0);
+        assert_eq!(cache.pending.get(&first), Some(&LoadPriority::Visible));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn oldest_thumbnails_are_dropped_but_never_those_on_screen() {
+        let ctx = egui::Context::default();
+        let fill = || -> HashMap<TextureKey, CachedTexture> {
+            (1..=10u64)
+                .map(|i| {
+                    let key = TextureKey {
+                        photo_key: format!("{i}"),
+                        file_size: 1,
+                        modified_secs: 1,
+                        tier: ImageTier::Thumbnail,
+                        max_edge: 320,
+                        rotation_steps: 0,
+                    };
+                    let img = ColorImage::new([1, 1], egui::Color32::WHITE);
+                    let handle = ctx.load_texture(format!("{i}"), img, TextureOptions::LINEAR);
+                    (key, CachedTexture { handle, last_used: i })
+                })
+                .collect()
+        };
+        let left = |t: &HashMap<TextureKey, CachedTexture>| {
+            let mut v: Vec<u64> = t.values().map(|t| t.last_used).collect();
+            v.sort();
+            v
+        };
+        let mut t = fill();
+        evict_thumbnails(&mut t, 4, 8);
+        assert_eq!(left(&t), vec![7, 8, 9, 10]);
+        let mut t = fill();
+        evict_thumbnails(&mut t, 4, 3);
+        assert_eq!(left(&t), vec![4, 5, 6, 7, 8, 9, 10]);
+        let mut t = fill();
+        evict_thumbnails(&mut t, 10, 10);
+        assert_eq!(t.len(), 10);
+    }
+
+    #[test]
     fn stale_in_flight_preview_and_upload_budget_respect_interaction_mode() {
         let dir = std::env::temp_dir().join(format!("piccraft_upload_cap_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -3286,6 +3469,7 @@ mod tests {
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
+            on_screen: OnScreen::default(),
             lru_clock: 0,
             ready_total: 0,
             remaining_total: 0,
@@ -3445,6 +3629,7 @@ mod tests {
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
+            on_screen: OnScreen::default(),
             lru_clock: 0,
             ready_total: 100,
             remaining_total: 500,
@@ -3573,6 +3758,7 @@ mod tests {
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
+            on_screen: OnScreen::default(),
             lru_clock: 0,
             ready_total: 25,
             remaining_total: 400,
@@ -3700,6 +3886,7 @@ mod tests {
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
+            on_screen: OnScreen::default(),
             lru_clock: 0,
             ready_total: 100,
             remaining_total: 600,
@@ -3921,6 +4108,7 @@ mod tests {
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
             pending: HashMap::new(),
+            on_screen: OnScreen::default(),
             lru_clock: 0,
             // 87,000 already cached previously + 4 uncached tasks to process in this session!
             ready_total: 87_000,

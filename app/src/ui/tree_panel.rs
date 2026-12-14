@@ -16,6 +16,8 @@ pub struct FolderSearchCounts {
     pub direct_by_canon: HashMap<String, usize>,
     /// Recursive subtree match count per canonical folder key (used in Tree & Simplified views).
     pub subtree_by_canon: HashMap<String, usize>,
+    /// Indices of the matching photos, used to count matches in each album.
+    pub matched: HashSet<usize>,
 }
 
 pub enum TreeAction {
@@ -65,7 +67,8 @@ static SCROLL_TO_SELECTED_FOLDER: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 /// Asks the folder list to scroll the selected folder into view the next time its row is drawn
-/// (used when the app selects a folder on the user's behalf, for example from Failed Files).
+/// (used when the app selects a folder on the user's behalf, for example from Failed Files, and when
+/// a photo in the selected folder is clicked).
 pub fn request_scroll_to_selected_folder() {
     SCROLL_TO_SELECTED_FOLDER.store(true, std::sync::atomic::Ordering::Relaxed);
 }
@@ -74,17 +77,38 @@ static FOCUS_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(No
 static SCROLL_TO_FOCUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Marks the folder that holds the photo the user just clicked (while a different folder or All
-/// Photos is shown). The folder list outlines it and scrolls it into view once. `None` clears it.
+/// Photos is shown). The folder list outlines it and scrolls it into view after each click.
+/// `None` clears it.
 pub fn set_focus_folder(canon_key: Option<String>) {
     if let Ok(mut f) = FOCUS_FOLDER.lock() {
-        if *f != canon_key {
-            SCROLL_TO_FOCUS.store(canon_key.is_some(), std::sync::atomic::Ordering::Relaxed);
-            *f = canon_key;
-        }
+        SCROLL_TO_FOCUS.store(canon_key.is_some(), std::sync::atomic::Ordering::Relaxed);
+        *f = canon_key;
     }
 }
 
-/// Outlines the focused folder row and scrolls it into view the first time it is drawn.
+/// Marks a row without selecting it.
+fn paint_row_outline(rect: Rect, ui: &Ui) {
+    ui.painter().rect_filled(
+        rect,
+        Rounding::ZERO,
+        Color32::from_rgba_unmultiplied(0x25, 0x64, 0x8B, 38),
+    );
+    ui.painter().rect_stroke(
+        rect.shrink(1.0),
+        Rounding::same(2.0),
+        Stroke::new(1.5_f32, palette::ALIST_SELECTED),
+    );
+}
+
+/// Centres a row in the list, unless all of it is already showing.
+fn scroll_row_into_view(resp: &egui::Response, ui: &Ui) {
+    let shown = ui.clip_rect().y_range();
+    if resp.rect.top() < shown.min || resp.rect.bottom() > shown.max {
+        resp.scroll_to_me(Some(egui::Align::Center));
+    }
+}
+
+/// Outlines the focused folder row and, after a click, scrolls it into view.
 fn paint_focus_if_needed(canon_key: &str, is_selected: bool, resp: &egui::Response, ui: &Ui) {
     if is_selected {
         return;
@@ -96,24 +120,15 @@ fn paint_focus_if_needed(canon_key: &str, is_selected: bool, resp: &egui::Respon
     if !is_focus {
         return;
     }
-    ui.painter().rect_filled(
-        resp.rect,
-        Rounding::ZERO,
-        Color32::from_rgba_unmultiplied(0x25, 0x64, 0x8B, 38),
-    );
-    ui.painter().rect_stroke(
-        resp.rect.shrink(1.0),
-        Rounding::same(2.0),
-        Stroke::new(1.5_f32, palette::ALIST_SELECTED),
-    );
+    paint_row_outline(resp.rect, ui);
     if SCROLL_TO_FOCUS.swap(false, std::sync::atomic::Ordering::Relaxed) {
-        resp.scroll_to_me(Some(egui::Align::Center));
+        scroll_row_into_view(resp, ui);
     }
 }
 
-fn scroll_if_requested(is_selected: bool, resp: &egui::Response) {
+fn scroll_if_requested(is_selected: bool, resp: &egui::Response, ui: &Ui) {
     if is_selected && SCROLL_TO_SELECTED_FOLDER.swap(false, std::sync::atomic::Ordering::Relaxed) {
-        resp.scroll_to_me(Some(egui::Align::Center));
+        scroll_row_into_view(resp, ui);
     }
 }
 
@@ -127,12 +142,17 @@ pub struct TreePanelState<'a> {
     pub total_photo_count: usize,
     /// When `Some`, overrides displayed folder & All Photos counts with active search match counts.
     pub search_counts: Option<&'a FolderSearchCounts>,
+    /// Match counts for the Marks filter when there is no search. Changes the numbers only; which
+    /// folders are listed stays the same.
+    pub marks_counts: Option<&'a FolderSearchCounts>,
     pub active_watch_count: usize,
     pub tags: &'a [TagSummary],
     pub selected_tag_key: &'a Option<String>,
     /// List tags A to Z rather than most used first.
     pub tags_alphabetical: &'a mut bool,
     pub albums: &'a [crate::albums::AlbumSummary],
+    /// Matching photos per album id while a search or the Marks filter is on.
+    pub album_matches: Option<&'a HashMap<String, usize>>,
     /// Saved height of the Albums list (0 = fit its content).
     pub albums_height: &'a mut f32,
     pub selected_album_id: &'a Option<String>,
@@ -201,6 +221,131 @@ fn draw_tag_sort_choice(ui: &mut Ui, header_min: Pos2, header_width: f32, alphab
         left = rect.right() + SPACING;
     }
     changed
+}
+
+/// Typing jumps around the sidebar tag list while it was the last thing clicked.
+#[derive(Debug, Clone, Default)]
+struct TagTyping {
+    active: bool,
+    /// Letters typed in quick succession, in lower case.
+    typed: String,
+    last_typed_at: f64,
+    /// Canonical key of the tag jumped to, which is outlined.
+    current: Option<String>,
+}
+
+/// A pause longer than this starts a new word.
+const TAG_TYPING_PAUSE_SECS: f64 = 1.0;
+
+fn tag_typing_id() -> egui::Id {
+    egui::Id::new("sidebar_tag_typing")
+}
+
+/// True while letters and digits belong to the tag list, so they must not rate or flag photos.
+pub fn tag_list_takes_typing(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<TagTyping>(tag_typing_id()))
+        .is_some_and(|t| t.active)
+}
+
+/// Gives letters and digits back to the photo shortcuts.
+pub fn stop_tag_list_typing(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<TagTyping>(tag_typing_id()));
+}
+
+impl TagTyping {
+    /// Adds a typed character and returns the index of the tag to jump to. `names` are the tags in
+    /// display order, in lower case; `from` is the outlined or selected tag.
+    fn type_char(&mut self, ch: &str, now: f64, names: &[String], from: Option<usize>) -> Option<usize> {
+        if now - self.last_typed_at > TAG_TYPING_PAUSE_SECS {
+            self.typed.clear();
+        }
+        self.last_typed_at = now;
+        let ch = ch.to_lowercase();
+        self.typed.push_str(&ch);
+
+        let first = |prefix: &str| names.iter().position(|n| n.starts_with(prefix));
+        if self.typed != ch {
+            // More of the same word. Stay on the current tag if it still fits.
+            if let Some(i) = from.filter(|&i| names[i].starts_with(&self.typed)) {
+                return Some(i);
+            }
+            if let Some(i) = first(&self.typed) {
+                return Some(i);
+            }
+            if self.typed.replace(&ch, "").is_empty() {
+                // The same letter again: step to the next match, as below.
+                self.typed = ch.clone();
+            } else {
+                return None;
+            }
+        }
+        // One letter: the first match, or the next one when already on a match.
+        match from.filter(|&i| names[i].starts_with(&ch)) {
+            Some(i) => (1..=names.len())
+                .map(|step| (i + step) % names.len())
+                .find(|&j| names[j].starts_with(&ch)),
+            None => first(&ch),
+        }
+    }
+}
+
+/// Applies this frame's typing to the tag list. Returns the state and the key to scroll to, if any.
+fn tag_list_typing(
+    ui: &Ui,
+    tags: &[&TagSummary],
+    selected_key: Option<&str>,
+) -> (TagTyping, Option<String>) {
+    let mut typing: TagTyping = ui
+        .ctx()
+        .data(|d| d.get_temp(tag_typing_id()))
+        .unwrap_or_default();
+    if !typing.active || ui.ctx().wants_keyboard_input() {
+        return (typing, None);
+    }
+    let (typed, now) = ui.input(|i| {
+        let typed: Vec<String> = i
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::Text(t) if !i.modifiers.command && !i.modifiers.alt => Some(t.clone()),
+                _ => None,
+            })
+            .filter(|t| !t.trim().is_empty() || !typing.typed.is_empty())
+            .collect();
+        (typed, i.time)
+    });
+    if typed.is_empty() {
+        return (typing, None);
+    }
+    let names: Vec<String> = tags.iter().map(|t| t.display_name.to_lowercase()).collect();
+    let mut jump = None;
+    for ch in typed {
+        let from = typing
+            .current
+            .as_deref()
+            .or(selected_key)
+            .and_then(|k| tags.iter().position(|t| t.canonical_key == k));
+        if let Some(i) = typing.type_char(&ch, now, &names, from) {
+            typing.current = Some(tags[i].canonical_key.clone());
+            jump = typing.current.clone();
+        }
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(tag_typing_id(), typing.clone()));
+    (typing, jump)
+}
+
+/// The tag list takes typing after a click in it, until something else is clicked.
+fn update_tag_list_active(ui: &Ui, list_rect: Rect) {
+    let Some(pos) = ui.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten())
+    else {
+        return;
+    };
+    if list_rect.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id()) {
+        let typing = TagTyping { active: true, ..Default::default() };
+        ui.ctx().data_mut(|d| d.insert_temp(tag_typing_id(), typing));
+    } else {
+        stop_tag_list_typing(ui.ctx());
+    }
 }
 
 /// The tags in display order. They arrive most used first.
@@ -423,9 +568,11 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
 
     let header_count = state
         .search_counts
+        .or(state.marks_counts)
         .map(|sc| sc.total_matches)
         .unwrap_or(state.total_photo_count);
     let search_active = state.search_counts.is_some();
+    let counting = search_active || state.marks_counts.is_some();
     let effective_visibility = if *state.show_empty_folders_in_search {
         SearchFolderVisibility::ShowAllFolders
     } else {
@@ -528,13 +675,13 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 let all_count_label = format_folder_count_label(
                     header_count,
                     state.total_photo_count,
-                    search_active,
+                    counting,
                 );
                 if draw_tree_row(
                     ui,
                     0,
                     "All Photos",
-                    Some(if search_active {
+                    Some(if counting {
                         "Show all matching photos across every watched folder (matching / total)"
                     } else {
                         "Show photos from every watched folder"
@@ -546,7 +693,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                     false,
                     false,
                     None,
-                    search_active,
+                    counting,
                     false,
                 )
                 .0
@@ -566,6 +713,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 selected_canon.as_deref(),
                                 state.expanded_keys,
                                 state.search_counts,
+                                state.marks_counts,
                                 state.newly_created_keys,
                                 effective_visibility,
                                 state.is_dragging_photos,
@@ -590,7 +738,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                         let mut rendered_any = false;
                         for entry in state.flat_folders {
                             let ck = canonical_folder_key(&entry.key);
-                            let display_count = match state.search_counts {
+                            let display_count = match state.search_counts.or(state.marks_counts) {
                                 Some(sc) => *sc.direct_by_canon.get(&ck).unwrap_or(&0),
                                 None => entry.photo_count,
                             };
@@ -615,7 +763,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             let count_label = format_folder_count_label(
                                 display_count,
                                 entry.photo_count,
-                                search_active,
+                                counting,
                             );
                             let status_badge = folder_status_badge(
                                 entry.photo_count,
@@ -623,7 +771,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 search_active,
                                 is_selected,
                             );
-                            let tip = match (entry.watch_mode, search_active) {
+                            let tip = match (entry.watch_mode, counting) {
                                 (Some(mode), true) => format!(
                                     "{} ({})\n{} matching of {} total photo{}",
                                     entry.full_path_display,
@@ -656,10 +804,10 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 false,
                                 false,
                                 entry.watch_mode,
-                                search_active,
+                                counting,
                                 state.is_dragging_photos,
                             );
-                            scroll_if_requested(is_selected, &resp);
+                            scroll_if_requested(is_selected, &resp, ui);
                             paint_focus_if_needed(&ck, is_selected, &resp, ui);
                             if state.is_dragging_photos
                                 && resp.rect.contains(
@@ -726,7 +874,9 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
     }
 
     if *state.tags_expanded {
-        egui::ScrollArea::vertical()
+        let tags = sorted_tags(state.tags, *state.tags_alphabetical);
+        let (typing, jump_to) = tag_list_typing(ui, &tags, state.selected_tag_key.as_deref());
+        let list = egui::ScrollArea::vertical()
             .id_salt("sidebar_tags_scroll")
             .min_scrolled_height(tags_h)
             .max_height(tags_h)
@@ -739,6 +889,8 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             ui.label(
                                 egui::RichText::new(if search_active {
                                     "No tags in matching search results."
+                                } else if state.marks_counts.is_some() {
+                                    "No tags on photos matching the Marks filter."
                                 } else {
                                     "No tags yet. Open Tags or Photo Properties to add keywords."
                                 })
@@ -747,7 +899,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             );
                         });
                 } else {
-                    for tag in sorted_tags(state.tags, *state.tags_alphabetical) {
+                    for tag in tags {
                         let is_selected = state
                             .selected_tag_key
                             .as_deref()
@@ -788,9 +940,15 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             ui,
                             "#",
                             &tag.display_name,
-                            tag.photo_count,
+                            &format!("({})", tag.photo_count),
                             is_selected,
                         );
+                        if !is_selected && typing.current.as_deref() == Some(tag.canonical_key.as_str()) {
+                            paint_row_outline(resp.rect, ui);
+                        }
+                        if jump_to.as_deref() == Some(tag.canonical_key.as_str()) {
+                            resp.scroll_to_me(Some(egui::Align::TOP));
+                        }
                         if resp.clicked() {
                             if is_selected {
                                 action = Some(TreeAction::SelectTag(None));
@@ -828,6 +986,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                     }
                 }
             });
+        update_tag_list_active(ui, list.inner_rect);
     }
 
     // Draggable splitter above the ALBUMS section: drag up for more albums, down for fewer.
@@ -869,7 +1028,15 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                     });
                 for album in state.albums {
                     let is_selected = state.selected_album_id.as_deref() == Some(album.id.as_str());
-                    let resp = draw_tag_row(ui, "\u{2022}", &album.name, album.count, is_selected);
+                    let matches = state
+                        .album_matches
+                        .map(|m| m.get(&album.id).copied().unwrap_or(0));
+                    let count_label = format_folder_count_label(
+                        matches.unwrap_or(album.count),
+                        album.count,
+                        matches.is_some(),
+                    );
+                    let resp = draw_tag_row(ui, "\u{2022}", &album.name, &count_label, is_selected);
                     let hovering_drop = state.is_dragging_photos
                         && resp.rect.contains(
                             ui.input(|i| i.pointer.hover_pos())
@@ -1317,7 +1484,7 @@ fn draw_tag_row(
     ui: &mut Ui,
     glyph: &str,
     label: &str,
-    count: usize,
+    count_text: &str,
     selected: bool,
 ) -> egui::Response {
     let width = ui.available_width();
@@ -1356,9 +1523,8 @@ fn draw_tag_row(
         },
     );
 
-    let count_text = format!("({})", count);
     let count_galley = painter.layout_no_wrap(
-        count_text,
+        count_text.to_owned(),
         egui::FontId::proportional(11.0),
         muted_color,
     );
@@ -1383,7 +1549,7 @@ fn draw_tag_row(
         text_color,
     );
 
-    response.on_hover_text("Click to filter by tag • Right-click to rename or delete")
+    response.on_hover_text("Click to filter by tag • Right-click to rename or delete\nAfter clicking, type a letter to jump to tags that start with it")
 }
 
 /// Formats a folder's count badge clearly distinguishing matching-search photos from total photos.
@@ -1523,6 +1689,7 @@ fn render_folder_node(
     selected_canon: Option<&str>,
     expanded_keys: &mut HashSet<String>,
     search_counts: Option<&FolderSearchCounts>,
+    marks_counts: Option<&FolderSearchCounts>,
     newly_created_keys: &HashSet<String>,
     visibility: SearchFolderVisibility,
     is_dragging_photos: bool,
@@ -1540,7 +1707,8 @@ fn render_folder_node(
     ) {
         return false;
     }
-    let display_count = match search_counts {
+    let counting = search_active || marks_counts.is_some();
+    let display_count = match search_counts.or(marks_counts) {
         Some(sc) => *sc.subtree_by_canon.get(&canon_key).unwrap_or(&0),
         None => node.total_photo_count,
     };
@@ -1561,10 +1729,10 @@ fn render_folder_node(
         .map(|k| folder_keys_equal(k, &node.key))
         .unwrap_or(false);
     let is_new = newly_created_keys.contains(&canon_key);
-    let count_label = format_folder_count_label(display_count, node.total_photo_count, search_active);
+    let count_label = format_folder_count_label(display_count, node.total_photo_count, counting);
     let status_badge = folder_status_badge(node.total_photo_count, is_new, search_active, is_selected);
 
-    let tip = match (node.watch_mode, search_active) {
+    let tip = match (node.watch_mode, counting) {
         (Some(mode), true) => format!(
             "{} ({})\n{} matching of {} total photo{}",
             node.full_path_display,
@@ -1597,11 +1765,11 @@ fn render_folder_node(
         has_visible_children,
         is_expanded,
         node.watch_mode,
-        search_active,
+        counting,
         drop_enabled,
     );
 
-    scroll_if_requested(is_selected, &resp);
+    scroll_if_requested(is_selected, &resp, ui);
     paint_focus_if_needed(&canon_key, is_selected, &resp, ui);
     if drop_enabled
         && resp.rect.contains(
@@ -1640,6 +1808,7 @@ fn render_folder_node(
                 selected_canon,
                 expanded_keys,
                 search_counts,
+                marks_counts,
                 newly_created_keys,
                 visibility,
                 is_dragging_photos,
@@ -2009,6 +2178,102 @@ mod tests {
     use super::*;
 
     #[test]
+    fn typing_jumps_to_tags_by_first_letters() {
+        let names: Vec<String> = ["1959", "1960", "1965", "autumn", "banff", "beach", "boats", "city"]
+            .map(String::from)
+            .to_vec();
+        let mut t = TagTyping::default();
+        // From 1959, B goes to the first B tag; B again steps through them and back round.
+        assert_eq!(t.type_char("b", 10.0, &names, Some(0)), Some(4));
+        assert_eq!(t.type_char("B", 10.3, &names, Some(4)), Some(5));
+        assert_eq!(t.type_char("b", 20.0, &names, Some(5)), Some(6));
+        assert_eq!(t.type_char("b", 30.0, &names, Some(6)), Some(4));
+        // Several letters typed quickly narrow it down.
+        assert_eq!(t.type_char("b", 40.0, &names, Some(0)), Some(4));
+        assert_eq!(t.type_char("e", 40.2, &names, Some(4)), Some(5));
+        assert_eq!(t.type_char("1", 50.0, &names, Some(5)), Some(0));
+        assert_eq!(t.type_char("9", 50.2, &names, Some(0)), Some(0));
+        assert_eq!(t.type_char("6", 50.4, &names, Some(0)), Some(1));
+        // After a pause it is a new word, and no match leaves the list alone.
+        assert_eq!(t.type_char("c", 60.0, &names, Some(1)), Some(7));
+        assert_eq!(t.type_char("z", 70.0, &names, Some(7)), None);
+    }
+
+    /// Drives the whole sidebar: click a tag, press B, then click elsewhere.
+    #[test]
+    fn tag_list_takes_letters_only_after_it_is_clicked() {
+        let tags: Vec<TagSummary> = (0..100)
+            .map(|i| format!("19{i:02}"))
+            .chain(["Banff".into(), "Beach".into()])
+            .chain((0..40).map(|i| format!("City {i:02}")))
+            .map(|name| TagSummary {
+                canonical_key: name.to_lowercase(),
+                display_name: name,
+                photo_count: 1,
+                is_embedded_only: false,
+            })
+            .collect();
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut frame = |events: Vec<egui::Event>| {
+            time += 0.1;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 300.0))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                egui::SidePanel::left("s").exact_width(250.0).show(ctx, |ui| {
+                    let sorted = sorted_tags(&tags, true);
+                    let (typing, jump) = tag_list_typing(ui, &sorted, Some("1959"));
+                    let list = egui::ScrollArea::vertical().show(ui, |ui| {
+                        for tag in sorted {
+                            let resp = draw_tag_row(ui, "#", &tag.display_name, "(1)", false);
+                            if jump.as_deref() == Some(tag.canonical_key.as_str()) {
+                                resp.scroll_to_me(Some(egui::Align::TOP));
+                            }
+                        }
+                    });
+                    update_tag_list_active(ui, list.inner_rect);
+                    ctx.data_mut(|d| {
+                        d.insert_temp(egui::Id::new("test_out"), (typing.current, list.state.offset.y))
+                    });
+                });
+                egui::CentralPanel::default().show(ctx, |_| {});
+            });
+            ctx.data(|d| d.get_temp::<(Option<String>, f32)>(egui::Id::new("test_out")).unwrap())
+        };
+        let click = |x: f32| {
+            [true, false].map(|pressed| egui::Event::PointerButton {
+                pos: Pos2::new(x, 100.0),
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            })
+        };
+        let letter = || vec![egui::Event::Text("b".into())];
+
+        frame(vec![]);
+        assert_eq!(frame(letter()).0, None, "typing must do nothing before the list is clicked");
+        assert!(!tag_list_takes_typing(&ctx));
+
+        frame(click(100.0).to_vec());
+        assert!(tag_list_takes_typing(&ctx));
+        assert_eq!(frame(letter()).0.as_deref(), Some("banff"));
+        let mut offset = 0.0;
+        for _ in 0..20 {
+            offset = frame(vec![]).1;
+        }
+        assert!(offset > 1500.0, "not scrolled to the B tags: {offset}");
+
+        // Clicking a photo hands the letters back to the rating and flag shortcuts.
+        frame(click(600.0).to_vec());
+        assert!(!tag_list_takes_typing(&ctx));
+        assert_eq!(frame(letter()).0, None);
+    }
+
+    #[test]
     fn tags_sort_by_use_or_name() {
         let tag = |name: &str, photo_count| TagSummary {
             canonical_key: name.to_lowercase(),
@@ -2025,6 +2290,80 @@ mod tests {
         };
         assert_eq!(names(false), ["water", "City", "autumn"]);
         assert_eq!(names(true), ["autumn", "City", "water"]);
+    }
+
+    /// Clicking a photo brings its folder into view, also when that folder is already the selected
+    /// or outlined one but has been scrolled away.
+    #[test]
+    fn clicked_photo_folder_scrolls_into_view_every_time() {
+        let children: Vec<FolderNode> = (0..200)
+            .map(|i| FolderNode {
+                key: format!(r"D:\Pictures\{i:03}"),
+                name: format!("{i:03}"),
+                full_path_display: String::new(),
+                direct_photo_count: 1,
+                total_photo_count: 1,
+                watch_mode: None,
+                children: vec![],
+            })
+            .collect();
+        let ctx = egui::Context::default();
+        // Draws the list, optionally scrolled to `start`, and returns where it ends up.
+        let draw = |selected: Option<String>, start: Option<f32>| -> f32 {
+            let mut offset = 0.0;
+            for frame in 0..60 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(300.0, 400.0))),
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let mut area = egui::ScrollArea::vertical();
+                        if let (0, Some(y)) = (frame, start) {
+                            area = area.vertical_scroll_offset(y);
+                        }
+                        let out = area.show(ui, |ui| {
+                            for node in &children {
+                                render_folder_node(
+                                    ui,
+                                    node,
+                                    0,
+                                    &selected,
+                                    None,
+                                    &mut HashSet::new(),
+                                    None,
+                                    None,
+                                    &HashSet::new(),
+                                    SearchFolderVisibility::ShowAllFolders,
+                                    false,
+                                    &mut None,
+                                );
+                            }
+                        });
+                        offset = out.state.offset.y;
+                    });
+                });
+            }
+            offset
+        };
+        let folder = r"D:\Pictures\150".to_string();
+
+        // Another folder or All Photos is shown: the photo's folder is outlined and centred.
+        set_focus_folder(Some(canonical_folder_key(&folder)));
+        let centred = draw(None, Some(0.0));
+        assert!(centred > 1000.0, "not scrolled to the folder: {centred}");
+        // Clicking again while it is in view leaves the list where the user put it.
+        set_focus_folder(Some(canonical_folder_key(&folder)));
+        assert_eq!(draw(None, Some(centred + 40.0)), centred + 40.0);
+        // Scrolled away, then another photo from the same folder is clicked.
+        set_focus_folder(Some(canonical_folder_key(&folder)));
+        assert_eq!(draw(None, Some(0.0)), centred);
+
+        // The photo is in the selected folder, which is out of sight.
+        set_focus_folder(None);
+        assert_eq!(draw(Some(folder.clone()), Some(0.0)), 0.0);
+        request_scroll_to_selected_folder();
+        assert_eq!(draw(Some(folder), None), centred);
     }
 
     #[test]

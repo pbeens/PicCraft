@@ -1,5 +1,5 @@
 use crate::model::{
-    canonical_folder_key, canonical_key_is_within, FolderNode, PhotoItem, SearchOptions, SortField,
+    canonical_folder_key, canonical_key_in_view, FolderNode, PhotoItem, SearchOptions, SortField,
 };
 use crate::tags::{canonical_tag_key, token_aware_matches, TagStore, TagSummary};
 use crate::ui::tree_panel::FolderSearchCounts;
@@ -131,11 +131,16 @@ pub struct SearchRequest {
     pub snapshot: Arc<SearchIndexSnapshot>,
     pub tree_roots: Vec<FolderNode>,
     pub selected_folder_key: Option<String>,
+    /// Whether the selected folder's view includes photos in its subfolders.
+    pub include_subfolders: bool,
     pub selected_tag_key: Option<String>,
     pub search_query: String,
     pub search_options: SearchOptions,
     pub sort_field: SortField,
     pub sort_reverse: bool,
+    /// Which photos pass the Library Marks filter, indexed like `snapshot.records`.
+    /// `None` when the filter is off.
+    pub marks_mask: Option<Arc<Vec<bool>>>,
     #[allow(dead_code)]
     pub submitted_at: Instant,
 }
@@ -390,6 +395,7 @@ pub fn execute_search(
     let records = &req.snapshot.records;
     let mut filtered_indices: Vec<usize> = Vec::new();
     let mut total_folder_matches = 0usize;
+    let mut matched: HashSet<usize> = HashSet::new();
     let mut direct_by_canon: HashMap<String, usize> = HashMap::new();
     let mut tag_all_matches: Vec<&SearchPhotoRecord> = Vec::new();
     let mut tag_folder_matches: Vec<&SearchPhotoRecord> = Vec::new();
@@ -403,9 +409,15 @@ pub fn execute_search(
             }
         }
 
+        if let Some(mask) = &req.marks_mask {
+            if !mask.get(rec.photo_idx).copied().unwrap_or(false) {
+                continue;
+            }
+        }
+
         let in_selected_folder = sel_canon
             .as_deref()
-            .map(|sc| canonical_key_is_within(&rec.canon_folder, sc))
+            .map(|sc| canonical_key_in_view(&rec.canon_folder, sc, req.include_subfolders))
             .unwrap_or(true);
 
         if search_active {
@@ -420,6 +432,7 @@ pub fn execute_search(
                 let matches_tag = sel_tag.map(|t| record_has_tag(rec, t)).unwrap_or(true);
                 if matches_tag {
                     total_folder_matches += 1;
+                    matched.insert(rec.photo_idx);
                     *direct_by_canon.entry(rec.canon_folder.clone()).or_insert(0) += 1;
                     if in_selected_folder {
                         filtered_indices.push(rec.photo_idx);
@@ -462,6 +475,7 @@ pub fn execute_search(
             total_matches: total_folder_matches,
             direct_by_canon,
             subtree_by_canon,
+            matched,
         })
     } else {
         None
@@ -660,11 +674,13 @@ mod tests {
                 snapshot: Arc::clone(&snap),
                 tree_roots: roots.clone(),
                 selected_folder_key: None,
+                include_subfolders: true,
                 selected_tag_key: None,
                 search_query: q.to_string(),
                 search_options: opts,
                 sort_field: SortField::Name,
                 sort_reverse: false,
+                marks_mask: None,
                 submitted_at: Instant::now(),
             };
             execute_search(&req, None).unwrap()
@@ -870,11 +886,13 @@ mod tests {
             snapshot: Arc::clone(&snap),
             tree_roots: Vec::new(),
             selected_folder_key: None,
+            include_subfolders: true,
             selected_tag_key: None,
             search_query: q.to_string(),
             search_options: opts,
             sort_field: SortField::Name,
             sort_reverse: false,
+            marks_mask: None,
             submitted_at: Instant::now(),
         };
 
@@ -973,11 +991,13 @@ mod tests {
                     snapshot: Arc::clone(&snap),
                     tree_roots: Vec::new(),
                     selected_folder_key: None,
+                    include_subfolders: true,
                     selected_tag_key: None,
                     search_query: q.to_string(),
                     search_options: opts,
                     sort_field: SortField::Name,
                     sort_reverse: false,
+                    marks_mask: None,
                     submitted_at: Instant::now(),
                 },
                 None,

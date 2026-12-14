@@ -6,9 +6,42 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+In development as 0.1.0-beta.6.
+
 ### Added
 
+- **Export resized copies:** right-click one photo or a selection and choose **Export**, then a size from 640 to 3840 px (the longest side). Also in the Photo Viewer's right-click menu and the **File** menu.
+  - The copy is saved beside the original with the size added to its name, for example `IMG_0042_1200 px.jpg`. Turn on **Tools → Export into a subfolder for each size** to put it in a subfolder such as `1200 px` instead (a new optional `export_to_size_subfolder` entry in the settings file).
+  - Originals are never changed and existing files are never replaced; a repeated name gets a number. Photos already smaller than the chosen size are not enlarged.
+  - Rotation is applied, and everything else comes along: tags, rating, flag, caption and alt text (saved in `.piccraft.json` for the copy), plus the original file's color profile, camera details (date taken, camera, location), keywords, people's names and other embedded XMP and IPTC details. PNG files and images with transparency are saved as PNG, everything else as JPEG.
+- **Include subfolders:** a checkbox above the thumbnails, and in the **View** menu, chooses whether a folder also shows the photos in the folders inside it. It starts ticked, as PicCraft has always worked, and the choice is remembered (a new optional `this_folder_only` entry in the settings file).
+  - When it is off, searches and tag filters in that folder leave out its subfolders too. Folder counts in the sidebar still include them.
+  - A folder whose photos are all in subfolders says so and offers a button to show them. All Photos and albums are not affected.
+- **Alt text:** describe a photo for people who can't see it, in a new box below the caption in the Inspector. It can be any length: the box scrolls when the text is long, and **Pop Out** opens a larger window with a character count. Alt text is saved in the folder's `.piccraft.json` (a new optional `alt_text` entry per photo, so older files work unchanged). Exported copies get it too, in their own `.piccraft.json` entry; it is not written into image files yet.
+- **The Inspector says when tags are out of sight.** If a photo has more tags than fit, a line under them shows, for example, "30 more below". Click it to open the section so all the tags fit, or as many as the window has room for; Recommended Tags and Photo Info make way. **Show less**, or selecting another photo, puts the sections back.
+- **Type to jump in the sidebar's tag list:** click a tag, then press a letter or digit to go to the first tag that starts with it. Press it again for the next one, or type more quickly, for example "be" or "196". The tag is outlined and the photos shown don't change. Until you click somewhere else, `0`–`5`, `P`, `X` and `U` go to the tag list instead of marking photos.
 - **Project website:** a one-page Quarto site about the current beta, with downloads, screenshots, features, install steps and plans. The source is in `website/` and the rendered site is in `docs/`, ready for GitHub Pages.
+
+### Changed
+
+- **Folder and tag counts in the sidebar follow the Marks filter.** While it is on, folders and All Photos show matching and total photos, for example (3/6), and the tag list counts only matching photos. Every folder stays listed.
+- **Album counts follow searches and the Marks filter** in the same way, for example (2/8). Every album stays listed, so filtered photos can still be added to it.
+- **+ New Album...** in the sidebar now puts the selected photos in the new album, and the name box says how many.
+- **Search Options are no longer remembered.** Each session starts with the default search fields. (Folder Tree Visibility is still remembered.)
+- Long folder names and paths above the thumbnails are shortened with "…" instead of running under the buttons. The photo count always shows.
+- **The Inspector can be made wider:** up to half the window, instead of 420 pixels at most.
+
+### Fixed
+
+- **The Add tag box no longer disappears when a photo has many tags.** It stays at the bottom of the Inspector's Tags section, along with the box for renaming a tag, and only the tags scroll. Suggestions now open as a drop-down.
+- Renaming a tag, or adding one to a large selection, no longer pushes the Inspector wider.
+- **Far fewer "Loading..." thumbnails when scrolling fast.** PicCraft now keeps the last 1,000 thumbnails in memory instead of 512 (up to about 300 MB), skips thumbnails you have already scrolled past, and shows more new ones at a time while you scroll.
+- **The heading above the thumbnails is no longer cramped.** The thumbnails started on top of it; they now start below it, and the folder name and path have more room.
+- **No more duplicate tags that look the same.** Some programs end the keywords they save in photos with an invisible character, so PicCraft listed, for example, **B&W** twice. The two are now one tag, without a rescan.
+- **Clicking a photo always brings its folder into view in the sidebar.** Nothing happened when the photo was in the folder already being viewed but that folder was scrolled out of sight, or when the folder was already outlined and the list had since been scrolled.
+- **Side panels can be resized easily again.** Scroll bars beside the Inspector and the left sidebar flashed when the mouse was over the panel's edge, and often took the drag. They now sit slightly in from the edge.
+- **A damaged `.piccraft.json` is no longer overwritten.** Before saving, PicCraft renames an unreadable one to `.piccraft.json.damaged-<number>` in the same folder and says so in the status bar.
+- The Marks filter now updates when saved ratings and flags finish loading after it was turned on.
 
 ## [0.1.0-beta.5] - 2026-12-13
 

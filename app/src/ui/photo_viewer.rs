@@ -163,6 +163,8 @@ pub enum ViewerAction {
     OpenWithDefaultApp(String),
     OpenOsProperties(String),
     CopyFilePath(String),
+    /// Save a copy of this photo with the longest side at most `edge` pixels.
+    ExportPhoto { key: String, edge: u32 },
     RefreshThumbnail(String),
     /// Set the current photo's star rating (`0` clears it).
     SetRating(u8),
@@ -647,6 +649,11 @@ pub fn show_photo_viewer(
                 });
                 ui.close_menu();
             }
+            if is_disk {
+                if let Some(edge) = crate::ui::library_view::export_size_menu(ui, "Export".to_string()) {
+                    action = Some(ViewerAction::ExportPhoto { key: cur_key.clone(), edge });
+                }
+            }
             ui.separator();
 
             if is_disk {
@@ -1028,6 +1035,8 @@ pub fn show_photo_viewer(
             Pos2::new(strip_rect.right() - 6.0, strip_rect.bottom() - 4.0),
         );
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(content_rect), |ui| {
+            // No resize line below the filmstrip, so its scroll bar can stay off the thumbnails.
+            ui.spacing_mut().scroll.bar_outer_margin = 0.0;
             egui::ScrollArea::horizontal()
                 .id_salt("viewer_filmstrip_scroll")
                 .show_viewport(ui, |ui, viewport| {

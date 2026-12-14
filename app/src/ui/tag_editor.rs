@@ -13,6 +13,16 @@ pub struct TagEditorUiState {
     pub renaming_tag_key: Option<String>,
     pub rename_input: String,
     pub dismissed_recommendations: HashSet<String>,
+    /// Whether the Add tag drop-down was shown on the last frame.
+    pub suggestions_open: bool,
+    /// Applied tags scrolled out of sight above and below, as of the last frame.
+    pub tags_out_of_sight: (usize, usize),
+    /// Height all the applied tags need, as of the last frame.
+    pub tags_height: f32,
+    /// The selection whose Tags section was opened to fit all its tags, if any.
+    pub opened_for: Option<String>,
+    /// When the section was last opened or shrunk, in egui time.
+    pub resized_at: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -50,18 +60,18 @@ fn wrap_chip_rows(widths: &[f32], max_row_width: f32, gap_x: f32) -> Vec<Vec<usi
     rows
 }
 
-/// Renders the unified Tags editor body (wrapping tag chips, inline rename, and live
-/// auto-completion input) inside a collapsible right-panel section.
-#[allow(clippy::too_many_arguments)]
-pub fn show_tags_panel_body(
+/// Renders the applied tags as wrapping chips. The boxes for adding and renaming tags are drawn
+/// separately by `show_tag_inputs`, so they stay in sight however many tags there are.
+pub fn show_tag_chips(
     ui: &mut Ui,
-    id_prefix: &str,
     selected_count: usize,
     selection_tags: &[SelectionTagState],
-    autocomplete_suggestions: &[AutocompleteSuggestion],
     state: &mut TagEditorUiState,
 ) -> Option<TagEditAction> {
     let mut action: Option<TagEditAction> = None;
+    state.tags_out_of_sight = (0, 0);
+    state.tags_height = 0.0;
+    let top = ui.cursor().top();
 
     if selected_count == 0 {
         ui.label(
@@ -157,11 +167,12 @@ pub fn show_tags_panel_body(
         });
         let rows = wrap_chip_rows(&chip_widths, max_row_w, gap_x);
 
+        let mut row_spans: Vec<(egui::Rangef, usize)> = Vec::with_capacity(rows.len());
         for (row_idx, row) in rows.iter().enumerate() {
             if row_idx > 0 {
                 ui.add_space(4.0);
             }
-            ui.horizontal(|ui| {
+            let shown_row = ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap_x;
                 for &idx in row {
                     let tag_state = &selection_tags[idx];
@@ -255,12 +266,161 @@ pub fn show_tags_panel_body(
                         });
                 }
             });
+            row_spans.push((shown_row.response.rect.y_range(), row.len()));
+        }
+        state.tags_height = row_spans.last().map_or(0.0, |(r, _)| r.max - top);
+        state.tags_out_of_sight = count_out_of_sight(&row_spans, ui.clip_rect().y_range());
+    }
+
+    ui.add_space(6.0);
+    ui.label(
+        egui::RichText::new(
+            "Tag edits are saved in per-folder .piccraft.json; original image files are never modified.",
+        )
+        .size(10.0)
+        .color(palette::TEXT_MUTED),
+    );
+
+    action
+}
+
+/// Height of the line that says how many tags are out of sight.
+pub const MORE_TAGS_HEIGHT: f32 = 20.0;
+
+/// Counts the tags above and below `view`, given each row's position and number of tags.
+/// A row counts as out of sight when more than half of it is.
+fn count_out_of_sight(rows: &[(egui::Rangef, usize)], view: egui::Rangef) -> (usize, usize) {
+    let sum = |hidden: &dyn Fn(f32) -> bool| -> usize {
+        rows.iter().filter(|(r, _)| hidden(r.center())).map(|(_, n)| n).sum()
+    };
+    (sum(&|y| y < view.min), sum(&|y| y > view.max))
+}
+
+/// What was clicked on the line under a tag list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoreTagsClick {
+    Above,
+    Below,
+    ShowLess,
+}
+
+/// Draws the line under a tag list that doesn't fit, such as "15 above" and "22 more below", with
+/// "Show less" between them while the section is `opened` to fit its tags. The line has its own
+/// space, so clicking it too often never lands on a tag.
+pub fn show_more_tags_line(
+    ui: &mut Ui,
+    (above, below): (usize, usize),
+    opened: bool,
+) -> Option<MoreTagsClick> {
+    let (line, _) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), MORE_TAGS_HEIGHT),
+        egui::Sense::hover(),
+    );
+    ui.painter().hline(line.x_range(), line.top(), Stroke::new(1.0_f32, palette::BORDER_LIGHT));
+    // Where the parts meet, as fractions of the width.
+    let (less_from, below_from) = if opened { (0.32, 0.66) } else { (0.5, 0.5) };
+    let parts = [
+        (
+            MoreTagsClick::Above,
+            (0.0, less_from),
+            (above > 0).then(|| format!("{above} above")),
+            "Scroll up to more tags",
+        ),
+        (
+            MoreTagsClick::ShowLess,
+            (less_from, below_from),
+            opened.then(|| "Show less".to_string()),
+            "Return the sections to their usual sizes",
+        ),
+        (
+            MoreTagsClick::Below,
+            (below_from, 1.0),
+            (below > 0).then(|| {
+                if opened { format!("{below} below") } else { format!("{below} more below") }
+            }),
+            if opened { "Scroll down to more tags" } else { "Make room to show all the tags" },
+        ),
+    ];
+    let mut clicked = None;
+    for (what, (from, to), label, hint) in parts {
+        let Some(label) = label else {
+            continue;
+        };
+        let part = egui::Rect::from_x_y_ranges(
+            egui::Rangef::new(
+                egui::lerp(line.x_range(), from),
+                egui::lerp(line.x_range(), to),
+            ),
+            line.y_range(),
+        );
+        let resp = ui
+            .interact(part, ui.id().with(("more_tags", hint)), egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(hint);
+        let painter = ui.painter();
+        if resp.hovered() {
+            painter.rect_filled(part, Rounding::ZERO, palette::ALIST_HOVER_SOFT);
+        }
+        let text = painter.layout_no_wrap(
+            label,
+            egui::FontId::proportional(11.0),
+            palette::ALIST_SELECTED,
+        );
+        let width = text.size().x + 12.0;
+        let x = match what {
+            MoreTagsClick::Above => part.left() + 10.0,
+            MoreTagsClick::ShowLess => part.center().x - width / 2.0,
+            MoreTagsClick::Below => part.right() - 10.0 - width,
+        };
+        let arrow = egui::pos2(x + 4.0, part.center().y);
+        let tip = if what == MoreTagsClick::Below { 3.0 } else { -3.0 };
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                arrow + Vec2::new(-4.0, -tip),
+                arrow + Vec2::new(4.0, -tip),
+                arrow + Vec2::new(0.0, tip),
+            ],
+            palette::ALIST_SELECTED,
+            Stroke::NONE,
+        ));
+        let text_pos = egui::pos2(x + 12.0, part.center().y - text.size().y / 2.0);
+        painter.galley(text_pos, text, palette::ALIST_SELECTED);
+        if resp.clicked() {
+            clicked = Some(what);
         }
     }
+    clicked
+}
+
+/// Width left for a text box that shares its row with buttons of these labels. Guessing too much
+/// would push the row, and with it the whole Inspector, wider.
+fn text_box_width(ui: &Ui, button_labels: &[&str], font: egui::FontId) -> f32 {
+    const TEXT_BOX_MARGIN: f32 = 8.0;
+    let spacing = ui.spacing();
+    let gap = spacing.item_spacing.x + spacing.button_padding.x * 2.0;
+    let buttons: f32 = button_labels
+        .iter()
+        .map(|l| {
+            let text = ui.fonts(|f| f.layout_no_wrap(l.to_string(), font.clone(), Color32::WHITE));
+            text.size().x + gap
+        })
+        .sum();
+    (ui.available_width() - buttons - TEXT_BOX_MARGIN - 2.0).max(60.0)
+}
+
+/// Renders the rename box (while a tag is being renamed) and the Add tag box, whose suggestions
+/// open as a drop-down over the rest of the panel.
+pub fn show_tag_inputs(
+    ui: &mut Ui,
+    id_prefix: &str,
+    selected_count: usize,
+    autocomplete_suggestions: &[AutocompleteSuggestion],
+    state: &mut TagEditorUiState,
+) -> Option<TagEditAction> {
+    let mut action: Option<TagEditAction> = None;
 
     // Optional inline Rename editor (Enter to commit, Escape to cancel)
     if let Some(old_key) = state.renaming_tag_key.clone() {
-        ui.add_space(4.0);
         egui::Frame::none()
             .fill(Color32::from_rgb(0xFA, 0xF8, 0xF3))
             .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT))
@@ -273,10 +433,12 @@ pub fn show_tags_panel_body(
                         .color(palette::TEXT_MUTED),
                 );
                 ui.horizontal(|ui| {
+                    let font = egui::TextStyle::Button.resolve(ui.style());
+                    let box_w = text_box_width(ui, &["Save", "Cancel"], font);
                     let resp = ui.add(
                         egui::TextEdit::singleline(&mut state.rename_input)
                             .id(egui::Id::new((id_prefix, "rename_tag_input")))
-                            .desired_width((ui.available_width() - 88.0).max(90.0)),
+                            .desired_width(box_w),
                     );
                     let enter = resp.lost_focus()
                         && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -296,10 +458,10 @@ pub fn show_tags_panel_body(
                     }
                 });
             });
+        ui.add_space(4.0);
     }
 
-    // 2. Inline Add Tag input with live auto-completion (Tab completes, Up/Down selects, Enter commits, Escape cancels)
-    ui.add_space(6.0);
+    // Inline Add Tag input with live auto-completion (Tab completes, Up/Down selects, Enter commits, Escape cancels)
     let input_id = egui::Id::new((id_prefix, "add_tag_input"));
     let input_had_focus = ui.memory(|m| m.focused() == Some(input_id));
 
@@ -339,13 +501,13 @@ pub fn show_tags_panel_body(
     let mut request_refocus = tab_completed;
     let prev_input = state.add_input.clone();
 
-    ui.horizontal(|ui| {
+    let input_row = ui.horizontal(|ui| {
         let btn_lbl = if selected_count > 1 {
             format!("+ Add ({})", selected_count)
         } else {
             "+ Add".to_string()
         };
-        let input_w = (ui.available_width() - 78.0).max(100.0);
+        let input_w = text_box_width(ui, &[&btn_lbl], egui::FontId::proportional(11.5));
         let resp = ui.add(
             egui::TextEdit::singleline(&mut state.add_input)
                 .id(input_id)
@@ -407,16 +569,39 @@ pub fn show_tags_panel_body(
         }
     });
 
-    // Live auto-completion dropdown directly below the Add Tag input
-    if !autocomplete_suggestions.is_empty() && !state.add_input.trim().is_empty() {
-        ui.add_space(2.0);
+    // Live auto-completion drop-down, below the Add Tag input or above it near the window's edge.
+    // It stays while the mouse is over it, because clicking a suggestion takes the focus away.
+    let popup_id = egui::Id::new((id_prefix, "add_tag_suggestions"));
+    let row = input_row.response.rect;
+    let over_popup = state.suggestions_open
+        && ui
+            .memory(|m| m.area_rect(popup_id))
+            .zip(ui.input(|i| i.pointer.latest_pos()))
+            .is_some_and(|(rect, pos)| rect.contains(pos));
+    state.suggestions_open = !autocomplete_suggestions.is_empty()
+        && !state.add_input.trim().is_empty()
+        && (ui.memory(|m| m.has_focus(input_id)) || over_popup);
+    if state.suggestions_open {
+        let height = autocomplete_suggestions.len() as f32 * 23.0 + 10.0;
+        let area = egui::Area::new(popup_id)
+            .order(egui::Order::Foreground)
+            .constrain(true);
+        let area = if row.bottom() + height > ui.ctx().screen_rect().bottom() {
+            area.pivot(egui::Align2::LEFT_BOTTOM)
+                .fixed_pos(row.left_top() - Vec2::new(0.0, 3.0))
+        } else {
+            area.fixed_pos(row.left_bottom() + Vec2::new(0.0, 3.0))
+        };
+        area.show(ui.ctx(), |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
         egui::Frame::none()
             .fill(Color32::WHITE)
             .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT))
             .rounding(Rounding::same(4.0))
+            .shadow(ui.style().visuals.popup_shadow)
             .inner_margin(egui::Margin::symmetric(4.0, 3.0))
             .show(ui, |ui| {
-                ui.set_width(ui.available_width());
+                ui.set_width(row.width() - 10.0);
                 for (i, sug) in autocomplete_suggestions.iter().enumerate() {
                     let is_highlighted = state.autocomplete_index == Some(i);
                     let row_w = ui.available_width();
@@ -492,20 +677,12 @@ pub fn show_tags_panel_body(
                     }
                 }
             });
+        });
     }
 
     if request_refocus {
         ui.memory_mut(|m| m.request_focus(input_id));
     }
-
-    ui.add_space(6.0);
-    ui.label(
-        egui::RichText::new(
-            "Tag edits are saved in per-folder .piccraft.json; original image files are never modified.",
-        )
-        .size(10.0)
-        .color(palette::TEXT_MUTED),
-    );
 
     action
 }
@@ -657,4 +834,20 @@ pub fn show_recommended_tags_body(
     }
 
     action
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::Rangef;
+
+    #[test]
+    fn counts_tags_scrolled_out_of_sight() {
+        let rows: Vec<(Rangef, usize)> =
+            (0..10).map(|i| (Rangef::new(i as f32 * 30.0, i as f32 * 30.0 + 25.0), 3)).collect();
+        assert_eq!(count_out_of_sight(&rows, Rangef::new(0.0, 300.0)), (0, 0));
+        // Rows 0 to 2 fit, and less than half of row 3 shows.
+        assert_eq!(count_out_of_sight(&rows, Rangef::new(0.0, 100.0)), (0, 21));
+        assert_eq!(count_out_of_sight(&rows, Rangef::new(200.0, 300.0)), (21, 0));
+    }
 }

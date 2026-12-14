@@ -97,6 +97,10 @@ pub fn apply_piccraft_style(ctx: &egui::Context) {
     style.visuals = visuals;
     style.spacing.item_spacing = egui::vec2(6.0, 5.0);
     style.spacing.button_padding = egui::vec2(8.0, 4.0);
+    // Keep scroll bars clear of a panel's resize line. A thin bar inside the line's grab area takes
+    // the mouse from it, widens, loses it again, and so on: the bar flashes and the line can't be
+    // grabbed.
+    style.spacing.scroll.bar_outer_margin = style.interaction.resize_grab_radius_side + 1.0;
     style.text_styles.insert(
         TextStyle::Body,
         FontId::new(13.5, FontFamily::Proportional),
