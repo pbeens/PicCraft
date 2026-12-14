@@ -24,6 +24,8 @@ The installer should not modify the original photo files. PicCraft's cache, inde
 
 [See what's new, with pictures](https://peter.beens.ca/PicCraft/revisions/beta-[N].html)
 
+New to PicCraft? The [PicCraft website](https://peter.beens.ca/PicCraft/) has [screenshots](https://peter.beens.ca/PicCraft/#screenshots), a [tour of the features](https://peter.beens.ca/PicCraft/features/) and [install help with pictures](https://peter.beens.ca/PicCraft/install.html).
+
 - [Improvement or feature]
 - [Bug fix or performance improvement]
 - [Documentation or diagnostics change]

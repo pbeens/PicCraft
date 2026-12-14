@@ -2,6 +2,22 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-14T16:09:16-05:00 — Promote the website and plan beta 7 help
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the website easy to find and record beta 7 ideas.
+
+Prompt summary: Asked to feature the website in the README, release notes and similar places, to link to it from the About box in beta 7, and to consider adding more tutorial material in beta 7.
+
+## 2026-12-14T15:57:16-05:00 — Prepare beta 6 for release
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Finish the 0.1.0-beta.6 release materials.
+
+Prompt summary: Asked to prepare beta 6 for release by building the macOS DMG and updating the release documents.
+
 ## 2026-12-14T13:28:26-05:00 — Complete the update steps and record the date-sorting question
 
 Environment: XPS-8950 | Agent: Claude Code

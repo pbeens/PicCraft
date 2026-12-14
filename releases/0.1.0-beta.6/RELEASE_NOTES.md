@@ -4,10 +4,10 @@
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel)  
 **Status:** Beta
 
-> **Build status:** the Windows installer is built. The macOS disk image still has to be built, on the Mac, from the same source.
+> **Build status:** both installers are built and ready to upload.
 >
 > - **Windows:** `PicCraft-0.1.0-beta.6-setup.exe`, 7.4 MB (7,785,227 bytes), SHA-256 `922907242d3ce9e3a5c9dbcedc28e2c8afbdb5ec2af6b195e7af5f8820cc32df`. Built on 2026-12-14 from `PicCraft-0.1.0-beta.6.iss` with Inno Setup 6 (195 tests passing, no compiler warnings).
-> - **macOS:** not built yet. On the Mac, get this version of the source, run `scripts/package-macos.sh`, then add the size and checksum here.
+> - **macOS:** `PicCraft-0.1.0-beta.6-macos.dmg`, 17.2 MB (17,990,732 bytes), SHA-256 `45185c7f93b16c38b0d960971b4e63f42114cb5dd0e18417121d3ae4dec2787e`. Built on 2026-12-14 with `scripts/package-macos.sh` (universal, ad-hoc signed, not notarized; 195 tests passing).
 >
 > Installers are not committed to Git; upload them to the GitHub Release by hand.
 
@@ -21,7 +21,7 @@
 - **Mark as pre-release:** No (as for earlier betas; Check for Updates works either way)
 - **Draft first:** save the release as a draft, upload both installers, then publish. The update check ignores drafts, so beta 5 users are only told about beta 6 once both downloads are there.
 - **Assets to upload:** `PicCraft-0.1.0-beta.6-setup.exe` (Windows) and `PicCraft-0.1.0-beta.6-macos.dmg` (macOS)
-- **Website and README:** both already say 0.1.0-beta.6 and link to its downloads. Pushing `main` updates the live website, so push `main` only when the release is ready, and publish the release straight after.
+- **Website and README:** both already say 0.1.0-beta.6 and link to its downloads. `main` has been pushed and the website is served from `/docs`, so those links will not work until the release is published.
 
 ## GitHub Release description
 
@@ -32,6 +32,8 @@ Copy everything between the **START** and **STOP** lines below (not the lines th
 PicCraft 0.1.0-beta.6 is the sixth public beta of an independent, Picasa-inspired photo organizer and viewer for Windows and macOS. You can now rename photos, export smaller copies, see your Snagit captures, and choose how photos in subfolders are shown.
 
 **[See what's new, with pictures](https://peter.beens.ca/PicCraft/revisions/beta-6.html)**
+
+New to PicCraft? The [PicCraft website](https://peter.beens.ca/PicCraft/) has [screenshots](https://peter.beens.ca/PicCraft/#screenshots), a [tour of the features](https://peter.beens.ca/PicCraft/features/) and [install help with pictures](https://peter.beens.ca/PicCraft/install.html).
 
 This release is intended for beta testing and feedback. It is not production-ready software. Keep your original photo library and normal backups, and do not treat PicCraft's cache as a backup.
 

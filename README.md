@@ -2,6 +2,8 @@
 
 PicCraft is a cross-platform Rust photo organizer and viewer for Windows and macOS (Linux builds from source) inspired by Google Picasa and the broader ArtCraft family of open-source creative tools.
 
+**Website: [peter.beens.ca/PicCraft](https://peter.beens.ca/PicCraft/)**, with [screenshots](https://peter.beens.ca/PicCraft/#screenshots), [features](https://peter.beens.ca/PicCraft/features/), [install help](https://peter.beens.ca/PicCraft/install.html) and [what's new in each version](https://peter.beens.ca/PicCraft/revisions/).
+
 ## Your photos are not changed
 
 At this stage of the beta, PicCraft is completely non-destructive: it never changes your photo files. Not the picture, not the date or camera details, and not the tags stored inside the file.

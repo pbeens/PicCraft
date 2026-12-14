@@ -65,6 +65,9 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 
 ## Preview release program
 
+- [ ] **Beta 7: link to the website from the About box** (**Help → About PicCraft**): https://peter.beens.ca/PicCraft/.
+- [ ] **Beta 7: start adding tutorials.** Step-by-step how-tos, beginning on the website; topics and where the app links to them are still to be decided.
+
 - [x] Create a root `releases/` area for tester-facing release pages, download links, change summaries, focused test scenarios, known limitations, checksums, and reusable email copy.
 - [x] Document the initial Windows distribution policy: setup installer, not portable; default per-user location `%LocalAppData%\\Programs\\PicCraft`; installer must keep cache and library data outside the executable directory.
 - [x] Publish a macOS universal DMG alongside the Windows build for `0.1.0-beta.1` (`scripts/package-macos.sh`, ad-hoc signed, not notarized).
@@ -76,7 +79,8 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [x] `0.1.0-beta.4` published: the `v0.1.0-beta.4` tag is on GitHub.
 - [x] `0.1.0-beta.5` published: the `v0.1.0-beta.5` tag is on GitHub.
 - [x] `0.1.0-beta.6` locked on 2026-12-14: release notes, website pages and the Windows installer are done (`releases/0.1.0-beta.6/`). Only fixes for release-blocking problems go in now.
-- [ ] `0.1.0-beta.6`: build the macOS DMG on the Mac, add its size and checksum to the release notes, then push `main` and publish the GitHub Release.
+- [x] `0.1.0-beta.6`: macOS DMG built on the Mac (2026-12-14); size and checksum are in the release notes.
+- [ ] `0.1.0-beta.6`: publish the GitHub Release `v0.1.0-beta.6` with both installers (the live website already links to them).
 - [x] Build the Windows setup installer for `0.1.0-beta.2` (`PicCraft-0.1.0-beta.2-setup.exe`; release notes and tester email updated).
 - [ ] Build the `0.1.0-beta.2` macOS DMG on a Mac, then create the GitHub pre-release `v0.1.0-beta.2` and upload both installers.
 - [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering). Decision: keep the in-window menu bar on macOS rather than a native menu bar, so the Buy Me a Coffee button can stay in it.
