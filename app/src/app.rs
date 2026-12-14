@@ -13,7 +13,7 @@ use crate::model::{
     canonical_key_in_view, canonical_key_is_within, common_ancestor_key, expand_ancestors_of_folder,
     folder_key_is_within, folder_keys_equal, format_bytes, merge_watched_folders,
     sort_folder_views, FolderSort, normalize_folder_key, reconcile_tree_state, AppConfig, FlatFolderEntry, FolderNode, PhotoItem,
-    PhotoSource, SearchFolderVisibility, SearchOptions, SortField, TreeViewMode, ViewMode,
+    FolderSection, PhotoSource, SearchFolderVisibility, SearchOptions, SortField, TreeViewMode, ViewMode,
     WatchMode,
 };
 use crate::platform;
@@ -66,6 +66,7 @@ struct FilterCacheKey {
     search_options: SearchOptions,
     sort_field: SortField,
     sort_reverse: bool,
+    group_by_folder: bool,
     marks_filter: MarksFilter,
     /// Tracks rating/flag edits only while the filter is active and the Library grid is shown,
     /// so culling in the Photo Viewer never reshuffles the list under the viewer.
@@ -308,6 +309,8 @@ pub struct PicCraftApp {
     /// Which photos pass the Marks filter, keyed by `(photos_generation, marks)`.
     cached_marks_mask: Option<((u64, MarksKey), Arc<Vec<bool>>)>,
     cached_filtered_indices: Vec<usize>,
+    /// Folder headings for `cached_filtered_indices`; empty when the view is not grouped by folder.
+    cached_folder_sections: Vec<FolderSection>,
     /// Cached per-folder search result counts (computed once per search change, never per UI frame).
     search_counts_cache_key: Option<SearchCountsCacheKey>,
     cached_search_counts: Option<FolderSearchCounts>,
@@ -704,6 +707,7 @@ impl PicCraftApp {
             marks_filter: MarksFilter::default(),
             cached_marks_mask: None,
             cached_filtered_indices: Vec::new(),
+            cached_folder_sections: Vec::new(),
             search_counts_cache_key: None,
             cached_search_counts: None,
             cached_album_matches: None,
@@ -924,6 +928,10 @@ impl PicCraftApp {
             self.config.folder_sort,
             self.config.folder_sort_reverse,
         );
+        if self.group_by_folder_active() {
+            // The headings follow the order of the sidebar, which may just have changed.
+            self.filter_cache_key = None;
+        }
         if self.restoring_initial_expanded {
             collect_tree_canon_keys(&self.tree_roots, &mut self.known_tree_keys);
         }
@@ -2243,6 +2251,7 @@ impl PicCraftApp {
     fn drop_stale_filtered_indices(&mut self) {
         let len = self.photos.len();
         self.cached_filtered_indices.retain(|&i| i < len);
+        self.apply_folder_grouping();
         self.filter_cache_key = None;
     }
 
@@ -2709,6 +2718,7 @@ impl PicCraftApp {
         // Publish filtered results, folder counts, and tag summaries atomically in one coherent frame.
         self.cached_filtered_indices = bundle.filtered_indices;
         self.apply_marks_filter();
+        self.apply_folder_grouping();
         self.cached_search_counts = bundle.folder_search_counts;
         if let Some(tags) = bundle.search_tag_summaries {
             self.cached_tag_summaries = tags;
@@ -2786,6 +2796,47 @@ impl PicCraftApp {
         }
     }
 
+    /// Whether the view is split into folders: "Group by folder" is on, and a folder is selected
+    /// with its subfolders included.
+    fn group_by_folder_active(&self) -> bool {
+        self.config.group_by_folder
+            && self.config.include_subfolders()
+            && self.selected_folder_key.is_some()
+            && self.selected_album_id.is_none()
+    }
+
+    /// Puts each folder's photos together in the filtered list, keeping the sort order inside each
+    /// folder, or clears the headings when the view is not grouped.
+    fn apply_folder_grouping(&mut self) {
+        self.cached_folder_sections.clear();
+        if !self.group_by_folder_active() {
+            return;
+        }
+        let Some(folder) = self.selected_folder_key.as_deref() else {
+            return;
+        };
+        let order = match self.tree_mode {
+            TreeViewMode::FlatFolderView => {
+                self.flat_folders.iter().map(|f| canonical_folder_key(&f.key)).collect()
+            }
+            _ => crate::model::tree_folder_order(&self.tree_roots),
+        };
+        self.cached_folder_sections = crate::model::group_indices_by_folder(
+            &mut self.cached_filtered_indices,
+            &self.photos,
+            &self.photo_canon_folders,
+            folder,
+            &order,
+        );
+    }
+
+    /// Turns "Group by folder" on or off and remembers the choice.
+    fn set_group_by_folder(&mut self, group: bool) {
+        self.config.group_by_folder = group;
+        self.image_cache.notify_user_interaction(Instant::now());
+        self.save_config_if_normal();
+    }
+
     fn ensure_filtered_cache(&mut self) {
         // Only invalidate the filtered/sorted list on tag changes when a tag filter or search
         // query is actually active — prevents re-sorting 50,000+ photos during background caching!
@@ -2807,6 +2858,7 @@ impl PicCraftApp {
             search_options: self.config.search_options,
             sort_field: self.sort_field,
             sort_reverse: self.sort_reverse,
+            group_by_folder: self.group_by_folder_active(),
             marks_filter: self.marks_filter,
             marks_generation: if (self.marks_filter.is_active() || self.sort_field == SortField::Rating)
                 && self.view_mode == ViewMode::Library
@@ -2875,6 +2927,7 @@ impl PicCraftApp {
             &self.tag_store,
         );
         self.apply_marks_filter();
+        self.apply_folder_grouping();
         if search_active {
             self.diagnostics.mark_search_filter_completed(
                 t0.elapsed().as_secs_f64() * 1000.0,
@@ -4322,6 +4375,21 @@ impl eframe::App for PicCraftApp {
                             self.set_include_subfolders(include);
                             ui_state_mutated = Some("include_subfolders");
                         }
+                        let mut group = self.config.group_by_folder;
+                        if ui
+                            .add_enabled(
+                                self.selected_folder_key.is_some() && include,
+                                egui::Checkbox::new(&mut group, "Group by Folder"),
+                            )
+                            .on_hover_text(crate::ui::library_view::GROUP_BY_FOLDER_HINT)
+                            .on_disabled_hover_text(
+                                "Select a folder in the sidebar and turn on Include Subfolders first.",
+                            )
+                            .changed()
+                        {
+                            self.set_group_by_folder(group);
+                            ui_state_mutated = Some("group_by_folder");
+                        }
                         ui.checkbox(&mut self.show_captions, "Show Filename Captions");
                         if ui
                             .checkbox(
@@ -5733,6 +5801,7 @@ impl eframe::App for PicCraftApp {
                                 let max_px = metrics::thumb_size_from_slider(metrics::THUMB_SLIDER_MAX);
                                 let px = crate::ui::library_view::thumb_size_to_fit_all(
                                     self.cached_filtered_indices.len(),
+                                    &self.cached_folder_sections,
                                     vp.x,
                                     vp.y,
                                     self.show_captions,
@@ -6510,6 +6579,8 @@ impl eframe::App for PicCraftApp {
                                 .selected_folder_key
                                 .is_some()
                                 .then(|| self.config.include_subfolders()),
+                            group_by_folder: self.config.group_by_folder,
+                            folder_sections: &self.cached_folder_sections,
                             search_query: &self.search_query,
                             search_options: self.config.search_options,
                             tag_panel_open: self.config.right_panel_open,
@@ -6590,6 +6661,9 @@ impl eframe::App for PicCraftApp {
                 }
                 LibraryAction::SetIncludeSubfolders(include) => {
                     self.set_include_subfolders(include);
+                }
+                LibraryAction::SetGroupByFolder(group) => {
+                    self.set_group_by_folder(group);
                 }
                 LibraryAction::ToggleTagPanel => {
                     self.image_cache.notify_user_interaction(Instant::now());

@@ -112,6 +112,7 @@ The following is the current feature inventory. Items described as planned or in
 - Right-click a subfolder and choose **Exclude from Watch List** to skip it (for example, a folder of corrupted pictures) while keeping the rest of its watched parent; restore it later in Folder Manager.
 - Browse folders in hierarchical Tree, Flat Folder, or Simplified Tree views.
 - Show a folder with or without the photos in its subfolders, using **Include subfolders** above the thumbnails or in the **View** menu.
+- Sort the photos from a folder and its subfolders together, or keep each folder's photos under its own heading with **Group by folder**.
 - Group watched folders under shared parent paths without duplicating the hierarchy.
 - Expand and collapse folders, with persisted selection and expansion state.
 - Display folder photo counts, matching-versus-total counts, empty-folder labels, and newly created-folder indicators.

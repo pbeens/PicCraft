@@ -2,6 +2,22 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-14T08:54:13-05:00 — Make the folder headings stand out
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make it easier to see where each folder starts when photos are grouped by folder.
+
+Prompt summary: Confirmed that Group by folder works well and asked for the folder name to be more prominent: larger, bold, or both.
+
+## 2026-12-14T08:48:09-05:00 — Group photos by folder when subfolders are included
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Choose between one combined sort order and photos separated by folder.
+
+Prompt summary: With Include subfolders on, asked for a convenient checkbox to switch between sorting the photos from all the folders together and keeping them separated by folder.
+
 ## 2026-12-14T00:15:59-05:00 — Open the Tags section to fit every tag
 
 Environment: XPS-8950 | Agent: Claude Code

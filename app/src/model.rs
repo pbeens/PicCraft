@@ -733,6 +733,10 @@ pub struct AppConfig {
     /// ("Include subfolders" is unticked). Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub this_folder_only: bool,
+    /// While subfolders are included, show each folder's photos under its own heading instead of
+    /// sorting them all together. Omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub group_by_folder: bool,
     /// Sidebar folder ordering; defaults keep the original name order.
     #[serde(default)]
     pub folder_sort: FolderSort,
@@ -846,6 +850,7 @@ impl Default for AppConfig {
             auto_confirm_moves: false,
             export_to_size_subfolder: false,
             this_folder_only: false,
+            group_by_folder: false,
             folder_sort: FolderSort::Name,
             folder_sort_reverse: false,
             scan_inside_app_bundles: false,
@@ -1104,6 +1109,88 @@ pub fn canonical_key_in_view(cand_canon: &str, folder_canon: &str, include_subfo
         canonical_key_is_within(cand_canon, folder_canon)
     } else {
         cand_canon == folder_canon
+    }
+}
+
+/// One folder's run of photos in a list grouped by folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderSection {
+    pub title: String,
+    pub count: usize,
+}
+
+/// Canonical keys of every folder in the tree, from top to bottom as the sidebar lists them.
+pub fn tree_folder_order(roots: &[FolderNode]) -> Vec<String> {
+    let mut out = Vec::new();
+    for node in roots {
+        out.push(canonical_folder_key(&node.key));
+        out.extend(tree_folder_order(&node.children));
+    }
+    out
+}
+
+/// Regroups `indices` so each folder's photos are together, keeping their order within a folder.
+/// The selected folder comes first, then the rest in `folder_order`, then any it does not list, by
+/// path. Returns one section per folder, or none when every photo is directly in the selected
+/// folder, where a heading would only repeat its name.
+pub fn group_indices_by_folder(
+    indices: &mut Vec<usize>,
+    photos: &[PhotoItem],
+    photo_canon_folders: &[String],
+    selected_folder_key: &str,
+    folder_order: &[String],
+) -> Vec<FolderSection> {
+    let selected = canonical_folder_key(selected_folder_key);
+    let mut by_folder: HashMap<String, Vec<usize>> = HashMap::new();
+    for &i in indices.iter() {
+        match photo_canon_folders.get(i) {
+            Some(canon) => match by_folder.get_mut(canon) {
+                Some(list) => list.push(i),
+                None => {
+                    by_folder.insert(canon.clone(), vec![i]);
+                }
+            },
+            None => by_folder
+                .entry(canonical_folder_key(&photos[i].folder_key))
+                .or_default()
+                .push(i),
+        }
+    }
+    if by_folder.keys().all(|k| *k == selected) {
+        return Vec::new();
+    }
+    let rank: HashMap<&str, usize> =
+        folder_order.iter().enumerate().map(|(n, k)| (k.as_str(), n)).collect();
+    let mut groups: Vec<(String, Vec<usize>)> = by_folder.into_iter().collect();
+    groups.sort_by_cached_key(|(canon, _)| {
+        let place = rank.get(canon.as_str()).copied().unwrap_or(usize::MAX);
+        (*canon != selected, place, canon.clone())
+    });
+
+    indices.clear();
+    let mut sections = Vec::with_capacity(groups.len());
+    for (_, list) in groups {
+        sections.push(FolderSection {
+            title: section_title(&photos[list[0]].folder_key, selected_folder_key),
+            count: list.len(),
+        });
+        indices.extend(list);
+    }
+    sections
+}
+
+/// The path of `folder_key` below `selected_folder_key`, such as `Day 1 › Beach`. The selected
+/// folder itself goes by its own name.
+fn section_title(folder_key: &str, selected_folder_key: &str) -> String {
+    let parts = |key: &str| -> Vec<String> {
+        key.split(['\\', '/']).filter(|p| !p.is_empty()).map(str::to_string).collect()
+    };
+    let folder = parts(folder_key);
+    let below = folder.get(parts(selected_folder_key).len()..).unwrap_or_default();
+    if below.is_empty() {
+        folder.last().cloned().unwrap_or_else(|| folder_key.to_string())
+    } else {
+        below.join(" \u{203A} ")
     }
 }
 
@@ -2341,6 +2428,72 @@ mod tests {
     }
 
     #[test]
+    fn grouping_by_folder_follows_the_sidebar_and_keeps_the_sort_order_inside_each_folder() {
+        let photo = |folder: &str, file: &str| PhotoItem {
+            key: format!("{folder}\\{file}"),
+            source: PhotoSource::Disk(PathBuf::from(format!("{folder}/{file}"))),
+            filename: file.to_string(),
+            folder_key: folder.to_string(),
+            folder_name: String::new(),
+            file_size: 1,
+            modified_secs: 1,
+            format_label: "JPG".to_string(),
+            dimensions: None,
+        };
+        let photos = vec![
+            photo(r"D:\Pics\Trip\Day 2", "a.jpg"),
+            photo(r"D:\Pics\Trip", "b.jpg"),
+            photo(r"D:\Pics\Trip\Day 1\Beach", "c.jpg"),
+            photo(r"D:\Pics\Trip\day 2", "d.jpg"),
+            photo(r"D:\Pics\Trip\Day 1", "e.jpg"),
+            photo(r"D:\Pics\Trip\New", "f.jpg"),
+        ];
+        let canons: Vec<String> =
+            photos.iter().map(|p| canonical_folder_key(&p.folder_key)).collect();
+        // The sidebar lists Day 2 above Day 1 (reversed) and does not know about New yet.
+        let order: Vec<String> = [
+            r"D:\Pics",
+            r"D:\Pics\Trip",
+            r"D:\Pics\Trip\Day 2",
+            r"D:\Pics\Trip\Day 1",
+            r"D:\Pics\Trip\Day 1\Beach",
+        ]
+        .iter()
+        .map(|k| canonical_folder_key(k))
+        .collect();
+
+        // Sorted by name, reversed.
+        let mut indices = vec![5, 4, 3, 2, 1, 0];
+        let sections =
+            group_indices_by_folder(&mut indices, &photos, &canons, r"D:\Pics\Trip", &order);
+        assert_eq!(indices, vec![1, 3, 0, 4, 2, 5]);
+        let found: Vec<(&str, usize)> =
+            sections.iter().map(|s| (s.title.as_str(), s.count)).collect();
+        assert_eq!(
+            found,
+            vec![
+                ("Trip", 1),
+                ("day 2", 2),
+                ("Day 1", 1),
+                ("Day 1 \u{203A} Beach", 1),
+                ("New", 1),
+            ]
+        );
+
+        // No headings when there is nothing to tell apart.
+        let mut own = vec![1];
+        assert!(group_indices_by_folder(&mut own, &photos, &canons, r"D:\Pics\Trip", &order)
+            .is_empty());
+        assert_eq!(own, vec![1]);
+        // A single subfolder still gets one: its photos are not directly in the selected folder.
+        let mut below = vec![4];
+        assert_eq!(
+            group_indices_by_folder(&mut below, &photos, &canons, r"D:\Pics\Trip", &order).len(),
+            1
+        );
+    }
+
+    #[test]
     fn right_panel_state_persists_and_defaults_cleanly_for_legacy_configs() {
         // Legacy watchedfolders.json without right_panel_* fields must deserialize with safe defaults.
         let legacy = r#"{"version": 1, "watched_folders": [], "show_sample_gallery": true}"#;
@@ -2351,6 +2504,8 @@ mod tests {
         assert!(parsed.right_recs_expanded);
         assert!(!parsed.export_to_size_subfolder);
         assert!(!parsed.this_folder_only);
+        assert!(!parsed.group_by_folder);
+        assert!(!serde_json::to_string(&parsed).unwrap().contains("group_by_folder"));
         assert!(!serde_json::to_string(&parsed).unwrap().contains("this_folder_only"));
         assert!(!serde_json::to_string(&parsed).unwrap().contains("export_to_size_subfolder"));
         assert_eq!(parsed.right_panel_width, default_right_panel_width());

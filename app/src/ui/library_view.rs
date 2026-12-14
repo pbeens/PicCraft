@@ -1,6 +1,6 @@
 use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
-use crate::model::{PhotoItem, PhotoSource, SearchOptions};
+use crate::model::{FolderSection, PhotoItem, PhotoSource, SearchOptions};
 use crate::platform;
 use crate::tags::{MarksFilter, PhotoFlag, TagStore};
 use crate::theme::{metrics, palette};
@@ -24,6 +24,8 @@ pub enum LibraryAction {
     ToggleTagPanel,
     /// Show or leave out photos in the selected folder's subfolders.
     SetIncludeSubfolders(bool),
+    /// Show each folder's photos under its own heading, or sort them all together.
+    SetGroupByFolder(bool),
     StartDragPhotos(Vec<String>),
     // Image right-click context menu actions
     ShowPhotoInFileManager(String),
@@ -78,6 +80,10 @@ pub enum EmptyViewReason {
 pub const INCLUDE_SUBFOLDERS_HINT: &str =
     "Also show photos from the folders inside this one. Searches and tag filters in this folder follow this setting.";
 
+/// Explains the "Group by folder" checkbox, above the thumbnails and in the View menu.
+pub const GROUP_BY_FOLDER_HINT: &str =
+    "Show each folder's photos under its own heading, sorted within that folder. Untick to sort the photos from all the folders together.";
+
 /// Lays out one line of text, cut off with an ellipsis when it is wider than `max_width`.
 fn one_line(
     painter: &egui::Painter,
@@ -106,6 +112,10 @@ pub struct LibraryViewParams<'a> {
     pub unfiltered_count: usize,
     /// State of the "Include subfolders" checkbox, or `None` when no folder is selected.
     pub include_subfolders: Option<bool>,
+    /// State of the "Group by folder" checkbox, which needs "Include subfolders".
+    pub group_by_folder: bool,
+    /// Folder headings, in the order of `photos`; empty when the photos are sorted together.
+    pub folder_sections: &'a [FolderSection],
     pub search_query: &'a str,
     pub search_options: SearchOptions,
     pub tag_panel_open: bool,
@@ -335,22 +345,49 @@ pub fn show_library_view(
             }
             if let Some(mut include) = params.include_subfolders {
                 ui.add_space(6.0);
-                let changed = ui
-                    .scope(|ui| {
-                        // An empty box would otherwise disappear into the grey header.
-                        let widgets = &mut ui.visuals_mut().widgets;
-                        for w in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active] {
-                            w.bg_fill = Color32::WHITE;
-                            w.bg_stroke = Stroke::new(1.0_f32, palette::TEXT_MUTED);
-                        }
-                        ui.checkbox(&mut include, "Include subfolders")
-                            .on_hover_text(INCLUDE_SUBFOLDERS_HINT)
-                            .changed()
+                const LABELS: [&str; 2] = ["Include subfolders", "Group by folder"];
+                let font = egui::TextStyle::Button.resolve(ui.style());
+                let text_width = LABELS
+                    .iter()
+                    .map(|l| {
+                        ui.painter()
+                            .layout_no_wrap(l.to_string(), font.clone(), Color32::WHITE)
+                            .size()
+                            .x
                     })
-                    .inner;
-                if changed {
-                    action = Some(LibraryAction::SetIncludeSubfolders(include));
-                }
+                    .fold(0.0, f32::max);
+                let spacing = ui.spacing();
+                let gap = 2.0;
+                let stack = Vec2::new(
+                    text_width + spacing.icon_width + spacing.icon_spacing + 2.0,
+                    spacing.interact_size.y * 2.0 + gap,
+                );
+                let mut group = params.group_by_folder;
+                // One above the other, so they take no more width than one would.
+                ui.allocate_ui_with_layout(stack, egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = gap;
+                    // An empty box would otherwise disappear into the grey header.
+                    let widgets = &mut ui.visuals_mut().widgets;
+                    for w in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active] {
+                        w.bg_fill = Color32::WHITE;
+                        w.bg_stroke = Stroke::new(1.0_f32, palette::TEXT_MUTED);
+                    }
+                    if ui
+                        .checkbox(&mut include, LABELS[0])
+                        .on_hover_text(INCLUDE_SUBFOLDERS_HINT)
+                        .changed()
+                    {
+                        action = Some(LibraryAction::SetIncludeSubfolders(include));
+                    }
+                    if ui
+                        .add_enabled(include, egui::Checkbox::new(&mut group, LABELS[1]))
+                        .on_hover_text(GROUP_BY_FOLDER_HINT)
+                        .on_disabled_hover_text("Turn on Include subfolders first.")
+                        .changed()
+                    {
+                        action = Some(LibraryAction::SetGroupByFolder(group));
+                    }
+                });
             }
         });
     });
@@ -578,8 +615,10 @@ pub fn show_library_view(
     let caption_h = if params.show_captions { 22.0 } else { 4.0 };
     let cell_h = (params.thumb_size * 0.72).round() + caption_h;
     let cols = (((avail_w + gutter_x) / (cell_w + gutter_x)).floor() as usize).max(1);
-    let total_rows = params.photos.len().div_ceil(cols);
-    let row_step_h = cell_h + gutter_y * 0.65;
+    let row_gap = gutter_y * 0.65;
+    let row_step_h = cell_h + row_gap;
+    let (rows, grid_height) =
+        layout_grid_rows(params.photos.len(), params.folder_sections, cols, cell_h, row_gap);
 
     let mut visible_row_range: Option<std::ops::Range<usize>> = None;
     let vp = ui.available_size();
@@ -594,19 +633,23 @@ pub fn show_library_view(
     GRID_VIEWPORT_H.store(vp.y.to_bits(), std::sync::atomic::Ordering::Relaxed);
 
     ui.add_space(6.0);
-    egui::ScrollArea::vertical()
+    let scroll_area = egui::ScrollArea::vertical()
         .id_salt("library_grid_scroll")
         // Dragging the background would otherwise cover half of the resize lines on either side.
         .drag_to_scroll(false)
-        .auto_shrink([false, false])
-        .show_rows(ui, row_step_h, total_rows, |ui, row_range| {
+        .auto_shrink([false, false]);
+    show_visible_rows(scroll_area, ui, &rows, grid_height, |ui, row_range| {
             visible_row_range = Some(row_range.clone());
-            ui.spacing_mut().item_spacing.y = gutter_y * 0.65;
+            ui.spacing_mut().item_spacing.y = row_gap;
 
-            for row_idx in row_range {
-                let start = row_idx * cols;
-                let end = (start + cols).min(params.photos.len());
-                let row_slice = &params.photos[start..end];
+            for row in &rows[row_range] {
+                let row_slice = match &row.content {
+                    GridRowContent::Heading(section) => {
+                        show_folder_heading(ui, &params.folder_sections[*section], outer_pad);
+                        continue;
+                    }
+                    GridRowContent::Photos(range) => &params.photos[range.clone()],
+                };
 
                 ui.horizontal(|ui| {
                     ui.add_space(outer_pad);
@@ -1118,17 +1161,137 @@ pub fn show_library_view(
     // Prefetch nearby rows (2 rows above and 2 rows below the visible viewport) at `Nearby` priority.
     if let Some(vis) = visible_row_range {
         let pre_start = vis.start.saturating_sub(2);
-        let post_end = (vis.end + 2).min(total_rows);
-        for row_idx in (pre_start..vis.start).chain(vis.end..post_end) {
-            let start = row_idx * cols;
-            let end = (start + cols).min(params.photos.len());
-            for photo in &params.photos[start..end] {
-                cache.prefetch_photo(photo, ImageTier::Thumbnail, LoadPriority::Nearby);
+        let post_end = (vis.end + 2).min(rows.len());
+        for row in rows[pre_start..vis.start].iter().chain(&rows[vis.end..post_end]) {
+            if let GridRowContent::Photos(range) = &row.content {
+                for photo in &params.photos[range.clone()] {
+                    cache.prefetch_photo(photo, ImageTier::Thumbnail, LoadPriority::Nearby);
+                }
             }
         }
     }
 
     action
+}
+
+/// Height of a folder heading between the thumbnails.
+const FOLDER_HEADING_H: f32 = 34.0;
+
+/// One line of the thumbnail grid: a folder heading or a row of photos.
+struct GridRow {
+    /// Distance from the top of the grid.
+    top: f32,
+    content: GridRowContent,
+}
+
+enum GridRowContent {
+    /// Position in the list of folder sections.
+    Heading(usize),
+    /// Positions in the list of photos.
+    Photos(std::ops::Range<usize>),
+}
+
+/// Splits the photos into rows of `cols`, starting a new row under a heading for each section.
+/// Returns the rows and the height of the whole grid.
+fn layout_grid_rows(
+    photo_count: usize,
+    sections: &[FolderSection],
+    cols: usize,
+    cell_h: f32,
+    row_gap: f32,
+) -> (Vec<GridRow>, f32) {
+    let mut rows = Vec::with_capacity(photo_count / cols + sections.len() * 2 + 1);
+    let mut top = 0.0_f32;
+    let add_photos = |rows: &mut Vec<GridRow>, top: &mut f32, range: std::ops::Range<usize>| {
+        for start in range.clone().step_by(cols) {
+            let content = GridRowContent::Photos(start..(start + cols).min(range.end));
+            rows.push(GridRow { top: *top, content });
+            *top += cell_h + row_gap;
+        }
+    };
+    let mut first = 0;
+    for (i, section) in sections.iter().enumerate() {
+        rows.push(GridRow { top, content: GridRowContent::Heading(i) });
+        top += FOLDER_HEADING_H + row_gap;
+        let end = (first + section.count).min(photo_count);
+        add_photos(&mut rows, &mut top, first..end);
+        first = end;
+    }
+    add_photos(&mut rows, &mut top, first..photo_count);
+    (rows, top)
+}
+
+/// The rows that are at least partly between `top` and `bottom`, measured from the top of the grid.
+fn rows_between(rows: &[GridRow], top: f32, bottom: f32) -> std::ops::Range<usize> {
+    let start = rows.partition_point(|r| r.top <= top).saturating_sub(1);
+    let end = rows.partition_point(|r| r.top < bottom).max(start);
+    start..end
+}
+
+/// Like `ScrollArea::show_rows`, for rows of different heights: only the rows in sight are drawn.
+fn show_visible_rows(
+    scroll_area: egui::ScrollArea,
+    ui: &mut Ui,
+    rows: &[GridRow],
+    grid_height: f32,
+    add_rows: impl FnOnce(&mut Ui, std::ops::Range<usize>),
+) {
+    scroll_area.show_viewport(ui, |ui, viewport| {
+        ui.set_height(grid_height);
+        let visible = rows_between(rows, viewport.min.y, viewport.max.y);
+        let Some(first) = rows.get(visible.start) else {
+            return;
+        };
+        let mut area = ui.max_rect();
+        area.max.y = area.min.y + grid_height;
+        area.min.y += first.top;
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area), |ui| {
+            // Keeps each row's widget ids the same while scrolling.
+            ui.skip_ahead_auto_ids(visible.start);
+            add_rows(ui, visible);
+        });
+    });
+}
+
+/// Draws a folder's name and photo count above its photos.
+fn show_folder_heading(ui: &mut Ui, section: &FolderSection, side_pad: f32) {
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), FOLDER_HEADING_H), Sense::hover());
+    let line = rect.shrink2(Vec2::new(side_pad, 0.0));
+    let painter = ui.painter();
+    let count = one_line(
+        painter,
+        format!("  \u{2022}  {} photo{}", section.count, if section.count == 1 { "" } else { "s" }),
+        12.0,
+        palette::TEXT_MUTED,
+        f32::INFINITY,
+    );
+    let title = one_line(
+        painter,
+        section.title.clone(),
+        17.5,
+        palette::ALAYOUT_TITLE_TEXT,
+        (line.width() - count.size().x).max(40.0),
+    );
+    let bottom = line.bottom() - 6.0;
+    let title_size = title.size();
+    // The app's font has no bold version, so the name is drawn twice, slightly apart.
+    for shift in [0.0, 0.7] {
+        painter.galley(
+            Pos2::new(line.left() + shift, bottom - title_size.y),
+            title.clone(),
+            palette::ALAYOUT_TITLE_TEXT,
+        );
+    }
+    painter.galley(
+        Pos2::new(line.left() + title_size.x, bottom - 2.5 - count.size().y),
+        count,
+        palette::TEXT_MUTED,
+    );
+    painter.line_segment(
+        [line.left_bottom(), line.right_bottom()],
+        Stroke::new(1.0_f32, palette::BORDER_LIGHT),
+    );
 }
 
 /// Grid tiles wider than this (logical px) are drawn from the viewer preview, because cached
@@ -1156,11 +1319,13 @@ pub fn last_grid_viewport() -> Vec2 {
     )
 }
 
-/// Largest thumbnail size in `min_px..=max_px` at which all `count` photos fit in a viewport of
+/// Largest thumbnail size in `min_px..=max_px` at which all `count` photos, with the headings of
+/// any folder `sections`, fit in a viewport of
 /// `width` x `height` without scrolling, using the same layout math as the grid. Returns
 /// `min_px` when even the smallest size needs scrolling.
 pub fn thumb_size_to_fit_all(
     count: usize,
+    sections: &[FolderSection],
     width: f32,
     height: f32,
     show_captions: bool,
@@ -1174,9 +1339,9 @@ pub fn thumb_size_to_fit_all(
     let fits = |s: f32| -> bool {
         let avail_w = (width - outer_pad * 2.0 - 14.0).max(s);
         let cols = (((avail_w + gutter_x) / (s + gutter_x)).floor() as usize).max(1);
-        let rows = count.div_ceil(cols).max(1);
         let cell_h = (s * 0.72).round() + caption_h;
-        rows as f32 * cell_h + (rows as f32 - 1.0) * row_gap + 8.0 <= height
+        let (_, grid_height) = layout_grid_rows(count, sections, cols, cell_h, row_gap);
+        grid_height - row_gap + 8.0 <= height
     };
     if count == 0 || fits(max_px) {
         return max_px;
@@ -1207,22 +1372,56 @@ pub fn fit_rect_inside(bounds: Rect, content_size: Vec2) -> Rect {
 
 #[cfg(test)]
 mod fit_all_tests {
-    use super::thumb_size_to_fit_all;
+    use super::*;
 
     #[test]
     fn fit_all_picks_the_largest_size_that_needs_no_scrolling() {
         // A handful of photos in a large window: capped at the maximum size.
-        assert_eq!(thumb_size_to_fit_all(3, 1600.0, 900.0, true, 72.0, 288.0), 288.0);
+        assert_eq!(thumb_size_to_fit_all(3, &[], 1600.0, 900.0, true, 72.0, 288.0), 288.0);
         // Thousands of photos: smallest size.
-        assert_eq!(thumb_size_to_fit_all(5000, 1000.0, 700.0, true, 72.0, 288.0), 72.0);
+        assert_eq!(thumb_size_to_fit_all(5000, &[], 1000.0, 700.0, true, 72.0, 288.0), 72.0);
         // 30 photos: somewhere in between, and one step larger would overflow.
-        let s = thumb_size_to_fit_all(30, 1200.0, 700.0, true, 72.0, 288.0);
+        let s = thumb_size_to_fit_all(30, &[], 1200.0, 700.0, true, 72.0, 288.0);
         assert!(s > 72.0 && s < 288.0, "got {s}");
         let bigger = s + 4.0;
         let cols = (((1200.0 - 18.0 * 2.0 - 14.0 + 12.0) / (bigger + 12.0)).floor() as usize).max(1);
         let rows = 30usize.div_ceil(cols) as f32;
         let h = rows * ((bigger * 0.72).round() + 22.0) + (rows - 1.0) * 14.3 + 8.0;
         assert!(h > 700.0, "a larger size should not fit, needed {h}");
-        assert_eq!(thumb_size_to_fit_all(0, 800.0, 600.0, true, 72.0, 288.0), 288.0);
+        assert_eq!(thumb_size_to_fit_all(0, &[], 800.0, 600.0, true, 72.0, 288.0), 288.0);
+        // Folder headings and part-filled rows need room too.
+        let sections = [section(10), section(20)];
+        assert!(thumb_size_to_fit_all(30, &sections, 1200.0, 700.0, true, 72.0, 288.0) < s);
+    }
+
+    fn section(count: usize) -> FolderSection {
+        FolderSection { title: String::new(), count }
+    }
+
+    #[test]
+    fn every_folder_starts_a_new_row_under_its_heading() {
+        let describe = |rows: &[GridRow]| -> Vec<String> {
+            rows.iter()
+                .map(|r| match &r.content {
+                    GridRowContent::Heading(i) => format!("{} heading {i}", r.top),
+                    GridRowContent::Photos(p) => format!("{} photos {p:?}", r.top),
+                })
+                .collect()
+        };
+        let (rows, height) = layout_grid_rows(5, &[section(4), section(1)], 3, 100.0, 10.0);
+        assert_eq!(
+            describe(&rows),
+            ["0 heading 0", "44 photos 0..3", "154 photos 3..4", "264 heading 1", "308 photos 4..5"]
+        );
+        assert_eq!(height, 418.0);
+        assert_eq!(rows_between(&rows, 0.0, 160.0), 0..3);
+        assert_eq!(rows_between(&rows, 265.0, 308.0), 3..4);
+        assert_eq!(rows_between(&rows, 5000.0, 6000.0), 4..5);
+
+        // Sorted together: plain rows, with no gaps between folders.
+        let (rows, height) = layout_grid_rows(5, &[], 3, 100.0, 10.0);
+        assert_eq!(describe(&rows), ["0 photos 0..3", "110 photos 3..5"]);
+        assert_eq!(height, 220.0);
+        assert!(layout_grid_rows(0, &[], 3, 100.0, 10.0).0.is_empty());
     }
 }

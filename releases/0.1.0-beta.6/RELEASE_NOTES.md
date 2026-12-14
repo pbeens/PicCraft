@@ -16,6 +16,7 @@ This release is intended for beta testing and feedback. It is not production-rea
 
 - **Export resized copies.** Right-click one or more photos, choose **Export** and pick a size from 640 to 3840 px. Copies are saved beside the originals with the size in the name, or in a subfolder for each size if you turn that on in the Tools menu. Tags, ratings, captions and other details go with the copy. Originals are never changed. Location details saved by your camera or phone stay in the copy, so keep that in mind before sharing.
 - **Include subfolders, or not.** Untick **Include subfolders** above the thumbnails to see only the photos directly in a folder. It's also in the View menu, and PicCraft remembers your choice.
+- **Group by folder.** When subfolders are included, tick **Group by folder** to see each folder's photos under its own heading, sorted within that folder. Untick it to sort everything together, for example to see a whole year's photos by date across all its folders.
 - **Alt text.** Describe a photo for people who can't see it, in a new box below the caption in the Inspector. Click **Pop Out** for a larger window. It's saved beside your photos with your tags and captions, not in the photo files.
 - **The sidebar counts follow the Marks filter.** Turn on a star or flag filter and each folder shows how many of its photos match, for example (3/6). Tag counts follow too.
 - **Album counts follow searches and filters**, for example (2/8). Every album stays listed, so you can still add filtered photos to it.
