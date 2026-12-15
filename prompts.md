@@ -42,6 +42,22 @@ Goal: Finish the 0.1.0-beta.6 release materials.
 
 Prompt summary: Asked to prepare beta 6 for release by building the macOS DMG and updating the release documents.
 
+## 2026-12-14T20:45:00-05:00 — Start beta 7 with a date range filter
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Begin 0.1.0-beta.7 on a new Windows branch, starting with filtering photos by a range of dates.
+
+Prompt summary: Asked for a new beta 7 branch for this PC and work on the date range filter first, leaving the other beta 7 items until it works. In parallel, start the beta 7 release notes and plan screenshots for the website, the announcement and a video.
+
+## 2026-12-14T20:31:00-05:00 — Plan a full-size export choice for beta 7
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record a beta 7 task for exporting photos at 100%.
+
+Prompt summary: Asked for a task to add 100% to the list of export sizes.
+
 ## 2026-12-14T20:16:39-05:00 — Plan shared captions and alt text for beta 7
 
 Environment: XPS-8950 | Agent: Claude Code
