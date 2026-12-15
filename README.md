@@ -180,7 +180,7 @@ The following is the current feature inventory. Items described as planned or in
 - Select multiple photos with Ctrl-click (Cmd-click on macOS), Shift-click, and Ctrl/Cmd+A.
 - Open a full-canvas Photo Viewer with Previous and Next navigation.
 - Use Fit, 100%, zoom in, zoom out, mouse-wheel zoom, and click-drag panning.
-- View Snagit `.snagx` captures, with their annotations (view only).
+- View Snagit `.snagx` captures, with their annotations (view only). Snagit is a trademark of TechSmith Corporation; PicCraft isn't affiliated with TechSmith.
 - Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
 - Rate photos 1–5 stars and mark them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each mark. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails; original files are never modified.
 - Photo Info shows the camera make and model when the photo has EXIF camera data.
@@ -318,3 +318,5 @@ The one-page public website is built with Quarto from [`website/`](website/READM
 ## License
 
 PicCraft is licensed under the [MIT License](LICENSE). The project is independent and does not include or depend on Google or Picasa source code or branding.
+
+The Rust libraries and fonts PicCraft is built with keep their own licences, listed in [Third-party notices](THIRD-PARTY-NOTICES.txt). The installers include that file.

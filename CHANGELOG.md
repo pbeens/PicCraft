@@ -6,6 +6,13 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+In development as 0.1.0-beta.7.
+
+### Added
+
+- **Website link and licences in the About box:** **Help → About PicCraft** now links to the PicCraft website, and a **Licences** button shows PicCraft's licence and the notices for the libraries and fonts built into it.
+- **Licence notices in the installers.** The Windows and macOS installers now include PicCraft's licence, the notices for the Rust libraries and fonts built into it, and those for the Rust standard library. `scripts/third_party_notices.py` generates them and the release checklist says when to run it.
+
 ## [0.1.0-beta.6] - 2026-12-14
 
 ### Added

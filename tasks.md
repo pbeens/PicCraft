@@ -65,7 +65,7 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 
 ## Preview release program
 
-- [ ] **Beta 7: link to the website from the About box** (**Help → About PicCraft**): https://peter.beens.ca/PicCraft/.
+- [x] **Beta 7: link to the website from the About box** (**Help → About PicCraft**): https://peter.beens.ca/PicCraft/. Added 2026-12-14, with a **Licences** button beside it.
 - [ ] **Beta 7: start adding tutorials.** Step-by-step how-tos, beginning on the website; topics and where the app links to them are still to be decided.
 
 - [x] Create a root `releases/` area for tester-facing release pages, download links, change summaries, focused test scenarios, known limitations, checksums, and reusable email copy.

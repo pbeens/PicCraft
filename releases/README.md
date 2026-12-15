@@ -32,10 +32,27 @@ The script builds both architectures, merges them with `lipo`, generates the `.i
 
 Application data stays outside the app bundle (`~/Library/Application Support/com.PicCraft.PicCraft` and `~/Library/Caches/com.PicCraft.PicCraft`), so deleting the app never removes user data or photos.
 
+## Third-party notices
+
+Both installers carry PicCraft's `LICENSE`, [`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt) (Rust crates and fonts) and `RUST-STANDARD-LIBRARY-COPYRIGHT.html` (from the toolchain doing the build). Windows installs them beside `piccraft.exe`; macOS keeps them in `PicCraft.app/Contents/Resources`.
+
+Regenerate the notices whenever `app/Cargo.lock` changes (including a version bump of PicCraft's dependencies), then commit the result:
+
+```bash
+python3 scripts/third_party_notices.py
+```
+
+- If it reports crates with no licence text, run it again with `--fetch`, read what it downloaded into `scripts/third-party-licenses/`, and commit that too. If the project publishes no licence file, add one by hand in the same place. Folders for versions no longer used can be deleted.
+- A crate or asset that brings in something new to credit (a font, image or bundled C library) may need a change to the script. It only lists the fonts that come with egui.
+- Before compiling the Windows installer, run `python scripts\third_party_notices.py --check`. It fails if the notices are out of date and copies the standard library's notices to where Inno Setup looks for them. `scripts/package-macos.sh` runs it itself.
+- Each new `.iss` file is copied from the previous one. Keep the three licence lines in `[Files]`.
+
 ## Release checklist
 
 - [ ] Confirm the version and release channel.
 - [ ] Update the About box (**Help → About PicCraft**): its feature list and the note about what PicCraft changes.
+- [ ] Regenerate the third-party notices (`python3 scripts/third_party_notices.py`) and commit any change.
+- [ ] Check that the installed app has the three licence files on both platforms.
 - [ ] Build and test the Windows setup installer and the macOS DMG (`scripts/package-macos.sh`).
 - [ ] Record the exact installer/DMG filenames (checksums are optional; GitHub shows one for each uploaded file).
 - [ ] Add the GitHub Release/download URL.

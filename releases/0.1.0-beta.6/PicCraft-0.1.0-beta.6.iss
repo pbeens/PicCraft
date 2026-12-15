@@ -1,5 +1,6 @@
 ; PicCraft 0.1.0-beta.6 per-user Windows installer definition.
-; Compile with Inno Setup 6 after building the release executable.
+; Compile with Inno Setup 6 after building the release executable and running
+; python scripts\third_party_notices.py --check
 
 #define MyAppName "PicCraft"
 #define MyAppVersion "0.1.0-beta.6"
@@ -26,6 +27,9 @@ SetupIconFile=..\..\app\assets\icons\piccraft-icon.ico
 
 [Files]
 Source: "..\..\app\target\release\piccraft.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\app\target\notices\RUST-STANDARD-LIBRARY-COPYRIGHT.html"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\PicCraft"; Filename: "{app}\{#MyAppExeName}"

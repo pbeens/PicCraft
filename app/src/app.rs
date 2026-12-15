@@ -392,6 +392,8 @@ pub struct PicCraftApp {
     cache_verify_rx: Option<Receiver<CacheVerifyReport>>,
     cache_backup_dialog: Option<CacheBackupDialog>,
     show_about: bool,
+    /// The Licences window, opened from the About box.
+    show_licences: bool,
     /// Help → Check for Updates: window visibility, last result, and the in-flight check.
     show_update_window: bool,
     update_status: Option<updates::UpdateStatus>,
@@ -786,6 +788,7 @@ impl PicCraftApp {
             cache_verify_rx: None,
             cache_backup_dialog: None,
             show_about: false,
+            show_licences: false,
             show_update_window: false,
             update_status: None,
             update_rx: None,
@@ -8666,6 +8669,16 @@ impl eframe::App for PicCraftApp {
                         .size(12.0)
                         .color(palette::TEXT_MUTED),
                     );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        ui.hyperlink_to("PicCraft website", "https://peter.beens.ca/PicCraft/")
+                            .on_hover_text("https://peter.beens.ca/PicCraft/");
+                        ui.add_space(8.0);
+                        if ui.button("Licences").clicked() {
+                            self.show_licences = true;
+                            open = false;
+                        }
+                    });
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         if buy_me_a_coffee_button(ui, 30.0)
@@ -8684,6 +8697,7 @@ impl eframe::App for PicCraftApp {
 });
             self.show_about = open;
         }
+        crate::ui::licences::show_licences(ctx, &mut self.show_licences);
 
         // 10a. Immediately apply & present any UI state mutations (thumbnail clicks, Inspector
         //      dock/collapse toggles, folder switches, viewer nav, tag edits) in the SAME frame

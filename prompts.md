@@ -2,6 +2,30 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-14T21:48:00-05:00 — Website link and licences in the About box
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Show the website and licence information from the app, and credit the Snagit trademark.
+
+Prompt summary: Asked whether viewing Snagit captures raised copyright or library licensing concerns, to add a discreet trademark note to the README but not the website footer, and to add a website link and a licences button to the About box for beta 7.
+
+## 2026-12-14T21:37:43-05:00 — Start 0.1.0-beta.7
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Begin the next revision on the Mac.
+
+Prompt summary: Asked to start development of the beta 7 revision.
+
+## 2026-12-14T21:23:41-05:00 — Ship third-party licence notices
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Include dependency and font licences in both installers.
+
+Prompt summary: Asked to check whether the installers or app already carry third-party licences and, if not, to propose and add a way to generate notices for all shipped Rust dependencies and bundled assets, include them in both installers, and make this part of the release process.
+
 ## 2026-12-14T16:09:16-05:00 — Promote the website and plan beta 7 help
 
 Environment: m4-mini | Agent: Claude Code

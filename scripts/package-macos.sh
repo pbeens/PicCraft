@@ -3,8 +3,9 @@
 #
 # Usage:   scripts/package-macos.sh
 # Output:  releases/<version>/PicCraft-<version>-macos.dmg  (+ .sha256)
+#          Set OUT_DIR to write somewhere else, for example for a test build.
 #
-# Requirements: macOS, Rust with targets aarch64-apple-darwin and x86_64-apple-darwin
+# Requirements: macOS, Python 3, Rust with targets aarch64-apple-darwin and x86_64-apple-darwin
 #   (rustup target add aarch64-apple-darwin x86_64-apple-darwin).
 #
 # Signing: if the environment variable SIGN_IDENTITY is set (a "Developer ID Application: ..."
@@ -15,11 +16,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/app"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$APP_DIR/Cargo.toml" | head -1)"
-OUT_DIR="$ROOT/releases/$VERSION"
+OUT_DIR="${OUT_DIR:-$ROOT/releases/$VERSION}"
 WORK="$ROOT/app/target/macos-package"
 APP="$WORK/PicCraft.app"
 DMG_NAME="PicCraft-$VERSION-macos.dmg"
 VOLNAME="PicCraft $VERSION"
+
+echo "==> Checking third-party notices"
+python3 "$ROOT/scripts/third_party_notices.py" --check
 
 echo "==> Building release binaries (version $VERSION)"
 cargo build --release --manifest-path "$APP_DIR/Cargo.toml" --target aarch64-apple-darwin
@@ -64,6 +68,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+echo "==> Adding licence notices"
+cp "$ROOT/THIRD-PARTY-NOTICES.txt" \
+  "$APP_DIR/target/notices/RUST-STANDARD-LIBRARY-COPYRIGHT.html" \
+  "$APP/Contents/Resources/"
+cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
 
 echo "==> Signing"
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
