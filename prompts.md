@@ -18,6 +18,14 @@ Goal: Finish the 0.1.0-beta.6 release materials.
 
 Prompt summary: Asked to prepare beta 6 for release by building the macOS DMG and updating the release documents.
 
+## 2026-12-14T20:16:39-05:00 — Plan shared captions and alt text for beta 7
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record a beta 7 task for giving several photos the same caption or alt text.
+
+Prompt summary: Said work is now on beta 7 and asked for a task to add a caption and alt text to multiple photos at once, since they are often the same.
+
 ## 2026-12-14T13:28:26-05:00 — Complete the update steps and record the date-sorting question
 
 Environment: XPS-8950 | Agent: Claude Code
