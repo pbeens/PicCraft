@@ -12,7 +12,90 @@ use std::path::{Path, PathBuf};
 /// Sizes offered in the export menus, as the length in pixels of the longest side.
 pub const EXPORT_EDGES: &[u32] = &[640, 800, 1024, 1200, 1600, 1920, 2048, 2560, 3840];
 
+/// Stands in for the size when a photo is exported at 100%: its own size, never shrunk.
+pub const FULL_SIZE: u32 = 0;
+
+/// The folder exported copies go into, inside the photo's own folder, until the user picks another.
+pub const DEFAULT_EXPORT_FOLDER: &str = "exports";
+
 const JPEG_QUALITY: u8 = 90;
+/// Quality for a full-size copy that has to be saved again (it was rotated), so it loses less.
+const FULL_SIZE_JPEG_QUALITY: u8 = 95;
+
+/// The folder names the user can save exports in, and the one in use. The built-in
+/// `exports` is always on the list; `extra` holds any the user added (for example `Lightroom`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ExportFolders {
+    /// The name in use; empty means `exports`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub current: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra: Vec<String>,
+}
+
+/// A change to the export folder list, made from a menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FolderChange {
+    Use(String),
+    Add(String),
+    Remove(String),
+}
+
+impl ExportFolders {
+    pub fn is_default(&self) -> bool {
+        self.current.is_empty() && self.extra.is_empty()
+    }
+
+    /// The folder name exports go into now.
+    pub fn current(&self) -> &str {
+        if self.current.is_empty() {
+            DEFAULT_EXPORT_FOLDER
+        } else {
+            &self.current
+        }
+    }
+
+    /// Every name offered: `exports` first, then the user's own.
+    pub fn names(&self) -> Vec<String> {
+        std::iter::once(DEFAULT_EXPORT_FOLDER.to_string())
+            .chain(self.extra.iter().cloned())
+            .collect()
+    }
+
+    fn position(&self, name: &str) -> Option<usize> {
+        self.names().iter().position(|n| n.eq_ignore_ascii_case(name))
+    }
+
+    /// Applies a change. A name that isn't a valid folder name is refused with a message.
+    pub fn apply(&mut self, change: FolderChange) -> Result<(), String> {
+        match change {
+            FolderChange::Use(name) => {
+                if let Some(i) = self.position(&name) {
+                    let known = self.names().swap_remove(i);
+                    self.current = if i == 0 { String::new() } else { known };
+                }
+            }
+            FolderChange::Add(raw) => {
+                let name = crate::file_ops::validate_folder_name(&raw)?;
+                match self.position(&name) {
+                    Some(0) => self.current.clear(),
+                    Some(i) => self.current = self.names().swap_remove(i),
+                    None => {
+                        self.extra.push(name.clone());
+                        self.current = name;
+                    }
+                }
+            }
+            FolderChange::Remove(name) => {
+                self.extra.retain(|n| !n.eq_ignore_ascii_case(&name));
+                if self.current.eq_ignore_ascii_case(&name) {
+                    self.current.clear();
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 /// How many copies Finder is asked to select, since they all go on one command line.
 const MAX_REVEALED: usize = 200;
@@ -53,7 +136,8 @@ impl ExportReport {
     /// One-line result for the status bar.
     pub fn summary(&self, edge: u32) -> String {
         let n = self.saved.len();
-        let mut out = format!("Exported {} photo{} at {} px", n, if n == 1 { "" } else { "s" }, edge);
+        let size = if edge == FULL_SIZE { "full size".to_string() } else { format!("{edge} px") };
+        let mut out = format!("Exported {} photo{} at {}", n, if n == 1 { "" } else { "s" }, size);
         if let Some(folder) = self.saved.first().and_then(|p| p.parent()) {
             if self.saved.iter().all(|p| p.parent() == Some(folder)) {
                 out.push_str(&format!(" to {}", folder.display()));
@@ -77,14 +161,14 @@ impl ExportReport {
 pub fn export_photos(
     jobs: &[ExportJob],
     edge: u32,
-    subfolder: bool,
+    folder_name: &str,
     mut progress: impl FnMut(usize, Option<ExportedCopy>),
 ) -> ExportReport {
     let mut report = ExportReport::default();
     let mut picasa = HashMap::new();
     for (i, job) in jobs.iter().enumerate() {
         let mut copy = None;
-        match export_one(job, edge, subfolder, &mut picasa) {
+        match export_one(job, edge, folder_name, &mut picasa) {
             Ok((path, data, resized)) => {
                 report.saved.push(path.clone());
                 copy = Some((path, data));
@@ -106,7 +190,7 @@ pub fn export_photos(
 fn export_one(
     job: &ExportJob,
     edge: u32,
-    subfolder: bool,
+    folder_name: &str,
     picasa: &mut HashMap<PathBuf, HashMap<String, u8>>,
 ) -> Result<(PathBuf, PhotoSidecarEntry, bool), String> {
     let folder = job.path.parent().ok_or("The photo has no folder")?;
@@ -117,32 +201,62 @@ fn export_one(
         .copied()
         .unwrap_or(0);
 
+    // A photo already inside the export folder is saved beside itself, not in exports/exports.
+    let in_export_folder = folder
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(folder_name));
+    let dest = if in_export_folder { folder.to_path_buf() } else { folder.join(folder_name) };
+    let label = size_label(edge);
+
+    // Full size with nothing to bake in (no rotation, no edits): the copy is the original file,
+    // byte for byte, so nothing is lost. Snagit captures are archives and must be drawn out.
+    let untouched = edge == FULL_SIZE
+        && job.rotation % 4 == 0
+        && picasa_steps % 4 == 0
+        && !crate::snagit::is_snagx(&job.path);
+    if untouched {
+        let bytes = fs::read(&job.path).map_err(|e| format!("Could not read the photo: {e}"))?;
+        let mut data = job.data.clone();
+        keep_unembedded_tags(&mut data, job.imported.iter(), &bytes);
+        fs::create_dir_all(&dest).map_err(|e| format!("Could not create {}: {}", dest.display(), e))?;
+        let stem = job.path.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = job.path.extension().unwrap_or_default().to_string_lossy();
+        let path = write_new_file(&dest, &format!("{stem}_{label}"), &ext, &bytes)
+            .map_err(|e| format!("Could not save the file: {e}"))?;
+        return Ok((path, data, true));
+    }
+
     let source = decode_source_for_export(&job.path).map_err(|e| e.message().to_string())?;
     let mut img = apply_rotation(source.image, (picasa_steps % 4) + (job.rotation % 4));
-    let resized = img.width().max(img.height()) > edge;
+    let resized = edge != FULL_SIZE && img.width().max(img.height()) > edge;
     if resized {
         img = img.resize(edge, edge, FilterType::Lanczos3);
     }
 
     let as_png = source.format == Some(ImageFormat::Png) || img.color().has_alpha();
-    let bytes = encode(&img, as_png, source.icc_profile, source.exif.and_then(upright_exif))?;
+    let quality = if edge == FULL_SIZE { FULL_SIZE_JPEG_QUALITY } else { JPEG_QUALITY };
+    let bytes = encode(&img, as_png, quality, source.icc_profile, source.exif.and_then(upright_exif))?;
     let bytes = embed_text_metadata(bytes, as_png, source.xmp.map(upright_xmp), source.iptc.as_deref());
 
     let mut data = job.data.clone();
     let imported = job.imported.iter().chain(&source.embedded_tags);
     keep_unembedded_tags(&mut data, imported, &bytes);
 
-    let dest = if subfolder { folder.join(size_label(edge)) } else { folder.to_path_buf() };
     fs::create_dir_all(&dest).map_err(|e| format!("Could not create {}: {}", dest.display(), e))?;
     let (stem, ext) = export_name(&job.path, edge, as_png);
     let path = write_new_file(&dest, &stem, &ext, &bytes)
         .map_err(|e| format!("Could not save the file: {e}"))?;
-    Ok((path, data, resized))
+    // A full-size copy was never "kept small", so it is not counted as one.
+    Ok((path, data, resized || edge == FULL_SIZE))
 }
 
-/// Used for both the subfolder name and the end of the file name, for example `1200 px`.
+/// The size as it ends a file name and appears in menus: `1200 px`, or `full size`.
 pub fn size_label(edge: u32) -> String {
-    format!("{edge} px")
+    if edge == FULL_SIZE {
+        "full size".to_string()
+    } else {
+        format!("{edge} px")
+    }
 }
 
 /// `IMG_1.JPG` at 1200 becomes `IMG_1_1200 px` and `JPG`. The extension is kept when it still
@@ -197,6 +311,7 @@ fn write_new_file(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::R
 fn encode(
     img: &DynamicImage,
     as_png: bool,
+    quality: u8,
     icc: Option<Vec<u8>>,
     exif: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, String> {
@@ -219,7 +334,7 @@ fn encode(
         set_metadata(&mut encoder, icc, exif);
         pixels.write_with_encoder(encoder)
     } else {
-        let mut encoder = JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY);
+        let mut encoder = JpegEncoder::new_with_quality(&mut out, quality);
         set_metadata(&mut encoder, icc, exif.filter(|e| e.len() <= MAX_JPEG_BLOCK_BYTES));
         pixels.write_with_encoder(encoder)
     };
@@ -439,27 +554,87 @@ mod tests {
     }
 
     #[test]
-    fn saves_a_resized_copy_beside_the_photo_or_in_a_size_folder() {
+    fn saves_copies_in_the_export_folder_inside_the_photos_folder() {
         let dir = TempDir::new("places");
         let src = dir.0.join("Beach.JPG");
         write_photo(&src, 1500, 1000, 1, b"RGB ");
         let before = fs::read(&src).unwrap();
 
-        let beside = export_photos(&[job(&src, 0)], 1200, false, |_, _| {});
-        assert_eq!(beside.saved, [dir.0.join("Beach_1200 px.JPG")]);
-        assert_eq!(image::image_dimensions(&beside.saved[0]).unwrap(), (1200, 800));
+        let first = export_photos(&[job(&src, 0)], 1200, "exports", |_, _| {});
+        assert_eq!(first.saved, [dir.0.join("exports").join("Beach_1200 px.JPG")]);
+        assert_eq!(image::image_dimensions(&first.saved[0]).unwrap(), (1200, 800));
 
-        let inside = export_photos(&[job(&src, 0)], 1200, true, |_, _| {});
-        assert_eq!(inside.saved, [dir.0.join("1200 px").join("Beach_1200 px.JPG")]);
+        // Every size goes into the same folder, told apart by the end of the name.
+        let second = export_photos(&[job(&src, 0)], 640, "exports", |_, _| {});
+        assert_eq!(second.saved, [dir.0.join("exports").join("Beach_640 px.JPG")]);
+
+        // Another folder name is made when the user has chosen one.
+        let other = export_photos(&[job(&src, 0)], 640, "Lightroom", |_, _| {});
+        assert_eq!(other.saved, [dir.0.join("Lightroom").join("Beach_640 px.JPG")]);
+
+        // A photo already in the export folder is saved beside itself, not in exports/exports.
+        let again = export_photos(&[job(&first.saved[0], 0)], 640, "Exports", |_, _| {});
+        assert_eq!(again.saved, [dir.0.join("exports").join("Beach_1200 px_640 px.JPG")]);
 
         // Afterwards only the first folder is shown, however many the copies went to.
         let both = ExportReport {
-            saved: [beside.saved.clone(), inside.saved.clone()].concat(),
+            saved: [first.saved.clone(), other.saved.clone()].concat(),
             ..Default::default()
         };
-        assert_eq!(both.copies_to_reveal(), beside.saved);
+        assert_eq!(both.copies_to_reveal(), first.saved);
         assert!(ExportReport::default().copies_to_reveal().is_empty());
         assert_eq!(fs::read(&src).unwrap(), before, "the original must not change");
+    }
+
+    #[test]
+    fn full_size_copies_the_original_unless_it_has_to_be_rotated() {
+        let dir = TempDir::new("full");
+        let src = dir.0.join("a.jpg");
+        write_photo(&src, 900, 600, 6, b"RGB ");
+        let original = fs::read(&src).unwrap();
+
+        // Nothing to bake in: the copy is the file itself, byte for byte.
+        let report = export_photos(&[job(&src, 0)], FULL_SIZE, "exports", |_, _| {});
+        assert_eq!(report.saved, [dir.0.join("exports").join("a_full size.jpg")]);
+        assert_eq!(fs::read(&report.saved[0]).unwrap(), original);
+        assert!(report.summary(FULL_SIZE).contains("at full size"));
+        assert_eq!(report.kept_small, 0);
+
+        // A name already in the folder is never replaced: the next copy is numbered.
+        let again = export_photos(&[job(&src, 0)], FULL_SIZE, "exports", |_, _| {});
+        assert_eq!(again.saved, [dir.0.join("exports").join("a_full size (1).jpg")]);
+        let third = export_photos(&[job(&src, 0)], FULL_SIZE, "exports", |_, _| {});
+        assert_eq!(third.saved, [dir.0.join("exports").join("a_full size (2).jpg")]);
+        assert_eq!(fs::read(&report.saved[0]).unwrap(), original);
+
+        // A rotation saved in PicCraft has to be baked in, so the copy is saved again, at its own
+        // size. The photo is 900x600 turned by its camera (upright: 600x900), then turned once more.
+        let rotated = export_photos(&[job(&src, 1)], FULL_SIZE, "exports", |_, _| {});
+        assert_eq!(image::image_dimensions(&rotated.saved[0]).unwrap(), (900, 600));
+        assert_eq!(rotated.kept_small, 0);
+        assert_eq!(fs::read(&src).unwrap(), original, "the original must not change");
+    }
+
+    #[test]
+    fn export_folder_list_adds_selects_and_removes_names() {
+        let mut f = ExportFolders::default();
+        assert_eq!(f.current(), "exports");
+        assert!(f.is_default());
+        f.apply(FolderChange::Add(" Lightroom ".into())).unwrap();
+        assert_eq!(f.current(), "Lightroom");
+        assert_eq!(f.names(), ["exports", "Lightroom"]);
+        // A name already on the list is selected, not added twice.
+        f.apply(FolderChange::Add("lightroom".into())).unwrap();
+        assert_eq!(f.extra.len(), 1);
+        f.apply(FolderChange::Use("Exports".into())).unwrap();
+        assert_eq!(f.current(), "exports");
+        assert!(f.apply(FolderChange::Add("a/b".into())).is_err());
+        assert!(f.apply(FolderChange::Add("  ".into())).is_err());
+        f.apply(FolderChange::Use("Lightroom".into())).unwrap();
+        f.apply(FolderChange::Remove("Lightroom".into())).unwrap();
+        assert!(f.is_default(), "removing the one in use goes back to exports");
+        let json = serde_json::to_string(&f).unwrap();
+        assert_eq!(json, "{}");
     }
 
     #[test]
@@ -467,11 +642,12 @@ mod tests {
         let dir = TempDir::new("existing");
         let src = dir.0.join("a.jpg");
         write_photo(&src, 900, 600, 1, b"RGB ");
-        let taken = dir.0.join("a_640 px.jpg");
+        fs::create_dir_all(dir.0.join("exports")).unwrap();
+        let taken = dir.0.join("exports").join("a_640 px.jpg");
         fs::write(&taken, b"someone's file").unwrap();
 
-        let report = export_photos(&[job(&src, 0)], 640, false, |_, _| {});
-        assert_eq!(report.saved, [dir.0.join("a_640 px (1).jpg")]);
+        let report = export_photos(&[job(&src, 0)], 640, "exports", |_, _| {});
+        assert_eq!(report.saved, [dir.0.join("exports").join("a_640 px (1).jpg")]);
         assert_eq!(fs::read(&taken).unwrap(), b"someone's file");
     }
 
@@ -480,7 +656,7 @@ mod tests {
         let dir = TempDir::new("small");
         let src = dir.0.join("a.jpg");
         write_photo(&src, 300, 200, 1, b"RGB ");
-        let report = export_photos(&[job(&src, 0)], 1200, false, |_, _| {});
+        let report = export_photos(&[job(&src, 0)], 1200, "exports", |_, _| {});
         assert_eq!(image::image_dimensions(&report.saved[0]).unwrap(), (300, 200));
         assert!(report.summary(1200).contains("1 kept at original size"));
     }
@@ -492,7 +668,7 @@ mod tests {
         // 6 = the camera was turned; shown upright, red ends up at the top.
         write_photo(&src, 900, 600, 6, b"RGB ");
 
-        let out = export_photos(&[job(&src, 0)], 600, false, |_, _| {}).saved.remove(0);
+        let out = export_photos(&[job(&src, 0)], 600, "exports", |_, _| {}).saved.remove(0);
         let mut dec = ImageReader::open(&out).unwrap().into_decoder().unwrap();
         assert_eq!(dec.orientation().unwrap(), Orientation::NoTransforms);
         assert_eq!(dec.icc_profile().unwrap().unwrap(), fake_icc(b"RGB "));
@@ -503,7 +679,7 @@ mod tests {
         assert!(img.get_pixel(200, 50)[0] > 200, "red at the top");
 
         // A further half turn saved in PicCraft puts red at the bottom.
-        let out = export_photos(&[job(&src, 2)], 600, false, |_, _| {}).saved.remove(0);
+        let out = export_photos(&[job(&src, 2)], 600, "exports", |_, _| {}).saved.remove(0);
         let img = image::open(&out).unwrap().to_rgb8();
         assert_eq!(img.dimensions(), (400, 600));
         assert!(img.get_pixel(200, 550)[0] > 200, "red at the bottom");
@@ -519,11 +695,11 @@ mod tests {
         let cmyk = dir.0.join("print.jpg");
         write_photo(&cmyk, 800, 400, 1, b"CMYK");
 
-        let report = export_photos(&[job(&clear, 0), job(&scan, 0), job(&cmyk, 0)], 640, false, |_, _| {});
+        let report = export_photos(&[job(&clear, 0), job(&scan, 0), job(&cmyk, 0)], 640, "exports", |_, _| {});
         assert!(report.failed.is_empty(), "{:?}", report.failed);
-        assert_eq!(report.saved[0], dir.0.join("logo_640 px.png"));
+        assert_eq!(report.saved[0], dir.0.join("exports").join("logo_640 px.png"));
         assert_eq!(image::open(&report.saved[0]).unwrap().to_rgba8().get_pixel(5, 5)[3], 0);
-        assert_eq!(report.saved[1], dir.0.join("scan_640 px.jpg"));
+        assert_eq!(report.saved[1], dir.0.join("exports").join("scan_640 px.jpg"));
         assert_eq!(image::open(&report.saved[1]).unwrap().color(), image::ColorType::L8);
         let mut dec = ImageReader::open(&report.saved[2]).unwrap().into_decoder().unwrap();
         assert!(dec.icc_profile().unwrap().is_none());
@@ -538,7 +714,7 @@ mod tests {
         write_photo(&good, 900, 600, 1, b"RGB ");
 
         let mut seen = Vec::new();
-        let report = export_photos(&[job(&bad, 0), job(&good, 0)], 640, true, |n, copy| seen.push((n, copy.is_some())));
+        let report = export_photos(&[job(&bad, 0), job(&good, 0)], 640, "exports", |n, copy| seen.push((n, copy.is_some())));
         assert_eq!((report.saved.len(), report.failed.len()), (1, 1));
         assert_eq!(seen, [(1, false), (2, true)]);
         assert!(report.summary(640).contains("1 failed (bad.jpg:"));
@@ -581,7 +757,7 @@ mod tests {
             j.imported = ["lake", "Picasa Friend", "Gone"].map(String::from).to_vec();
         }
         let mut copies = Vec::new();
-        let report = export_photos(&jobs, 640, false, |_, c| copies.extend(c));
+        let report = export_photos(&jobs, 640, "exports", |_, c| copies.extend(c));
         assert!(report.failed.is_empty(), "{:?}", report.failed);
 
         for (i, (path, data)) in copies.iter().enumerate() {

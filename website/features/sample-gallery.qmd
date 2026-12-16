@@ -1,0 +1,42 @@
+---
+pagetitle: "The PicCraft Sample Gallery"
+description: "Practise on 37 pictures made for PicCraft before you add your own."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Sample Gallery
+
+[Try things out on 37 pictures drawn for PicCraft, before you add your own.]{.lead-line}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+The Sample Gallery is there when you first open PicCraft. Its pictures are real files in a folder called **PicCraft Sample Gallery** in your home folder, so you can tag, rename, move and delete them like your own.
+
+![The Sample Gallery.](../assets/images/library.webp){fig-alt="PicCraft's library view showing the Sample Gallery, with a folder tree, tag list and albums in the sidebar and a grid of thumbnails."}
+
+## Things to try {#try}
+
+| Try this | Where |
+| --- | --- |
+| Give several photos a tag at once | **Travel → Lighthouse Trip**: only the first is tagged |
+| Turn a photo the right way up | **Travel → City Nights** |
+| Show only the best with **Ratings & Flags** | **Garden** |
+| Start tagging from nothing | **Unsorted** |
+| Compare two versions of a photo | **Compare**: one at half the resolution, and one with a crooked horizon |
+| Search by date | Type `date:2024-07-01` |
+
+## Start again {#reset}
+
+Choose **Tools → Sample Gallery → Reset Sample Gallery**. Samples you deleted or moved come back, with their original tags, ratings and captions. Your own photos aren't affected.
+
+## Show it or hide it {#show}
+
+In **Tools → Sample Gallery**:
+
+- **Show Sample Gallery** adds or removes it. The files stay on your drive either way.
+- **Sample Gallery Only** hides your own folders, photos, albums and tags for a while, which is handy for showing someone how PicCraft works. Nothing is removed.
+
+See also: [Watched and hidden folders](folders.qmd) and [Tags and suggestions](tags.qmd).

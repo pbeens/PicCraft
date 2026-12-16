@@ -1,6 +1,6 @@
 ---
 pagetitle: "Export smaller copies with PicCraft"
-description: "Make smaller copies of your photos to share, from 640 to 3840 pixels. Your originals stay as they are."
+description: "Make smaller copies of your photos to share, from 640 to 3840 pixels, or a copy at full size. They all go into one folder, and your originals stay as they are."
 ---
 
 ::: {.page-head}
@@ -8,26 +8,34 @@ description: "Make smaller copies of your photos to share, from 640 to 3840 pixe
 
 # Export smaller copies
 
-[Make copies that are easy to email or post. Your originals stay as they are.]{.lead-line}
+[Make copies that are easy to email or post, or a copy at full size. Your originals stay as they are.]{.lead-line}
 
-[New in [beta 6](../revisions/beta-6.qmd#export). Click a picture to enlarge it.]{.revision-date}
+[New in [beta 6](../revisions/beta-6.qmd#export); one export folder and full size are new in [beta 7](../revisions/beta-7.qmd#export). Click a picture to enlarge it.]{.revision-date}
 :::
 
 ## Export your photos {#how}
 
 1. Select one or more photos.
 2. Right-click and choose **Export**. It's also in the **File** menu and in the Photo Viewer.
-3. Pick a size, from 640 to 3840 pixels. This is the length of the longest side.
+3. Pick a size, from 640 to 3840 pixels (the length of the longest side), or **100% (full size)**.
 
-![The Export menu.](../assets/images/revisions/beta-6/export-menu.webp){fig-alt="The right-click menu open at Export. Callouts point to the checkbox Export into a subfolder for each size, and to 1200 px in the list of sizes."}
+![The Export menu.](../assets/images/revisions/beta-6/export-menu.webp){fig-alt="The right-click menu open at Export. Callouts point to the checkbox Export into a subfolder for each size, and to 1200 px in the list of sizes. This picture is from beta 6; beta 7 replaces the checkbox with an Export folder choice."}
 
 File Explorer or Finder opens when the copies are ready, with the new files selected. If they went to several folders, only the first one opens.
 
 ## Choose where copies go {#where}
 
-Copies go beside the originals, with the size added to the name, such as `Beach_1200 px.jpg`.
+Copies go into a folder called `exports`, inside the folder of the photo you exported. The size is added to the end of the name, such as `Beach_1200 px.jpg`, so copies at different sizes sit side by side in the same folder instead of in many.
 
-To keep them apart, tick **Export into a subfolder for each size** at the top of the menu. A 1200-pixel copy then goes in a folder named `1200 px`. PicCraft remembers your choice.
+Your library shows the `exports` folder like any other subfolder.
+
+Want a different name? Open the **Export** menu and choose **Export folder** (it's also in the **Tools** menu).
+
+- Pick a name from the list. `exports` is always there.
+- Type another name and choose **Add**, such as `Lightroom`, if you already keep your exports in a folder of that name. It joins the list, and the next export goes into it.
+- Choose **Remove** to take a name you added off the list.
+
+PicCraft remembers your choice.
 
 ## Pick a size {#size}
 
@@ -36,8 +44,11 @@ To keep them apart, tick **Export into a subfolder for each size** at the top of
 | Email and messages | 1024 or 1200 |
 | Social media and websites | 1600 or 2048 |
 | A 4K screen | 3840 |
+| A finished copy at the photo's own size | 100% (full size) |
 
 Photos that are already smaller than the size you pick aren't enlarged.
+
+**100% (full size)** never shrinks a photo. If there's nothing to apply, the copy is the original file, unchanged. If you rotated the photo in PicCraft, the rotation is applied and the copy is saved again at its own size. When PicCraft can edit photos, this is the choice that will bake your edits into a finished copy.
 
 ## What goes with the copy {#details}
 
@@ -49,7 +60,8 @@ Photos that are already smaller than the size you pick aren't enlarged.
 
 ## Good to know {#notes}
 
-- PicCraft never replaces a file. If the name is taken, the copy gets a different one.
+- PicCraft never replaces a file. If the name is taken, the copy is numbered, such as `Beach_1200 px (1).jpg`.
+- Exporting a photo that's already in the export folder saves the copy beside it, not in a folder inside the folder.
 - PNG files, Snagit captures and pictures with see-through areas are saved as PNG. Everything else is saved as JPEG.
 
 See also: [Rename photos](rename.qmd) and [Tags and suggestions](tags.qmd).

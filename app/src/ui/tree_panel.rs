@@ -890,7 +890,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 egui::RichText::new(if search_active {
                                     "No tags in matching search results."
                                 } else if state.marks_counts.is_some() {
-                                    "No tags on photos matching the Marks filter."
+                                    "No tags on photos matching the Ratings & Flags filter."
                                 } else {
                                     "No tags yet. Open Tags or Photo Properties to add keywords."
                                 })

@@ -1,0 +1,42 @@
+---
+pagetitle: "Large photo libraries in PicCraft"
+description: "Thumbnails are saved, so folders you've already viewed open quickly."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Large libraries
+
+[PicCraft prepares your photos once, so they're quicker the next time.]{.lead-line}
+:::
+
+## The first time {#first}
+
+When you add a folder, PicCraft finds the photos and makes a small picture of each. You can browse while it works, and the photos you're looking at are prepared first.
+
+A banner shows how far it has got. Click **Pause Caching** if you need your computer for something else, and resume when you like.
+
+If you'd rather let it finish before you start, choose **Tools → Performance → Finish library preparation before browsing**.
+
+## Saved copies {#cache}
+
+The small pictures are saved in your computer's cache folder, not beside your photos. They can always be made again, so there's no need to back them up.
+
+The larger copies used by the Photo Viewer are limited to 1 GB to begin with. The ones you haven't opened for the longest are removed first. Change the limit under **Tools → Cache Maintenance → Preview Cache Limit**.
+
+## Keep it quick {#speed}
+
+- Add the folders that hold photos, rather than a whole drive. Scanning a drive can take many minutes.
+- Use [Exclude from Watch List](folders.qmd#remove) for folders you don't need.
+- Set folders that rarely change to [Scan Once](folders.qmd#when).
+
+## Photos that can't be shown {#failed}
+
+**Tools → Failed Files** lists photos PicCraft couldn't read, with the reason when it's known, and lets you try again.
+
+Very large images are skipped: more than about 120 megapixels, more than 32,768 pixels on a side, or more than 512 MB of memory once opened. That last one isn't the size of the file, so a much smaller scan file can reach it.
+
+PicCraft never changes or deletes the files in that list.
+
+See also: [Watched and hidden folders](folders.qmd) and [Thumbnails and Photo Viewer](viewer.qmd).

@@ -1,0 +1,47 @@
+---
+pagetitle: "Filters and counts in PicCraft"
+description: "Show only your best photos, or one tag, and see how many are in each folder and album."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Filters and counts
+
+[Narrow down what you see, and know where the matching photos are.]{.lead-line}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+## Three ways to narrow the view {#ways}
+
+| To see | Do this |
+| --- | --- |
+| Photos with enough stars, or your picks | Click **Ratings & Flags** at the top and choose |
+| Photos with one tag or person | Click it in the sidebar |
+| Photos from a range of dates | Click **Dates** at the top, see [Date range](dates.qmd) |
+| Photos that match some words | [Search](search.qmd) |
+
+You can use them together. Search for `tag:night` with **4+ stars** on, and you get your best night photos.
+
+![The Ratings & Flags menu.](../assets/images/features/marks-menu.webp){fig-alt="The Ratings & Flags menu, with a minimum rating from any to 5 stars, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, and Only your picks."}
+
+## See how many, and where {#counts}
+
+While the Ratings & Flags filter is on, each folder and album shows how many of its photos match, such as `2/4`: two of its four photos. Folders and albums stay in the list unless you've chosen **Matching folders only** in the search options, under **Folder Tree Visibility**. Then the folders with no matching photos are hidden. The same goes for a [date range](dates.qmd).
+
+![Showing photos with four stars or more.](../assets/images/revisions/beta-6/filter-counts.webp){fig-alt="The library filtered to 4 or more stars. Boxes mark the counts beside folders, such as 2/4, and albums, such as 4/9. A callout reads: Every folder and album shows how many photos match."}
+
+## Know when you're filtering {#label}
+
+An amber **FILTERED** label above the thumbnails says what's narrowing the view. Click it to see everything again. It's the first thing to check if photos seem to be missing.
+
+## Sort what's left {#sort}
+
+Use the **Sort** menu to order photos by **Name**, **Date**, **Size** or **Rating**, and the button beside it to reverse the order.
+
+## Good to know {#notes}
+
+- The Ratings & Flags filter turns off when you close PicCraft. Your stars and flags are kept.
+
+See also: [Ratings and flags](ratings.qmd) and [Albums](albums.qmd).

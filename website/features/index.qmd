@@ -6,7 +6,7 @@ description: "What PicCraft can do: organize, tag, rate, find, view and export y
 ::: {.page-head}
 # Features
 
-[What PicCraft can do, and how to do it. Follow a link for pictures and the details.]{.lead-line}
+[What PicCraft can do, and how to do it. Follow a link for the details.]{.lead-line}
 
 ::: {.jump}
 [Organize](#organize) [Describe](#describe) [Find](#find) [View and share](#view) [Behind the scenes](#behind)
@@ -63,9 +63,9 @@ Tag one photo or hundreds, with suggestions learned from your own tagging.
 ::: {.card}
 ![](../assets/images/features/cards/ratings.webp)\
 
-### [Ratings and marks](ratings.qmd)
+### [Ratings and flags](ratings.qmd)
 
-Give photos 1 to 5 stars, and mark them Picked or Rejected, with one key.
+Give photos 1 to 5 stars, and flag them Picked or Rejected, with one key.
 :::
 
 ::: {.card}
@@ -79,7 +79,7 @@ Write a caption, and describe a photo for people who can't see it.
 ::: {.card}
 ![](../assets/images/features/cards/people.webp)\
 
-### People from Picasa
+### [People from Picasa](people.qmd)
 
 Find photos by the names you gave people in Picasa.
 :::
@@ -91,7 +91,7 @@ Find photos by the names you gave people in Picasa.
 ::: {.card}
 ![](../assets/images/features/cards/search.webp)\
 
-### Search
+### [Search](search.qmd)
 
 Look through names, folders, tags, people, captions and dates, or just one of them.
 :::
@@ -99,7 +99,15 @@ Look through names, folders, tags, people, captions and dates, or just one of th
 ::: {.card}
 ![](../assets/images/features/cards/filters.webp)\
 
-### Filters and counts
+### [Date range](dates.qmd)
+
+Show photos from a year, a month or any stretch of dates.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/filters.webp)\
+
+### [Filters and counts](filters.qmd)
 
 Show only your best photos, and see how many are in each folder and album.
 :::
@@ -111,7 +119,7 @@ Show only your best photos, and see how many are in each folder and album.
 ::: {.card}
 ![](../assets/images/features/cards/viewer.webp)\
 
-### Thumbnails and Photo Viewer
+### [Thumbnails and Photo Viewer](viewer.qmd)
 
 Make thumbnails any size, then zoom, pan and rotate photos in the viewer.
 :::
@@ -119,7 +127,7 @@ Make thumbnails any size, then zoom, pan and rotate photos in the viewer.
 ::: {.card}
 ![](../assets/images/features/cards/snagit.webp)\
 
-### Snagit captures
+### [Snagit captures](snagit.qmd)
 
 See `.snagx` files beside your photos, with their arrows and text.
 :::
@@ -139,7 +147,7 @@ Make copies that are easy to share. Your originals stay as they are.
 ::: {.card}
 ![](../assets/images/features/cards/your-photos.webp)\
 
-### Your photos stay as they are
+### [Your photos stay as they are](your-photos.qmd)
 
 PicCraft never changes your pictures. Your tags and ratings go in one small file in each folder.
 :::
@@ -147,7 +155,7 @@ PicCraft never changes your pictures. Your tags and ratings go in one small file
 ::: {.card}
 ![](../assets/images/features/cards/large-libraries.webp)\
 
-### Large libraries
+### [Large libraries](large-libraries.qmd)
 
 Thumbnails are saved, so folders you've already viewed open quickly.
 :::
@@ -155,7 +163,7 @@ Thumbnails are saved, so folders you've already viewed open quickly.
 ::: {.card}
 ![](../assets/images/features/cards/sample-gallery.webp)\
 
-### Sample Gallery
+### [Sample Gallery](sample-gallery.qmd)
 
 Practise on 37 pictures made for PicCraft before you add your own.
 :::

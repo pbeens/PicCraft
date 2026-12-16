@@ -1,0 +1,48 @@
+---
+pagetitle: "Show photos from a range of dates in PicCraft"
+description: "Show only the photos from a year, a month or any stretch of dates, by typing or by clicking."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Date range
+
+[Show only the photos from a year, a month, or any stretch of dates.]{.lead-line}
+
+[New in [beta 7](../revisions/beta-7.qmd#dates).]{.revision-date}
+:::
+
+## Choose your dates {#choose}
+
+Click **Dates** in the toolbar. A panel opens with **From** and **To** boxes, and a list of years with the number of photos in each.
+
+- **Type** a year, a month or a day: `2024`, `2024-07` or `2024-07-14`. Leave a box empty for no limit, so only **From** shows everything since then.
+- **Click** a year or a month. The box with the coloured outline is the one your click sets. Then the outline moves to the other box, so click twice to choose both ends.
+- **Shift-click** to take in everything between. Click one year, then Shift-click another, and every year between them is included.
+- Click the arrow beside a year to see its months.
+
+Choose **Clear dates** to see everything again. The Dates button and the filter label say which dates you chose.
+
+## Which date a photo has {#which}
+
+PicCraft uses the first of these it can find:
+
+1. A date in the file's name, such as `2024-07-12 Beach.jpg` or `IMG_20240712.jpg`.
+2. The date taken, saved in the photo by the camera.
+3. A date in the name of the folder, such as `1975-06 Cottage`.
+4. The day the file was last changed.
+
+PicCraft only trusts names that are real dates, so `IMG_2041` isn't read as a year.
+
+## The first time {#scan}
+
+After you update, PicCraft reads the date inside each photo once. A banner shows how far along it is, and you can keep using PicCraft or press **Pause**. It only happens once. Photos you add later are read when their thumbnails are made.
+
+Until it finishes, the Dates panel says dates are still being read, and some photos may be placed by their file name or folder.
+
+## With folders and other filters {#folders}
+
+A date range works together with search and the Ratings & Flags filter. Folders and albums show how many of their photos fall in the range. If **Folder Tree Visibility** is set to **Matching folders only** in the search options, folders with no photos in the range are hidden.
+
+See also: [Filters and counts](filters.qmd) and [Search](search.qmd).

@@ -1,0 +1,44 @@
+---
+pagetitle: "What's new in PicCraft beta 7"
+description: "Show photos from a range of dates, export into one folder, and a full-size export."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 7
+
+[Show photos from a range of dates, export into one folder, and save a copy at full size.]{.lead-line}
+
+[0.1.0-beta.7, release date to be set. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.7)]{.revision-date}
+:::
+
+## Show photos from a range of dates {#dates}
+
+Click **Dates** in the toolbar, then type a year, a month or a day in **From** and **To**, or click a year in the list. Shift-click another year to take in everything between. Open a year to pick a single month.
+
+- Each photo's date comes from its file name, the date the camera saved in it, its folder name, or the day it was last changed, in that order.
+- The first time you open beta 7, PicCraft reads the date inside each photo once, in the background, with a banner showing its progress. You can keep working or pause it.
+
+[More on the date range](../features/dates.qmd).
+
+## Exports go into one folder {#export}
+
+Copies now go into an `exports` folder inside the photo's own folder, with the size at the end of the name, such as `Beach_1200 px.jpg`. Beta 6 offered a folder for each size, which could leave many folders; that checkbox is gone.
+
+- Use another folder name, such as `Lightroom`, if you like. Add it once under **Export folder** in the Export menu, and pick between your names any time. `exports` is always on the list.
+- A new **100% (full size)** choice saves a copy at the photo's own size. With nothing to apply, the copy is the original file, unchanged. It is also where edits will be baked in when PicCraft can edit photos.
+- If a name is already in the folder, the copy is numbered, never replaced.
+
+[More on exporting](../features/export.qmd).
+
+## Fewer empty folders when you filter {#folders}
+
+With **Matching folders only** chosen under **Folder Tree Visibility**, a date range or a rating and flag filter now hides the folders that have no matching photos, as a search does. Counts show how many photos match out of the folder's total.
+
+## Also new
+
+- **Help → About PicCraft** links to this website, and has a **Licences** button that shows PicCraft's licence and the notices for the libraries and fonts built into it. The installers include them too.
+- **Delete** is now in the right-click menu on photos (thumbnails and the Photo Viewer) and in the **File** menu. It asks first and uses the Recycle Bin or Trash.
+- The **Marks** menu is now called **Ratings & Flags**, which says what is in it.
+- A page for every main feature on this website.

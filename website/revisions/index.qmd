@@ -10,6 +10,24 @@ description: "Every version of PicCraft, newest first, with the main changes and
 :::
 
 :::: {.revision}
+## [Beta 7](beta-7.qmd) {#beta-7}
+
+[0.1.0-beta.7 · release date to be set]{.revision-date}
+
+**New**
+
+- Show photos from a range of dates
+- Exports go into one folder, and you can name it
+- Export at 100% (full size)
+- Licence notices in the About box and the installers
+
+**Changed**
+
+- Date ranges and rating filters hide folders with no matches, with **Matching folders only**
+
+::::
+
+:::: {.revision}
 ## [Beta 6](beta-6.qmd) {#beta-6}
 
 [0.1.0-beta.6 · December 14, 2026]{.revision-date}

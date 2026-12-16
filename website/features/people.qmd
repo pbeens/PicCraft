@@ -1,0 +1,39 @@
+---
+pagetitle: "People from Picasa in PicCraft"
+description: "Find photos by the names you gave people in Picasa, without changing your files."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# People from Picasa
+
+[The names you added in Picasa still help you find your photos.]{.lead-line}
+:::
+
+If you named people in Picasa, PicCraft can read those names. There's nothing to import and no button to press: add the folders that hold your photos, and the names appear as PicCraft works through them.
+
+## Where the names come from {#where}
+
+PicCraft looks in the places where Picasa and other programs keep names:
+
+- Picasa's hidden `.picasa.ini` file in each photo folder, and Picasa's contacts list on your computer.
+- Names saved inside the photo itself, for example by Picasa, Lightroom or another program that tags faces.
+
+It only reads these. Your photos and your Picasa files are never changed.
+
+## Find someone {#find}
+
+- Type a name in the search box. To search names only, type `people:` first, for example `people:maria`.
+- Names are listed with your tags in the sidebar. Click one to see that person's photos.
+- Names match whole words, so a search for `Andy` doesn't find `Randy`.
+
+## Good to know {#notes}
+
+- PicCraft doesn't recognize faces, and it can't name anyone who hasn't been named already. To mark new photos, add a [tag](tags.qmd) with the person's name.
+- It shows names, not the boxes around faces.
+- If you remove a name from a photo in PicCraft, it's only hidden in PicCraft. The photo and Picasa keep it.
+- If you copy your photos to another computer, copy whole folders so the `.picasa.ini` files come along. Some names depend on Picasa's contacts list, which stays on the old computer.
+- Renaming a photo can separate it from what Picasa saved about it. PicCraft [warns you first](rename.qmd#notes).
+
+See also: [Search](search.qmd) and [Tags and suggestions](tags.qmd).

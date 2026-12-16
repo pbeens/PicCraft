@@ -1,0 +1,37 @@
+---
+pagetitle: "View Snagit captures in PicCraft"
+description: "See .snagx captures beside your photos, with their arrows and text. PicCraft never changes them."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Snagit captures
+
+[Your `.snagx` files appear beside your photos, so you can find them again.]{.lead-line}
+
+[New in [beta 6](../revisions/beta-6.qmd#snagit). Click a picture to enlarge it.]{.revision-date}
+:::
+
+There's nothing to set up. Add the folder that holds your captures, and they show up with their arrows, text and blurring, the way you saved them.
+
+![A Snagit capture in the Photo Viewer.](../assets/images/revisions/beta-6/snagit.webp){fig-alt="The Photo Viewer showing a Snagit capture with a red arrow and callout drawn on it."}
+
+## What you can do {#do}
+
+- Tag, rate, flag and caption captures like any other photo.
+- Put them in [albums](albums.qmd), and find them with `type:snagx` in the search box.
+- [Export a copy](export.qmd) as an ordinary PNG picture to share.
+
+## View only {#view-only}
+
+PicCraft never changes a capture. To edit the arrows or text, open the file in Snagit.
+
+A capture also holds the original picture, without your markup. PicCraft never opens or shows it, so what you've blurred stays blurred.
+
+## Good to know {#notes}
+
+- The older `.snag` format isn't supported.
+- Your tags and captions are kept by PicCraft, so Snagit doesn't see them.
+
+Snagit is a trademark of TechSmith Corporation. PicCraft isn't affiliated with TechSmith.

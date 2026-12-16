@@ -898,6 +898,8 @@ mod tests {
                 imported_people: Vec::new(),
                 people_sources: Vec::new(),
                 people_scanned: false,
+                taken: None,
+                taken_scanned: false,
             }
         };
         let mut index = DiskCacheIndex {
@@ -975,6 +977,8 @@ mod tests {
                 imported_people: vec!["Peter Beens".into(), "Jodie Beens".into()],
                 people_sources: vec!["xmp-mwg-rs".into()],
                 people_scanned: true,
+                taken: None,
+                taken_scanned: true,
             },
         );
         idx.entries.insert(
@@ -993,6 +997,8 @@ mod tests {
                 imported_people: Vec::new(),
                 people_sources: Vec::new(),
                 people_scanned: true,
+                taken: None,
+                taken_scanned: true,
             },
         );
         fs::write(
@@ -1124,6 +1130,8 @@ mod tests {
                     imported_people: if i % 3 == 0 { vec!["Peter Beens".into()] } else { Vec::new() },
                     people_sources: if i % 3 == 0 { vec!["picasa-ini-contacts2".into()] } else { Vec::new() },
                     people_scanned: true,
+                    taken: None,
+                    taken_scanned: true,
                 },
             );
         }
@@ -1213,6 +1221,8 @@ mod tests {
                 imported_people: Vec::new(),
                 people_sources: Vec::new(),
                 people_scanned: true,
+                taken: None,
+                taken_scanned: true,
             },
         );
         idx.entries.insert(
@@ -1231,6 +1241,8 @@ mod tests {
                 imported_people: Vec::new(),
                 people_sources: Vec::new(),
                 people_scanned: true,
+                taken: None,
+                taken_scanned: true,
             },
         );
         idx.entries.insert(
@@ -1249,6 +1261,8 @@ mod tests {
                 imported_people: Vec::new(),
                 people_sources: Vec::new(),
                 people_scanned: true,
+                taken: None,
+                taken_scanned: true,
             },
         );
         fs::write(

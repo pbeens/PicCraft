@@ -726,9 +726,13 @@ pub struct AppConfig {
     /// Move photos dragged onto a watched folder immediately, without the confirmation dialog.
     #[serde(default)]
     pub auto_confirm_moves: bool,
-    /// Save exported photos in a subfolder named after the size, such as `1200 px`. Omitted when off.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub export_to_size_subfolder: bool,
+    /// Ask before moving photos to the Trash / Recycle Bin. On by default; omitted when on.
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub confirm_delete: bool,
+    /// The folder, inside each photo's own folder, that exported copies are saved in, and any
+    /// extra names the user has added. Omitted until changed from `exports`.
+    #[serde(default, skip_serializing_if = "crate::export::ExportFolders::is_default")]
+    pub export_folders: crate::export::ExportFolders,
     /// Show only the photos directly in the selected folder, not those in its subfolders
     /// ("Include subfolders" is unticked). Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -768,6 +772,10 @@ pub struct AppConfig {
 
 fn default_true() -> bool {
     true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 fn default_preview_cache_limit_mb() -> u64 {
@@ -848,7 +856,8 @@ impl Default for AppConfig {
             filmstrip_height: default_filmstrip_height(),
             viewer_auto_advance: false,
             auto_confirm_moves: false,
-            export_to_size_subfolder: false,
+            export_folders: Default::default(),
+            confirm_delete: true,
             this_folder_only: false,
             group_by_folder: false,
             folder_sort: FolderSort::Name,
@@ -2502,12 +2511,13 @@ mod tests {
         assert!(parsed.right_info_expanded);
         assert!(parsed.right_tags_expanded);
         assert!(parsed.right_recs_expanded);
-        assert!(!parsed.export_to_size_subfolder);
+        assert!(parsed.export_folders.is_default());
+        assert_eq!(parsed.export_folders.current(), "exports");
         assert!(!parsed.this_folder_only);
         assert!(!parsed.group_by_folder);
         assert!(!serde_json::to_string(&parsed).unwrap().contains("group_by_folder"));
         assert!(!serde_json::to_string(&parsed).unwrap().contains("this_folder_only"));
-        assert!(!serde_json::to_string(&parsed).unwrap().contains("export_to_size_subfolder"));
+        assert!(!serde_json::to_string(&parsed).unwrap().contains("export_folders"));
         assert_eq!(parsed.right_panel_width, default_right_panel_width());
 
         // Round-trip persisted collapsed/minimized state preserves exact choices.
@@ -2530,4 +2540,17 @@ mod tests {
         assert_eq!(reloaded.right_info_height, 220.0);
         assert_eq!(reloaded.right_recs_height, 95.0);
     }
+    #[test]
+    fn confirm_before_delete_is_on_by_default_and_remembers_being_turned_off() {
+        let cfg = AppConfig::default();
+        assert!(cfg.confirm_delete);
+        assert!(!serde_json::to_string(&cfg).unwrap().contains("confirm_delete"));
+        let old: AppConfig = serde_json::from_str(r#"{"version": 1, "watched_folders": [], "show_sample_gallery": true}"#).unwrap();
+        assert!(old.confirm_delete, "a config from an older version still asks first");
+        let mut off = AppConfig::default();
+        off.confirm_delete = false;
+        let back: AppConfig = serde_json::from_str(&serde_json::to_string(&off).unwrap()).unwrap();
+        assert!(!back.confirm_delete);
+    }
+
 }

@@ -102,6 +102,14 @@ pub struct DiskCacheEntry {
     pub people_sources: Vec<String>,
     #[serde(default)]
     pub people_scanned: bool,
+    /// The date read from inside the photo (EXIF Date Taken, else the XMP created date), as
+    /// `YYYY-MM-DD` or `YYYY-MM-DD HH:MM`. `None` with `taken_scanned` set means the photo has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<String>,
+    /// True once the photo's header has been read for `taken`. Older indexes lack it, which is
+    /// what triggers the one-time date scan after updating.
+    #[serde(default)]
+    pub taken_scanned: bool,
 }
 
 /// A source file that could not be decoded or read. The size and modified-time signature lets
@@ -628,6 +636,9 @@ pub struct DiskCache {
     /// per folder so a folder with thousands of photos parses `.picasa.ini` at most once.
     picasa_folder_cache: Mutex<HashMap<PathBuf, Arc<crate::embedded_keywords::PicasaIniFolderData>>>,
     dirty_writes: AtomicUsize,
+    /// The one-time date scan: photos it started with, and photos still to read.
+    date_scan_total: AtomicUsize,
+    date_scan_left: AtomicUsize,
     /// Previews opened since the last idle commit (index key -> Unix seconds). Kept in memory only;
     /// `commit_preview_touches` merges it into the index when the app is idle or closing.
     preview_touched: Mutex<HashMap<String, i64>>,
@@ -684,6 +695,8 @@ impl DiskCache {
             cached_preview_hashes: Mutex::new(preview_hashes),
             picasa_folder_cache: Mutex::new(HashMap::new()),
             dirty_writes: AtomicUsize::new(0),
+            date_scan_total: AtomicUsize::new(0),
+            date_scan_left: AtomicUsize::new(0),
             preview_touched: Mutex::new(HashMap::new()),
             last_index_flush: Mutex::new(Instant::now()),
             pause_index_flushes: AtomicBool::new(false),
@@ -713,6 +726,8 @@ impl DiskCache {
             cached_preview_hashes: Mutex::new(HashSet::new()),
             picasa_folder_cache: Mutex::new(HashMap::new()),
             dirty_writes: AtomicUsize::new(0),
+            date_scan_total: AtomicUsize::new(0),
+            date_scan_left: AtomicUsize::new(0),
             preview_touched: Mutex::new(HashMap::new()),
             last_index_flush: Mutex::new(Instant::now()),
             pause_index_flushes: AtomicBool::new(false),
@@ -1407,14 +1422,23 @@ impl DiskCache {
         let desc = PhotoDescriptor::from_item(photo);
         let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
 
-        let needs_scan = self
+        let (needs_scan, needs_date) = self
             .index
             .read()
             .ok()
-            .and_then(|idx| idx.entries.get(&hash).map(|e| !e.people_scanned))
-            .unwrap_or(true);
+            .and_then(|idx| {
+                idx.entries
+                    .get(&hash)
+                    .map(|e| (!e.people_scanned || !e.taken_scanned, !e.taken_scanned))
+            })
+            .unwrap_or((true, false));
         if !needs_scan {
             return None;
+        }
+        if needs_date {
+            let _ = self.date_scan_left.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+                Some(v.saturating_sub(1))
+            });
         }
         if !source_path.is_file() {
             return None;
@@ -1434,6 +1458,8 @@ impl DiskCache {
                 entry.imported_people = merged_people.clone();
                 entry.people_sources = merged_sources.clone();
                 entry.people_scanned = true;
+                entry.taken = meta.date_taken.clone();
+                entry.taken_scanned = true;
                 if !entry.embedded_scanned && !meta.keywords.is_empty() {
                     entry.embedded_keywords = meta.keywords;
                     entry.embedded_scanned = true;
@@ -1478,12 +1504,72 @@ impl DiskCache {
             let desc = PhotoDescriptor::from_item(photo);
             let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
             if let Some(entry) = idx.entries.get(&hash) {
-                if !entry.people_scanned {
+                if !entry.people_scanned || !entry.taken_scanned {
                     out.push(photo.clone());
                 }
             }
         }
         out
+    }
+
+    /// How many cached photos still have to be read for their date (the one-time date scan).
+    /// Pure memory, no file access.
+    pub fn count_taken_unscanned(&self, photos: &[PhotoItem]) -> usize {
+        let thumb_edge = self
+            .config
+            .lock()
+            .map(|c| c.thumb_max_edge)
+            .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let Ok(idx) = self.index.read() else {
+            return 0;
+        };
+        photos
+            .iter()
+            .filter(|photo| {
+                let desc = PhotoDescriptor::from_item(photo);
+                let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
+                idx.entries.get(&hash).is_some_and(|e| !e.taken_scanned)
+            })
+            .count()
+    }
+
+    /// Starts counting the one-time date scan: `photos` still have to be read.
+    pub fn begin_date_scan(&self, photos: usize) {
+        self.date_scan_total.store(photos, Ordering::Relaxed);
+        self.date_scan_left.store(photos, Ordering::Relaxed);
+    }
+
+    /// `(left, total)` while the one-time date scan has photos to read, else `None`.
+    pub fn date_scan(&self) -> Option<(usize, usize)> {
+        let left = self.date_scan_left.load(Ordering::Relaxed);
+        let total = self.date_scan_total.load(Ordering::Relaxed);
+        (left > 0).then_some((left, total))
+    }
+
+    /// Stops the date scan's count (the scan was cancelled or finished early).
+    pub fn end_date_scan(&self) {
+        self.date_scan_left.store(0, Ordering::Relaxed);
+    }
+
+    /// The date read from inside each photo, indexed like `photos`; `None` where the photo has
+    /// none or has not been read yet. Pure memory, no file access.
+    pub fn taken_dates(&self, photos: &[PhotoItem]) -> Vec<Option<String>> {
+        let thumb_edge = self
+            .config
+            .lock()
+            .map(|c| c.thumb_max_edge)
+            .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let Ok(idx) = self.index.read() else {
+            return vec![None; photos.len()];
+        };
+        photos
+            .iter()
+            .map(|photo| {
+                let desc = PhotoDescriptor::from_item(photo);
+                let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
+                idx.entries.get(&hash).and_then(|e| e.taken.clone())
+            })
+            .collect()
     }
 
     /// Flushes `library-index.json` if there are dirty writes and index flushes are not paused.
@@ -1941,6 +2027,10 @@ impl DiskCache {
                                     entry.people_sources = merged_s.clone();
                                     entry.people_scanned = true;
                                 }
+                                if !entry.taken_scanned {
+                                    entry.taken = meta.date_taken.clone();
+                                    entry.taken_scanned = true;
+                                }
                             }
                         }
                         if cached_kw.is_none() {
@@ -1984,7 +2074,7 @@ impl DiskCache {
         let picasa_steps = self.picasa_rotation_steps_for(source_path);
         let (ini_people, ini_sources) = self.picasa_people_for(source_path);
         let t_src = Instant::now();
-        let (decoded, orig_dims, embedded_keywords, xmp_people, xmp_people_sources) =
+        let (decoded, orig_dims, embedded_keywords, xmp_people, xmp_people_sources, taken) =
             decode_source_with_keywords(source_path, &cfg, picasa_steps)?;
         self.clear_unreadable_failure(source_path);
         self.contention.record_source_decode(t_src.elapsed());
@@ -2039,6 +2129,8 @@ impl DiskCache {
                         imported_people: imported_people.clone(),
                         people_sources: people_sources.clone(),
                         people_scanned: true,
+                        taken: taken.clone(),
+                        taken_scanned: true,
                     };
                     // Time-debounced compact JSON flush (at most once every 15s during bulk caching,
                     // plus first 2 writes and always on Drop) so 30,000+ photos never rewrite megabytes
@@ -2634,15 +2726,18 @@ fn merge_people_and_sources(
     (out_names, out_src)
 }
 
+/// Pixels, original size, keywords, people, people sources, and the date read from the header.
+type DecodedSource = (DynamicImage, (u32, u32), Vec<String>, Vec<String>, Vec<String>, Option<String>);
+
 fn decode_source_with_keywords(
     path: &Path,
     cfg: &CacheConfig,
     picasa_steps: u8,
-) -> Result<(DynamicImage, (u32, u32), Vec<String>, Vec<String>, Vec<String>), DecodeError> {
+) -> Result<DecodedSource, DecodeError> {
     // A Snagit capture is an archive: no embedded keywords or people to read from it.
     if crate::snagit::is_snagx(path) {
         let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
-        return Ok((img, dims, Vec::new(), Vec::new(), Vec::new()));
+        return Ok((img, dims, Vec::new(), Vec::new(), Vec::new(), None));
     }
     const SINGLE_READ_MAX_BYTES: u64 = 64 * 1024 * 1024;
     let file_len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
@@ -2678,12 +2773,13 @@ fn decode_source_with_keywords(
             meta.keywords,
             meta.people,
             meta.people_sources,
+            meta.date_taken,
         ));
     }
 
     let meta = crate::embedded_keywords::extract_embedded_metadata(path);
     let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
-    Ok((img, dims, meta.keywords, meta.people, meta.people_sources))
+    Ok((img, dims, meta.keywords, meta.people, meta.people_sources, meta.date_taken))
 }
 
 /// Turns an `image` decode error into a `DecodeError`. Hitting the decoder's own memory or size
@@ -3728,6 +3824,104 @@ mod tests {
     }
 
     #[test]
+    fn one_time_date_scan_reads_dates_into_an_old_cache_and_keeps_them() {
+        let root = temp_test_dir("date_scan");
+        let photo_dir = root.join("photos");
+        let cache_dir = root.join("cache");
+        fs::create_dir_all(&photo_dir).unwrap();
+
+        // A JPEG whose only date is the XMP created date.
+        let jpg_path = photo_dir.join("holiday.jpg");
+        write_test_jpeg_with_exif_orientation(&jpg_path, 320, 240, 1);
+        let orig = fs::read(&jpg_path).unwrap();
+        let xmp = br#"<x:xmpmeta><rdf:RDF><rdf:Description photoshop:DateCreated="2019-07-04T18:45:00"/></rdf:RDF></x:xmpmeta>"#;
+        let mut app1 = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+        app1.extend_from_slice(xmp);
+        let mut with_xmp = orig[0..2].to_vec();
+        with_xmp.extend_from_slice(&[0xFF, 0xE1]);
+        with_xmp.extend_from_slice(&((app1.len() + 2) as u16).to_be_bytes());
+        with_xmp.extend_from_slice(&app1);
+        with_xmp.extend_from_slice(&orig[2..]);
+        fs::write(&jpg_path, &with_xmp).unwrap();
+
+        let meta = fs::metadata(&jpg_path).unwrap();
+        let photo = PhotoItem {
+            key: jpg_path.to_string_lossy().to_string(),
+            source: PhotoSource::Disk(jpg_path.clone()),
+            filename: "holiday.jpg".to_string(),
+            folder_key: photo_dir.to_string_lossy().to_string(),
+            folder_name: "photos".to_string(),
+            file_size: meta.len(),
+            modified_secs: meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0),
+            format_label: "JPG".to_string(),
+            dimensions: Some((320, 240)),
+        };
+        let desc = PhotoDescriptor::from_item(&photo);
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+
+        // A new thumbnail records the date at once, so nothing is left to scan.
+        {
+            let fresh = DiskCache::new(cfg.clone());
+            fresh.load_or_generate(&desc, ImageTier::Thumbnail, 0, false).unwrap();
+            assert_eq!(fresh.count_taken_unscanned(&[photo.clone()]), 0);
+            assert_eq!(
+                fresh.taken_dates(&[photo.clone()]),
+                vec![Some("2019-07-04 18:45".to_string())]
+            );
+            fresh.flush_index();
+        }
+
+        // Make it look like a cache from before this update: no dates saved.
+        let index_path = cache_dir.join("library-index.json");
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&index_path).unwrap()).unwrap();
+        for entry in json["entries"].as_object_mut().unwrap().values_mut() {
+            let e = entry.as_object_mut().unwrap();
+            e.remove("taken");
+            e.remove("taken_scanned");
+        }
+        fs::write(&index_path, serde_json::to_vec(&json).unwrap()).unwrap();
+
+        // The scan finds the photo, reads its date once, and counts down to done.
+        let old = DiskCache::new(cfg.clone());
+        assert_eq!(old.count_taken_unscanned(&[photo.clone()]), 1);
+        assert_eq!(old.taken_dates(&[photo.clone()]), vec![None]);
+        old.begin_date_scan(1);
+        assert_eq!(old.date_scan(), Some((1, 1)));
+        assert_eq!(old.photos_needing_people_backfill(&[photo.clone()]).len(), 1);
+        old.backfill_people_for_photo(&photo);
+        assert_eq!(old.date_scan(), None);
+        assert_eq!(
+            old.taken_dates(&[photo.clone()]),
+            vec![Some("2019-07-04 18:45".to_string())]
+        );
+        assert!(old.photos_needing_people_backfill(&[photo.clone()]).is_empty());
+        old.flush_index();
+        drop(old);
+
+        // After a restart nothing is left to scan, so the banner never comes back.
+        let restarted = DiskCache::new(cfg);
+        assert_eq!(restarted.count_taken_unscanned(&[photo.clone()]), 0);
+        assert!(restarted.photos_needing_people_backfill(&[photo.clone()]).is_empty());
+        assert_eq!(
+            restarted.taken_dates(&[photo]),
+            vec![Some("2019-07-04 18:45".to_string())]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn v3_to_v4_migration_preserves_existing_thumbnails_and_backfills_picasa_people() {
         let root = temp_test_dir("v3_v4_people_mig");
         let photo_dir = root.join("photos");
@@ -4154,6 +4348,8 @@ mod tests {
                     imported_people: Vec::new(),
                     people_sources: Vec::new(),
                     people_scanned: true,
+                    taken: None,
+                    taken_scanned: true,
                 },
             );
             thumb_hashes.push(h);
@@ -4178,6 +4374,8 @@ mod tests {
                     imported_people: Vec::new(),
                     people_sources: Vec::new(),
                     people_scanned: true,
+                    taken: None,
+                    taken_scanned: true,
                 },
             );
             preview_hashes.push(h);
@@ -4223,6 +4421,8 @@ mod tests {
                 imported_people: Vec::new(),
                 people_sources: Vec::new(),
                 people_scanned: true,
+                taken: None,
+                taken_scanned: true,
             },
         );
         fs::write(
@@ -4602,6 +4802,8 @@ mod tests {
             imported_people: Vec::new(),
             people_sources: Vec::new(),
             people_scanned: false,
+            taken: None,
+            taken_scanned: false,
         };
         let mut idx = DiskCacheIndex::default();
         for (key, rel, tier, last) in [

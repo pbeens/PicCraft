@@ -2,6 +2,272 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-15T23:30:00-05:00 — Lock down beta 7
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Finish beta 7 for release.
+
+Prompt summary: Asked to merge the work into the main branch, create the release notes and macOS disk image, bring the changelog and support documentation up to date, and update the website with the changes, including the tutorial text and, if possible, the tutorial animations.
+
+## 2026-12-15T23:15:00-05:00 — Group the tutorials menu
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Organize the Tutorials menu with plain-English headings.
+
+Prompt summary: Discussed headings for the tutorials, avoiding "culling" and "choosing", settled on an organizing heading, and asked what else belongs there: tagging, captions, alt text and albums, as well as subfolders and moving photos.
+
+## 2026-12-15T23:00:00-05:00 — Watch folder tutorial and fuzzy bold text
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Add a first tutorial about watched folders, and fix the doubled tutorial labels.
+
+Prompt summary: Asked for a watch folder tutorial listed first, covering the preparation banner, the Scan Once, Scan Always, Hide and Show options, and manual rescanning after changes made outside the program. Reported that the bold labels look fuzzy.
+
+## 2026-12-15T22:30:00-05:00 — Fix the Next arrow in the Reject tutorial
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the tutorial note point at the right button.
+
+Prompt summary: Reported that the "This one is good, so go to the next" note's arrow does not point at the Next button.
+
+## 2026-12-15T22:15:00-05:00 — Bolder tip labels and button wording
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the tutorial text easier to scan.
+
+Prompt summary: Asked for the rating labels (No stars, X, 1 star and so on) to be bold, and suggested changing the button to "Show me how".
+
+## 2026-12-15T22:00:00-05:00 — Fuller tutorial introductions
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the tutorial text easier to read and finish the Ratings & Flags wording.
+
+Prompt summary: Confirmed the video script is for beta 7 and that all related wording should change. Asked for clearer separation between each star level and its explanation, fuller text on the first screen while keeping the text under the animation short, and, once the tutorials are final, the same animations and text on the website.
+
+## 2026-12-15T21:30:00-05:00 — Rename Marks and show tutorial tips first
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Give the rating filter a clearer name and let people read a tutorial's tips before the animation.
+
+Prompt summary: Asked whether "Marks" was the best toolbar label, then had it renamed to "Ratings & Flags". Asked for each tutorial to show its text first, with a way to continue to the animation, which keeps the text underneath.
+
+## 2026-12-15T21:00:00-05:00 — Reject and Pick tutorials
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Add tutorials for rejecting and picking photos in the same style as the rating one.
+
+Prompt summary: Asked for a tutorial on rejecting photos and then finding all the rejects to delete them, and one on picking photos, explaining what to do with them (export, tag and so on) and unpicking when finished, plus anything else that goes with pick, unpick and reject.
+
+Technical context: New `app/src/ui/tutorial_flags.rs`, sharing the viewer mock, cursor and notes with `tutorial.rs`, plus a Library mock.
+
+## 2026-12-15T20:30:00-05:00 — Fix the tutorial tips
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Fix a missing-character box and complete the star tips.
+
+Prompt summary: Reported that the tips show a small square between "Marks" and "Rejected", and that 2 and 4 stars have no explanation.
+
+Technical context: The arrow character is not in the app's font; replaced with ">". `Tutorial::tips` in `app/src/ui/tutorial.rs`.
+
+## 2026-12-15T20:15:00-05:00 — Half-speed switch in the tutorial
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Give slower readers more time to follow the tutorial.
+
+Prompt summary: Thinking of an elderly friend who is a bit slow with computers, asked for a normal or half speed toggle on the tutorial.
+
+Technical context: `TutorialPlayer::half_speed` in `app/src/ui/tutorial.rs`; kept for the open window only.
+
+## 2026-12-15T20:00:00-05:00 — Pop-up notes and arrows in the tutorial
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Explain what is happening inside the tutorial animation.
+
+Prompt summary: Liked the tips and asked for small pop-up notes, possibly with arrows, that show what is going on during the animation.
+
+Technical context: `callouts` and `draw_callout` in `app/src/ui/tutorial.rs`.
+
+## 2026-12-15T19:45:00-05:00 — Rating tips in the tutorial
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Add short tips about why and how to rate photos under the tutorial animation.
+
+Prompt summary: Loved the tutorial and asked for text tips on why to rate photos, with strategies (5 as the best, 1 as a possible delete, X to reject, Pick to mark photos to work on). Said some of it suits a separate animation, and asked that accepted practice be looked up rather than relying on their wording.
+
+Technical context: `Tutorial::tips` in `app/src/ui/tutorial.rs`. Practice differs from the user's wording on 1 star (usually "keep, lowest"; deletion goes through Reject), so the tips say so.
+
+## 2026-12-15T19:20:00-05:00 — Countdown on the preparation bar
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Show how long the finished library preparation bar will stay.
+
+Prompt summary: Asked for a small countdown on the library preparation bar, such as "This bar will disappear in 10, 9, 8 seconds".
+
+Technical context: The green Completed banner in `app/src/app.rs` (auto-hides after `COMPLETED_BANNER_AUTO_HIDE`, 10 s) now shows the seconds left and repaints each second.
+
+## 2026-12-15T19:00:00-05:00 — Make the tutorial look like the real viewer
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Match the tutorial's mock screen to PicCraft's actual interface.
+
+Prompt summary: Liked the tutorial prototype and asked that its interface resemble the program's real one.
+
+Technical context: `draw_stage` in `app/src/ui/tutorial.rs` now follows the Photo Viewer's layout (top bar, canvas, filmstrip, rating bar at the bottom) and reuses `paint_star` and the viewer's colours.
+
+## 2026-12-15T18:40:00-05:00 — Animated tutorial prototype
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: See what an animated tutorial in Help could look like.
+
+Prompt summary: Asked how hard animated tutorials are to build and for a working example under Help → Tutorials that shows how to rate photos and turn on Auto advance.
+
+Technical context: New `app/src/ui/tutorial.rs`: a scripted scene (a pure function of time) drawn with the painter, so it needs no images or video files.
+
+## 2026-12-15T18:15:00-05:00 — Copy button in the alt text window
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Let the user copy alt text from its window.
+
+Prompt summary: Asked for a Copy button in the alt text pop-out.
+
+Technical context: `alt_text_window_ui` in `app/src/app.rs`.
+
+## 2026-12-15T18:00:00-05:00 — Make the Compare window bigger
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Let the user see detail in the photos in the Compare window.
+
+Prompt summary: Asked for the Compare Photos window to be significantly bigger.
+
+Technical context: `box_edge` in `app/src/ui/compare.rs` sizes the photo boxes from the screen size and the number of photos.
+
+## 2026-12-15T17:30:00-05:00 — Compare Photos, confirm-before-delete setting, Compare samples
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Add a Compare window for two to six photos, a setting to skip the delete confirmation, and sample photos for demonstrating both.
+
+Prompt summary: Asked for a Compare command (right-click and File menu) opening a pop-up with each selected photo as a thumbnail drawn at its size relative to the largest, with details underneath (format, size, dates and similar) and a Delete button under each, for up to six photos. Asked for a "confirm on delete" option so that, when off, Delete, the right-click Delete and the Compare buttons delete at once. Then asked for Sample Gallery photos for the comparison video: a copy of a photo at half the resolution, and a copy of a horizon photo with a crooked horizon, so the animation can delete the crooked one. Also asked to add to the task list built-in tutorials, perhaps Help → How do I?, possibly animated using the sample library.
+
+Technical context: New `app/src/ui/compare.rs`; `AppConfig.confirm_delete`; `SampleSpec.half_size` and a `Compare` sample folder.
+
+## 2026-12-15T16:10:00-05:00 — Delete in the right-click and File menus
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make deleting photos easy to find without the keyboard.
+
+Prompt summary: Saw on a friend's PC (one version behind) that Delete on the keyboard was the only way to delete. Asked for a Delete choice in the photo right-click menu using the Trash or Recycle Bin, plus a menu entry.
+
+Technical context: Relabelled the grid item, added it to the viewer's menu (`ViewerAction::TrashPhoto`) and to the File menu.
+
+## 2026-12-15T15:40:00-05:00 — Always show empty subfolders
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Keep empty folders in the folder list so photos can be dragged into them.
+
+Prompt summary: Reported (with a screen recording) that empty subfolders appear only while their parent is selected. Chose to scan every watched folder for empty subfolders and keep them listed, hiding them only during a search with Matching folders only.
+
+Technical context: `refresh_selected_disk_subfolders` in `app/src/app.rs` now walks all watched folders and no longer runs on each folder click.
+
+## 2026-12-15T12:55:00-05:00 — Rescan drops deleted subfolders
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make a rescan remove folders that no longer exist from the folder list.
+
+Prompt summary: Asked that rescanning a folder delete any subfolders that no longer exist.
+
+Technical context: `start_background_scan_prioritizing` in `app/src/app.rs` prunes remembered empty folders that are gone from disk and rebuilds the tree.
+
+## 2026-12-15T12:40:00-05:00 — Keep focus on the parent when adding a subfolder
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Stop the new-subfolder command from moving the selection to the new folder.
+
+Prompt summary: Asked that after right-clicking a folder and creating a new subfolder, the selection stays on the parent folder instead of jumping to the new one.
+
+Technical context: `FolderOpKind::NewSubfolder` in `app/src/app.rs` now selects the parent.
+
+## 2026-12-15T12:15:00-05:00 — Check export numbering, update the website and documents
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Cover the export folder in the video demo, check same-name exports, update the website and documents for beta 7.
+
+Prompt summary: Asked for a video demo of adding a Lightroom folder so `exports` stays on the list, reported that the Include subfolders checkbox didn't appear after exporting into a new subfolder, asked that a same-name export be numbered, asked for the website changes on this branch (to merge to main later), and asked for a quick check of the documentation and release notes.
+
+## 2026-12-15T11:30:00-05:00 — Export at 100% and one export folder
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Add a 100% export and replace per-size export subfolders with one export folder.
+
+Prompt summary: Wanted to rethink exports, with one `exports` folder and the size at the end of each file name so 100% fits too; chose a copy of the original at 100% when nothing is edited and baked-in edits later; asked for a changeable folder name with a dropdown of several names (for example a Lightroom folder); wanted the library to keep showing the export folder. Also asked for the filter fixes and the export change to be profiled in the beta 7 video, and for the Windows branch to be merged.
+
+Technical context: `ExportFolders` in `export.rs`; `FULL_SIZE`; the beta 6 `export_to_size_subfolder` setting is removed.
+
+## 2026-12-15T10:30:00-05:00 — Hide empty folders under a date range
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make Folder Tree Visibility apply to the date range.
+
+Prompt summary: Also asked for the rating and flag filter to hide empty folders under Matching folders only. Before that, reported that with a date range and Matching folders only on, many folders with a count of zero still show, and asked that they be hidden. Earlier in the session: asked for From and To to highlight whichever was last clicked and fixed From changing to To, asked for the video notes to show Shift-click and for a beta 7 video folder with draft notes.
+
+## 2026-12-15T09:40:00-05:00 — Build the real date scan
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Replace the date range prototype's pretend parts with real date reading, saving and the one-time scan.
+
+Prompt summary: Said the date picker works well and asked to continue with reading EXIF and XMP dates, saving the dates in the cache, and the one-time scan.
+
+Technical context: `taken` / `taken_scanned` added to cache entries; the scan reuses the background metadata backfill; banner shows real progress with Pause/Resume.
+
+## 2026-12-15T00:20:00-05:00 — Prototype the date range
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Show what the date range and its one-time scan banner would look like.
+
+Prompt summary: Asked for a prototype with a status banner that says the scan happens only once and why.
+
+## 2026-12-14T23:55:00-05:00 — Design a date range for beta 7
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Decide how to date photos, choose a range, and handle existing libraries after an update.
+
+Prompt summary: Asked how to choose start and stop dates, to prefer ISO dates in file names before metadata inside the photo, approved saving dates in the cache index, and asked how to scan existing libraries once after updating.
+
+## 2026-12-14T22:10:00-05:00 — Finish the website's feature pages
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Give every main feature its own page on the website.
+
+Prompt summary: Asked to write the remaining feature pages listed in the tasks, and to mark the website address on the GitHub repository page as done.
+
 ## 2026-12-14T21:48:00-05:00 — Website link and licences in the About box
 
 Environment: m4-mini | Agent: Claude Code
@@ -26,22 +292,6 @@ Goal: Include dependency and font licences in both installers.
 
 Prompt summary: Asked to check whether the installers or app already carry third-party licences and, if not, to propose and add a way to generate notices for all shipped Rust dependencies and bundled assets, include them in both installers, and make this part of the release process.
 
-## 2026-12-14T16:09:16-05:00 — Promote the website and plan beta 7 help
-
-Environment: m4-mini | Agent: Claude Code
-
-Goal: Make the website easy to find and record beta 7 ideas.
-
-Prompt summary: Asked to feature the website in the README, release notes and similar places, to link to it from the About box in beta 7, and to consider adding more tutorial material in beta 7.
-
-## 2026-12-14T15:57:16-05:00 — Prepare beta 6 for release
-
-Environment: m4-mini | Agent: Claude Code
-
-Goal: Finish the 0.1.0-beta.6 release materials.
-
-Prompt summary: Asked to prepare beta 6 for release by building the macOS DMG and updating the release documents.
-
 ## 2026-12-14T20:45:00-05:00 — Start beta 7 with a date range filter
 
 Environment: XPS-8950 | Agent: Claude Code
@@ -57,6 +307,22 @@ Environment: XPS-8950 | Agent: Claude Code
 Goal: Record a beta 7 task for exporting photos at 100%.
 
 Prompt summary: Asked for a task to add 100% to the list of export sizes.
+
+## 2026-12-14T16:09:16-05:00 — Promote the website and plan beta 7 help
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the website easy to find and record beta 7 ideas.
+
+Prompt summary: Asked to feature the website in the README, release notes and similar places, to link to it from the About box in beta 7, and to consider adding more tutorial material in beta 7.
+
+## 2026-12-14T15:57:16-05:00 — Prepare beta 6 for release
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Finish the 0.1.0-beta.6 release materials.
+
+Prompt summary: Asked to prepare beta 6 for release by building the macOS DMG and updating the release documents.
 
 ## 2026-12-14T20:16:39-05:00 — Plan shared captions and alt text for beta 7
 

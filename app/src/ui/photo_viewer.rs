@@ -165,10 +165,12 @@ pub enum ViewerAction {
     CopyFilePath(String),
     /// Ask for a new name for this photo.
     RenamePhoto(String),
+    /// Ask to move this photo to the Trash / Recycle Bin.
+    TrashPhoto(String),
     /// Save a copy of this photo with the longest side at most `edge` pixels.
     ExportPhoto { key: String, edge: u32 },
     /// Put exported photos in a subfolder named after the size, or beside the original.
-    SetExportToSizeSubfolder(bool),
+    ChangeExportFolder(crate::export::FolderChange),
     RefreshThumbnail(String),
     /// Set the current photo's star rating (`0` clears it).
     SetRating(u8),
@@ -287,7 +289,7 @@ fn show_mark_bar(
             if flag_btn(
                 ui,
                 "Pick  P",
-                "Mark as picked (press P)",
+                "Flag as picked (press P)",
                 flag == PhotoFlag::Picked,
                 Color32::from_rgb(0x2E, 0x8B, 0x57),
             ) {
@@ -296,7 +298,7 @@ fn show_mark_bar(
             if flag_btn(
                 ui,
                 "Reject  X",
-                "Mark as rejected (press X)",
+                "Flag as rejected (press X)",
                 flag == PhotoFlag::Rejected,
                 Color32::from_rgb(0xB0, 0x3A, 0x33),
             ) {
@@ -339,7 +341,7 @@ pub fn show_photo_viewer(
     marks: (u8, PhotoFlag),
     caption: &str,
     albums: &[crate::albums::AlbumSummary],
-    export_to_size_subfolder: bool,
+    export_folders: &crate::export::ExportFolders,
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -660,14 +662,22 @@ pub fn show_photo_viewer(
                     ui.close_menu();
                 }
                 use crate::ui::library_view::{export_size_menu, ExportChoice};
-                match export_size_menu(ui, "Export".to_string(), export_to_size_subfolder) {
+                match export_size_menu(ui, "Export".to_string(), export_folders) {
                     Some(ExportChoice::Size(edge)) => {
                         action = Some(ViewerAction::ExportPhoto { key: cur_key.clone(), edge });
                     }
-                    Some(ExportChoice::SizeSubfolder(on)) => {
-                        action = Some(ViewerAction::SetExportToSizeSubfolder(on));
+                    Some(ExportChoice::Folder(change)) => {
+                        action = Some(ViewerAction::ChangeExportFolder(change));
                     }
                     None => {}
+                }
+                if ui
+                    .button(platform::keys(&format!("Delete (Move to {})...", platform::trash_name())))
+                    .on_hover_text("Asks first, then moves the file into the system bin. You can restore it from there.")
+                    .clicked()
+                {
+                    action = Some(ViewerAction::TrashPhoto(cur_key.clone()));
+                    ui.close_menu();
                 }
             }
             ui.separator();

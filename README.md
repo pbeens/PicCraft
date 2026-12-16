@@ -125,12 +125,12 @@ The following is the current feature inventory. Items described as planned or in
 - Skip the insides of macOS `.app` bundles when scanning (a Folder Manager checkbox can scan inside them).
 - Sort the sidebar folders by name, size, number of images, or last edited (Folder → Sort Folders By).
 - Thumbnail sizes run from 72 to 576 px, so large monitors can show big, sharp thumbnails (large tiles use the viewer preview). Double-click the thumbnail size slider to size thumbnails so every photo in the view fits without scrolling, or Ctrl+scroll (Cmd+scroll on a Mac) over the thumbnails to resize them. Ctrl/Cmd+A selects all; Ctrl/Cmd+D, or a click on an empty spot, deselects. Delete (Windows) or Cmd+Backspace (Mac) moves the selected photos, or the photo open in the viewer, to the Trash / Recycle Bin after a confirmation.
-- **Export resized copies** of one or many photos: right-click and choose **Export**, then a size from 640 to 3840 px. Copies are saved beside the originals, or in a subfolder for each size (a checkbox in the export menu), and File Explorer or Finder opens to show them. Tags, ratings, captions and other details go with the copy. Originals are never changed.
+- **Export resized copies** of one or many photos: right-click and choose **Export**, then a size from 640 to 3840 px, or **100% (full size)**. Copies go into an `exports` folder inside each photo's folder (you can choose another name, or keep several, in the export menu), with the size at the end of the name, and File Explorer or Finder opens to show them. Tags, ratings, captions and other details go with the copy. Originals are never changed.
 - Rate and flag one or many photos straight from the thumbnail grid with the keyboard (`1`–`5`, `0`, `P`, `X`, `U`) or the right-click **Rate / Flag** menu.
 - Add a caption to any photo from the Inspector; the Photo Viewer displays it. Captions are stored in the folder's `.piccraft.json` file, not in the image file.
 - Optionally move dragged photos without a confirmation prompt (Tools menu); tags, ratings, flags, and captions move with them.
 - Open folders in the operating system file manager or terminal, copy paths, rescan, refresh targeted thumbnails, and view native folder properties.
-- Right-click photos to **Exclude from PicCraft** (hidden, files untouched, restorable in Folder Manager) or **Move to Trash / Recycle Bin** (asks first and is recoverable).
+- Right-click photos to **Exclude from PicCraft** (hidden, files untouched, restorable in Folder Manager) or **Delete** (moves to the Trash / Recycle Bin; asks first and is recoverable). Delete is also in the File menu and the Photo Viewer's right-click menu.
 
 ### Albums
 
@@ -147,7 +147,7 @@ The following is the current feature inventory. Items described as planned or in
 - Use case-insensitive token-aware matching for people, tags, and keywords, so `Andy` does not match `Randy`.
 - Use normal filename and folder-name substring matching or opt into exact matching.
 - Filter results by selecting folders, tags, or people.
-- Filter by minimum star rating and by flag (Picked, Rejected, Unflagged, or hide rejected) from the **Marks** menu in the toolbar, and sort by rating. The sidebar's folder, album and tag counts follow the filter.
+- Filter by minimum star rating and by flag (Picked, Rejected, Unflagged, or hide rejected) from the **Ratings & Flags** menu in the toolbar, and sort by rating. The sidebar's folder, album and tag counts follow the filter.
 - Show only folders containing search matches, show the complete folder tree, or show the selected folder and its descendants.
 - Keep empty folders, selected folders, newly created folders, and valid drag-and-drop targets available while searching.
 - Search asynchronously on large libraries so filtering does not block the interface.
@@ -169,7 +169,7 @@ The following is the current feature inventory. Items described as planned or in
 - View cache statistics, verify cache integrity, remove orphaned cache files safely, and explicitly rebuild the regenerable cache.
 - Report cache and performance information through Performance Diagnostics.
 - Practise on the built-in **Sample Gallery**: 37 original pictures drawn by PicCraft itself, in nested folders, with tags, star ratings, picks, rejects, captions and dates already set, plus untagged photos to organise and one photo stored sideways to rotate. From 0.1.0-beta.5 they are real files in a **PicCraft Sample Gallery** folder in your home folder, so you can delete, move and rename them like your own. **Tools → Sample Gallery** can show only the samples (for demonstrations), hide them, or reset them to how they started.
-- See when a view is narrowed: an amber **FILTERED** pill names the search, Marks or tag filter and clears them all when clicked.
+- See when a view is narrowed: an amber **FILTERED** pill names the search, Ratings & Flags or tag filter and clears them all when clicked.
 - List sidebar tags by popularity or A-Z, and click a photo's **Location** in the Inspector to show it in Finder / File Explorer.
 - Keep the viewer-preview cache under a size limit (1 GB by default; **Tools → Cache Maintenance → Preview Cache Limit**). The least recently viewed previews are removed automatically while the app is idle; thumbnails are never deleted.
 
@@ -182,7 +182,7 @@ The following is the current feature inventory. Items described as planned or in
 - Use Fit, 100%, zoom in, zoom out, mouse-wheel zoom, and click-drag panning.
 - View Snagit `.snagx` captures, with their annotations (view only). Snagit is a trademark of TechSmith Corporation; PicCraft isn't affiliated with TechSmith.
 - Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
-- Rate photos 1–5 stars and mark them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each mark. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails; original files are never modified.
+- Rate photos 1–5 stars and flag them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each rating or flag. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails; original files are never modified.
 - Photo Info shows the camera make and model when the photo has EXIF camera data.
 - Use Fit (F) and 1:1 (Z) keys in the viewer, in addition to the toolbar buttons.
 - Use a virtualized bottom filmstrip with resizable thumbnail height and left/right navigation controls.

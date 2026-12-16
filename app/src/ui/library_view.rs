@@ -46,12 +46,14 @@ pub enum LibraryAction {
     ExcludePhotos(Vec<String>),
     /// Ask to move these photos to the system Trash / Recycle Bin.
     TrashPhotos(Vec<String>),
+    /// Open the Compare window for these photos.
+    ComparePhotos(Vec<String>),
     /// Ask for a new name for these photos.
     RenamePhotos(Vec<String>),
     /// Save copies of these photos with the longest side at most `edge` pixels.
     ExportPhotos { keys: Vec<String>, edge: u32 },
     /// Put exported photos in a subfolder named after the size, or beside the original.
-    SetExportToSizeSubfolder(bool),
+    ChangeExportFolder(crate::export::FolderChange),
     /// Add these photos to an album.
     AddToAlbum { keys: Vec<String>, album_id: String },
     /// Ask for a name, create an album, and put these photos in it.
@@ -120,8 +122,8 @@ pub struct LibraryViewParams<'a> {
     pub include_subfolders: Option<bool>,
     /// State of the "Group by folder" checkbox, which needs "Include subfolders".
     pub group_by_folder: bool,
-    /// State of the subfolder checkbox in the export menu.
-    pub export_to_size_subfolder: bool,
+    /// The folder names offered in the export menu, and the one in use.
+    pub export_folders: &'a crate::export::ExportFolders,
     /// Folder headings, in the order of `photos`; empty when the photos are sorted together.
     pub folder_sections: &'a [FolderSection],
     pub search_query: &'a str,
@@ -189,24 +191,65 @@ pub fn album_pick_menu(ui: &mut Ui, albums: &[crate::albums::AlbumSummary]) -> O
 pub enum ExportChoice {
     /// Export now, with the longest side at most this many pixels.
     Size(u32),
-    /// The subfolder checkbox was changed; the menu stays open.
-    SizeSubfolder(bool),
+    /// The export folder list was changed; the menu stays open.
+    Folder(crate::export::FolderChange),
 }
 
-/// The "subfolder for each size" checkbox, shared by the export menus and the Tools menu.
-pub fn size_subfolder_checkbox(ui: &mut Ui, on: &mut bool) -> egui::Response {
-    ui.checkbox(on, "Export into a subfolder for each size").on_hover_text(
-        "Exported photos go into a subfolder named after the size, such as \"1200 px\", inside the photo's folder. When off, they are saved beside the original.",
-    )
+/// The export folder choice, shared by the export menus and the Tools menu: pick a name from the
+/// list, add one of your own, or remove one you added. `exports` is always there.
+pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -> Option<crate::export::FolderChange> {
+    use crate::export::{FolderChange, DEFAULT_EXPORT_FOLDER};
+    let mut change = None;
+    ui.menu_button(format!("Export folder: {}", folders.current()), |ui| {
+        ui.label(
+            egui::RichText::new("Copies are saved in this folder, inside the photo's own folder")
+                .size(11.0)
+                .color(palette::TEXT_MUTED),
+        );
+        for name in folders.names() {
+            let selected = name.eq_ignore_ascii_case(folders.current());
+            if ui.selectable_label(selected, &name).clicked() {
+                change = Some(FolderChange::Use(name));
+                ui.close_menu();
+            }
+        }
+        ui.separator();
+        let id = ui.id().with("new_export_folder");
+        let mut text: String = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+        ui.horizontal(|ui| {
+            let edit = ui.add(
+                egui::TextEdit::singleline(&mut text)
+                    .hint_text("Another folder name")
+                    .desired_width(130.0),
+            );
+            let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if (ui.button("Add").clicked() || enter) && !text.trim().is_empty() {
+                change = Some(FolderChange::Add(std::mem::take(&mut text)));
+                ui.close_menu();
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(id, text));
+        let current = folders.current();
+        if !current.eq_ignore_ascii_case(DEFAULT_EXPORT_FOLDER)
+            && ui.button(format!("Remove \"{current}\" from the list")).clicked()
+        {
+            change = Some(FolderChange::Remove(current.to_string()));
+            ui.close_menu();
+        }
+    });
+    change
 }
 
-/// A submenu of export sizes, with the subfolder checkbox above them.
-pub fn export_size_menu(ui: &mut Ui, label: String, size_subfolder: bool) -> Option<ExportChoice> {
+/// A submenu of export sizes, with the export folder choice above them.
+pub fn export_size_menu(
+    ui: &mut Ui,
+    label: String,
+    folders: &crate::export::ExportFolders,
+) -> Option<ExportChoice> {
     let mut choice = None;
     ui.menu_button(label, |ui| {
-        let mut subfolder = size_subfolder;
-        if size_subfolder_checkbox(ui, &mut subfolder).changed() {
-            choice = Some(ExportChoice::SizeSubfolder(subfolder));
+        if let Some(change) = export_folder_menu(ui, folders) {
+            choice = Some(ExportChoice::Folder(change));
         }
         ui.separator();
         ui.label(
@@ -219,6 +262,14 @@ pub fn export_size_menu(ui: &mut Ui, label: String, size_subfolder: bool) -> Opt
                 choice = Some(ExportChoice::Size(edge));
                 ui.close_menu();
             }
+        }
+        if ui
+            .button("100% (full size)")
+            .on_hover_text("Saves each photo at its own size. With no rotation to apply, the copy is the original file, unchanged.")
+            .clicked()
+        {
+            choice = Some(ExportChoice::Size(crate::export::FULL_SIZE));
+            ui.close_menu();
         }
     });
     choice
@@ -1059,15 +1110,15 @@ pub fn show_library_view(
                                 } else {
                                     "Export".to_string()
                                 };
-                                match export_size_menu(ui, label, params.export_to_size_subfolder) {
+                                match export_size_menu(ui, label, params.export_folders) {
                                     Some(ExportChoice::Size(edge)) => {
                                         action = Some(LibraryAction::ExportPhotos {
                                             keys: marks_keys.clone(),
                                             edge,
                                         });
                                     }
-                                    Some(ExportChoice::SizeSubfolder(on)) => {
-                                        action = Some(LibraryAction::SetExportToSizeSubfolder(on));
+                                    Some(ExportChoice::Folder(change)) => {
+                                        action = Some(LibraryAction::ChangeExportFolder(change));
                                     }
                                     None => {}
                                 }
@@ -1114,6 +1165,22 @@ pub fn show_library_view(
                                         .size(11.0)
                                         .color(palette::TEXT_MUTED),
                                 );
+                            }
+
+                            if multi_selected {
+                                let ok = (crate::ui::compare::MIN_PHOTOS..=crate::ui::compare::MAX_PHOTOS)
+                                    .contains(&selected_count);
+                                if ui
+                                    .add_enabled(ok, egui::Button::new(format!("Compare {} Photos...", selected_count)))
+                                    .on_hover_text("Shows the photos side by side, sized by resolution.")
+                                    .on_disabled_hover_text("Select two to six photos to compare them.")
+                                    .clicked()
+                                {
+                                    action = Some(LibraryAction::ComparePhotos(
+                                        params.selected_photo_keys.iter().cloned().collect(),
+                                    ));
+                                    ui.close_menu();
+                                }
                             }
 
                             ui.separator();
@@ -1186,9 +1253,9 @@ pub fn show_library_view(
                                     ui.close_menu();
                                 }
                                 let trash_lbl = if multi_selected {
-                                    format!("Move {} Photos to {}...", selected_count, platform::trash_name())
+                                    format!("Delete {} Photos (Move to {})...", selected_count, platform::trash_name())
                                 } else {
-                                    format!("Move to {}...", platform::trash_name())
+                                    format!("Delete (Move to {})...", platform::trash_name())
                                 };
                                 if ui
                                     .button(trash_lbl)

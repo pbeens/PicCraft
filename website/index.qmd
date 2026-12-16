@@ -51,62 +51,40 @@ These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to
 
 ## Features {#features}
 
-Here is the short version. The [Features pages](features/index.qmd) show how things work, with pictures.
+Here is the short version. The [Features pages](features/index.qmd) show how things work.
 
 ::::: {.features}
 
 ::: {}
-### Folders and albums
+### Organize
 
-- Add the folders you already use. PicCraft can watch them for new photos.
-- Hide folders, or exclude the ones you don't want to see.
-- Rename photos, and drag them between folders, with undo.
-- Group photos from any folder into albums without copying or moving them.
+- Use the [folders you already have](features/folders.qmd), and hide the ones you don't want to see.
+- [Rename](features/rename.qmd) and move photos, with undo.
+- Group photos into [albums](features/albums.qmd) without copying them.
 :::
 
 ::: {}
-### Tags, ratings and captions
+### Describe
 
-- Tag one photo or hundreds at a time.
-- Get tag suggestions learned from your own tagging, on your own computer.
-- Give photos 1 to 5 stars, mark them Picked or Rejected, and add captions and alt text.
-- See keywords already stored in your photos, and people's names from Picasa.
+- [Tag](features/tags.qmd) one photo or hundreds, with suggestions.
+- [Rate and flag](features/ratings.qmd) photos with one key.
+- Add [captions and alt text](features/captions.qmd).
 :::
 
 ::: {}
-### Search and filters
+### Find
 
-- Search by file name, folder, tag, person, caption, file type or date.
-- Search just one of these, for example `tag:waterfall` or `type:jpg`.
-- Filter by star rating, or by Picked and Rejected.
-- See which folders contain matches.
+- [Search](features/search.qmd) by name, folder, tag, person, caption, type or date.
+- [Filter](features/filters.qmd) by stars and flags.
+- Find [people you named in Picasa](features/people.qmd).
 :::
 
 ::: {}
-### Viewing
+### View and share
 
-- Make thumbnails as small or as large as you like.
-- Zoom, pan and rotate photos, with a filmstrip for moving between them.
-- Rate and sort photos from the keyboard.
-- See camera details and the date a photo was taken.
-- See Snagit captures (`.snagx`) with their annotations.
-- Export smaller copies, from 640 to 3840 pixels.
-:::
-
-::: {}
-### Large libraries
-
-- Thumbnails are saved, so folders you've already viewed open quickly.
-- The photos you're looking at are prepared first.
-- A progress banner shows what PicCraft is working on and lets you pause it.
-:::
-
-::: {}
-### When something goes wrong
-
-- Failed Files lists photos that couldn't be read and explains why when the reason is known.
-- Deleted photos go to the Recycle Bin or Trash, and PicCraft asks first.
-- PicCraft tells you when there's a new version. You can turn this off.
+- Zoom, pan and rotate in the [Photo Viewer](features/viewer.qmd).
+- See your [Snagit captures](features/snagit.qmd).
+- [Export smaller copies](features/export.qmd) to share.
 :::
 
 :::::
@@ -119,7 +97,7 @@ At this stage of the beta, PicCraft never changes the pictures themselves. Tags,
 
 Rename and move photos in PicCraft, so their notes stay with them. Other programs can't read this file yet. If you delete it, you lose PicCraft's notes but your photos are untouched.
 
-PicCraft only moves, renames or deletes files when you ask it to.
+PicCraft only moves, renames or deletes files when you ask it to. [More about your photos and files](features/your-photos.qmd).
 
 ::: {.panel}
 **This is beta software.** Keep your normal backups. PicCraft doesn't edit photos, play videos or make slideshows yet. Scanning a whole drive can take many minutes, and images over about 120 megapixels are skipped.

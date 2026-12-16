@@ -1,21 +1,21 @@
 ---
-pagetitle: "Rate and mark photos in PicCraft"
-description: "Give photos stars, pick your favourites and reject the rest, then find them again by stars or marks."
+pagetitle: "Rate and flag photos in PicCraft"
+description: "Give photos stars, pick your favourites and reject the rest, then find them again by stars or flags."
 ---
 
 ::: {.page-head}
 [[All features](index.qmd)]{.back}
 
-# Ratings and marks
+# Ratings and flags
 
 [Give your photos stars, pick the keepers and reject the rest. Then show only the best.]{.lead-line}
 
 [Click a picture to enlarge it.]{.revision-date}
 :::
 
-**Stars** say how good a photo is, from 1 to 5. **Marks** are a quicker yes or no: **Picked** or **Rejected**. Use either one, or both.
+**Stars** say how good a photo is, from 1 to 5. **Flags** are a quicker yes or no: **Picked** or **Rejected**. Use either one, or both.
 
-Rejecting a photo only marks it. Nothing is deleted.
+Rejecting a photo only flags it. Nothing is deleted.
 
 ## The fastest way: the keyboard {#keys}
 
@@ -33,13 +33,13 @@ On the thumbnails, the key applies to every photo you've selected.
 
 ## While looking at photos {#viewer}
 
-Double-click a photo to open the Photo Viewer. The stars and marks are along the bottom.
+Double-click a photo to open the Photo Viewer. The stars and flags are along the bottom.
 
 ![The bar at the bottom of the Photo Viewer.](../assets/images/features/rating-bar.webp){fig-alt="The bottom of the Photo Viewer, with five stars, then Pick, Reject and Unflag buttons, and an Auto-advance checkbox. Callouts read: Click a star, or press 1 to 5, and Pick or reject."}
 
 Click a star to give that rating. Click the same star again to clear it.
 
-Going through a whole shoot? Tick **Auto-advance**, and PicCraft moves to the next photo each time you rate or mark one. You can keep one finger on `P` and another on `X`.
+Going through a whole shoot? Tick **Auto-advance**, and PicCraft moves to the next photo each time you rate or flag one. You can keep one finger on `P` and another on `X`.
 
 ## With the right-click menu {#menu}
 
@@ -49,9 +49,9 @@ Select one or more photos, right-click and choose **Rate / Flag**.
 
 ## Find your best photos {#find}
 
-Click **Marks** at the top, then choose the fewest stars you want to see, a mark, or both.
+Click **Ratings & Flags** at the top, then choose the fewest stars you want to see, a flag, or both.
 
-![The Marks menu.](../assets/images/features/marks-menu.webp){fig-alt="The Marks menu, with a minimum rating from any to 5 stars, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, and Only your picks."}
+![The Ratings & Flags menu.](../assets/images/features/marks-menu.webp){fig-alt="The Ratings & Flags menu, with a minimum rating from any to 5 stars, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, and Only your picks."}
 
 | To see | Choose |
 | --- | --- |
@@ -71,16 +71,16 @@ To see everything again, click the amber **FILTERED** label above the thumbnails
 
 ## Delete the rejects {#rejects}
 
-1. Choose **Rejected** in the **Marks** menu.
+1. Choose **Rejected** in the **Ratings & Flags** menu.
 2. Check that you really don't want them.
 3. Press `Ctrl+A` (`Cmd+A` on a Mac) to select them all.
-4. Right-click and choose **Move to Recycle Bin...** (**Move to Trash...** on a Mac).
+4. Press `Delete`, or right-click and choose **Delete (Move to Recycle Bin)...** (**Move to Trash** on a Mac). The **File** menu has it too.
 
 PicCraft asks first, and you can still get the photos back from the Recycle Bin or Trash.
 
 ## Good to know {#notes}
 
-- Stars and marks are saved in one small file in each folder, not in your photos. Other programs can't see them yet. [Saving them into your photos is planned](../index.qmd#plans).
-- The filter turns off when you close PicCraft. Your stars and marks are kept.
+- Stars and flags are saved in one small file in each folder, not in your photos. Other programs can't see them yet. [Saving them into your photos is planned](../index.qmd#plans).
+- The filter turns off when you close PicCraft. Your stars and flags are kept.
 
 See also: [Albums](albums.qmd) and [Tags and suggestions](tags.qmd).

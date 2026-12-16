@@ -1480,6 +1480,16 @@ impl ImageCache {
         self.camera_cache.get(&photo.key).and_then(|c| c.as_deref())
     }
 
+    /// `(left, total)` while the one-time date scan is reading photos, else `None`.
+    pub fn date_scan(&self) -> Option<(usize, usize)> {
+        self.disk_cache.date_scan()
+    }
+
+    /// The date read from inside each photo (from the cache index), indexed like `photos`.
+    pub fn taken_dates(&self, photos: &[PhotoItem]) -> Vec<Option<String>> {
+        self.disk_cache.taken_dates(photos)
+    }
+
     /// Zero-I/O read-only reference to the cached EXIF/XMP Date Taken map for optional date search.
     pub fn date_taken_map(&self) -> &HashMap<String, Option<String>> {
         &self.date_taken_cache
@@ -1540,9 +1550,11 @@ impl ImageCache {
 
         thread::spawn(move || {
             lower_current_thread_priority();
+            dc.begin_date_scan(dc.count_taken_unscanned(&photos_owned));
             let todo = dc.photos_needing_people_backfill(&photos_owned);
             drop(photos_owned);
             if todo.is_empty() || cancel.load(Ordering::Relaxed) {
+                dc.end_date_scan();
                 active_flag.store(false, Ordering::Relaxed);
                 remaining_counter.store(0, Ordering::Relaxed);
                 return;
@@ -1558,12 +1570,14 @@ impl ImageCache {
                 if cancel.load(Ordering::Relaxed) {
                     active_flag.store(false, Ordering::Relaxed);
                     remaining_counter.store(0, Ordering::Relaxed);
+                    dc.end_date_scan();
                     return;
                 }
                 while pause.load(Ordering::Relaxed) {
                     if cancel.load(Ordering::Relaxed) {
                         active_flag.store(false, Ordering::Relaxed);
                         remaining_counter.store(0, Ordering::Relaxed);
+                        dc.end_date_scan();
                         return;
                     }
                     thread::sleep(Duration::from_millis(80));
@@ -1594,6 +1608,7 @@ impl ImageCache {
             }
             active_flag.store(false, Ordering::Relaxed);
             remaining_counter.store(0, Ordering::Relaxed);
+            dc.end_date_scan();
             dc.flush_index_if_dirty();
             if let Some(ctx) = &ctx_opt {
                 ctx.request_repaint();

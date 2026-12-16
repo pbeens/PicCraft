@@ -1,0 +1,59 @@
+---
+pagetitle: "Search your photos in PicCraft"
+description: "Search by name, folder, tag, person, caption, file type or date, or just one of them."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Search
+
+[Type a word to find photos, or narrow it to one kind of information.]{.lead-line}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+## Search everything {#all}
+
+Click the search box at the top, or press `Ctrl+F` (`Cmd+F` on a Mac), and start typing. PicCraft looks at file names, folders, tags, people and captions, and shows the matches as you type.
+
+To get all your photos back, clear the search box, or click the amber **FILTERED** label above the thumbnails.
+
+![Searching for a tag, with a star filter on.](../assets/images/filtered.webp){fig-alt="Search results for tag:night with a 4+ stars filter, showing 4 of 37 photos and an amber FILTERED label."}
+
+## Search one thing {#prefixes}
+
+Put one of these in front of a word, with no space:
+
+| Type | To search |
+| --- | --- |
+| `file:` | File names |
+| `folder:` | Folder names |
+| `path:` | The full folder path |
+| `tag:` | Tags and keywords |
+| `people:` | [People's names](people.qmd) |
+| `caption:` | Captions |
+| `type:` | The kind of file, such as `jpg` or `png` |
+| `date:` | Dates, written as year, month and day |
+
+You can combine them, and a photo has to match them all. For example, `tag:waterfall type:jpg` finds only JPEG photos tagged *waterfall*. Use quotation marks when there's a space: `caption:"golden gate"`.
+
+`date:2024` finds a year, `date:2024-07` a month and `date:2024-07-01` a day.
+
+## Choose what plain words search {#options}
+
+The search options open when you click in the search box. Tick the kinds of information you want plain words to search. File type and date start unticked, so turn them on if you want them. **Exact match** asks for the whole name or tag.
+
+PicCraft starts each session with the usual choices.
+
+## Folders while searching {#folders}
+
+The sidebar normally shows only the folders that have matches. In the search options, under **Folder Tree Visibility**, you can keep every folder in view, or show only the selected folder and the folders inside it.
+
+## Good to know {#notes}
+
+- Several plain words are searched as one phrase, in the order you typed them.
+- Tags and people match whole words. File and folder names also match part of a word.
+- `date:` uses the date on the file. It uses the date a photo was taken only for photos whose details you've viewed since opening PicCraft, so it can miss some.
+
+See also: [Filters and counts](filters.qmd) and [Tags and suggestions](tags.qmd).

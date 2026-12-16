@@ -54,4 +54,4 @@ To rename or delete an album, right-click it in the sidebar. Deleting an album n
 - When you move or rename a photo in PicCraft, it stays in its albums. If you do it in another program, PicCraft can't follow it.
 - Your list of albums is saved in PicCraft's settings on this computer, not beside your photos. Copying your photo folders to another computer doesn't bring the albums along.
 
-See also: [Ratings and marks](ratings.qmd) and [Tags and suggestions](tags.qmd).
+See also: [Ratings and flags](ratings.qmd) and [Tags and suggestions](tags.qmd).

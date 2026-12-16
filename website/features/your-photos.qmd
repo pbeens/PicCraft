@@ -1,0 +1,44 @@
+---
+pagetitle: "Your photos stay as they are with PicCraft"
+description: "PicCraft never changes your pictures. Your tags and ratings go in one small file in each folder."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Your photos stay as they are
+
+[At this stage of the beta, PicCraft never changes the pictures themselves.]{.lead-line}
+:::
+
+## One small file per folder {#file}
+
+When you tag, rate, flag, caption, describe or turn a photo, PicCraft writes it down in a file called `.piccraft.json`, in the same folder as the photo. There's one file for the whole folder, not one for every photo. A Mac hides files whose names start with a dot, so you may not see it.
+
+That means:
+
+- Copying or backing up a folder takes its tags and captions along.
+- Deleting that file loses PicCraft's notes, but your photos are untouched.
+- If the file is damaged, PicCraft keeps a copy of it instead of writing over it.
+
+Your watch list, albums and settings are kept separately, in PicCraft's own folder on your computer.
+
+## When files do change {#changes}
+
+PicCraft changes what's on your drive only when you ask:
+
+| You | What happens |
+| --- | --- |
+| [Rename](rename.qmd) a photo | The file gets the new name. You can undo it |
+| Drag photos to another folder | The files move. You can undo it |
+| Delete a photo | It goes to the Recycle Bin or Trash, after you confirm |
+| [Export](export.qmd) a smaller copy | A new file is made. The original stays |
+
+Do your renaming and moving in PicCraft, so each photo's notes stay with it. PicCraft can't follow changes made in another program.
+
+## Good to know {#notes}
+
+- Other programs can't read `.piccraft.json` yet. [Sharing with programs such as Lightroom is planned](../index.qmd#plans).
+- This is beta software. Keep your normal backups.
+
+See also: [Tags and suggestions](tags.qmd) and [Ratings and flags](ratings.qmd).

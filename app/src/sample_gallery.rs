@@ -77,6 +77,8 @@ pub struct SampleSpec {
     pub portrait: bool,
     /// Stored turned on its side, so it can be fixed with Rot L / Rot R.
     pub sideways: bool,
+    /// Saved at half the usual size, to show a lower-resolution copy of a photo.
+    pub half_size: bool,
     /// Date taken: year, month, day, hour, minute (local time).
     pub taken: (i32, u32, u32, u32, u32),
     pub tags: &'static [&'static str],
@@ -100,6 +102,7 @@ impl SampleSpec {
             variant,
             portrait: false,
             sideways: false,
+            half_size: false,
             taken,
             tags: &[],
             rating: 0,
@@ -128,6 +131,9 @@ impl SampleSpec {
     const fn sideways(self) -> Self {
         Self { sideways: true, ..self }
     }
+    const fn half_size(self) -> Self {
+        Self { half_size: true, ..self }
+    }
 
     /// Path of this photo inside `root`.
     pub fn path_in(&self, root: &Path) -> PathBuf {
@@ -140,10 +146,15 @@ impl SampleSpec {
     /// Stored width and height of the "original".
     #[cfg(test)]
     pub fn dimensions(&self) -> (u32, u32) {
-        if self.portrait || self.sideways {
+        let (w, h) = if self.portrait || self.sideways {
             (SAMPLE_SHORT_EDGE, SAMPLE_LONG_EDGE)
         } else {
             (SAMPLE_LONG_EDGE, SAMPLE_SHORT_EDGE)
+        };
+        if self.half_size {
+            (w / 2, h / 2)
+        } else {
+            (w, h)
         }
     }
 
@@ -171,6 +182,7 @@ const CITY: &str = "Travel/City Nights";
 const GARDEN: &str = "Garden";
 const CANADA_DAY: &str = "Celebrations/Canada Day 2024";
 const UNSORTED: &str = "Unsorted";
+const COMPARE: &str = "Compare";
 
 /// Every sample photo, in display order. A photo's index here is its `PhotoSource::Sample` id.
 ///
@@ -294,7 +306,21 @@ pub static SAMPLES: &[SampleSpec] = &[
     SampleSpec::new(UNSORTED, "IMG_2063.jpg", AutumnHills, 2, (2025, 8, 18, 17, 2)),
     SampleSpec::new(UNSORTED, "IMG_2078.jpg", CityNight, 4, (2025, 8, 19, 21, 44)),
     SampleSpec::new(UNSORTED, "IMG_2090.jpg", Lighthouse, 6, (2025, 8, 20, 19, 15)),
+    // For the Compare window: a photo and the same photo at half the resolution, and a
+    // lighthouse with a straight horizon next to the same shot with a crooked one.
+    SampleSpec::new(COMPARE, "Cabin_Lake.jpg", LakeReflection, 0, (2024, 9, 21, 8, 3))
+        .tags(&["Landscape", "Water"]),
+    SampleSpec::new(COMPARE, "Cabin_Lake_small.jpg", LakeReflection, 0, (2024, 9, 21, 8, 3))
+        .tags(&["Landscape", "Water"])
+        .half_size(),
+    SampleSpec::new(COMPARE, "Lighthouse_Straight.jpg", Lighthouse, 2, (2024, 7, 12, 18, 9))
+        .tags(&["Lighthouse"]),
+    SampleSpec::new(COMPARE, "Lighthouse_Crooked.jpg", Lighthouse, TILTED + 2, (2024, 7, 12, 18, 9))
+        .tags(&["Lighthouse"]),
 ];
+
+/// Added to a lighthouse variant to draw the same shot with a crooked horizon.
+const TILTED: u32 = 100;
 
 /// Looks up a sample photo by its `PhotoSource::Sample` id.
 pub fn spec(id: usize) -> Option<&'static SampleSpec> {
@@ -411,7 +437,8 @@ pub fn only_gallery(watched: &[WatchedFolder], root: &Path) -> Vec<WatchedFolder
 /// Encodes sample `id` as the bytes of its JPEG or PNG file. The output is the same every
 /// time, which is how `restore` recognises copies of a sample that were moved or renamed.
 fn encode_sample(id: usize, spec: &SampleSpec) -> io::Result<Vec<u8>> {
-    let img = DynamicImage::ImageRgba8(render_sample_image(id, SAMPLE_LONG_EDGE));
+    let long_edge = if spec.half_size { SAMPLE_LONG_EDGE / 2 } else { SAMPLE_LONG_EDGE };
+    let img = DynamicImage::ImageRgba8(render_sample_image(id, long_edge));
     let format = ImageFormat::from_path(spec.file).map_err(io::Error::other)?;
     let img = if format == ImageFormat::Jpeg {
         DynamicImage::ImageRgb8(img.to_rgb8())
@@ -645,8 +672,11 @@ fn autumn_hills(nx: f32, ny: f32, v: u32) -> (f32, f32, f32) {
 }
 
 fn lighthouse(nx: f32, ny: f32, aspect: f32, v: u32) -> (f32, f32, f32) {
-    // Variant 4 is the crooked reject: rotate the whole frame a few degrees.
-    let (nx, ny) = if v == 4 {
+    // Variant 4 is the crooked reject: rotate the whole frame a few degrees. Any variant plus
+    // `TILTED` is that shot with a crooked horizon.
+    let tilted = v == 4 || v >= TILTED;
+    let v = if v >= TILTED { v - TILTED } else { v };
+    let (nx, ny) = if tilted {
         let a: f32 = 0.10;
         let (cx, cy) = (nx - 0.5, (ny - 0.5) / aspect);
         let rx = cx * a.cos() - cy * a.sin();
@@ -1102,4 +1132,23 @@ mod tests {
         sheet.save(&out).unwrap();
         println!("{}", out.display());
     }
+    #[test]
+    fn the_compare_folder_has_a_half_size_copy_and_a_crooked_horizon() {
+        let compare: Vec<&SampleSpec> = SAMPLES.iter().filter(|s| s.folder == "Compare").collect();
+        assert_eq!(compare.len(), 4);
+        let full = compare.iter().find(|s| s.file == "Cabin_Lake.jpg").unwrap();
+        let small = compare.iter().find(|s| s.file == "Cabin_Lake_small.jpg").unwrap();
+        let (fw, fh) = full.dimensions();
+        assert_eq!(small.dimensions(), (fw / 2, fh / 2));
+        let id = SAMPLES.iter().position(|s| s.file == "Cabin_Lake_small.jpg").unwrap();
+        assert_eq!(render_sample_image(id, SAMPLE_LONG_EDGE / 2).width(), fw / 2);
+        let straight = SAMPLES.iter().position(|s| s.file == "Lighthouse_Straight.jpg").unwrap();
+        let crooked = SAMPLES.iter().position(|s| s.file == "Lighthouse_Crooked.jpg").unwrap();
+        assert_ne!(
+            render_sample_image(straight, 200).into_raw(),
+            render_sample_image(crooked, 200).into_raw(),
+            "the crooked copy is the same shot, tilted"
+        );
+    }
+
 }

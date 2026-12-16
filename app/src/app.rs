@@ -72,6 +72,7 @@ struct FilterCacheKey {
     /// Tracks rating/flag edits only while the filter is active and the Library grid is shown,
     /// so culling in the Photo Viewer never reshuffles the list under the viewer.
     marks_generation: u64,
+    date_range: Option<(crate::ui::date_range::Range, u64)>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -86,7 +87,7 @@ struct SearchCountsCacheKey {
 }
 
 /// The Marks filter and rating generation that cached sidebar counts were computed with.
-type MarksKey = Option<(MarksFilter, u64)>;
+type MarksKey = Option<(MarksFilter, u64, Option<(crate::ui::date_range::Range, u64)>)>;
 
 #[derive(Clone, PartialEq, Eq)]
 struct TagSummaryCacheKey {
@@ -244,6 +245,13 @@ fn alt_text_window_ui(ctx: &egui::Context, win: &mut AltTextWindow) -> Option<bo
                             if ui.button("Cancel").clicked() {
                                 decision = Some(false);
                             }
+                            if ui
+                                .add_enabled(!win.text.trim().is_empty(), egui::Button::new("Copy"))
+                                .on_hover_text("Copy the alt text to the clipboard.")
+                                .clicked()
+                            {
+                                ui.ctx().copy_text(win.text.trim().to_string());
+                            }
                             let n = win.text.trim().chars().count();
                             ui.label(
                                 egui::RichText::new(format!("{} character{}", n, if n == 1 { "" } else { "s" }))
@@ -394,6 +402,8 @@ pub struct PicCraftApp {
     show_about: bool,
     /// The Licences window, opened from the About box.
     show_licences: bool,
+    /// Prototype: the date range panel and its one-time scan banner.
+    date_range: crate::ui::date_range::DateRangeState,
     /// Help → Check for Updates: window visibility, last result, and the in-flight check.
     show_update_window: bool,
     update_status: Option<updates::UpdateStatus>,
@@ -414,6 +424,10 @@ pub struct PicCraftApp {
     update_check_silent: bool,
     /// Photos waiting for the user to confirm "Move to Trash" (photo keys).
     pending_trash: Option<Vec<String>>,
+    /// The open Compare window, if any.
+    compare: Option<crate::ui::compare::CompareState>,
+    /// The open animated tutorial, if any.
+    tutorial: Option<crate::ui::tutorial::TutorialPlayer>,
     /// Last keyboard/mouse activity, used to run cache housekeeping only while the app is idle.
     last_input_at: Instant,
     last_preview_maintenance: Option<Instant>,
@@ -789,6 +803,7 @@ impl PicCraftApp {
             cache_backup_dialog: None,
             show_about: false,
             show_licences: false,
+            date_range: Default::default(),
             show_update_window: false,
             update_status: None,
             update_rx: None,
@@ -803,6 +818,8 @@ impl PicCraftApp {
             watch_suppress_until: None,
             update_check_silent: false,
             pending_trash: None,
+            compare: None,
+            tutorial: None,
             last_input_at: Instant::now(),
             last_preview_maintenance: None,
             preview_trim_rx: None,
@@ -864,36 +881,32 @@ impl PicCraftApp {
         app
     }
 
-    /// Looks on disk for subfolders of the selected folder that hold no photos (so the photo-based
-    /// tree cannot know about them). Returns `true` when the list changed.
+    /// Looks on disk, under every watched folder, for subfolders that hold no photos (so the
+    /// photo-based tree cannot know about them). They stay in the tree as drop targets.
+    /// Returns `true` when the list changed.
     fn refresh_selected_disk_subfolders(&mut self) -> bool {
+        let with_photos: HashSet<&str> =
+            self.photo_canon_folders.iter().map(|s| s.as_str()).collect();
+        let watched = &self.config.watched_folders;
+        let hidden_filter =
+            crate::model::HiddenRootFilter::new(&shown_watched_folders(&self.config));
         let mut found: Vec<PathBuf> = Vec::new();
-        if let Some(sel) = self
-            .selected_folder_key
-            .as_deref()
-        {
-            let in_watched = self
-                .config
-                .watched_folders
-                .iter()
-                .any(|wf| folder_key_is_within(sel, &normalize_folder_key(&wf.path)));
-            if in_watched {
-                let with_photos: HashSet<&str> =
-                    self.photo_canon_folders.iter().map(|s| s.as_str()).collect();
-                let watched = &self.config.watched_folders;
-                let hidden_filter =
-                    crate::model::HiddenRootFilter::new(&shown_watched_folders(&self.config));
-                found = find_empty_disk_subfolders(
-                    Path::new(sel),
-                    self.config.scan_inside_app_bundles,
-                    &with_photos,
-                    &|key: &str| {
-                        watched.iter().any(|wf| wf.is_excluded(Path::new(key)))
-                            || hidden_filter.is_hidden_folder(key)
-                    },
-                );
+        for wf in watched {
+            if wf.is_excluded(&wf.path) || hidden_filter.is_hidden_folder(&normalize_folder_key(&wf.path)) {
+                continue;
             }
+            found.extend(find_empty_disk_subfolders(
+                &wf.path,
+                self.config.scan_inside_app_bundles,
+                &with_photos,
+                &|key: &str| {
+                    watched.iter().any(|w| w.is_excluded(Path::new(key)))
+                        || hidden_filter.is_hidden_folder(key)
+                },
+            ));
         }
+        found.sort();
+        found.dedup();
         if found == self.selected_disk_subfolders {
             return false;
         }
@@ -971,6 +984,22 @@ impl PicCraftApp {
                 self.is_scanning
             )
         });
+        // A rescan forgets remembered empty folders that were deleted outside PicCraft.
+        let before = self.extra_empty_folders.len();
+        self.extra_empty_folders.retain(|p| p.is_dir());
+        if self.extra_empty_folders.len() != before {
+            let gone: Vec<String> = self
+                .newly_created_folder_keys
+                .iter()
+                .filter(|k| !Path::new(k.as_str()).is_dir())
+                .cloned()
+                .collect();
+            for k in gone {
+                self.newly_created_folder_keys.remove(&k);
+            }
+            self.refresh_selected_disk_subfolders();
+            self.rebuild_tree_structures();
+        }
         let mut watched = Vec::with_capacity(self.config.watched_folders.len());
         if priority_paths.is_empty() {
             watched.extend(self.config.watched_folders.iter().cloned());
@@ -1504,6 +1533,33 @@ impl PicCraftApp {
         .replace("The file stays stay", "The file stays");
     }
 
+    /// Starts a delete: asks first unless "Confirm Before Delete" is off in the Tools menu.
+    fn request_trash(&mut self, keys: Vec<String>, ctx: &egui::Context) {
+        if self.config.confirm_delete {
+            self.pending_trash = Some(keys);
+        } else {
+            self.trash_photos(&keys, ctx);
+        }
+    }
+
+    /// Opens the Compare window for these photos (two to six).
+    fn open_compare(&mut self, keys: &[String]) {
+        use crate::ui::compare::{CompareState, MAX_PHOTOS, MIN_PHOTOS};
+        let photos: Vec<PhotoItem> = self
+            .cached_filtered_indices
+            .iter()
+            .filter_map(|&i| self.photos.get(i))
+            .filter(|p| keys.contains(&p.key))
+            .cloned()
+            .collect();
+        if photos.len() < MIN_PHOTOS || photos.len() > MAX_PHOTOS {
+            self.status_message =
+                format!("Select {MIN_PHOTOS} to {MAX_PHOTOS} photos to compare.");
+            return;
+        }
+        self.compare = Some(CompareState::open(photos));
+    }
+
     /// Moves the confirmed photos to the system Trash / Recycle Bin on a background thread, then
     /// removes the ones that moved from the library (see `poll_trash_worker`).
     fn trash_photos(&mut self, keys: &[String], ctx: &egui::Context) {
@@ -1591,10 +1647,10 @@ impl PicCraftApp {
         self.export_run = Some(ExportRun { rx, edge, total, copies: Vec::new() });
         self.export_summary = None;
         self.status_message = format!("Exporting photos: 0 of {total}...");
-        let subfolder = self.config.export_to_size_subfolder;
+        let folder_name = self.config.export_folders.current().to_string();
         let repaint = ctx.clone();
         thread::spawn(move || {
-            let report = crate::export::export_photos(&jobs, edge, subfolder, |done, copy| {
+            let report = crate::export::export_photos(&jobs, edge, &folder_name, |done, copy| {
                 let _ = tx.send(ExportMsg::Progress(done, copy));
                 repaint.request_repaint();
             });
@@ -1911,8 +1967,8 @@ impl PicCraftApp {
                 let created_key = normalize_folder_key(&created);
                 self.rebuild_tree_structures();
                 expand_ancestors_of_folder(&self.tree_roots, &created_key, &mut self.expanded_keys);
-                // Select and highlight the newly created empty subfolder WITHOUT clearing active search.
-                self.update_selected_folder(Some(created_key));
+                // Keep the focus on the parent folder; the new subfolder just appears under it.
+                self.update_selected_folder(Some(normalize_folder_key(parent)));
                 self.status_message = format!("Created subfolder: {}", created.display());
                 Ok(created)
             }
@@ -2454,9 +2510,9 @@ impl PicCraftApp {
     }
 
     fn marks_key(&self) -> MarksKey {
-        self.marks_filter
-            .is_active()
-            .then(|| (self.marks_filter, self.tag_store.marks_generation))
+        let dates = self.date_range.key();
+        (self.marks_filter.is_active() || dates.is_some())
+            .then(|| (self.marks_filter, self.tag_store.marks_generation, dates))
     }
 
     /// Which entries of `photos` pass the Marks filter, or `None` when the filter is off.
@@ -2469,11 +2525,11 @@ impl PicCraftApp {
                 return Some(Arc::clone(mask));
             }
         }
-        let mask = Arc::new(marks_pass_mask(
-            &self.photos,
-            &self.marks_filter,
-            &self.tag_store,
-        ));
+        let mut mask = marks_pass_mask(&self.photos, &self.marks_filter, &self.tag_store);
+        if let Some(dated) = self.date_range.mask(&self.photos, self.photos_generation, &self.image_cache) {
+            mask.iter_mut().zip(dated).for_each(|(pass, in_range)| *pass &= in_range);
+        }
+        let mask = Arc::new(mask);
         self.cached_marks_mask = Some((key, Arc::clone(&mask)));
         Some(mask)
     }
@@ -2573,9 +2629,6 @@ impl PicCraftApp {
             .to_string();
         self.selected_folder_key = new_selected;
         self.selected_warm_cursor = 0;
-        if self.refresh_selected_disk_subfolders() {
-            self.rebuild_tree_structures();
-        }
         if self.config.search_folder_visibility
             == SearchFolderVisibility::ShowSelectedAndDescendants
             && !self.search_query.trim().is_empty()
@@ -2832,10 +2885,8 @@ impl PicCraftApp {
                     selected_tag_key: k.selected_tag_key.clone(),
                     search_query: k.search_query.clone(),
                     search_options: k.search_options,
-                    marks: k
-                        .marks_filter
-                        .is_active()
-                        .then(|| (k.marks_filter, self.tag_store.marks_generation)),
+                    marks: (k.marks_filter.is_active() || k.date_range.is_some())
+                        .then(|| (k.marks_filter, self.tag_store.marks_generation, k.date_range)),
                 })
             };
             self.filter_cache_key = Some(k);
@@ -2857,6 +2908,10 @@ impl PicCraftApp {
             let photos = &self.photos;
             self.cached_filtered_indices
                 .retain(|&idx| members.contains(photos[idx].key.as_str()));
+        }
+        if let Some(dated) = self.date_range.mask(&self.photos, self.photos_generation, &self.image_cache) {
+            self.cached_filtered_indices
+                .retain(|&idx| dated.get(idx).copied().unwrap_or(false));
         }
         if self.marks_filter.is_active() {
             let filter = self.marks_filter;
@@ -2914,10 +2969,12 @@ impl PicCraftApp {
         );
     }
 
-    /// Chooses where exported photos go, and remembers the choice.
-    fn set_export_to_size_subfolder(&mut self, on: bool) {
-        self.config.export_to_size_subfolder = on;
-        self.save_config_if_normal();
+    /// Changes the export folder list (the choice, or a name added or removed) and remembers it.
+    fn change_export_folder(&mut self, change: crate::export::FolderChange) {
+        match self.config.export_folders.apply(change) {
+            Ok(()) => self.save_config_if_normal(),
+            Err(message) => self.status_message = message,
+        }
     }
 
     /// Turns "Group by folder" on or off and remembers the choice.
@@ -2950,6 +3007,7 @@ impl PicCraftApp {
             sort_reverse: self.sort_reverse,
             group_by_folder: self.group_by_folder_active(),
             marks_filter: self.marks_filter,
+            date_range: self.date_range.key(),
             marks_generation: if (self.marks_filter.is_active() || self.sort_field == SortField::Rating)
                 && self.view_mode == ViewMode::Library
             {
@@ -3033,8 +3091,8 @@ impl PicCraftApp {
     fn ensure_search_folder_counts(&mut self) {
         let search_active = !self.search_query.trim().is_empty();
         if !search_active {
-            self.show_empty_folders_in_search = false;
-            if !self.marks_filter.is_active() {
+            if self.marks_key().is_none() {
+                self.show_empty_folders_in_search = false;
                 self.search_counts_cache_key = None;
                 self.cached_search_counts = None;
                 return;
@@ -3850,6 +3908,7 @@ impl PicCraftApp {
         // Delete (or Cmd/Ctrl+Backspace) asks to move the open photo, or the selected thumbnails,
         // to the Trash / Recycle Bin. The same confirmation window as the right-click menu appears.
         if self.pending_trash.is_none()
+            && self.compare.is_none()
             && self.trash_rx.is_none()
             && ctx.input(|i| {
                 (i.key_pressed(egui::Key::Delete) && !i.modifiers.command && !i.modifiers.alt)
@@ -3862,7 +3921,7 @@ impl PicCraftApp {
                 self.selected_photo_keys.iter().cloned().collect()
             };
             if !keys.is_empty() {
-                self.pending_trash = Some(keys);
+                self.request_trash(keys, ctx);
                 return true;
             }
         }
@@ -4421,18 +4480,47 @@ impl eframe::App for PicCraftApp {
                             ui.close_menu();
                             self.open_rename_dialog(&export_keys);
                         }
+                        {
+                            let n = export_keys.len();
+                            let ok = (crate::ui::compare::MIN_PHOTOS..=crate::ui::compare::MAX_PHOTOS).contains(&n);
+                            if ui
+                                .add_enabled(ok, egui::Button::new("Compare Photos..."))
+                                .on_hover_text("Shows two to six selected photos side by side, sized by resolution.")
+                                .on_disabled_hover_text("Select two to six photos first.")
+                                .clicked()
+                            {
+                                ui.close_menu();
+                                self.open_compare(&export_keys);
+                            }
+                        }
+                        let delete_label = match export_keys.len() {
+                            0 | 1 => format!("Delete Photo (Move to {})...", crate::platform::trash_name()),
+                            n => format!("Delete {n} Photos (Move to {})...", crate::platform::trash_name()),
+                        };
+                        if ui
+                            .add_enabled(
+                                !export_keys.is_empty() && self.trash_rx.is_none(),
+                                egui::Button::new(delete_label),
+                            )
+                            .on_hover_text("Asks first, then moves the files into the system bin. Shortcut: Delete.")
+                            .on_disabled_hover_text("Select one or more photos first.")
+                            .clicked()
+                        {
+                            ui.close_menu();
+                            self.request_trash(export_keys.clone(), ctx);
+                        }
                         ui.add_enabled_ui(!export_keys.is_empty(), |ui| {
                             let label = match export_keys.len() {
                                 0 | 1 => "Export Photo".to_string(),
                                 n => format!("Export {n} Photos"),
                             };
                             use crate::ui::library_view::{export_size_menu, ExportChoice};
-                            match export_size_menu(ui, label, self.config.export_to_size_subfolder) {
+                            match export_size_menu(ui, label, &self.config.export_folders) {
                                 Some(ExportChoice::Size(edge)) => {
                                     self.export_photos(&export_keys, edge, ctx);
                                 }
-                                Some(ExportChoice::SizeSubfolder(on)) => {
-                                    self.set_export_to_size_subfolder(on);
+                                Some(ExportChoice::Folder(change)) => {
+                                    self.change_export_folder(change);
                                 }
                                 None => {}
                             }
@@ -4842,13 +4930,10 @@ impl eframe::App for PicCraftApp {
                         {
                             self.save_config_if_normal();
                         }
-                        if crate::ui::library_view::size_subfolder_checkbox(
-                            ui,
-                            &mut self.config.export_to_size_subfolder,
-                        )
-                        .changed()
+                        if let Some(change) =
+                            crate::ui::library_view::export_folder_menu(ui, &self.config.export_folders)
                         {
-                            self.save_config_if_normal();
+                            self.change_export_folder(change);
                         }
                         ui.menu_button("Sample Gallery", |ui| {
                             let mut only = self.config.sample_gallery_only;
@@ -4880,10 +4965,39 @@ impl eframe::App for PicCraftApp {
                             }
                         });
                         ui.separator();
+                        if ui
+                            .checkbox(&mut self.config.confirm_delete, "Confirm Before Delete")
+                            .on_hover_text("When off, Delete, the right-click Delete and the Compare window's Delete buttons move photos to the bin straight away.")
+                            .changed()
+                        {
+                            self.save_config_if_normal();
+                        }
+                        ui.separator();
                         ui.checkbox(&mut self.diagnostics.enabled, "Performance Diagnostics");
                     });
 
                     ui.menu_button("Help", |ui| {
+                        ui.menu_button("Tutorials", |ui| {
+                            let mut shown = "";
+                            for t in crate::ui::tutorial::Tutorial::ALL {
+                                if t.group() != shown {
+                                    if !shown.is_empty() {
+                                        ui.separator();
+                                    }
+                                    shown = t.group();
+                                    ui.label(
+                                        egui::RichText::new(shown)
+                                            .size(11.0)
+                                            .color(palette::TEXT_MUTED),
+                                    );
+                                }
+                                if ui.button(t.title()).clicked() {
+                                    self.tutorial = Some(crate::ui::tutorial::TutorialPlayer::new(t));
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                        ui.separator();
                         if ui.button("Check for Updates...").clicked() {
                             ui.close_menu();
                             self.start_update_check(ctx);
@@ -5202,9 +5316,9 @@ impl eframe::App for PicCraftApp {
                         {
                             let active = self.marks_filter.is_active();
                             let label = if active {
-                                format!("Marks: {}", self.marks_filter.summary())
+                                self.marks_filter.summary()
                             } else {
-                                "Marks".to_string()
+                                "Ratings & Flags".to_string()
                             };
                             let mut btn = egui::Button::new(egui::RichText::new(label).color(
                                 if active { Color32::WHITE } else { palette::TEXT_PRIMARY },
@@ -5256,6 +5370,24 @@ impl eframe::App for PicCraftApp {
                             })
                             .response
                             .on_hover_text("Show only photos with a minimum star rating and/or a Picked / Rejected flag");
+                        }
+
+                        // Date range (prototype)
+                        {
+                            let summary = self.date_range.summary();
+                            let active = summary.is_some();
+                            let label = summary.map_or_else(|| "Dates".to_string(), |s| format!("Dates: {s}"));
+                            let mut btn = egui::Button::new(egui::RichText::new(label).color(
+                                if active { Color32::WHITE } else { palette::TEXT_PRIMARY },
+                            ));
+                            if active {
+                                btn = btn.fill(palette::ALIST_SELECTED);
+                            }
+                            let resp = ui.add(btn).on_hover_text("Show only photos from a range of dates");
+                            self.date_range.anchor = resp.rect.left_bottom() + Vec2::new(0.0, 6.0);
+                            if resp.clicked() {
+                                self.date_range.open = !self.date_range.open;
+                            }
                         }
 
                         // Sort dropdown
@@ -5572,13 +5704,28 @@ impl eframe::App for PicCraftApp {
                     self.prep_completed_since = None;
                     ctx.request_repaint();
                 } else {
-                    ctx.request_repaint_after(COMPLETED_BANNER_AUTO_HIDE - shown);
+                    // Wake at each whole second so the "hides in N seconds" countdown ticks.
+                    let left = COMPLETED_BANNER_AUTO_HIDE - shown;
+                    let to_next_tick = Duration::from_millis(left.subsec_millis() as u64 + 20);
+                    ctx.request_repaint_after(to_next_tick.min(left));
                 }
             } else {
                 self.prep_completed_since = None;
             }
         } else {
             self.prep_completed_since = None;
+        }
+
+        // The one-time date scan banner.
+        self.date_range.update(
+            &self.image_cache,
+            &self.photos,
+            self.photos_generation,
+            prep_prog.remaining_total,
+        );
+        let paused_now = self.image_cache.is_manually_paused();
+        if let Some(pause) = self.date_range.show_banner(ctx, paused_now) {
+            self.apply_manual_pause_toggle(pause);
         }
 
         // 5c. Authoritative Top Library Preparation Banner
@@ -5627,6 +5774,16 @@ impl eframe::App for PicCraftApp {
                 };
                 let mut toggle_pause_target: Option<bool> = None;
                 let mut dismiss_banner = false;
+                // Whole seconds until the green "complete" banner hides itself.
+                let hides_in_secs: Option<u64> = if banner.state == PrepBannerState::Completed {
+                    self.prep_completed_since.map(|since| {
+                        let left = COMPLETED_BANNER_AUTO_HIDE
+                            .saturating_sub(frame_start.saturating_duration_since(since));
+                        left.as_secs() + u64::from(left.subsec_nanos() > 0)
+                    })
+                } else {
+                    None
+                };
                 let is_manually_paused = prep_prog.is_manually_paused;
                 let show_pause_control = matches!(
                     banner.state,
@@ -5653,6 +5810,17 @@ impl eframe::App for PicCraftApp {
                             ) {
                                 if ui.small_button("Dismiss").clicked() {
                                     dismiss_banner = true;
+                                }
+                                if let Some(secs) = hides_in_secs {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "This bar will disappear in {} second{}",
+                                            secs,
+                                            if secs == 1 { "" } else { "s" }
+                                        ))
+                                        .size(11.0)
+                                        .color(fg),
+                                    );
                                 }
                             }
                             if ui
@@ -6015,10 +6183,12 @@ impl eframe::App for PicCraftApp {
             )
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!blocking_prep_mode, |ui| {
-                    let counts_are_search = self
-                        .search_counts_cache_key
-                        .as_ref()
-                        .is_some_and(|k| !k.search_query.trim().is_empty());
+                    // A date range or a rating/flag filter narrows the folder tree the same way a
+                    // search does, so the Folder Tree Visibility setting applies to it too (empty
+                    // folders can be hidden).
+                    let counts_are_search = self.search_counts_cache_key.as_ref().is_some_and(|k| {
+                        !k.search_query.trim().is_empty() || k.marks.is_some()
+                    });
                     let mut state = TreePanelState {
                         tree_mode: self.tree_mode,
                         roots: &self.tree_roots,
@@ -6673,11 +6843,18 @@ impl eframe::App for PicCraftApp {
                     .map(|&idx| &self.photos[idx])
                     .collect();
 
-                let filter_summary = crate::ui::library_view::filter_summary(
+                let mut filter_summary = crate::ui::library_view::filter_summary(
                     &self.search_query,
                     &self.marks_filter,
                     active_tag_display.as_deref(),
                 );
+                if let Some(dates) = self.date_range.summary() {
+                    let dates = format!("Dates: {dates}");
+                    filter_summary = Some(match filter_summary {
+                        Some(other) => format!("{other}  \u{00B7}  {dates}"),
+                        None => dates,
+                    });
+                }
                 let unfiltered_count = match filter_summary {
                     Some(_) => self.unfiltered_photo_count(),
                     None => visible_photos.len(),
@@ -6700,7 +6877,7 @@ impl eframe::App for PicCraftApp {
                                 .is_some()
                                 .then(|| self.config.include_subfolders()),
                             group_by_folder: self.config.group_by_folder,
-                            export_to_size_subfolder: self.config.export_to_size_subfolder,
+                            export_folders: &self.config.export_folders,
                             folder_sections: &self.cached_folder_sections,
                             search_query: &self.search_query,
                             search_options: self.config.search_options,
@@ -6736,7 +6913,7 @@ impl eframe::App for PicCraftApp {
                                 .unwrap_or((0, PhotoFlag::None)),
                             &viewer_caption,
                             &album_recent,
-                            self.config.export_to_size_subfolder,
+                            &self.config.export_folders,
                         );
                         frame_sample.filmstrip_render_ms +=
                             t_center.elapsed().as_secs_f64() * 1000.0;
@@ -6771,6 +6948,7 @@ impl eframe::App for PicCraftApp {
                     self.search_query.clear();
                     self.selected_tag_key = None;
                     self.marks_filter = MarksFilter::default();
+                    self.date_range.clear();
                 }
                 LibraryAction::ClearSearch => {
                     self.search_query.clear();
@@ -6852,12 +7030,13 @@ impl eframe::App for PicCraftApp {
                 }
                 LibraryAction::TrashPhotos(keys) => {
                     if !keys.is_empty() {
-                        self.pending_trash = Some(keys);
+                        self.request_trash(keys, ctx);
                     }
                 }
+                LibraryAction::ComparePhotos(keys) => self.open_compare(&keys),
                 LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),
                 LibraryAction::ExportPhotos { keys, edge } => self.export_photos(&keys, edge, ctx),
-                LibraryAction::SetExportToSizeSubfolder(on) => self.set_export_to_size_subfolder(on),
+                LibraryAction::ChangeExportFolder(change) => self.change_export_folder(change),
                 LibraryAction::AddToAlbum { keys, album_id } => {
                     self.add_photos_to_album(&album_id, &keys);
                 }
@@ -6977,8 +7156,13 @@ impl eframe::App for PicCraftApp {
                     }
                 }
                 ViewerAction::RenamePhoto(key) => self.open_rename_dialog(&[key]),
+                ViewerAction::TrashPhoto(key) => {
+                    if self.trash_rx.is_none() {
+                        self.request_trash(vec![key], ctx);
+                    }
+                }
                 ViewerAction::ExportPhoto { key, edge } => self.export_photos(&[key], edge, ctx),
-                ViewerAction::SetExportToSizeSubfolder(on) => self.set_export_to_size_subfolder(on),
+                ViewerAction::ChangeExportFolder(change) => self.change_export_folder(change),
                 ViewerAction::CopyFilePath(key) => {
                     if let Some(path) = self.photo_disk_path(&key) {
                         let s = path.display().to_string();
@@ -8405,6 +8589,33 @@ impl eframe::App for PicCraftApp {
             }
         }
 
+        // Animated tutorial
+        if let Some(player) = self.tutorial.as_mut() {
+            if crate::ui::tutorial::show(ctx, player) {
+                self.tutorial = None;
+            }
+        }
+
+        // Compare window
+        if let Some(mut state) = self.compare.take() {
+            let photo_index = &self.photo_index_by_key;
+            state.retain_existing(|k| photo_index.contains_key(k));
+            let busy = self.trash_rx.is_some();
+            let act = if state.entries.len() < crate::ui::compare::MIN_PHOTOS {
+                Some(crate::ui::compare::CompareAction::Close)
+            } else {
+                crate::ui::compare::show(ctx, &state, &mut self.image_cache, busy)
+            };
+            match act {
+                Some(crate::ui::compare::CompareAction::Close) => {}
+                Some(crate::ui::compare::CompareAction::Delete(key)) => {
+                    self.request_trash(vec![key], ctx);
+                    self.compare = Some(state);
+                }
+                None => self.compare = Some(state),
+            }
+        }
+
         self.show_alt_text_window(ctx);
 
         // 9y. Album name dialog and delete confirmation
@@ -8607,6 +8818,9 @@ impl eframe::App for PicCraftApp {
             self.show_update_window = open;
         }
 
+        self.date_range
+            .show_panel(ctx, &self.photos, self.photos_generation, &self.image_cache);
+
         // 10. About Dialog
         if self.show_about {
             let mut open = self.show_about;
@@ -8648,7 +8862,7 @@ impl eframe::App for PicCraftApp {
                         "View Snagit captures (.snagx) with their annotations",
                         "Show or leave out photos in subfolders, or group them by folder",
                         "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
-                        "Star ratings, Picked/Rejected flags, captions, and alt text, with a Marks filter and rating sort",
+                        "Star ratings, Picked/Rejected flags, captions, and alt text, with a Ratings & Flags filter and rating sort",
                         "Albums: group photos from any folder without moving the files",
                         "Search by file name, folder, tag, person, caption, file type, or date",
                         "A Photo Viewer with zoom, a filmstrip, and one-key rating and flagging",
@@ -11095,6 +11309,8 @@ mod tests {
                     imported_people: Vec::new(),
                     people_sources: Vec::new(),
                     people_scanned: true,
+                    taken: None,
+                    taken_scanned: true,
                 },
             );
         }

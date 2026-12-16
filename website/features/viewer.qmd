@@ -1,0 +1,54 @@
+---
+pagetitle: "Thumbnails and the Photo Viewer in PicCraft"
+description: "Make thumbnails any size, then zoom, pan and rotate photos in the viewer."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Thumbnails and Photo Viewer
+
+[See many photos at once, then look closely at one.]{.lead-line}
+
+[Click a picture to enlarge it.]{.revision-date}
+:::
+
+## Set the thumbnail size {#size}
+
+- Drag the **Thumbnails** slider at the bottom right.
+- Or hold `Ctrl` and scroll over the thumbnails (`Cmd` and scroll, or pinch, on a Mac).
+- Double-click the slider to fit all the photos on the screen, as far as the smallest size allows.
+
+## Select photos {#select}
+
+Click one photo. Hold `Ctrl` (`Cmd` on a Mac) to add more, hold `Shift` to take a whole run, or press `Ctrl+A` (`Cmd+A`) for all of them. Click an empty spot to unselect.
+
+## Look at one photo {#viewer}
+
+Double-click a photo, or select it and press Enter. Press Esc to go back.
+
+![The Photo Viewer.](../assets/images/viewer.webp){fig-alt="The Photo Viewer showing a mountain sunrise with a caption, a filmstrip below it, and a bar for star ratings and Pick, Reject and Unflag."}
+
+| To | Do this |
+| --- | --- |
+| Go to the next or previous photo | Arrow keys, or click the filmstrip |
+| Zoom | Scroll, or press `+` and `-` |
+| Fit the photo to the window | `F` |
+| See it at full size | `Z` |
+| Switch between the two | Double-click the photo |
+| Move around a zoomed photo | Drag it |
+| Turn it | **Rot L** or **Rot R** |
+
+Turning a photo is remembered, and the file itself isn't changed. Stars and flags are along the bottom; see [Ratings and flags](ratings.qmd#viewer).
+
+## Full quality {#original}
+
+To open quickly, the viewer shows a prepared copy of each photo. Click **Inspect Original** to load the full-size file, for example to check focus. To make the prepared copies larger, choose **Viewer Preview Resolution** in the **Tools** menu.
+
+## Good to know {#notes}
+
+- **Inspector** shows the tags, caption, camera and date taken.
+- Drag the top edge of the filmstrip to make it taller.
+- Press Delete to move a photo to the Recycle Bin or Trash. PicCraft asks first.
+
+See also: [Export smaller copies](export.qmd) and [Captions and alt text](captions.qmd).
