@@ -6,7 +6,7 @@
 
 > **Build status**
 >
-> - **Windows:** not built yet. On the PC, pull `main`, then build from `PicCraft-0.1.0-beta.7.iss` with Inno Setup 6, and add the size and SHA-256 here.
+> - **Windows:** `PicCraft-0.1.0-beta.7-setup.exe`, 7.9 MB (7,905,991 bytes), SHA-256 `113545d7ac2ca846c5e4571c52a7da3ca693a466a04fdebab5e29a8432e0892d`. Built on 2026-12-16 from `PicCraft-0.1.0-beta.7.iss` with Inno Setup 6 (222 tests passing, no compiler warnings).
 > - **macOS:** `PicCraft-0.1.0-beta.7-macos.dmg`, 18.7 MB (18,743,388 bytes), SHA-256 `31cdf7d30bf4ea64c91bbe21ddc79677a8b1609dce1ba343e49d96ea4d55095e`. Built on 2026-12-15 with `scripts/package-macos.sh` (universal, ad-hoc signed, not notarized; 222 tests passing, no compiler warnings).
 >
 > Installers are not committed to Git; upload them to the GitHub Release by hand.
@@ -108,7 +108,7 @@ https://github.com/pbeens/PicCraft/issues
 Start from an installed beta 6.
 
 - [ ] Update to beta 7: watched folders, albums, tags and settings are still there, and **Help → About** shows 0.1.0-beta.7.
-- [ ] The one-time date scan with a large library: banner, Pause and Resume, and the Dates panel fills in.
+- [ ] The one-time date scan with a large library: only its banner shows, never the Library preparation banner, Pause and Resume work, and the Dates panel fills in.
 - [ ] Date ranges by typing, clicking and Shift-click. **Matching folders only** with a date range, a rating filter and a flag filter.
 - [ ] Export into `exports`, add a second folder name, switch between them, export twice to see numbered names, and 100% with and without a rotation.
 - [ ] Compare two to six photos and delete one. Delete from the right-click menu and the File menu, with Confirm Before Delete on and off.

@@ -72,7 +72,7 @@ def licence_files(crate):
     """
     source = Path(crate["manifest_path"]).parent
     if crate["name"] == FONT_CRATE:
-        found = sorted((source / "fonts").glob("*.txt"))
+        found = sorted((source / "fonts").glob("*.txt"), key=lambda p: p.name)
     else:
         found = sorted(
             (p for p in source.rglob("*")
@@ -83,7 +83,7 @@ def licence_files(crate):
     # A crate with nothing at its top level does not carry its own licence.
     if not any("/" not in label for label, _ in files) and crate["name"] != FONT_CRATE:
         extra = EXTRA / f"{crate['name']}-{crate['version']}"
-        files += [(p.name, p) for p in sorted(extra.glob("*"))]
+        files += [(p.name, p) for p in sorted(extra.glob("*"), key=lambda p: p.name)]
     return files
 
 
@@ -179,7 +179,7 @@ def render(crates):
 
     lines += ["", rule, "STANDARD LICENCE TEXTS", rule, "",
               "For components whose own files only name or link to a licence."]
-    for path in sorted((EXTRA / "standard").glob("*.txt")):
+    for path in sorted((EXTRA / "standard").glob("*.txt"), key=lambda p: p.name):
         lines += ["", "-" * 78, path.stem, "", normalise(path)]
     return "\n".join(lines) + "\n", missing
 

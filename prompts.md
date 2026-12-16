@@ -2,6 +2,30 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-16T00:18:00-05:00 — Remove the second banner completely during the date scan
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show only the date scan banner while the one-time scan runs.
+
+Prompt summary: Reported, with a screenshot, that the Library preparation banner still appeared below the date scan banner (18 thumbnails and 170,572 metadata scans queued) and should not be there at all.
+
+## 2026-12-16T00:12:00-05:00 — Show one banner during the date scan
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Stop two banners appearing for the one-time date scan.
+
+Prompt summary: Found it confusing that the Library preparation banner appeared alongside the one-time date scan banner while all 187,000 photos were read. Asked that only the date scan banner show, and said the same fix will be made on the Mac.
+
+## 2026-12-16T00:10:00-05:00 — Build the beta 7 Windows installer
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Produce the 0.1.0-beta.7 Windows setup file.
+
+Prompt summary: Said the beta 7 software is ready and will be tested on the Mac, and asked for the beta 7 Windows setup file.
+
 ## 2026-12-15T23:59:00-05:00 — Replace website screenshots that still say "Marks"
 
 Environment: m4-mini | Agent: Claude Code

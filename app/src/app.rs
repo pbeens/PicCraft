@@ -5092,6 +5092,14 @@ impl eframe::App for PicCraftApp {
                 0
             },
         );
+        // The one-time date scan has its own banner, the only one shown while it runs: the
+        // preparation banner stays hidden (other work shows as the status bar's activity dot) and
+        // does not come back as "complete" when the scan ends. Requested by the owner.
+        let date_banner_only = self.image_cache.date_scan().is_some();
+        let prep_is_major = prep_is_major && !date_banner_only;
+        if date_banner_only {
+            self.prep_banner_dismissed = true;
+        }
         let quiet_background_work = prep_active_now && !prep_is_major && self.prep_banner_dismissed;
         if prep_active_now {
             self.had_active_prep = true;
