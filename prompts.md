@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-16T00:25:00-05:00 — Plan a Compare button and more tutorials for beta 8
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record the first beta 8 tasks.
+
+Prompt summary: Said new work is now for beta 8, and asked for tasks only: a Compare button that appears when two to five photos are selected, and at least three more tutorials.
+
 ## 2026-12-16T00:18:00-05:00 — Remove the second banner completely during the date scan
 
 Environment: XPS-8950 | Agent: Claude Code
