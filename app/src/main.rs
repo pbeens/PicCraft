@@ -53,6 +53,17 @@ fn parse_cli_args() -> (Option<(PathBuf, bool)>, bool) {
     (screenshot, diagnostics)
 }
 
+/// The window size for screenshot runs: `PICCRAFT_SHOT_SIZE` as `1240x720`, else 1240 by 800.
+fn screenshot_size() -> [f32; 2] {
+    std::env::var("PICCRAFT_SHOT_SIZE")
+        .ok()
+        .and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some([w.parse().ok()?, h.parse().ok()?])
+        })
+        .unwrap_or([1240.0, 800.0])
+}
+
 fn main() -> eframe::Result<()> {
     let (screenshot_opt, diagnostics_enabled) = parse_cli_args();
     let is_screenshot_mode = screenshot_opt.is_some();
@@ -66,8 +77,12 @@ fn main() -> eframe::Result<()> {
 
     if is_screenshot_mode {
         viewport = viewport
-            .with_inner_size([1240.0, 800.0])
+            .with_inner_size(screenshot_size())
             .with_active(false);
+        // A large demo picture goes to the top left of the main screen, where it has most room.
+        if std::env::var_os("PICCRAFT_SHOT_SIZE").is_some() {
+            viewport = viewport.with_position([0.0, 0.0]);
+        }
         #[cfg(target_os = "windows")]
         {
             viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);

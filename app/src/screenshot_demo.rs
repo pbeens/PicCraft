@@ -1,0 +1,118 @@
+//! Scripted states for retaking the website's screenshots. Used only with `--screenshot`, with
+//! `PICCRAFT_SHOT` naming the picture, and only when the home folder is a throwaway one marked
+//! with a `.piccraft-demo` file, so real albums, folders and photos can never appear.
+//! `scripts/take_website_screenshots.sh` does all of that.
+
+use super::*;
+
+/// The picture asked for, if this is a demo home folder.
+pub(super) fn requested() -> Option<String> {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    if !Path::new(&home).join(".piccraft-demo").is_file() {
+        return None;
+    }
+    std::env::var("PICCRAFT_SHOT").ok()
+}
+
+/// Frame at which the state is set, and at which the pretend pointer starts.
+const SETUP_FRAME: usize = 20;
+const ZOOM: f32 = 1.8;
+const CLICK_FRAME: usize = 60;
+
+impl PicCraftApp {
+    pub(super) fn run_screenshot_demo(&mut self, ctx: &egui::Context) {
+        let Some(shot) = self.demo_shot.clone() else {
+            return;
+        };
+        // Draw larger on a screen that is not high-resolution, for a sharp picture.
+        if self.frame_count == 2 {
+            ctx.set_zoom_factor(ZOOM);
+        }
+        if self.frame_count as usize != SETUP_FRAME {
+            return;
+        }
+        let gallery = crate::sample_gallery::gallery_dir().unwrap_or_default();
+        let gallery_key = normalize_folder_key(&gallery);
+
+        // The albums of the older pictures, held in memory only.
+        self.album_store = crate::albums::AlbumStore::load_from(None);
+        let keys = |wanted: &[&str], photos: &[PhotoItem]| -> Vec<String> {
+            photos
+                .iter()
+                .filter(|p| wanted.iter().any(|w| p.filename.starts_with(w)))
+                .map(|p| p.key.clone())
+                .collect()
+        };
+        let mut night = None;
+        for (name, wanted) in [
+            ("Best of 2024", &["Alpine", "Autumn", "Coastal", "Desert", "Lighthouse_03"][..]),
+            ("Garden Club", &["Orange", "Pink", "Purple", "Red"][..]),
+            ("Night Skies", &["City_Night", "Fireworks", "Skyline", "Evening"][..]),
+        ] {
+            if let Ok(id) = self.album_store.create(name) {
+                let members = keys(wanted, &self.photos);
+                self.album_store.add_photos(&id, &members);
+                if name == "Night Skies" {
+                    night = Some(id);
+                }
+            }
+        }
+
+        self.tree_mode = TreeViewMode::SimplifiedTreeView;
+        self.rebuild_tree_structures();
+        self.update_selected_folder(Some(gallery_key));
+        match shot.as_str() {
+            "tagging" => {
+                self.selected_album_id = night;
+                let chosen = keys(
+                    &["City_Night_01", "City_Night_03", "Fireworks_02", "Skyline"],
+                    &self.photos,
+                );
+                self.selected_photo_key = chosen.first().cloned();
+                self.selected_photo_keys = chosen.into_iter().collect();
+                self.config.right_panel_open = true;
+            }
+            "viewer" => {
+                if let Some(key) = keys(&["Alpine_Sunrise"], &self.photos).first() {
+                    self.selected_photo_key = Some(key.clone());
+                    self.selected_photo_keys = std::iter::once(key.clone()).collect();
+                    let folder = gallery.join("Landscapes");
+                    self.update_selected_folder(Some(normalize_folder_key(&folder)));
+                    self.selected_photo_key = Some(key.clone());
+                    self.view_mode = ViewMode::Viewer;
+                    self.viewer.reset_view();
+                }
+            }
+            "filtered" => {
+                self.search_query = "tag:night".into();
+                self.marks_filter.min_rating = 4;
+            }
+            "sorted" => self.sort_field = SortField::Date,
+            _ => {}
+        }
+    }
+
+    /// Opens the Ratings & Flags menu by clicking it.
+    pub(super) fn screenshot_demo_input(&self, input: &mut egui::RawInput) {
+        if self.demo_shot.as_deref() != Some("ratings-menu") {
+            return;
+        }
+        let Some(button) = self.demo_anchor else {
+            return;
+        };
+        let click = |pressed| egui::Event::PointerButton {
+            pos: button.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        match (self.frame_count as usize).checked_sub(CLICK_FRAME) {
+            Some(0) => input.events.push(egui::Event::PointerMoved(button.center())),
+            Some(2) => input.events.push(click(true)),
+            Some(3) => input.events.push(click(false)),
+            // Away from the button, so its tooltip does not cover the menu.
+            Some(5) => input.events.push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
+            _ => {}
+        }
+    }
+}

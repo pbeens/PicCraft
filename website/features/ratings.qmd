@@ -51,7 +51,7 @@ Select one or more photos, right-click and choose **Rate / Flag**.
 
 Click **Ratings & Flags** at the top, then choose the fewest stars you want to see, a flag, or both.
 
-![The Ratings & Flags menu.](../assets/images/features/marks-menu.webp){fig-alt="The Ratings & Flags menu, with a minimum rating from any to 5 stars, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, and Only your picks."}
+![The Ratings & Flags menu.](../assets/images/features/ratings-menu.webp){fig-alt="The Ratings & Flags menu, with a minimum rating from any to 5 stars, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, and Only your picks."}
 
 | To see | Choose |
 | --- | --- |

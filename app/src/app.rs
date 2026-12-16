@@ -54,6 +54,9 @@ pub struct ScreenshotConfig {
     pub open_tags_demo: bool,
 }
 
+#[path = "screenshot_demo.rs"]
+mod demo;
+
 #[derive(Clone, PartialEq, Eq)]
 struct FilterCacheKey {
     photos_generation: u64,
@@ -486,6 +489,9 @@ pub struct PicCraftApp {
     diagnostics: DiagnosticsCollector,
     status_message: String,
 
+    /// Which scripted picture to set up in screenshot mode, and where its button is.
+    demo_shot: Option<String>,
+    demo_anchor: Option<egui::Rect>,
     // Screenshot automation mode (--screenshot <file.png>)
     screenshot: Option<ScreenshotConfig>,
     frame_count: u32,
@@ -526,7 +532,8 @@ impl PicCraftApp {
 
         // The Sample Gallery is an ordinary watched folder, created the first time it is shown.
         // Screenshot runs use a temporary copy and never touch the home folder.
-        let gallery = if screenshot.is_some() {
+        let demo_shot = screenshot.as_ref().and(demo::requested());
+        let gallery = if screenshot.is_some() && demo_shot.is_none() {
             Some(crate::sample_gallery::screenshot_dir())
         } else {
             crate::sample_gallery::gallery_dir()
@@ -810,6 +817,8 @@ impl PicCraftApp {
             trash_rx: None,
             export_run: None,
             export_summary: None,
+            demo_shot,
+            demo_anchor: None,
             album_store: crate::albums::AlbumStore::load(),
             sample_only_since: chrono::Utc::now().timestamp(),
             selected_album_id: None,
@@ -4106,8 +4115,13 @@ impl PicCraftApp {
 }
 
 impl eframe::App for PicCraftApp {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        self.screenshot_demo_input(input);
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let frame_start = Instant::now();
+        self.run_screenshot_demo(ctx);
         let pass_idx = ctx.output(|o| o.num_completed_passes);
         self.diagnostics.mark_frame_started(pass_idx, frame_start);
         let mut frame_sample = FrameTimingSample::default();
@@ -5326,7 +5340,7 @@ impl eframe::App for PicCraftApp {
                             if active {
                                 btn = btn.fill(palette::ALIST_SELECTED);
                             }
-                            egui::menu::menu_custom_button(ui, btn, |ui| {
+                            let marks = egui::menu::menu_custom_button(ui, btn, |ui| {
                                 ui.label(egui::RichText::new("Minimum rating").strong().size(12.0));
                                 for (n, txt) in [
                                     (0u8, "Any rating"),
@@ -5370,6 +5384,7 @@ impl eframe::App for PicCraftApp {
                             })
                             .response
                             .on_hover_text("Show only photos with a minimum star rating and/or a Picked / Rejected flag");
+                            self.demo_anchor = Some(marks.rect);
                         }
 
                         // Date range (prototype)

@@ -1,0 +1,52 @@
+{
+  "source": "export-menu-raw.png",
+  "output": "export-menu.webp",
+  "crop": [
+    50,
+    50,
+    1420,
+    690
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Choose the folder,\nor add your own name",
+      "at": [
+        1150,
+        450
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1100,
+        415
+      ],
+      "to": [
+        970,
+        252
+      ],
+      "bend": 0.15
+    },
+    {
+      "type": "label",
+      "text": "Choose a size,\nor full size",
+      "at": [
+        1070,
+        610
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        950,
+        625
+      ],
+      "to": [
+        700,
+        672
+      ],
+      "bend": 0.15
+    }
+  ]
+}

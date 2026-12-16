@@ -19,7 +19,7 @@ description: "Make smaller copies of your photos to share, from 640 to 3840 pixe
 2. Right-click and choose **Export**. It's also in the **File** menu and in the Photo Viewer.
 3. Pick a size, from 640 to 3840 pixels (the length of the longest side), or **100% (full size)**.
 
-![The Export menu.](../assets/images/revisions/beta-6/export-menu.webp){fig-alt="The right-click menu open at Export. Callouts point to the checkbox Export into a subfolder for each size, and to 1200 px in the list of sizes. This picture is from beta 6; beta 7 replaces the checkbox with an Export folder choice."}
+![The Export menu, with its folder choice and sizes.](../assets/images/revisions/beta-7/export-menu.webp){fig-alt="The right-click menu open at Export 3 Photos, showing Export folder: exports with its list of names, exports and Lightroom, and a box to add another, then sizes from 640 to 3840 px and 100% (full size). Only some of the menu is shown. Callouts read: Choose the folder, or add your own name, and Choose a size, or full size."}
 
 File Explorer or Finder opens when the copies are ready, with the new files selected. If they went to several folders, only the first one opens.
 

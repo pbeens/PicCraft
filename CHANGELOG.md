@@ -13,7 +13,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 ### Added
 
 - **Help → Tutorials.** Four animated tutorials, under **Getting started** and **Organizing your photos**: **Add your photo folders** (choosing a folder, the preparation bar, Scan Always and Scan Once, Hide and Show, rescanning), **Rate photos and use Auto advance**, **Reject photos, then delete them** and **Pick photos, use them, then unpick**. Each opens on an explanation; **Show me how** plays the animation, with pop-up notes and arrows, a caption for each step, short tips underneath, Pause, Restart, a slider and a **Normal / Half** speed switch. Nothing in them touches your photos or settings.
-- **Tutorials on the website.** A new Tutorials page shows the same animations and text. The videos and the page are made from the app's own drawing code and words (`app/src/ui/tutorial_export.rs`).
+- **Tutorials on the website.** A new Tutorials section has a front page of picture cards and a page for each tutorial, with the same animation and text. The videos and the pages are made from the app's own drawing code and words (`app/src/ui/tutorial_export.rs`).
 - **The Marks menu is now called Ratings & Flags**, which says what is in it. While a filter is on, the button shows just the choice, such as **3+ stars** or **Rejected**.
 - **Countdown on the green library preparation bar.** When preparation finishes, the bar says "This bar will disappear in 10 seconds" and counts down to zero. **Dismiss** still closes it at once.
 - **Copy button in the Alt Text window.** It copies the text to the clipboard, and is greyed out while the box is empty.

@@ -40,6 +40,8 @@ Copies now go into an `exports` folder inside the photo's own folder, with the s
 - A new **100% (full size)** choice saves a copy at the photo's own size. With nothing to apply, the copy is the original file, unchanged. It is also where edits will be baked in when PicCraft can edit photos.
 - If a name is already in the folder, the copy is numbered, never replaced.
 
+![The Export menu in beta 7.](../assets/images/revisions/beta-7/export-menu.webp){fig-alt="The right-click menu open at Export 3 Photos, showing Export folder: exports with its list of names, exports and Lightroom, and a box to add another, then sizes from 640 to 3840 px and 100% (full size). Only some of the menu is shown. Callouts read: Choose the folder, or add your own name, and Choose a size, or full size."}
+
 [More on exporting](../features/export.qmd).
 
 ## Fewer empty folders when you filter {#folders}

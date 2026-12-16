@@ -1,0 +1,47 @@
+---
+pagetitle: "Add your photo folders: PicCraft tutorial"
+description: "Choose your folders, watch PicCraft get them ready, and rescan."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Add your photo folders
+
+[PicCraft does not import or move your photos. You tell it which folders to watch, and it shows what is in them, including their subfolders.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/add-folders.jpg" aria-label="Animation: Add your photo folders">
+<source src="../assets/tutorials/add-folders.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Watch folders: what the choices mean
+
+- **Add folders:** Click + Watch Folders in the toolbar, or + Add Folders under the folder list, and choose one or more folders. Your photos stay where they are.
+- **The first time:** PicCraft reads the folder and makes small preview pictures, called thumbnails. A bar at the top shows progress, which can take a while for a large folder. You can keep working, or pause it. When it finishes, the bar counts down from 10 seconds and hides. Dismiss closes it at once.
+- **Later updates:** When only a little has changed, the bar stays away. A small pulsing dot at the bottom shows that PicCraft is updating. A large batch of new photos brings the bar back.
+- **Scan Always:** PicCraft watches the folder, so photos you add or remove show up while it is open. This is the usual choice, and suits folders you add to often.
+- **Scan Once:** PicCraft looks at the folder when it starts, or when you rescan, and does not watch it in between. This suits folders that rarely change, such as old scans.
+- **Hide and Show:** Hide keeps a folder and its photos out of the folder list, the grid and search. PicCraft still keeps it up to date, so Show brings it back at once.
+- **Remove:** Takes the folder off the Watch List. Nothing is deleted from your drive.
+- **Rescan:** If another program has changed your files and you do not see it, right-click the folder and choose Rescan Folder. To rescan everything, click Scan under the folder list, or Rescan All Now in the Folder Manager.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. Click + Watch Folders and choose the folder that holds your photos.
+2. The first time, a bar shows progress while PicCraft makes thumbnails.
+3. When it finishes, the bar counts down and hides by itself.
+4. Click Manage to choose how each folder is watched.
+5. Hide puts a folder out of sight. Show brings it back.
+6. Changed files with another program? Right-click the folder and rescan it.
+7. The Scan button rescans every watched folder.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+
+Next: [Rate photos and use Auto advance](rate.qmd)

@@ -19,7 +19,7 @@ Click the search box at the top, or press `Ctrl+F` (`Cmd+F` on a Mac), and start
 
 To get all your photos back, clear the search box, or click the amber **FILTERED** label above the thumbnails.
 
-![Searching for a tag, with a star filter on.](../assets/images/filtered.webp){fig-alt="Search results for tag:night with a 4+ stars filter, showing 4 of 37 photos and an amber FILTERED label."}
+![Searching for a tag, with a star filter on.](../assets/images/filtered.webp){fig-alt="Search results for tag:night with a 4+ stars filter, showing 4 of 41 photos and an amber FILTERED label."}
 
 ## Search one thing {#prefixes}
 

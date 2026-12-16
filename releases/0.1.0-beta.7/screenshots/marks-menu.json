@@ -1,0 +1,11 @@
+{
+  "source": "marks-menu-raw.webp",
+  "output": "marks-menu.webp",
+  "crop": [950, 45, 1240, 660],
+  "marks": [
+    {"type": "label", "text": "This many stars\nor more", "at": [1730, 250]},
+    {"type": "arrow", "from": [1722, 300], "to": [1604, 304], "bend": 0.1},
+    {"type": "label", "text": "Only your picks", "at": [1730, 450]},
+    {"type": "arrow", "from": [1722, 476], "to": [1590, 468], "bend": 0.1}
+  ]
+}

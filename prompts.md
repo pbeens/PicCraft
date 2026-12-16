@@ -2,6 +2,32 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-15T23:59:00-05:00 — Replace website screenshots that still say "Marks"
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the website's pictures use the current "Ratings & Flags" name.
+
+Prompt summary: Pointed out that some website screenshots, including the home page library picture, still show the old "Marks" button.
+
+Technical context: Added a scripted screenshot mode that uses a throwaway home folder with the Sample Gallery.
+
+## 2026-12-15T23:58:00-05:00 — Update the export screenshot
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Show the single exports folder in the export documentation.
+
+Prompt summary: Noted that the export picture in the web documentation did not reflect the new single export folder.
+
+## 2026-12-15T23:55:00-05:00 — Make the tutorials web page easier to scan
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Help visitors see which tutorials the website has.
+
+Prompt summary: Noted that the single long tutorials page is hard to take in, and asked for a table of contents or separate pages.
+
 ## 2026-12-15T23:30:00-05:00 — Lock down beta 7
 
 Environment: m4-mini | Agent: Claude Code

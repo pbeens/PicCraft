@@ -24,7 +24,7 @@ description: "Show only your best photos, or one tag, and see how many are in ea
 
 You can use them together. Search for `tag:night` with **4+ stars** on, and you get your best night photos.
 
-![The Ratings & Flags menu.](../assets/images/features/marks-menu.webp){fig-alt="The Ratings & Flags menu, with a minimum rating from any to 5 stars, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, and Only your picks."}
+![The Ratings & Flags menu.](../assets/images/features/ratings-menu.webp){fig-alt="The Ratings & Flags menu, with a minimum rating from any to 5 stars, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, and Only your picks."}
 
 ## See how many, and where {#counts}
 

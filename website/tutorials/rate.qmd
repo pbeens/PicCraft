@@ -1,0 +1,47 @@
+---
+pagetitle: "Rate photos and use Auto advance: PicCraft tutorial"
+description: "Give photos stars, and move on to the next one automatically."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Rate photos and use Auto advance
+
+[Rating helps you find your best photos again, long after you have forgotten which folder they are in. You do not have to rate every photo, and you can change a rating at any time.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/rate.jpg" aria-label="Animation: Rate photos and use Auto advance">
+<source src="../assets/tutorials/rate.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Why rate your photos?
+
+- **No stars:** You have not looked at this photo yet, or you have not decided. Leave it that way until you have. That way you can always tell what is still waiting for you.
+- **X (Reject):** A photo you have decided to get rid of, such as a blurry one, a badly exposed one or an accidental shot of the floor. On your first pass, reject only the clear misses. Nothing is deleted yet. Later, choose Ratings &amp; Flags &gt; Rejected, look through them once more, and delete them all at once.
+- **1 star:** Worth keeping, but only just. Perhaps it is the only picture of a person or a moment, even though it is not a good one. If you would be happy to delete it, press X instead.
+- **2 stars:** A fine photo, but nothing special, such as a near-copy of a better shot or a simple record of the day.
+- **3 stars:** A good photo. These are the ones to look at again when you want something to share, print or edit.
+- **4 stars:** A very good photo, one you would be happy to show other people.
+- **5 stars:** The best of the best. Be strict and give very few, so that your favourites are always easy to find.
+- **P (Pick):** A short list of photos you want to work on next, such as ones to edit, print or send to someone. A Pick is separate from the stars, so you can remove it when the job is done and the stars stay.
+- **A quick way:** Turn on Auto-advance, so the next photo appears as soon as you press a key. Go through once and press X on the clear misses. Then go through again and give stars to the rest. If you are unsure about one, leave it and move on.
+- **Your scale:** There is no official meaning for each star. The ones above are a common way to start. Decide what yours mean, and then use them the same way every time.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. Open a photo in the Photo Viewer.
+2. Click a star to rate it. You can also press 1 to 5 on the keyboard.
+3. Turn on Auto advance to move on after each rating.
+4. Rate again. PicCraft saves the rating and shows the next photo.
+5. Keep going: each rating takes you to the next photo.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+
+Next: [Reject photos, then delete them](reject.qmd)

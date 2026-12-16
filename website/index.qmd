@@ -37,14 +37,14 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 
 ## Screenshots {#screenshots}
 
-These show beta 6 with its built-in Sample Gallery. Click a picture to enlarge it.
+These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to enlarge it.
 
 ::: {.shots}
 ![Tag several photos at once. **+All** gives a tag to every selected photo, and PicCraft suggests tags based on ones you've used before.](assets/images/tagging.webp){fig-alt="Four selected photos in an album. The Inspector shows their shared tags, tags marked 1/4 or 3/4 with a +All button, and recommended tags."}
 
 ![The Photo Viewer, with star ratings, Pick and Reject buttons, a caption and a filmstrip.](assets/images/viewer.webp){fig-alt="The Photo Viewer showing a mountain sunrise with a caption, a filmstrip below it, and a bar for star ratings and Pick, Reject and Unflag."}
 
-![Searching for the tag "night" with at least four stars. The amber label shows that the view is filtered.](assets/images/filtered.webp){fig-alt="Search results for tag:night with a 4+ stars filter, showing 4 of 37 photos and an amber FILTERED label."}
+![Searching for the tag "night" with at least four stars. The amber label shows that the view is filtered.](assets/images/filtered.webp){fig-alt="Search results for tag:night with a 4+ stars filter, showing 4 of 41 photos and an amber FILTERED label."}
 
 ![Group by folder gives every folder its own heading.](assets/images/revisions/beta-6/group-by-folder.webp){fig-alt="The library with the Include subfolders and Group by folder checkboxes shown enlarged, and photos under a heading for each folder."}
 :::

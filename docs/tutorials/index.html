@@ -338,184 +338,51 @@ ul.task-list li input[type="checkbox"] {
 <!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
 <section id="tutorials" class="level1 page-head">
 <h1>Tutorials</h1>
-<p><span class="lead-line">Short animations that show how to get started. They are also in PicCraft, under <strong>Help → Tutorials</strong>.</span></p>
+<p><span class="lead-line">Short animations that show how to get started. Choose one. They are also in PicCraft, under <strong>Help → Tutorials</strong>.</span></p>
 </section>
 <section id="getting-started" class="level2">
 <h2 data-anchor-id="getting-started">Getting started</h2>
-<section id="add-folders" class="level3">
-<h3 data-anchor-id="add-folders">Add your photo folders</h3>
-<p>PicCraft does not import or move your photos. You tell it which folders to watch, and it shows what is in them, including their subfolders.</p>
-<figure class="tutorial figure">
-<video controls="" muted="" playsinline="" preload="none" width="760" height="508" poster="../assets/tutorials/add-folders.jpg" aria-label="Animation: Add your photo folders">
-<source src="../assets/tutorials/add-folders.mp4" type="video/mp4">
-</video>
-</figure>
-<ul>
-<li><strong>Add folders:</strong> Click + Watch Folders in the toolbar, or + Add Folders under the folder list, and choose one or more folders. Your photos stay where they are.</li>
-<li><strong>The first time:</strong> PicCraft reads the folder and makes small preview pictures, called thumbnails. A bar at the top shows progress, which can take a while for a large folder. You can keep working, or pause it. When it finishes, the bar counts down from 10 seconds and hides. Dismiss closes it at once.</li>
-<li><strong>Later updates:</strong> When only a little has changed, the bar stays away. A small pulsing dot at the bottom shows that PicCraft is updating. A large batch of new photos brings the bar back.</li>
-<li><strong>Scan Always:</strong> PicCraft watches the folder, so photos you add or remove show up while it is open. This is the usual choice, and suits folders you add to often.</li>
-<li><strong>Scan Once:</strong> PicCraft looks at the folder when it starts, or when you rescan, and does not watch it in between. This suits folders that rarely change, such as old scans.</li>
-<li><strong>Hide and Show:</strong> Hide keeps a folder and its photos out of the folder list, the grid and search. PicCraft still keeps it up to date, so Show brings it back at once.</li>
-<li><strong>Remove:</strong> Takes the folder off the Watch List. Nothing is deleted from your drive.</li>
-<li><strong>Rescan:</strong> If another program has changed your files and you do not see it, right-click the folder and choose Rescan Folder. To rescan everything, click Scan under the folder list, or Rescan All Now in the Folder Manager.</li>
-</ul>
-<div class="callout callout-style-default callout-note callout-titled" title="The steps in words">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>The steps in words
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-1" class="callout-1-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<ol type="1">
-<li>Click + Watch Folders and choose the folder that holds your photos.</li>
-<li>The first time, a bar shows progress while PicCraft makes thumbnails.</li>
-<li>When it finishes, the bar counts down and hides by itself.</li>
-<li>Click Manage to choose how each folder is watched.</li>
-<li>Hide puts a folder out of sight. Show brings it back.</li>
-<li>Changed files with another program? Right-click the folder and rescan it.</li>
-<li>The Scan button rescans every watched folder.</li>
-</ol>
-</div>
-</div>
-</div>
+<div class="cards">
+<div class="card">
+<p><img src="../assets/tutorials/add-folders.jpg" class="img-fluid"><br>
+</p>
+<section id="add-your-photo-folders" class="level3">
+<h3 data-anchor-id="add-your-photo-folders"><a href="../tutorials/add-folders.html">Add your photo folders</a></h3>
+<p>Choose your folders, watch PicCraft get them ready, and rescan.</p>
 </section>
+</div>
+</div>
 </section>
 <section id="organizing-your-photos" class="level2">
 <h2 data-anchor-id="organizing-your-photos">Organizing your photos</h2>
-<section id="rate" class="level3">
-<h3 data-anchor-id="rate">Rate photos and use Auto advance</h3>
-<p>Rating helps you find your best photos again, long after you have forgotten which folder they are in. You do not have to rate every photo, and you can change a rating at any time.</p>
-<figure class="tutorial figure">
-<video controls="" muted="" playsinline="" preload="none" width="760" height="508" poster="../assets/tutorials/rate.jpg" aria-label="Animation: Rate photos and use Auto advance">
-<source src="../assets/tutorials/rate.mp4" type="video/mp4">
-</video>
-</figure>
-<ul>
-<li><strong>No stars:</strong> You have not looked at this photo yet, or you have not decided. Leave it that way until you have. That way you can always tell what is still waiting for you.</li>
-<li><strong>X (Reject):</strong> A photo you have decided to get rid of, such as a blurry one, a badly exposed one or an accidental shot of the floor. On your first pass, reject only the clear misses. Nothing is deleted yet. Later, choose Ratings &amp; Flags &gt; Rejected, look through them once more, and delete them all at once.</li>
-<li><strong>1 star:</strong> Worth keeping, but only just. Perhaps it is the only picture of a person or a moment, even though it is not a good one. If you would be happy to delete it, press X instead.</li>
-<li><strong>2 stars:</strong> A fine photo, but nothing special, such as a near-copy of a better shot or a simple record of the day.</li>
-<li><strong>3 stars:</strong> A good photo. These are the ones to look at again when you want something to share, print or edit.</li>
-<li><strong>4 stars:</strong> A very good photo, one you would be happy to show other people.</li>
-<li><strong>5 stars:</strong> The best of the best. Be strict and give very few, so that your favourites are always easy to find.</li>
-<li><strong>P (Pick):</strong> A short list of photos you want to work on next, such as ones to edit, print or send to someone. A Pick is separate from the stars, so you can remove it when the job is done and the stars stay.</li>
-<li><strong>A quick way:</strong> Turn on Auto-advance, so the next photo appears as soon as you press a key. Go through once and press X on the clear misses. Then go through again and give stars to the rest. If you are unsure about one, leave it and move on.</li>
-<li><strong>Your scale:</strong> There is no official meaning for each star. The ones above are a common way to start. Decide what yours mean, and then use them the same way every time.</li>
-</ul>
-<div class="callout callout-style-default callout-note callout-titled" title="The steps in words">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>The steps in words
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-2" class="callout-2-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<ol type="1">
-<li>Open a photo in the Photo Viewer.</li>
-<li>Click a star to rate it. You can also press 1 to 5 on the keyboard.</li>
-<li>Turn on Auto advance to move on after each rating.</li>
-<li>Rate again. PicCraft saves the rating and shows the next photo.</li>
-<li>Keep going: each rating takes you to the next photo.</li>
-</ol>
-</div>
-</div>
-</div>
+<div class="cards">
+<div class="card">
+<p><img src="../assets/tutorials/rate.jpg" class="img-fluid"><br>
+</p>
+<section id="rate-photos-and-use-auto-advance" class="level3">
+<h3 data-anchor-id="rate-photos-and-use-auto-advance"><a href="../tutorials/rate.html">Rate photos and use Auto advance</a></h3>
+<p>Give photos stars, and move on to the next one automatically.</p>
 </section>
-<section id="reject" class="level3">
-<h3 data-anchor-id="reject">Reject photos, then delete them</h3>
-<p>Rejecting is a safe way to sort out the photos you do not want. You flag them first, look at them together, and only then delete them. The animation shows each step.</p>
-<figure class="tutorial figure">
-<video controls="" muted="" playsinline="" preload="none" width="760" height="508" poster="../assets/tutorials/reject.jpg" aria-label="Animation: Reject photos, then delete them">
-<source src="../assets/tutorials/reject.mp4" type="video/mp4">
-</video>
-</figure>
-<ul>
-<li><strong>X (Reject):</strong> Press X to flag the photo you are looking at, or the photos you have selected. It gets a red X. The file stays where it is, and nothing is deleted until you choose Delete.</li>
-<li><strong>Changed your mind?</strong> Select the photo and press U to remove the flag. Or press P, which turns the Reject into a Pick.</li>
-<li><strong>Check first:</strong> Choose Ratings &amp; Flags &gt; Rejected to see only the rejects. Look through them before you delete, in case a good one slipped in.</li>
-<li><strong>Still safe:</strong> PicCraft asks before it deletes, unless you have turned off Confirm Before Delete in the Tools menu. Deleted photos go to the Trash or Recycle Bin, so you can restore them if you need to.</li>
-<li><strong>Hide, don’t delete:</strong> If you would rather keep everything, choose Ratings &amp; Flags &gt; Hide rejected. The rejects stay on your drive but are out of the way.</li>
-<li><strong>When to reject:</strong> Good reasons are blur, very poor exposure, eyes shut, or a near-copy of a better shot. If you are not sure, leave the photo alone.</li>
-</ul>
-<div class="callout callout-style-default callout-note callout-titled" title="The steps in words">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
 </div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>The steps in words
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-3" class="callout-3-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<ol type="1">
-<li>Turn on Auto-advance to move along quickly.</li>
-<li>Press X, or click Reject, on a photo you don’t want.</li>
-<li>In the Library, rejected photos have a red X.</li>
-<li>Choose Ratings &amp; Flags, then Rejected, to see only the rejects.</li>
-<li>Select them all, then right-click and choose Delete.</li>
-<li>They are in the Trash or Recycle Bin, so you can still get them back.</li>
-<li>Set Ratings &amp; Flags back to Any flag to see your other photos.</li>
-</ol>
-</div>
-</div>
-</div>
+<div class="card">
+<p><img src="../assets/tutorials/reject.jpg" class="img-fluid"><br>
+</p>
+<section id="reject-photos-then-delete-them" class="level3">
+<h3 data-anchor-id="reject-photos-then-delete-them"><a href="../tutorials/reject.html">Reject photos, then delete them</a></h3>
+<p>Flag the ones you don’t want, check them, then delete them together.</p>
 </section>
-<section id="pick" class="level3">
-<h3 data-anchor-id="pick">Pick photos, use them, then unpick</h3>
-<p>A Pick is a temporary flag for the photos you want to do something with. Pick them, do the job, then unpick them. Your star ratings are not changed.</p>
-<figure class="tutorial figure">
-<video controls="" muted="" playsinline="" preload="none" width="760" height="508" poster="../assets/tutorials/pick.jpg" aria-label="Animation: Pick photos, use them, then unpick">
-<source src="../assets/tutorials/pick.mp4" type="video/mp4">
-</video>
-</figure>
-<ul>
-<li><strong>P (Pick):</strong> Press P to add the photo you are looking at, or the photos you have selected, to your short list. It gets a green P. Choose Ratings &amp; Flags &gt; Picked to see the whole list together.</li>
-<li><strong>Export:</strong> Select your Picks, right-click and choose Export to make copies to email, share or print. The copies go into an exports folder, and your originals stay as they are.</li>
-<li><strong>Tag or album:</strong> If you will want this group again, give the photos a tag or add them to an album before you unpick them.</li>
-<li><strong>Finished?</strong> Select the photos and press U to remove the flag, so the list is empty and ready for your next job.</li>
-<li><strong>What is left:</strong> Choose Ratings &amp; Flags &gt; Unflagged to see the photos you have not picked or rejected yet.</li>
-<li><strong>A job at a time:</strong> Pick for one purpose, such as a printing order, finish it, unpick, and then start the next. That way two jobs do not get mixed together.</li>
-</ul>
-<div class="callout callout-style-default callout-note callout-titled" title="The steps in words">
-<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
 </div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Note</span>The steps in words
-</div>
-<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
-</div>
-<div id="callout-4" class="callout-4-contents callout-collapse collapse">
-<div class="callout-body-container callout-body">
-<ol type="1">
-<li>Turn on Auto-advance to move along quickly.</li>
-<li>Press P, or click Pick, on photos you want to work on.</li>
-<li>In the Library, picked photos have a green P.</li>
-<li>Choose Ratings &amp; Flags, then Picked, to see only your Picks.</li>
-<li>Select them all and do the job: export, tag or add to an album.</li>
-<li>Finished? Press U to unflag them.</li>
-<li>Set Ratings &amp; Flags back to Any flag. You are ready for the next job.</li>
-</ol>
+<div class="card">
+<p><img src="../assets/tutorials/pick.jpg" class="img-fluid"><br>
+</p>
+<section id="pick-photos-use-them-then-unpick" class="level3">
+<h3 data-anchor-id="pick-photos-use-them-then-unpick"><a href="../tutorials/pick.html">Pick photos, use them, then unpick</a></h3>
+<p>Make a short list, export it, and clear it when you’re done.</p>
+</section>
 </div>
 </div>
-</div>
-<p>The animations are drawings of PicCraft, made to show the steps, so some details differ from the real windows. They were made on a Mac: on Windows, use <code>Ctrl</code> where they say <code>Cmd</code>, and the Recycle Bin where they say Trash.</p>
 
 
-</section>
 </section>
 
 

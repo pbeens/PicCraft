@@ -1,5 +1,5 @@
-//! Renders the tutorials for the website: an MP4 and a poster picture of each, and the page
-//! that shows them, all from the same drawing code and text as the app. No window is opened and
+//! Renders the tutorials for the website: an MP4 and a poster picture of each, and the pages
+//! that show them, all from the same drawing code and text as the app. No window is opened and
 //! none of the user's photos or settings are read. Needs `ffmpeg`.
 //!
 //! Run from `app/`:  cargo test --release export_tutorials_for_the_website -- --ignored
@@ -103,6 +103,31 @@ fn triangle(canvas: &mut Canvas, atlas: &Atlas, clip: Rect, v: [&egui::epaint::V
     }
 }
 
+/// Turns one frame of egui output into RGBA bytes, at `SCALE` times `size`.
+fn rasterize(ctx: &egui::Context, atlas: &mut Atlas, output: egui::FullOutput, size: Vec2) -> Vec<u8> {
+    for (_, delta) in &output.textures_delta.set {
+        atlas.update(delta);
+    }
+    let mut canvas = Canvas {
+        width: (size.x * SCALE) as usize,
+        height: (size.y * SCALE) as usize,
+        pixels: vec![[0.0, 0.0, 0.0, 1.0]; (size.x * SCALE) as usize * (size.y * SCALE) as usize],
+    };
+    for primitive in ctx.tessellate(output.shapes, SCALE) {
+        if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {
+            for tri in mesh.indices.chunks_exact(3) {
+                let v = [0, 1, 2].map(|i| &mesh.vertices[tri[i] as usize]);
+                triangle(&mut canvas, atlas, primitive.clip_rect, v);
+            }
+        }
+    }
+    canvas
+        .pixels
+        .iter()
+        .flat_map(|p| p.map(|c| (c * 255.0).round().clamp(0.0, 255.0) as u8))
+        .collect()
+}
+
 /// One frame of a tutorial, `t` seconds in, as RGBA bytes.
 fn frame(ctx: &egui::Context, atlas: &mut Atlas, tutorial: Tutorial, t: f32) -> (Vec<u8>, &'static str) {
     let size = Vec2::new(STAGE.x, STAGE.y + CAPTION_H);
@@ -132,28 +157,7 @@ fn frame(ctx: &egui::Context, atlas: &mut Atlas, tutorial: Tutorial, t: f32) -> 
             palette::TEXT_PRIMARY,
         );
     });
-    for (_, delta) in &output.textures_delta.set {
-        atlas.update(delta);
-    }
-    let mut canvas = Canvas {
-        width: (size.x * SCALE) as usize,
-        height: (size.y * SCALE) as usize,
-        pixels: vec![[0.0, 0.0, 0.0, 1.0]; (size.x * SCALE) as usize * (size.y * SCALE) as usize],
-    };
-    for primitive in ctx.tessellate(output.shapes, SCALE) {
-        if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {
-            for tri in mesh.indices.chunks_exact(3) {
-                let v = [0, 1, 2].map(|i| &mesh.vertices[tri[i] as usize]);
-                triangle(&mut canvas, atlas, primitive.clip_rect, v);
-            }
-        }
-    }
-    let bytes = canvas
-        .pixels
-        .iter()
-        .flat_map(|p| p.map(|c| (c * 255.0).round().clamp(0.0, 255.0) as u8))
-        .collect();
-    (bytes, said)
+    (rasterize(ctx, atlas, output, size), said)
 }
 
 fn ffmpeg(size: (usize, usize), args: &[&str], output: &Path) -> std::process::Child {
@@ -208,6 +212,16 @@ fn write_video(tutorial: Tutorial, folder: &Path) -> Vec<&'static str> {
     steps
 }
 
+/// One line about each tutorial, for its card and its page's description.
+fn summary(tutorial: Tutorial) -> &'static str {
+    match tutorial {
+        Tutorial::WatchFolders => "Choose your folders, watch PicCraft get them ready, and rescan.",
+        Tutorial::RatePhotos => "Give photos stars, and move on to the next one automatically.",
+        Tutorial::RejectPhotos => "Flag the ones you don't want, check them, then delete them together.",
+        Tutorial::PickPhotos => "Make a short list, export it, and clear it when you're done.",
+    }
+}
+
 /// Text for the page: `>` would start a quotation and `<` a tag.
 fn markdown(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
@@ -220,22 +234,41 @@ fn export_tutorials_for_the_website() {
     let folder = site.join("assets/tutorials");
     std::fs::create_dir_all(&folder).unwrap();
 
-    let mut page = String::from(
-        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, and how to rate, reject and pick photos.\"\n---\n\n<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->\n\n::: {.page-head}\n# Tutorials\n\n[Short animations that show how to get started. They are also in PicCraft, under **Help → Tutorials**.]{.lead-line}\n:::\n\n",
+    let pages = site.join("tutorials");
+    std::fs::create_dir_all(&pages).unwrap();
+    const BY: &str = "<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->";
+
+    let mut index = format!(
+        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, and how to rate, reject and pick photos.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n:::\n"
     );
     let mut group = "";
-    for tutorial in Tutorial::ALL {
+    for (number, tutorial) in Tutorial::ALL.into_iter().enumerate() {
         let steps = write_video(tutorial, &folder);
-        if tutorial.group() != group {
-            group = tutorial.group();
-            page += &format!("## {group}\n\n");
-        }
         let name = slug(tutorial);
         let title = tutorial.title();
         let (lead, details) = tutorial.intro();
-        page += &format!("### {title} {{#{name}}}\n\n{}\n\n", markdown(lead));
+
+        // The front page: a heading for each group, and a picture card for each tutorial.
+        if tutorial.group() != group {
+            if !group.is_empty() {
+                index += ":::::\n";
+            }
+            group = tutorial.group();
+            index += &format!("\n## {group}\n\n::::: {{.cards}}\n");
+        }
+        index += &format!(
+            "::: {{.card}}\n![](../assets/tutorials/{name}.jpg)\\\n\n### [{title}]({name}.qmd)\n\n{}\n:::\n\n",
+            markdown(summary(tutorial)),
+        );
+
+        let mut page = format!(
+            "---\npagetitle: \"{title}: PicCraft tutorial\"\ndescription: \"{}\"\n---\n\n{BY}\n\n::: {{.page-head}}\n[[All tutorials](index.qmd)]{{.back}}\n\n# {title}\n\n[{}]{{.lead-line}}\n:::\n\n",
+            summary(tutorial),
+            markdown(lead),
+        );
         page += &format!(
-            "```{{=html}}\n<figure class=\"tutorial\">\n<video controls muted playsinline preload=\"none\" width=\"760\" height=\"508\" poster=\"../assets/tutorials/{name}.jpg\" aria-label=\"Animation: {title}\">\n<source src=\"../assets/tutorials/{name}.mp4\" type=\"video/mp4\">\n</video>\n</figure>\n```\n\n",
+            "```{{=html}}\n<figure class=\"tutorial\">\n<video controls muted playsinline preload=\"none\" width=\"760\" height=\"508\" poster=\"../assets/tutorials/{name}.jpg\" aria-label=\"Animation: {title}\">\n<source src=\"../assets/tutorials/{name}.mp4\" type=\"video/mp4\">\n</video>\n</figure>\n```\n\n## {}\n\n",
+            markdown(tutorial.tips().0),
         );
         for (what, why) in details {
             let colon = if what.ends_with('?') { "" } else { ":" };
@@ -245,9 +278,103 @@ fn export_tutorials_for_the_website() {
         for (i, step) in steps.iter().enumerate() {
             page += &format!("{}. {}\n", i + 1, markdown(step));
         }
-        page += ":::\n\n";
+        page += ":::\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.\n\n";
+        if let Some(next) = Tutorial::ALL.get(number + 1) {
+            page += &format!("Next: [{}]({}.qmd)\n", next.title(), slug(*next));
+        }
+        std::fs::write(pages.join(format!("{name}.qmd")), page).unwrap();
     }
-    page += "The animations are drawings of PicCraft, made to show the steps, so some details differ from the real windows. They were made on a Mac: on Windows, use `Ctrl` where they say `Cmd`, and the Recycle Bin where they say Trash.\n";
-    std::fs::create_dir_all(site.join("tutorials")).unwrap();
-    std::fs::write(site.join("tutorials/index.qmd"), page).unwrap();
+    index += ":::::\n";
+    std::fs::write(pages.join("index.qmd"), index).unwrap();
+}
+
+/// The website's picture of the export menu: the app's own menu code, opened by a pretend
+/// pointer. The `Lightroom` entry is a made-up example. Writes to the release's screenshots.
+#[test]
+#[ignore = "writes the export menu picture for the website"]
+fn export_menu_picture_for_the_website() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../releases/0.1.0-beta.7/screenshots");
+    std::fs::create_dir_all(&folder).unwrap();
+    let folders = crate::export::ExportFolders { current: String::new(), extra: vec!["Lightroom".into()] };
+
+    let ctx = egui::Context::default();
+    crate::theme::apply_piccraft_style(&ctx);
+    let mut atlas = Atlas { size: [0, 0], pixels: Vec::new() };
+    let size = Vec2::new(760.0, 420.0);
+    let start = Pos2::new(40.0, 40.0);
+
+    let mut clock = 0.0;
+    let mut step = |events: Vec<egui::Event>| -> Vec<(String, Rect)> {
+        clock += 0.2;
+        let mut input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            time: Some(clock),
+            events,
+            ..Default::default()
+        };
+        input.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(SCALE);
+        let output = ctx.run(input, |ctx| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::none().fill(palette::LIBRARY_CANVAS_BG))
+                .show(ctx, |ui| {
+                    let area = ui.interact(ui.max_rect(), ui.id().with("photos"), Sense::click());
+                    area.context_menu(|ui| {
+                        ui.set_min_width(190.0);
+                        ui.menu_button("Rate / Flag 3 Photos", |_| {});
+                        crate::ui::library_view::export_size_menu(ui, "Export 3 Photos".into(), &folders);
+                        ui.menu_button("Add to Album", |_| {});
+                    });
+                });
+        });
+        let words: Vec<(String, Rect)> = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.visual_bounding_rect())),
+                _ => None,
+            })
+            .collect();
+        let pixels = rasterize(&ctx, &mut atlas, output, size);
+        image::save_buffer(
+            folder.join("export-menu-raw.png"),
+            &pixels,
+            (size.x * SCALE) as u32,
+            (size.y * SCALE) as u32,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+        words
+    };
+    let at = |words: &[(String, Rect)], label: &str| {
+        words
+            .iter()
+            .find(|w| w.0.starts_with(label))
+            .unwrap_or_else(|| panic!("{label} is not showing: {words:?}"))
+            .1
+    };
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: Default::default(),
+    };
+
+    step(vec![]);
+    step(vec![egui::Event::PointerMoved(start)]);
+    step(vec![button(start, true)]);
+    step(vec![button(start, false)]);
+    let menu = step(vec![]);
+    let export = at(&menu, "Export 3 Photos").center();
+    step(vec![egui::Event::PointerMoved(export)]);
+    step(vec![]);
+    let sizes = step(vec![]);
+    let choose = at(&sizes, "Export folder").center();
+    // Along the row first, then down, as a hand would, so the submenu stays open.
+    step(vec![egui::Event::PointerMoved(Pos2::new(choose.x, export.y))]);
+    step(vec![egui::Event::PointerMoved(choose)]);
+    step(vec![]);
+    let open = step(vec![]);
+    for label in ["exports", "Lightroom", "100%", "1200"] {
+        println!("{label}: {:?}", at(&open, label));
+    }
 }
