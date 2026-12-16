@@ -292,6 +292,10 @@ ul.task-list li input[type="checkbox"] {
 <span class="menu-text">Features</span></a>
   </li>  
   <li class="nav-item">
+    <a class="nav-link" href="../tutorials/index.html"> 
+<span class="menu-text">Tutorials</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="../install.html"> 
 <span class="menu-text">Install</span></a>
   </li>  
@@ -335,10 +339,24 @@ ul.task-list li input[type="checkbox"] {
 <p><span class="back"><a href="../revisions/index.html">All revisions</a></span></p>
 <section id="whats-new-in-beta-7" class="level1">
 <h1>What’s new in beta 7</h1>
-<p><span class="lead-line">Show photos from a range of dates, export into one folder, and save a copy at full size.</span></p>
-<p><span class="revision-date">0.1.0-beta.7, release date to be set. <a href="https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.7">Downloads and release notes on GitHub</a></span></p>
+<p><span class="lead-line">Animated tutorials, photos by date, side-by-side comparing, and exports in one folder.</span></p>
+<p><span class="revision-date">0.1.0-beta.7, released December 16, 2026. <a href="https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.7">Downloads and release notes on GitHub</a></span></p>
 </section>
 </div>
+<section id="tutorials" class="level2">
+<h2 data-anchor-id="tutorials">Tutorials show you how</h2>
+<p><strong>Help → Tutorials</strong> has four short animations: adding your photo folders, and rating, rejecting and picking photos. Each explains why first, then shows the steps, at normal or half speed. <a href="../tutorials/index.html">Watch them on this website</a>.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="../assets/tutorials/add-folders.jpg" class="img-fluid figure-img" alt="A drawing of PicCraft with a folder chooser open. A note with an arrow reads: Choose your photo folder."></p>
+<figcaption>A step from the tutorial on adding folders.</figcaption>
+</figure>
+</div>
+</section>
+<section id="compare" class="level2">
+<h2 data-anchor-id="compare">Compare similar photos</h2>
+<p>Select two to six photos and choose <strong>Compare Photos</strong> from the right-click menu or the <strong>File</strong> menu. They are drawn at their size compared with the largest, with their details and a <strong>Delete</strong> button under each.</p>
+</section>
 <section id="dates" class="level2">
 <h2 data-anchor-id="dates">Show photos from a range of dates</h2>
 <p>Click <strong>Dates</strong> in the toolbar, then type a year, a month or a day in <strong>From</strong> and <strong>To</strong>, or click a year in the list. Shift-click another year to take in everything between. Open a year to pick a single month.</p>
@@ -365,10 +383,20 @@ ul.task-list li input[type="checkbox"] {
 <section id="also-new" class="level2">
 <h2 data-anchor-id="also-new">Also new</h2>
 <ul>
-<li><strong>Help → About PicCraft</strong> links to this website, and has a <strong>Licences</strong> button that shows PicCraft’s licence and the notices for the libraries and fonts built into it. The installers include them too.</li>
-<li><strong>Delete</strong> is now in the right-click menu on photos (thumbnails and the Photo Viewer) and in the <strong>File</strong> menu. It asks first and uses the Recycle Bin or Trash.</li>
+<li><strong>Delete</strong> is now in the right-click menu on photos (thumbnails and the Photo Viewer) and in the <strong>File</strong> menu. It asks first and uses the Recycle Bin or Trash. <strong>Tools → Confirm Before Delete</strong> turns the question off.</li>
 <li>The <strong>Marks</strong> menu is now called <strong>Ratings &amp; Flags</strong>, which says what is in it.</li>
+<li>The Alt Text window has a <strong>Copy</strong> button.</li>
+<li>The green “preparation complete” bar counts down before it hides.</li>
+<li><strong>Help → About PicCraft</strong> links to this website, and has a <strong>Licences</strong> button that shows PicCraft’s licence and the notices for the libraries and fonts built into it. The installers include them too.</li>
 <li>A page for every main feature on this website.</li>
+</ul>
+</section>
+<section id="fixes" class="level2">
+<h2 data-anchor-id="fixes">Fixes</h2>
+<ul>
+<li>Rescanning removes subfolders that were deleted outside PicCraft.</li>
+<li>Empty subfolders are listed for every watched folder, so you can drag photos into them.</li>
+<li>After <strong>New Subfolder</strong>, the parent folder stays selected.</li>
 </ul>
 
 
@@ -797,6 +825,7 @@ ul.task-list li input[type="checkbox"] {
 </footer>
 <script src="../assets/js/theme.js"></script>
 <script src="../assets/js/screenshots.js"></script>
+<script src="../assets/js/tutorials.js"></script>
 
 
 

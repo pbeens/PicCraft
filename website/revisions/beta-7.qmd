@@ -8,10 +8,20 @@ description: "Show photos from a range of dates, export into one folder, and a f
 
 # What's new in beta 7
 
-[Show photos from a range of dates, export into one folder, and save a copy at full size.]{.lead-line}
+[Animated tutorials, photos by date, side-by-side comparing, and exports in one folder.]{.lead-line}
 
-[0.1.0-beta.7, release date to be set. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.7)]{.revision-date}
+[0.1.0-beta.7, released December 16, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.7)]{.revision-date}
 :::
+
+## Tutorials show you how {#tutorials}
+
+**Help → Tutorials** has four short animations: adding your photo folders, and rating, rejecting and picking photos. Each explains why first, then shows the steps, at normal or half speed. [Watch them on this website](../tutorials/index.qmd).
+
+![A step from the tutorial on adding folders.](../assets/tutorials/add-folders.jpg){fig-alt="A drawing of PicCraft with a folder chooser open. A note with an arrow reads: Choose your photo folder."}
+
+## Compare similar photos {#compare}
+
+Select two to six photos and choose **Compare Photos** from the right-click menu or the **File** menu. They are drawn at their size compared with the largest, with their details and a **Delete** button under each.
 
 ## Show photos from a range of dates {#dates}
 
@@ -38,7 +48,15 @@ With **Matching folders only** chosen under **Folder Tree Visibility**, a date r
 
 ## Also new
 
-- **Help → About PicCraft** links to this website, and has a **Licences** button that shows PicCraft's licence and the notices for the libraries and fonts built into it. The installers include them too.
-- **Delete** is now in the right-click menu on photos (thumbnails and the Photo Viewer) and in the **File** menu. It asks first and uses the Recycle Bin or Trash.
+- **Delete** is now in the right-click menu on photos (thumbnails and the Photo Viewer) and in the **File** menu. It asks first and uses the Recycle Bin or Trash. **Tools → Confirm Before Delete** turns the question off.
 - The **Marks** menu is now called **Ratings & Flags**, which says what is in it.
+- The Alt Text window has a **Copy** button.
+- The green "preparation complete" bar counts down before it hides.
+- **Help → About PicCraft** links to this website, and has a **Licences** button that shows PicCraft's licence and the notices for the libraries and fonts built into it. The installers include them too.
 - A page for every main feature on this website.
+
+## Fixes {#fixes}
+
+- Rescanning removes subfolders that were deleted outside PicCraft.
+- Empty subfolders are listed for every watched folder, so you can drag photos into them.
+- After **New Subfolder**, the parent folder stays selected.

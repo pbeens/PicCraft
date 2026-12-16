@@ -4,9 +4,7 @@ This changelog records user-visible behavior, architectural decisions, and signi
 
 This changelog follows the principles of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-In development as 0.1.0-beta.7.
+## [0.1.0-beta.7] - 2026-12-16
 
 ### Changed
 
@@ -14,7 +12,8 @@ In development as 0.1.0-beta.7.
 
 ### Added
 
-- **Help → Tutorials (prototype).** Four animated tutorials, under **Getting started** and **Organizing your photos**: **Add your photo folders** (choosing a folder, the preparation bar, Scan Always and Scan Once, Hide and Show, rescanning), **Rate photos and use Auto advance**, **Reject photos, then delete them** and **Pick photos, use them, then unpick**. The last two also show the Library: finding the flagged photos with **Ratings & Flags**, deleting or exporting them, and clearing the flags. The rating one plays in a window: a copy of the real Photo Viewer's look (the top bar, filmstrip and rating bar, with the same colours, buttons and stars), a moving cursor that clicks the stars and the Auto advance box, a caption for each step and pop-up notes with arrows, with Pause, Restart, a slider and a **Normal / Half** speed switch. It doesn't touch your photos or settings. Each tutorial opens on a fuller explanation first (for rating, **Why rate your photos?** with a two-pass method: reject the clear misses, then give stars); **Show me how** plays it, with the tips still underneath.
+- **Help → Tutorials.** Four animated tutorials, under **Getting started** and **Organizing your photos**: **Add your photo folders** (choosing a folder, the preparation bar, Scan Always and Scan Once, Hide and Show, rescanning), **Rate photos and use Auto advance**, **Reject photos, then delete them** and **Pick photos, use them, then unpick**. Each opens on an explanation; **Show me how** plays the animation, with pop-up notes and arrows, a caption for each step, short tips underneath, Pause, Restart, a slider and a **Normal / Half** speed switch. Nothing in them touches your photos or settings.
+- **Tutorials on the website.** A new Tutorials page shows the same animations and text. The videos and the page are made from the app's own drawing code and words (`app/src/ui/tutorial_export.rs`).
 - **The Marks menu is now called Ratings & Flags**, which says what is in it. While a filter is on, the button shows just the choice, such as **3+ stars** or **Rejected**.
 - **Countdown on the green library preparation bar.** When preparation finishes, the bar says "This bar will disappear in 10 seconds" and counts down to zero. **Dismiss** still closes it at once.
 - **Copy button in the Alt Text window.** It copies the text to the clipboard, and is greyed out while the box is empty.
@@ -30,6 +29,12 @@ In development as 0.1.0-beta.7.
 - **A website page for every main feature:** new pages for people from Picasa, search, filters and counts, thumbnails and the Photo Viewer, Snagit captures, your photos, large libraries and the Sample Gallery. The home page's feature list is shorter and links to them.
 - **Website link and licences in the About box:** **Help → About PicCraft** now links to the PicCraft website, and a **Licences** button shows PicCraft's licence and the notices for the libraries and fonts built into it.
 - **Licence notices in the installers.** The Windows and macOS installers now include PicCraft's licence, the notices for the Rust libraries and fonts built into it, and those for the Rust standard library. `scripts/third_party_notices.py` generates them and the release checklist says when to run it.
+
+### Fixed
+
+- **Rescanning drops deleted folders.** A subfolder deleted outside PicCraft now leaves the folder list when you rescan.
+- **Empty subfolders are listed for every watched folder**, not only the selected one, so you can drag photos into them.
+- **New Subfolder keeps your place:** the parent folder stays selected.
 
 ## [0.1.0-beta.6] - 2026-12-14
 

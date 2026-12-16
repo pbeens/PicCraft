@@ -12,18 +12,23 @@ description: "Every version of PicCraft, newest first, with the main changes and
 :::: {.revision}
 ## [Beta 7](beta-7.qmd) {#beta-7}
 
-[0.1.0-beta.7 · release date to be set]{.revision-date}
+[0.1.0-beta.7 · December 16, 2026]{.revision-date}
 
 **New**
 
+- Animated tutorials under Help, and on this website
 - Show photos from a range of dates
+- Compare two to six photos side by side
 - Exports go into one folder, and you can name it
 - Export at 100% (full size)
+- Delete in the menus, and a choice to skip the question
 - Licence notices in the About box and the installers
 
-**Changed**
+**Changed and fixed**
 
+- The Marks menu is now Ratings & Flags
 - Date ranges and rating filters hide folders with no matches, with **Matching folders only**
+- Rescanning drops deleted folders, and empty subfolders are listed
 
 ::::
 

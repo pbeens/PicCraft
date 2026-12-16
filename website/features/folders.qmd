@@ -20,7 +20,9 @@ description: "Choose which folders PicCraft shows, when it looks for new photos,
 
 PicCraft includes the folders inside it, so you only need to add the top one. For most people, that's **Pictures**.
 
-The first scan can take a while if you have a lot of photos, but you can start browsing right away.
+The first scan can take a while if you have a lot of photos, but you can start browsing right away. A bar at the top shows progress; when it finishes, it counts down 10 seconds and hides. Later, small updates show only a pulsing dot at the bottom.
+
+[Watch the tutorial on adding folders](../tutorials/index.qmd#add-folders).
 
 ## Choose when PicCraft looks for new photos {#when}
 
@@ -32,6 +34,10 @@ The first scan can take a while if you have a lot of photos, but you can start b
 To change it, right-click the folder in the sidebar and choose **Watch List**.
 
 ![The Watch List menu for one folder.](../assets/images/features/watch-list-menu.webp){fig-alt="The right-click menu for a folder, open at Watch List, with Scan Always, Scan Once, Hide and Remove from Watch List. Callouts read: Choose when PicCraft looks for new photos, and Or hide the folder."}
+
+## Rescan after changing files elsewhere {#rescan}
+
+If another program has added, moved or deleted files and you don't see the change, right-click the folder and choose **Rescan Folder**. To look everywhere, click **Scan** under the folder list, or **Rescan All Now** in Folder Manager. A rescan also drops subfolders that no longer exist. Empty subfolders stay listed, so you can drag photos into them.
 
 ## Hide a folder {#hide}
 

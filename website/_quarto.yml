@@ -4,6 +4,7 @@ project:
   resources:
     - .nojekyll
     - assets/fonts/*
+    - assets/tutorials/*
 
 website:
   title: "PicCraft"
@@ -25,6 +26,8 @@ website:
         href: index.qmd#screenshots
       - text: "Features"
         href: features/index.qmd
+      - text: "Tutorials"
+        href: tutorials/index.qmd
       - text: "Install"
         href: install.qmd
       - text: "Plans"
@@ -54,6 +57,7 @@ format:
       text: |
         <script src="/assets/js/theme.js"></script>
         <script src="/assets/js/screenshots.js"></script>
+        <script src="/assets/js/tutorials.js"></script>
     page-layout: custom
     toc: false
     anchor-sections: false

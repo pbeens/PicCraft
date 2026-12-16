@@ -15,6 +15,9 @@ mod flags;
 mod intro;
 #[path = "tutorial_watch.rs"]
 mod watch;
+#[cfg(test)]
+#[path = "tutorial_export.rs"]
+mod export;
 
 /// Size of the picture area, in points.
 const STAGE: Vec2 = Vec2::new(760.0, 450.0);
@@ -344,6 +347,28 @@ pub fn rate_scene(t: f32) -> Scene {
     }
 }
 
+/// Draws the picture for `t` seconds into a tutorial, and returns its caption and step.
+fn draw_stage(
+    painter: &egui::Painter,
+    rect: Rect,
+    tutorial: Tutorial,
+    t: f32,
+) -> (&'static str, (usize, usize)) {
+    match tutorial {
+        Tutorial::RatePhotos => {
+            let scene = rate_scene(t);
+            draw_viewer(painter, rect, &scene);
+            if let Some((callout, alpha)) = callout_at(t) {
+                draw_callout(painter, rect, &callout, alpha);
+            }
+            draw_cursor(painter, rect, scene.cursor, scene.click_age);
+            (scene.caption, scene.step)
+        }
+        Tutorial::WatchFolders => watch::draw(painter, rect, t),
+        kind => flags::draw(painter, rect, kind, t),
+    }
+}
+
 // --- The window -----------------------------------------------------------------------------
 
 /// The open tutorial and where it is up to.
@@ -422,19 +447,7 @@ pub fn show(ctx: &egui::Context, player: &mut TutorialPlayer) -> bool {
                 }
                 let (rect, _) = ui.allocate_exact_size(STAGE, Sense::hover());
                 let painter = ui.painter_at(rect);
-                let (caption, step) = match tutorial {
-                    Tutorial::RatePhotos => {
-                        let scene = rate_scene(t);
-                        draw_viewer(&painter, rect, &scene);
-                        if let Some((callout, alpha)) = callout_at(t) {
-                            draw_callout(&painter, rect, &callout, alpha);
-                        }
-                        draw_cursor(&painter, rect, scene.cursor, scene.click_age);
-                        (scene.caption, scene.step)
-                    }
-                    Tutorial::WatchFolders => watch::draw(&painter, rect, t),
-                    kind => flags::draw(&painter, rect, kind, t),
-                };
+                let (caption, step) = draw_stage(&painter, rect, tutorial, t);
                 ui.add_space(8.0);
                 ui.label(
                     egui::RichText::new(format!("Step {} of {}", step.0, step.1))
@@ -728,7 +741,11 @@ fn draw_viewer(painter: &egui::Painter, rect: Rect, scene: &Scene) {
         Stroke::new(1.0_f32, Color32::from_gray(0x90)),
     );
     if scene.auto_advance {
-        painter.text(box_rect.center(), Align2::CENTER_CENTER, "✓", FontId::proportional(12.0), Color32::WHITE);
+        // Drawn as lines: the app's font has no tick.
+        let c = box_rect.center();
+        let tick = Stroke::new(2.0_f32, Color32::WHITE);
+        painter.line_segment([c + Vec2::new(-4.0, 0.0), c + Vec2::new(-1.0, 3.5)], tick);
+        painter.line_segment([c + Vec2::new(-1.0, 3.5), c + Vec2::new(4.5, -3.5)], tick);
     }
     painter.text(
         box_rect.right_center() + Vec2::new(8.0, 0.0),

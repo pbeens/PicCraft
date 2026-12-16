@@ -249,7 +249,8 @@ fn captions(kind: Tutorial) -> &'static [(f32, &'static str)] {
 pub(super) fn notes(kind: Tutorial) -> Vec<Callout> {
     let c = |from, to, text, target: Pos2, note: Pos2| Callout { from, to, text, target, note };
     let above = 310.0;
-    let photo = Pos2::new(STAGE.x / 2.0, 200.0);
+    // The middle of a thumbnail in the Library's top row.
+    let photo = Pos2::new(STAGE.x / 2.0, 140.0);
     if kind == Tutorial::RejectPhotos {
         vec![
             c(0.4, 2.2, "Turn on Auto-advance", AUTO, Pos2::new(600.0, above)),
@@ -275,7 +276,7 @@ pub(super) fn notes(kind: Tutorial) -> Vec<Callout> {
             c(12.6, 13.7, "Right-click for the choices", context_row(1), Pos2::new(520.0, 280.0)),
             c(13.9, 14.9, "Pick a size", SIZE_ROW, Pos2::new(560.0, 300.0)),
             c(15.3, 17.1, "Copies are saved, and your originals are unchanged", photo, Pos2::new(380.0, 330.0)),
-            c(18.0, 19.6, "Unpicked: the list is empty again", photo, Pos2::new(380.0, 330.0)),
+            c(18.0, 19.6, "Unpicked: the list is empty again", Pos2::new(380.0, 236.0), Pos2::new(380.0, 330.0)),
             c(21.5, PICK_DURATION, "All your photos, ready for next time", photo, Pos2::new(380.0, 360.0)),
         ]
     }

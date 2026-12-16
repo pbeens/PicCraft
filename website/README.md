@@ -20,6 +20,7 @@ quarto render    # build the site and update ../docs
 | File | Purpose |
 | --- | --- |
 | `index.qmd` | The home page's text |
+| `tutorials/index.qmd` | The Tutorials page. It and `assets/tutorials/` are made by the app: in `app/`, run `cargo test --release export_tutorials_for_the_website -- --ignored` (needs ffmpeg). Run it whenever a tutorial changes, and don't edit the page by hand |
 | `install.qmd` | The Install page: installing, updating and removing on Windows and Mac. Check it when an installer, a warning or the update window changes |
 | `revisions/index.qmd` | The Revisions page: every release, newest first, with a short summary |
 | `revisions/beta-N.qmd` | One page per release: the full changes, with screenshots |

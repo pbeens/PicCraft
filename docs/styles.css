@@ -467,3 +467,10 @@ figcaption {
     transition: none !important;
   }
 }
+
+/* Tutorial videos (tutorials/index.qmd) */
+figure.tutorial { margin: 1rem 0; max-width: 760px; }
+figure.tutorial video { width: 100%; height: auto; display: block; border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 8px; }
+figure.tutorial .speed { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+figure.tutorial .speed button { font: inherit; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 6px; padding: 0.2rem 0.8rem; cursor: pointer; }
+figure.tutorial .speed button[aria-pressed="true"] { border-color: currentColor; font-weight: 700; }

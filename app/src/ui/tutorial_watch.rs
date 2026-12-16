@@ -2,8 +2,8 @@
 //! the Watch List options and rescan after changing files outside PicCraft.
 
 use super::{
-    draw_callout, draw_cursor, draw_photo, mock_button, note_at, travel, Callout, Tutorial,
-    RIPPLE_SECS, STAGE,
+    draw_callout, draw_cursor, draw_photo, mock_button, note_at, travel, Callout, RIPPLE_SECS,
+    STAGE,
 };
 use crate::theme::palette;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding, Stroke, Vec2};
@@ -135,7 +135,7 @@ pub(super) fn notes() -> Vec<Callout> {
     let middle = Pos2::new(470.0, 230.0);
     vec![
         c(0.3, 1.9, "Start by telling PicCraft where your photos are", WATCH_BTN, Pos2::new(430.0, 130.0)),
-        c(2.3, 3.3, "Choose your photo folder", PICKER_ROW, Pos2::new(560.0, 130.0)),
+        c(2.3, 3.3, "Choose your photo folder", PICKER_ROW, Pos2::new(440.0, 265.0)),
         c(5.0, 7.2, "This can take a while for a large folder", Pos2::new(400.0, 57.0), Pos2::new(420.0, 150.0)),
         c(7.4, 9.4, "You can pause it, and carry on later", PAUSE_BTN, Pos2::new(560.0, 150.0)),
         c(10.0, 14.4, "It hides after 10 seconds (faster here)", Pos2::new(560.0, 57.0), Pos2::new(470.0, 160.0)),
@@ -306,7 +306,14 @@ fn draw_screen(painter: &egui::Painter, rect: Rect, s: &Screen, t: f32) {
         let path = if s.hidden { "Pictures/Holiday Photos  (hidden)" } else { "Pictures/Holiday Photos" };
         let colour = if s.hidden { palette::TEXT_MUTED } else { palette::TEXT_PRIMARY };
         text(painter, at(Pos2::new(244.0, 222.0)), Align2::LEFT_CENTER, path, 12.0, colour);
-        button(painter, at(MODE_BOX), "Scan Always  ▾", grey, 11.5);
+        button(painter, at(MODE_BOX), "Scan Always     ", grey, 11.5);
+        // A drop-down arrow, drawn because the app's font has no such character.
+        let tip = at(MODE_BOX + Vec2::new(34.0, 2.5));
+        painter.add(egui::Shape::convex_polygon(
+            vec![tip, tip + Vec2::new(-4.0, -5.0), tip + Vec2::new(4.0, -5.0)],
+            Color32::WHITE,
+            Stroke::NONE,
+        ));
         button(painter, at(HIDE_BTN), if s.hidden { "Show" } else { "Hide" }, grey, 11.5);
         button(painter, at(Pos2::new(665.0, 222.0)), "Remove", grey, 11.5);
         if s.mode_menu {
@@ -336,7 +343,7 @@ fn draw_screen(painter: &egui::Painter, rect: Rect, s: &Screen, t: f32) {
 
 /// The tutorial this module draws, for the shared tests.
 #[cfg(test)]
-pub(super) const KIND: Tutorial = Tutorial::WatchFolders;
+pub(super) const KIND: super::Tutorial = super::Tutorial::WatchFolders;
 
 #[cfg(test)]
 mod tests {

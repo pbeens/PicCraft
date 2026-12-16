@@ -51,6 +51,7 @@ The **Pop Out** window is there for longer descriptions:
 
 - You can make it as big as you like by dragging its corner.
 - It counts your characters, which helps when a website has a limit.
+- **Copy** puts the text on the clipboard, ready to paste into a website.
 - It stays with its photo, so you can look at others while you write.
 - Click **Save** or **Done** to keep your words, or **Cancel** to throw them away.
 

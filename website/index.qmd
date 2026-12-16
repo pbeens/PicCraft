@@ -18,7 +18,7 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 :::
 
 ::: {.note}
-{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 7 MB. macOS 11 or later, Apple Silicon and Intel, about 17 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
+{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 7 MB. macOS 11 or later, Apple Silicon and Intel, about 19 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
 :::
 
 ![The library view: folders, tags and albums on the left, with star ratings and picks shown on the thumbnails.](assets/images/library.webp){fig-alt="PicCraft's library view, with a folder tree, tag list and albums in the sidebar and a grid of photo thumbnails showing star ratings and tags."}
@@ -27,17 +27,17 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 
 ## New in {{< var beta >}} {#new}
 
-- **Rename photos** from the right-click menu or the File menu, one at a time or a whole selection with numbers.
-- **Export smaller copies** to share, with their tags and captions.
-- **See your Snagit captures** beside your photos, with their arrows and text.
-- **Choose how folders are shown.** Leave out subfolders, or give each folder its own heading.
-- **Add alt text** for people who can't see a photo.
+- **Find photos by date** with the Dates button, by typing or clicking a range.
+- **Learn as you go** with [animated tutorials](tutorials/index.qmd), in PicCraft and here.
+- **Compare similar photos** side by side, and delete the ones you don't want.
+- **Export into one folder**, including a full-size copy.
+- **Ratings & Flags** is the new, clearer name for the Marks menu.
 
-[See everything in {{< var beta >}}, with pictures](revisions/beta-6.qmd), or look back at [earlier revisions](revisions/index.qmd).
+[See everything in {{< var beta >}}](revisions/beta-7.qmd), or look back at [earlier revisions](revisions/index.qmd).
 
 ## Screenshots {#screenshots}
 
-These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to enlarge it.
+These show beta 6 with its built-in Sample Gallery. Click a picture to enlarge it.
 
 ::: {.shots}
 ![Tag several photos at once. **+All** gives a tag to every selected photo, and PicCraft suggests tags based on ones you've used before.](assets/images/tagging.webp){fig-alt="Four selected photos in an album. The Inspector shows their shared tags, tags marked 1/4 or 3/4 with a +All button, and recommended tags."}
@@ -74,6 +74,7 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 ::: {}
 ### Find
 
+- Show photos from a [range of dates](features/dates.qmd).
 - [Search](features/search.qmd) by name, folder, tag, person, caption, type or date.
 - [Filter](features/filters.qmd) by stars and flags.
 - Find [people you named in Picasa](features/people.qmd).
@@ -84,7 +85,8 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 
 - Zoom, pan and rotate in the [Photo Viewer](features/viewer.qmd).
 - See your [Snagit captures](features/snagit.qmd).
-- [Export smaller copies](features/export.qmd) to share.
+- [Export copies](features/export.qmd) to share.
+- [Compare similar photos](features/viewer.qmd#compare) side by side.
 :::
 
 :::::
@@ -122,7 +124,7 @@ These are plans, not promises. The order may change as people use the beta and r
 
 - Share tags, ratings and captions with programs such as Lightroom, using XMP files
 - Open some older GIFs that PicCraft can't read yet
-- Choose where exported copies go and how they're named
+- Choose more about how exported copies are named
 :::
 
 ::: {}
@@ -130,7 +132,7 @@ These are plans, not promises. The order may change as people use the beta and r
 
 - Save tags, keywords and ratings in the photos themselves, so other programs can see them
 - Smart albums that fill themselves from a saved search
-- Date filters and a timeline
+- A timeline of your photos
 :::
 
 ::: {}

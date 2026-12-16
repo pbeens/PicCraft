@@ -6,7 +6,7 @@ description: "What PicCraft can do: organize, tag, rate, find, view and export y
 ::: {.page-head}
 # Features
 
-[What PicCraft can do, and how to do it. Follow a link for the details.]{.lead-line}
+[What PicCraft can do, and how to do it. Follow a link for the details, or [watch the tutorials](../tutorials/index.qmd).]{.lead-line}
 
 ::: {.jump}
 [Organize](#organize) [Describe](#describe) [Find](#find) [View and share](#view) [Behind the scenes](#behind)
@@ -121,7 +121,7 @@ Show only your best photos, and see how many are in each folder and album.
 
 ### [Thumbnails and Photo Viewer](viewer.qmd)
 
-Make thumbnails any size, then zoom, pan and rotate photos in the viewer.
+Make thumbnails any size, zoom, pan and rotate, and compare similar photos side by side.
 :::
 
 ::: {.card}
