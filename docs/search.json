@@ -1152,7 +1152,7 @@
     "href": "revisions/index.html#beta-8",
     "title": "PicCraft revisions",
     "section": "Beta 8",
-    "text": "Beta 8\n0.1.0-beta.8 · December 17, 2026\nNew\n\nFullscreen slideshow\nCompare up to twelve photos, as many as your screen holds, with the details on the photos\nDrag a box to select photos, and move with the keyboard\nCopy Photo to the clipboard\nChoose where the cache lives, and move an existing one\nExport beside the original photo\nFilter by exactly one star, or by unrated photos\nFour more tutorials, eight in all\nThe version number in the title bar, with a link when there is an update\n\nChanged and fixed\n\nSample Gallery has To Organize and Drop photos here folders, and a Sample Gallery Only box to untick\nDeleting a folder’s last photo no longer removes the folder from the list"
+    "text": "Beta 8\n0.1.0-beta.8 · December 17, 2026\nNew\n\nFullscreen slideshow\nCompare up to twelve photos, as many as your screen holds, with the details on the photos\nDrag a box to select photos, and move with the keyboard\nCopy Photo to the clipboard\nChoose where the cache lives, and move an existing one\nExport beside the original photo\nFilter by exactly one star, or by unrated photos\nFour more tutorials, eight in all\nThe version number in the title bar, with a link when there is an update\n\nChanged and fixed\n\nSample Gallery has To Organize and Drop photos here folders, and a Sample Gallery Only box to untick\nDeleting a folder’s last photo no longer removes the folder from the list\nA filter that hides every photo in a folder now says so and offers Clear Filters"
   },
   {
     "objectID": "revisions/index.html#beta-7",
@@ -1278,6 +1278,6 @@
     "href": "revisions/beta-8.html#fixes",
     "title": "What’s new in PicCraft beta 8",
     "section": "Fixes",
-    "text": "Fixes\n\nDeleting the last photo in a folder no longer makes the folder disappear from the list."
+    "text": "Fixes\n\nDeleting the last photo in a folder no longer makes the folder disappear from the list.\nWhen a stars, flag or date filter hides every photo in a folder, the view says so and offers Clear Filters, instead of asking you to add a folder to the Watch List."
   }
 ]

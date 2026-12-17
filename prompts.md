@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T21:30:00-05:00 — Wrong message when a ratings filter hides every photo
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Fix the empty-view message shown when a filter hides all photos in the chosen folder.
+
+Prompt summary: With a 4-stars-only filter on, choosing a folder with no 4-star photos said "No photos found in this view" and then "Add a folder to your Watch List", which is irrelevant. It should explain that the filter is hiding the photos.
+
 ## 2026-12-17T21:00:00-05:00 — Update star-search documentation for the new filters
 
 Environment: m4-mini | Agent: Claude Code

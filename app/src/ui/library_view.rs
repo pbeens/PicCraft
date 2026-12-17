@@ -85,6 +85,10 @@ pub enum EmptyViewReason {
         total_in_folder: usize,
     },
     AllSearchFieldsDisabled,
+    /// Photos are here, but the stars, flag or date filter hides every one.
+    ExcludedByFilters {
+        total_in_folder: usize,
+    },
     ExcludedByTag {
         tag_name: String,
         total_in_folder: usize,
@@ -753,6 +757,34 @@ pub fn show_library_view(
                         }
                     }
                 });
+            }
+            EmptyViewReason::ExcludedByFilters { total_in_folder } => {
+                ui.label(
+                    egui::RichText::new("No photos match the current filters.")
+                        .size(16.0)
+                        .color(palette::ALAYOUT_TITLE_TEXT),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} photo{} here {} hidden by the filter shown above.",
+                        total_in_folder,
+                        if *total_in_folder == 1 { "" } else { "s" },
+                        if *total_in_folder == 1 { "is" } else { "are" },
+                    ))
+                    .size(13.0)
+                    .color(palette::TEXT_MUTED),
+                );
+                ui.add_space(12.0);
+                if ui
+                    .add(
+                        egui::Button::new(egui::RichText::new("Clear Filters").color(Color32::WHITE))
+                            .fill(palette::ALIST_SELECTED),
+                    )
+                    .clicked()
+                {
+                    action = Some(LibraryAction::ClearAllFilters);
+                }
             }
             EmptyViewReason::NoWatchedFolders => {
                 ui.label(

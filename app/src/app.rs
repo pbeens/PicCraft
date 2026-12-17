@@ -10951,7 +10951,8 @@ pub fn determine_empty_view_reason(
         };
     }
 
-    EmptyViewReason::NoWatchedFolders
+    // Photos are here but nothing shows, so the stars, flag or date filter is hiding them.
+    EmptyViewReason::ExcludedByFilters { total_in_folder: total_in_scope }
 }
 
 /// The Watch List as the library currently shows it (see `AppConfig::sample_gallery_only`).
@@ -12182,6 +12183,8 @@ mod tests {
         };
         assert_eq!(reason(false), EmptyViewReason::OnlyInSubfolders { in_subfolders: 3 });
         assert_ne!(reason(true), EmptyViewReason::OnlyInSubfolders { in_subfolders: 3 });
+        // Photos are here but a stars or date filter hides them all: say so, not "add a folder".
+        assert_eq!(reason(true), EmptyViewReason::ExcludedByFilters { total_in_folder: 3 });
     }
 
     #[test]

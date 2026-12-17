@@ -30,6 +30,7 @@ description: "Every version of PicCraft, newest first, with the main changes and
 
 - Sample Gallery has **To Organize** and **Drop photos here** folders, and a Sample Gallery Only box to untick
 - Deleting a folder's last photo no longer removes the folder from the list
+- A filter that hides every photo in a folder now says so and offers Clear Filters
 
 ::::
 

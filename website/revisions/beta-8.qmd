@@ -99,3 +99,4 @@ In **Ratings & Flags**, tick **Only this rating, not higher** to see just the 1-
 ## Fixes {#fixes}
 
 - Deleting the last photo in a folder no longer makes the folder disappear from the list.
+- When a stars, flag or date filter hides every photo in a folder, the view says so and offers **Clear Filters**, instead of asking you to add a folder to the Watch List.

@@ -8,6 +8,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [0.1.0-beta.8] - 2026-12-17
 
+### Fixed
+
+- When a stars, flag or date filter hides every photo in the folder you chose, the view now says "No photos match the current filters" with a **Clear Filters** button, instead of asking you to add a folder to the Watch List.
+
 ### Added
 
 - **Copy Photo.** Right-click a photo, in the thumbnails or the Photo Viewer, or open the **File** menu, and choose **Copy Photo** to put the picture on the clipboard, turned the way PicCraft shows it. Paste it into a document, an email or an editor. This adds the `arboard` clipboard library.
