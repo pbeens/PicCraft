@@ -89,7 +89,7 @@ pub(super) const COMPARE: Intro = (
         ("Dates", "Click Dates in the toolbar to show only the photos taken in certain years, months or days. A photo's date comes from the camera when the file has one."),
         ("A year or a range", "Click a year to show that year. Shift-click another year to take in all the years between them. You can also type dates in the From and To boxes."),
         ("Clear it", "When a date range or another filter is on, an amber FILTERED label shows above the photos. Click it to clear every filter at once."),
-        ("Compare", "Select two to five photos, then click Compare above the photos. You can also right-click and choose Compare Photos, or use the File menu."),
+        ("Compare", "Select two or more photos (a bigger screen has room for more), then click Compare above the photos. You can also right-click and choose Compare Photos, or use the File menu."),
         ("Same scale", "The photos sit side by side in one row. Each is drawn at its size compared with the largest, so a half-size copy looks half the size, and a crooked horizon is easy to see."),
         ("Details", "Under each photo are its size in pixels, its file size and its date, to help you decide which one to keep."),
         ("Delete", "The Delete button under a photo moves just that photo to the Trash or Recycle Bin. PicCraft asks first, unless you have turned off Confirm Before Delete in the Tools menu."),

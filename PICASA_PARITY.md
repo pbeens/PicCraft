@@ -144,7 +144,7 @@ Sources for the Picasa side: Picasa's public help, the 3.9 changelog (side-by-si
 | Properties / Inspector | yes | yes, dockable | Shipped | — |
 | Auto orientation (EXIF / Picasa rotate) | yes | yes, including `.picasa.ini` rotate | Shipped | — |
 | 90° rotate saved for other programs | lossless JPEG / tag | remembered in `.piccraft.json` only | Partial | write EXIF when file-writing starts |
-| Compare two photos, or two edits (AB / AA in 3.9) | yes | 2–5 photos side by side; no before/after edits | Partial | before/after with the editor |
+| Compare two photos, or two edits (AB / AA in 3.9) | yes | 2–12 photos side by side (by screen size); no before/after edits | Partial | before/after with the editor |
 | List view | yes | grid only | Missing | later |
 | Arrow-key movement across the thumbnail grid | yes | yes: arrows, Shift to extend, Home, End, Page Up/Down, Enter | Shipped | — |
 | View original / open in another app / reveal in Explorer or Finder | yes | yes | Shipped | — |
@@ -413,7 +413,7 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 | Search-aware folder tree (matching / all / selected subtree) | Find without losing the tree |
 | Include subfolders / Group by folder | Picasa always mixed a folder with its children |
 | Dates panel (year → month → day) | Richer than Picasa's time slider |
-| Compare 2–5 photos at relative size, with Delete | Picasa compared two, or two edits |
+| Compare 2–12 photos at relative size, with Delete | Picasa compared two, or two edits |
 | Snagit `.snagx` viewing (annotated picture only) | Screenshots with markup stay blurred |
 | Sample Gallery of real files, with Reset | Practise without personal photos on screen |
 | Animated in-app tutorials | Help → Tutorials |

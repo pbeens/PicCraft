@@ -15,6 +15,9 @@ pub enum LibraryAction {
     },
     /// Unselect every photo.
     ClearSelection,
+    /// Make exactly these photos the selection (drag-selecting over the thumbnails). The photo
+    /// that starts the drag is first.
+    SelectPhotos(Vec<String>),
     OpenPhoto(String),
     OpenFolderManager,
     Refresh,
@@ -387,8 +390,10 @@ pub fn show_library_view(
     }
 
     // Header right-aligned action buttons overlaid neatly
-    let can_compare = (crate::ui::compare::MIN_PHOTOS..=crate::ui::compare::MAX_PHOTOS)
-        .contains(&params.selected_photo_keys.len());
+    let room = crate::ui::compare::available_space(ui.ctx());
+    let most_photos = crate::ui::compare::max_photos(room);
+    // The button shows for two or more photos, and is greyed out when there are too many.
+    let can_compare = params.selected_photo_keys.len() >= crate::ui::compare::MIN_PHOTOS;
     let btn_area = Rect::from_min_max(
         Pos2::new(
             (header_rect.right() - if can_compare { 620.0 } else { 460.0 }).max(header_rect.left() + 140.0),
@@ -793,6 +798,16 @@ pub fn show_library_view(
     }
 
     ui.add_space(6.0);
+    let grid_area = ui.available_rect_before_wrap();
+    let mut band: Option<Rect> = None;
+    if action.is_none() {
+        let geometry = MarqueeGeometry { outer_pad, cell_w, cell_h, gutter_x };
+        let (picked, shown) = drag_select(ui, grid_area, &rows, &geometry, params, vp.y, &mut scroll_to);
+        band = shown;
+        if let Some(keys) = picked {
+            action = Some(LibraryAction::SelectPhotos(keys));
+        }
+    }
     let scroll_area = egui::ScrollArea::vertical()
         .id_salt("library_grid_scroll")
         // Dragging the background would otherwise cover half of the resize lines on either side.
@@ -1249,12 +1264,11 @@ pub fn show_library_view(
                             }
 
                             if multi_selected {
-                                let ok = (crate::ui::compare::MIN_PHOTOS..=crate::ui::compare::MAX_PHOTOS)
-                                    .contains(&selected_count);
+                                let ok = crate::ui::compare::can_compare(room, selected_count);
                                 if ui
                                     .add_enabled(ok, egui::Button::new(format!("Compare {} Photos...", selected_count)))
                                     .on_hover_text("Shows the photos side by side, sized by resolution.")
-                                    .on_disabled_hover_text("Select two to five photos to compare them.")
+                                    .on_disabled_hover_text(format!("This screen has room to compare up to {most_photos} photos. Select fewer."))
                                     .clicked()
                                 {
                                     action = Some(LibraryAction::ComparePhotos(
@@ -1352,6 +1366,16 @@ pub fn show_library_view(
                 });
             }
         });
+
+    if let Some(band) = band {
+        let painter = ui.painter().with_clip_rect(grid_area);
+        painter.rect(
+            band,
+            Rounding::same(1.0),
+            Color32::from_rgba_unmultiplied(0x00, 0x9E, 0xFF, 40),
+            Stroke::new(1.0_f32, Color32::from_rgb(0x00, 0x9E, 0xFF)),
+        );
+    }
 
     // Prefetch nearby rows (2 rows above and 2 rows below the visible viewport) at `Nearby` priority.
     if let Some(vis) = visible_row_range {
@@ -1529,6 +1553,98 @@ fn rows_between(rows: &[GridRow], top: f32, bottom: f32) -> std::ops::Range<usiz
     let start = rows.partition_point(|r| r.top <= top).saturating_sub(1);
     let end = rows.partition_point(|r| r.top < bottom).max(start);
     start..end
+}
+
+/// How the thumbnails are placed in the scrolling grid, for working out which a drag covers.
+struct MarqueeGeometry {
+    outer_pad: f32,
+    cell_w: f32,
+    cell_h: f32,
+    gutter_x: f32,
+}
+
+/// The photos whose thumbnails touch `band`, in grid coordinates (measured from the top left of
+/// the scrolling content), in photo order.
+fn photos_in_band(rows: &[GridRow], g: &MarqueeGeometry, band: Rect) -> Vec<usize> {
+    let mut hits = Vec::new();
+    for row in rows {
+        let GridRowContent::Photos(range) = &row.content else { continue };
+        if row.top + g.cell_h < band.min.y || row.top > band.max.y {
+            continue;
+        }
+        for index in range.clone() {
+            let x = g.outer_pad + (index - range.start) as f32 * (g.cell_w + g.gutter_x);
+            if x + g.cell_w >= band.min.x && x <= band.max.x {
+                hits.push(index);
+            }
+        }
+    }
+    hits
+}
+
+/// Dragging across empty space between and around the thumbnails draws a box and selects the
+/// photos it touches; with Ctrl or Cmd held they are added to the selection. Dragging a
+/// thumbnail still moves the photos. Returns the new selection when it changed, and the box to
+/// draw (in screen coordinates). Near the top or bottom edge the grid scrolls.
+fn drag_select(
+    ui: &mut Ui,
+    area: Rect,
+    rows: &[GridRow],
+    g: &MarqueeGeometry,
+    params: &LibraryViewParams<'_>,
+    view_h: f32,
+    scroll_to: &mut Option<f32>,
+) -> (Option<Vec<String>>, Option<Rect>) {
+    let id = ui.id().with("library_grid_marquee");
+    let resp = ui.interact(area, id, Sense::drag());
+    let offset = f32::from_bits(GRID_SCROLL_Y.load(std::sync::atomic::Ordering::Relaxed));
+    let to_grid = |p: Pos2| Pos2::new(p.x - area.min.x, p.y - area.min.y + offset);
+
+    // Remember where the drag began, and what was selected then (for Ctrl-drag).
+    let state_id = id.with("start");
+    if resp.drag_started() {
+        if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
+            let additive = ui.input(|i| i.modifiers.command || i.modifiers.ctrl);
+            let base: Vec<String> =
+                if additive { params.selected_photo_keys.iter().cloned().collect() } else { Vec::new() };
+            ui.data_mut(|d| d.insert_temp(state_id, (to_grid(p), additive, base)));
+        }
+    }
+    if resp.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+        ui.data_mut(|d| d.remove_temp::<(Pos2, bool, Vec<String>)>(state_id));
+        return (None, None);
+    }
+    let Some((start, _additive, base)) = ui.data(|d| d.get_temp::<(Pos2, bool, Vec<String>)>(state_id)) else {
+        return (None, None);
+    };
+    let Some(pointer) = ui.input(|i| i.pointer.latest_pos()) else {
+        return (None, None);
+    };
+    // Scroll while the pointer is near the top or bottom of the grid.
+    let edge = 28.0;
+    if pointer.y < area.min.y + edge {
+        *scroll_to = Some((offset - 14.0).max(0.0));
+        ui.ctx().request_repaint();
+    } else if pointer.y > area.min.y + view_h - edge {
+        *scroll_to = Some(offset + 14.0);
+        ui.ctx().request_repaint();
+    }
+    let now = to_grid(pointer);
+    let band_grid = Rect::from_two_pos(start, now);
+    let hits = photos_in_band(rows, g, band_grid);
+    let mut keys: Vec<String> = hits.iter().map(|&i| params.photos[i].key.clone()).collect();
+    for k in base {
+        if !keys.contains(&k) {
+            keys.push(k);
+        }
+    }
+    let same = keys.len() == params.selected_photo_keys.len()
+        && keys.iter().all(|k| params.selected_photo_keys.contains(k));
+    let screen_band = Rect::from_two_pos(
+        Pos2::new(start.x + area.min.x, start.y + area.min.y - offset),
+        pointer,
+    );
+    ((!same).then_some(keys), Some(screen_band))
 }
 
 /// Whether the space around the thumbnails was clicked. Clicks that only close an open menu do not
@@ -1812,5 +1928,18 @@ mod keyboard_tests {
         assert_eq!(scroll_for_index(&r, 1, 100.0, 0.0, 250.0), None);
         assert_eq!(scroll_for_index(&r, 6, 100.0, 0.0, 250.0), Some(70.0));
         assert_eq!(scroll_for_index(&r, 0, 100.0, 150.0, 250.0), Some(0.0));
+    }
+
+    #[test]
+    fn a_dragged_box_selects_the_thumbnails_it_touches() {
+        // Seven photos in rows of three, 100 wide and 100 tall with 10 between, 5 from the left.
+        let (r, _) = layout_grid_rows(7, &[], 3, 100.0, 10.0);
+        let g = MarqueeGeometry { outer_pad: 5.0, cell_w: 100.0, cell_h: 100.0, gutter_x: 10.0 };
+        let band = |x0, y0, x1, y1| Rect::from_min_max(Pos2::new(x0, y0), Pos2::new(x1, y1));
+        assert_eq!(photos_in_band(&r, &g, band(0.0, 0.0, 20.0, 20.0)), vec![0]);
+        assert_eq!(photos_in_band(&r, &g, band(90.0, 50.0, 130.0, 150.0)), vec![0, 1, 3, 4]);
+        assert_eq!(photos_in_band(&r, &g, band(0.0, 0.0, 400.0, 400.0)).len(), 7);
+        // The gap between two rows holds nothing.
+        assert!(photos_in_band(&r, &g, band(0.0, 101.0, 400.0, 109.0)).is_empty());
     }
 }

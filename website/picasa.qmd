@@ -202,7 +202,7 @@ Jump to an area, or read the tables in order.
 | Properties / Inspector | Shipped | yes, dockable | — |
 | Auto orientation | Shipped | EXIF and Picasa rotate | — |
 | 90° rotate saved for other programs | Partial | remembered in `.piccraft.json` only | with file-writing |
-| Compare two photos, or two edits | Partial | 2–5 photos; no before/after edits | with the editor |
+| Compare two photos, or two edits | Partial | 2–12 photos, by screen size; no before/after edits | with the editor |
 | List view | Missing | grid only | later |
 | Arrow keys across the thumbnail grid | Shipped | arrows, Shift, Home, End, Page Up/Down, Enter | — |
 | View original / reveal in Explorer or Finder | Shipped | yes | — |
@@ -521,7 +521,7 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 - Power search prefixes (`tag:`, `people:`, `caption:`, `date:`)
 - A search-aware folder tree, and **Include subfolders** / **Group by folder**
 - A **Dates** panel (year → month → day)
-- Compare **2–5 photos** at relative size, with Delete
+- Compare **2–12 photos** at relative size, with Delete
 - **Snagit `.snagx`** viewing (the annotated picture only)
 - A **Sample Gallery** of real files, with Reset, and animated tutorials
 - A library preparation banner with rate, ETA and Pause

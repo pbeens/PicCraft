@@ -8,6 +8,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Drag to select.** Drag across the space around the thumbnails to draw a box and select every photo it touches; hold Ctrl or Cmd to add to the selection. The grid scrolls when you drag near its top or bottom edge. Dragging a thumbnail still moves the photos.
+- **Compare holds as many photos as the screen can show.** The limit comes from the window and monitor size: about four on a small laptop, six at 1080p, ten or more on a large display, never more than twelve. Photos stay in one row, and wrap into rows only when one row would make them too small. The Compare button is greyed out with an explanation when too many are selected.
 - **Keyboard navigation in the thumbnails.** Arrow keys move the selection (Up and Down keep the column), Shift extends it, Home and End jump to the ends, Page Up and Page Down move a screenful, and Enter opens the photo. The grid scrolls to keep it in view.
 - **Choose where the cache lives.** **Tools → Cache Maintenance → Change Cache Location...** picks a folder (a `PicCraft Cache` folder is made inside it) and can move the existing cache there, copying first and removing the old files only when every file arrived. New optional `cache_dir` setting in `watchedfolders.json`, omitted when the default is used.
 - **A slideshow tutorial** under **Help → Tutorials**, also on the website.
@@ -21,6 +23,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 ### Changed
 
 - **The Sample Gallery's "Unsorted" folder is now "To Organize"**, so it isn't mistaken for a sort order, and there is a new empty folder, **Drop photos here**, for practising dragging photos into a folder and the **Targets** checkbox. **Reset Sample Gallery** brings both back (an existing gallery gets the new names after a reset).
+- **The Compare window is as wide as its photos** and sits in the middle, instead of stretching across the screen with a gap on the right.
 - **Compare Photos shows all the photos in one row**, so they can be compared side by side at the same scale. It now holds two to five photos instead of up to six in two or three rows.
 
 ### Fixed

@@ -93,6 +93,16 @@ impl PicCraftApp {
                     self.start_slideshow(ctx);
                 }
             }
+            "compare" => {
+                let chosen: Vec<String> = self
+                    .photos
+                    .iter()
+                    .filter(|p| p.folder_name == "Compare")
+                    .take(2)
+                    .map(|p| p.key.clone())
+                    .collect();
+                self.open_compare(ctx, &chosen);
+            }
             "cache-location" => {
                 let mut dlg = crate::ui::cache_location_dialog::CacheLocationDialog::new();
                 dlg.target = Some(std::path::PathBuf::from("/Volumes/Photos Drive/PicCraft Cache"));

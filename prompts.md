@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T16:00:00-05:00 — Compare limit by screen size, drag to select, Compare window width
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the Compare limit follow the screen, add drag-to-select in the thumbnails, and fit the Compare window to its photos.
+
+Prompt summary: Asked for a Compare photo limit worked out from the screen's resolution, with rows when needed and a sensible cap; drag-to-select across thumbnails; the Compare window to fit or centre its photos instead of leaving a gap on the right; and a task-list item to verify the website and tutorials later, since the owner had verified everything else.
+
+Technical context: `compare::max_photos` and `grid_layout`; `drag_select` marquee; `LibraryAction::SelectPhotos`.
+
 ## 2026-12-17T14:00:00-05:00 — Slideshow tutorial, grid keyboard navigation and cache location
 
 Environment: m4-mini | Agent: Claude Code

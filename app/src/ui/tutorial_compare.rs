@@ -16,7 +16,7 @@ pub(super) const TIPS: &[(&str, &str)] = &[
     ("Dates", "Click Dates in the toolbar to show only the photos taken in certain years or on certain days."),
     ("A year or a range", "Click a year. Shift-click another year to take in all the years between. You can also type dates."),
     ("Clear it", "The amber FILTERED label above the photos shows what is on. Click it to clear every filter."),
-    ("Compare", "Select two to five photos and click Compare. You can also right-click and choose Compare Photos."),
+    ("Compare", "Select two or more photos and click Compare. A bigger screen has room for more. You can also right-click and choose Compare Photos."),
     ("Same scale", "The photos sit side by side, each drawn at its size compared with the largest, so a smaller copy looks smaller."),
     ("Details", "Under each photo are its size in pixels, its file size and its date, to help you decide which to keep."),
     ("Delete", "The Delete button under a photo moves just that one to the Trash or Recycle Bin."),

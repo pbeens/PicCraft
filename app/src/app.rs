@@ -1562,9 +1562,10 @@ impl PicCraftApp {
         }
     }
 
-    /// Opens the Compare window for these photos (two to five).
-    fn open_compare(&mut self, keys: &[String]) {
-        use crate::ui::compare::{CompareState, MAX_PHOTOS, MIN_PHOTOS};
+    /// Opens the Compare window for these photos (as many as the screen has room for).
+    fn open_compare(&mut self, ctx: &egui::Context, keys: &[String]) {
+        use crate::ui::compare::{available_space, max_photos, CompareState, MIN_PHOTOS};
+        let max_photos = max_photos(available_space(ctx));
         let photos: Vec<PhotoItem> = self
             .cached_filtered_indices
             .iter()
@@ -1572,9 +1573,9 @@ impl PicCraftApp {
             .filter(|p| keys.contains(&p.key))
             .cloned()
             .collect();
-        if photos.len() < MIN_PHOTOS || photos.len() > MAX_PHOTOS {
+        if photos.len() < MIN_PHOTOS || photos.len() > max_photos {
             self.status_message =
-                format!("Select {MIN_PHOTOS} to {MAX_PHOTOS} photos to compare.");
+                format!("Select {MIN_PHOTOS} to {max_photos} photos to compare on this screen.");
             return;
         }
         self.compare = Some(CompareState::open(photos));
@@ -4674,15 +4675,16 @@ impl eframe::App for PicCraftApp {
                         }
                         {
                             let n = export_keys.len();
-                            let ok = (crate::ui::compare::MIN_PHOTOS..=crate::ui::compare::MAX_PHOTOS).contains(&n);
+                            let most = crate::ui::compare::max_photos(crate::ui::compare::available_space(ctx));
+                            let ok = crate::ui::compare::can_compare(crate::ui::compare::available_space(ctx), n);
                             if ui
                                 .add_enabled(ok, egui::Button::new("Compare Photos..."))
-                                .on_hover_text("Shows two to five selected photos side by side, sized by resolution.")
-                                .on_disabled_hover_text("Select two to five photos first.")
+                                .on_hover_text("Shows the selected photos side by side, sized by resolution.")
+                                .on_disabled_hover_text(format!("Select two to {most} photos first. The screen has room for {most}."))
                                 .clicked()
                             {
                                 ui.close_menu();
-                                self.open_compare(&export_keys);
+                                self.open_compare(ctx, &export_keys);
                             }
                         }
                         let delete_label = match export_keys.len() {
@@ -7161,6 +7163,14 @@ impl eframe::App for PicCraftApp {
                     self.handle_library_photo_selection(key, ctrl, shift);
                 }
                 LibraryAction::ClearSelection => self.set_single_photo_selection(None),
+                LibraryAction::SelectPhotos(keys) => {
+                    let now = Instant::now();
+                    self.selected_photo_keys = keys.iter().cloned().collect();
+                    self.selected_photo_key = keys.first().cloned();
+                    self.image_cache.notify_user_interaction(now);
+                    self.image_cache
+                        .set_active_photo_focus(self.selected_photo_key.as_deref());
+                }
                 LibraryAction::OpenPhoto(key) => {
                     self.diagnostics.mark_thumb_click(&key, Instant::now());
                     self.set_single_photo_selection(Some(key));
@@ -7265,7 +7275,7 @@ impl eframe::App for PicCraftApp {
                         self.request_trash(keys, ctx);
                     }
                 }
-                LibraryAction::ComparePhotos(keys) => self.open_compare(&keys),
+                LibraryAction::ComparePhotos(keys) => self.open_compare(ctx, &keys),
                 LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),
                 LibraryAction::ExportPhotos { keys, edge } => self.export_photos(&keys, edge, ctx),
                 LibraryAction::ChangeExportFolder(change) => self.change_export_folder(change),
@@ -9094,7 +9104,7 @@ impl eframe::App for PicCraftApp {
                     for line in [
                         "Animated tutorials under Help, for adding folders and for rating, rejecting, and picking",
                         "Show photos from a range of dates",
-                        "Compare two to five photos side by side",
+                        "Compare photos side by side",
                         "Rename photos, one at a time or a whole selection with numbers",
                         "Export copies into one folder, with their tags, ratings, and captions",
                         "View Snagit captures (.snagx) with their annotations",
