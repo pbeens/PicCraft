@@ -181,7 +181,10 @@ const LIGHTHOUSE: &str = "Travel/Lighthouse Trip";
 const CITY: &str = "Travel/City Nights";
 const GARDEN: &str = "Garden";
 const CANADA_DAY: &str = "Celebrations/Canada Day 2024";
-const UNSORTED: &str = "Unsorted";
+const TO_ORGANIZE: &str = "To Organize";
+/// Folders that ship with no photos in them, to drag photos into. Reset Sample Gallery brings
+/// them back empty.
+const EMPTY_FOLDERS: &[&str] = &["Drop photos here"];
 const COMPARE: &str = "Compare";
 
 /// Every sample photo, in display order. A photo's index here is its `PhotoSource::Sample` id.
@@ -192,7 +195,7 @@ const COMPARE: &str = "Compare";
 /// - **City Nights:** one shot is stored sideways, for Rot L / Rot R.
 /// - **Garden:** portrait photos, flower colours for search, ratings for the Marks filter.
 /// - **Canada Day 2024:** one date, for `date:` search and date sorting.
-/// - **Unsorted:** untagged photos for tagging from scratch and tag suggestions.
+/// - **To Organize:** untagged photos for tagging from scratch and tag suggestions.
 /// - Captions, `.jpg` and `.png` names, and dates from 2022 to 2025 support every search prefix.
 pub static SAMPLES: &[SampleSpec] = &[
     // The original eight (same keys and tags as before).
@@ -301,11 +304,11 @@ pub static SAMPLES: &[SampleSpec] = &[
         .tags(&["Fireworks", "Night", "Celebration"])
         .stars(4),
     // Untagged, unrated photos to organize from scratch.
-    SampleSpec::new(UNSORTED, "IMG_2041.jpg", LakeReflection, 2, (2025, 8, 16, 7, 55)),
-    SampleSpec::new(UNSORTED, "IMG_2057.jpg", Flowers, 6, (2025, 8, 17, 13, 20)),
-    SampleSpec::new(UNSORTED, "IMG_2063.jpg", AutumnHills, 2, (2025, 8, 18, 17, 2)),
-    SampleSpec::new(UNSORTED, "IMG_2078.jpg", CityNight, 4, (2025, 8, 19, 21, 44)),
-    SampleSpec::new(UNSORTED, "IMG_2090.jpg", Lighthouse, 6, (2025, 8, 20, 19, 15)),
+    SampleSpec::new(TO_ORGANIZE, "IMG_2041.jpg", LakeReflection, 2, (2025, 8, 16, 7, 55)),
+    SampleSpec::new(TO_ORGANIZE, "IMG_2057.jpg", Flowers, 6, (2025, 8, 17, 13, 20)),
+    SampleSpec::new(TO_ORGANIZE, "IMG_2063.jpg", AutumnHills, 2, (2025, 8, 18, 17, 2)),
+    SampleSpec::new(TO_ORGANIZE, "IMG_2078.jpg", CityNight, 4, (2025, 8, 19, 21, 44)),
+    SampleSpec::new(TO_ORGANIZE, "IMG_2090.jpg", Lighthouse, 6, (2025, 8, 20, 19, 15)),
     // For the Compare window: a photo and the same photo at half the resolution, and a
     // lighthouse with a straight horizon next to the same shot with a crooked one.
     SampleSpec::new(COMPARE, "Cabin_Lake.jpg", LakeReflection, 0, (2024, 9, 21, 8, 3))
@@ -545,7 +548,16 @@ pub fn install(root: &Path) -> io::Result<()> {
     for (id, bytes) in encode_samples(&missing)? {
         write_sample(root, &SAMPLES[id], &bytes)?;
     }
+    create_empty_folders(root)?;
     write_presets(root, &missing)
+}
+
+/// Makes the folders that ship empty, if they are not there.
+fn create_empty_folders(root: &Path) -> io::Result<()> {
+    for name in EMPTY_FOLDERS {
+        std::fs::create_dir_all(root.join(name))?;
+    }
+    Ok(())
 }
 
 /// Puts the gallery back the way it shipped: every sample returns to its own folder with its
@@ -591,6 +603,7 @@ pub fn restore(root: &Path) -> io::Result<()> {
     for (id, bytes) in &encoded {
         write_sample(root, &SAMPLES[*id], bytes)?;
     }
+    create_empty_folders(root)?;
     write_presets(root, &ids)
 }
 
@@ -1068,6 +1081,7 @@ mod tests {
         restore(&root).unwrap();
         assert!(SAMPLES.iter().all(|s| s.path_in(&root).is_file()));
         assert!(!moved.exists() && !moved.parent().unwrap().exists());
+        assert!(EMPTY_FOLDERS.iter().all(|f| root.join(f).is_dir()));
         assert_eq!(std::fs::read(&mine).unwrap(), b"not a sample");
         assert_eq!(preset(&home_dir, first.file).unwrap().rating, 5);
         let _ = std::fs::remove_dir_all(&temp);

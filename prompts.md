@@ -50,6 +50,16 @@ Goal: Produce the 0.1.0-beta.7 Windows setup file.
 
 Prompt summary: Said the beta 7 software is ready and will be tested on the Mac, and asked for the beta 7 Windows setup file.
 
+## 2026-12-17T10:00:00-05:00 — Rename Unsorted and add an empty Sample Gallery folder
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Fix a confusing Sample Gallery folder name and add a folder for practising drag and drop.
+
+Prompt summary: Said "Unsorted" makes no sense because sorting is an option, so rename it to "To Organize", and build the empty folder (named "Drop photos here"). Also wanted the Compare button in the bar above the thumbnails, not the top row.
+
+Technical context: `sample_gallery.rs` creates the empty folder on install and on reset.
+
 ## 2026-12-17T09:00:00-05:00 — Settle the export numbering and build the top-row items
 
 Environment: m4-mini | Agent: Claude Code

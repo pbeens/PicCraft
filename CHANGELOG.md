@@ -14,6 +14,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **The Sample Gallery's "Unsorted" folder is now "To Organize"**, so it isn't mistaken for a sort order, and there is a new empty folder, **Drop photos here**, for practising dragging photos into a folder and the **Targets** checkbox. **Reset Sample Gallery** brings both back (an existing gallery gets the new names after a reset).
 - **Compare Photos shows all the photos in one row**, so they can be compared side by side at the same scale. It now holds two to five photos instead of up to six in two or three rows.
 
 ### Fixed

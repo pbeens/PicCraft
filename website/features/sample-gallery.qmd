@@ -24,7 +24,8 @@ The Sample Gallery is there when you first open PicCraft. Its pictures are real 
 | Give several photos a tag at once | **Travel → Lighthouse Trip**: only the first is tagged |
 | Turn a photo the right way up | **Travel → City Nights** |
 | Show only the best with **Ratings & Flags** | **Garden** |
-| Start tagging from nothing | **Unsorted** |
+| Start tagging from nothing | **To Organize** |
+| Practise dragging photos into a folder | **Drop photos here**: it starts empty |
 | Compare two versions of a photo | **Compare**: one at half the resolution, and one with a crooked horizon |
 | Search by date | Type `date:2024-07-01` |
 
