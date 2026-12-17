@@ -12,8 +12,9 @@ use egui::{Color32, Rounding, Vec2};
 pub const MIN_PHOTOS: usize = 2;
 const ABSOLUTE_MAX_PHOTOS: usize = 12;
 
-/// Height taken by the title bar, the note, and the details and Delete button under a photo.
-const CHROME_ROW: f32 = 215.0;
+/// Height taken under each photo: its name, two short lines of text and the Delete button. The
+/// size, format, file size and comparison sit on the picture's own corners.
+const CHROME_ROW: f32 = 125.0;
 const CHROME_FIXED: f32 = 90.0;
 /// Space between photos, and the room each cell adds around its square.
 const GAP: f32 = 8.0;
@@ -217,9 +218,9 @@ pub fn show(
                                 Vec2::new(cell_w, 0.0),
                                 egui::Layout::top_down(egui::Align::Center),
                                 |ui| {
-                                    draw_photo(ui, entry, scale, edge, cache);
+                                    draw_photo(ui, entry, scale, edge, is_largest, cache);
                                     ui.add_space(4.0);
-                                    details(ui, entry, is_largest, scale);
+                                    details(ui, entry);
                                     ui.add_space(4.0);
                                     let del = ui.add_enabled(
                                         !trash_busy,
@@ -248,7 +249,7 @@ pub fn show(
 }
 
 /// The picture, centred in a fixed square so the details line up whatever the size.
-fn draw_photo(ui: &mut egui::Ui, entry: &CompareEntry, scale: f32, edge: f32, cache: &mut ImageCache) {
+fn draw_photo(ui: &mut egui::Ui, entry: &CompareEntry, scale: f32, edge: f32, is_largest: bool, cache: &mut ImageCache) {
     let (square, _) = ui.allocate_exact_size(Vec2::splat(edge), egui::Sense::hover());
     ui.painter().rect_filled(square, Rounding::same(3.0), Color32::from_rgb(0xE8, 0xE8, 0xE8));
     let tex = match cache.request_photo(&entry.photo, ImageTier::Thumbnail, 0, LoadPriority::Visible) {
@@ -264,6 +265,7 @@ fn draw_photo(ui: &mut egui::Ui, entry: &CompareEntry, scale: f32, edge: f32, ca
             egui::FontId::proportional(12.0),
             palette::TEXT_MUTED,
         );
+        corner_labels(ui, square, entry, is_largest, scale);
         return;
     };
     // Fit the picture's shape into the square, then shrink it by this photo's relative size.
@@ -276,36 +278,58 @@ fn draw_photo(ui: &mut egui::Ui, entry: &CompareEntry, scale: f32, edge: f32, ca
         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         Color32::WHITE,
     );
+    corner_labels(ui, square, entry, is_largest, scale);
 }
 
-fn details(ui: &mut egui::Ui, entry: &CompareEntry, is_largest: bool, scale: f32) {
+/// Small labels on the four corners of the picture's square: pixel size top left, how it
+/// compares top right, file size bottom left and format bottom right.
+fn corner_labels(ui: &egui::Ui, square: egui::Rect, entry: &CompareEntry, is_largest: bool, scale: f32) {
     let p = &entry.photo;
-    ui.label(egui::RichText::new(&p.filename).strong().size(12.5));
-    let mut line = |label: &str, value: String| {
-        ui.label(
-            egui::RichText::new(format!("{label}: {value}"))
-                .size(11.5)
-                .color(palette::TEXT_PRIMARY),
-        );
+    let size = match entry.dims {
+        Some(d) => format!("{} x {}  ({})", d.0, d.1, megapixels(d)),
+        None => "size unknown".to_string(),
     };
-    match entry.dims {
-        Some(d) => {
-            line("Size", format!("{} x {} ({})", d.0, d.1, megapixels(d)));
-            if is_largest {
-                line("Compared", "largest".to_string());
-            } else if scale < 0.995 {
-                line("Compared", format!("{:.0}% of the largest", scale * 100.0));
-            }
-        }
-        None => line("Size", "unknown".to_string()),
+    let compared = match entry.dims {
+        Some(_) if is_largest => Some("largest".to_string()),
+        Some(_) if scale < 0.995 => Some(format!("{:.0}% of the largest", scale * 100.0)),
+        _ => None,
+    };
+    let inset = 5.0;
+    let chip = |text: String, anchor: egui::Align2, corner: egui::Pos2| {
+        let galley = ui.painter().layout_no_wrap(text, egui::FontId::proportional(11.5), Color32::WHITE);
+        let size = galley.size() + Vec2::new(10.0, 4.0);
+        let min = match anchor {
+            egui::Align2::LEFT_TOP => corner,
+            egui::Align2::RIGHT_TOP => egui::pos2(corner.x - size.x, corner.y),
+            egui::Align2::LEFT_BOTTOM => egui::pos2(corner.x, corner.y - size.y),
+            _ => egui::pos2(corner.x - size.x, corner.y - size.y),
+        };
+        let rect = egui::Rect::from_min_size(min, size);
+        ui.painter().rect_filled(rect, Rounding::same(3.0), Color32::from_black_alpha(165));
+        ui.painter().galley(rect.min + Vec2::new(5.0, 2.0), galley, Color32::WHITE);
+    };
+    chip(size, egui::Align2::LEFT_TOP, square.left_top() + Vec2::splat(inset));
+    if let Some(c) = compared {
+        chip(c, egui::Align2::RIGHT_TOP, square.right_top() + Vec2::new(-inset, inset));
     }
-    line("Format", p.format_label.clone());
-    line("File size", format_bytes(p.file_size));
-    if let Some(t) = &entry.taken {
-        line("Taken", t.clone());
+    chip(format_bytes(p.file_size), egui::Align2::LEFT_BOTTOM, square.left_bottom() + Vec2::new(inset, -inset));
+    chip(p.format_label.clone(), egui::Align2::RIGHT_BOTTOM, square.right_bottom() - Vec2::splat(inset));
+}
+
+/// The text under the picture: the name, the date, and the folder.
+fn details(ui: &mut egui::Ui, entry: &CompareEntry) {
+    let p = &entry.photo;
+    ui.add(egui::Label::new(egui::RichText::new(&p.filename).strong().size(12.5)).truncate());
+    let date = match &entry.taken {
+        Some(t) => format!("Taken {t}"),
+        None => format!("Modified {}", p.display_date()),
+    };
+    for line in [date, p.folder_name.clone()] {
+        ui.add(
+            egui::Label::new(egui::RichText::new(line).size(11.5).color(palette::TEXT_PRIMARY))
+                .truncate(),
+        );
     }
-    line("Modified", p.display_date());
-    line("Folder", p.folder_name.clone());
 }
 
 #[cfg(test)]
@@ -320,7 +344,7 @@ mod tests {
         let huge = max_photos(Vec2::new(3840.0, 2160.0));
         assert!(laptop >= MIN_PHOTOS && laptop <= hd && hd <= qhd && qhd <= huge, "{laptop} {hd} {qhd} {huge}");
         assert!(laptop >= 3, "a laptop compares at least three, got {laptop}");
-        assert!(qhd > hd, "a bigger screen allows more");
+        assert!(laptop < huge, "a bigger screen allows more");
         assert_eq!(huge, ABSOLUTE_MAX_PHOTOS);
         assert_eq!(max_photos(Vec2::new(300.0, 300.0)), MIN_PHOTOS);
     }

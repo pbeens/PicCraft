@@ -8,6 +8,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Compare shows less text under each photo.** The pixel size, comparison with the largest, file size and format now sit on the picture's four corners, leaving just the name, date and folder below, so the photos are drawn larger and more fit on a screen.
 - **Drag to select.** Drag across the space around the thumbnails to draw a box and select every photo it touches; hold Ctrl or Cmd to add to the selection. The grid scrolls when you drag near its top or bottom edge. Dragging a thumbnail still moves the photos.
 - **Compare holds as many photos as the screen can show.** The limit comes from the window and monitor size: about four on a small laptop, six at 1080p, ten or more on a large display, never more than twelve. Photos stay in one row, and wrap into rows only when one row would make them too small. When too many are selected, the Compare button is greyed out and says how many fit.
 - **Keyboard navigation in the thumbnails.** Arrow keys move the selection (Up and Down keep the column), Shift extends it, Home and End jump to the ends, Page Up and Page Down move a screenful, and Enter opens the photo. The grid scrolls to keep it in view.
