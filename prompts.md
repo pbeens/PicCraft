@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T18:00:00-05:00 — Sample Gallery Only box in the header
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Show when Sample Gallery Only is on, and let the user turn it off from the header.
+
+Prompt summary: Asked for a checked "Sample Gallery Only" box in the bar above the thumbnails while that option is on, which turns it off when unticked and then disappears. Also: compare labels moved onto the photo corners to save space, and confirmed the screen-size Compare limit works.
+
+Technical context: `LibraryViewParams::sample_gallery_only`, `LibraryAction::TurnOffSampleGalleryOnly`.
+
 ## 2026-12-17T16:00:00-05:00 — Compare limit by screen size, drag to select, Compare window width
 
 Environment: m4-mini | Agent: Claude Code

@@ -15,6 +15,8 @@ pub enum LibraryAction {
     },
     /// Unselect every photo.
     ClearSelection,
+    /// Turn Sample Gallery Only off (from the checkbox in the header).
+    TurnOffSampleGalleryOnly,
     /// Make exactly these photos the selection (drag-selecting over the thumbnails). The photo
     /// that starts the drag is first.
     SelectPhotos(Vec<String>),
@@ -140,6 +142,8 @@ pub struct LibraryViewParams<'a> {
     /// Arrow keys, Home, End, Page Up/Down and Enter move through the thumbnails. Off while a
     /// window or text box has the keyboard.
     pub keyboard_nav: bool,
+    /// Sample Gallery Only is on: the header shows a checked box that turns it off.
+    pub sample_gallery_only: bool,
 }
 
 /// Describes the filters in force, for example `"beach"  ·  3+ stars  ·  Tag: Travel`.
@@ -360,9 +364,52 @@ pub fn show_library_view(
         painter.galley(Pos2::new(count_left, top), count, palette::TEXT_MUTED);
     }
 
+    // While Sample Gallery Only is on, a checked box beside the title turns it off. It is gone
+    // when the option is off.
+    let mut pills_left = title_right + 16.0;
+    let sample_room = header_rect.right() - buttons_width - pills_left;
+    // In a very narrow window there is no room beside the title; the Tools menu still has it.
+    if params.sample_gallery_only && sample_room >= 120.0 {
+        // The full label when there is room, a shorter one in a narrow window.
+        let room_right = header_rect.right() - buttons_width - pills_left;
+        let measure = |t: &str| {
+            ui.painter()
+                .layout_no_wrap(t.to_string(), egui::FontId::proportional(12.0), Color32::BLACK)
+                .size()
+                .x
+        };
+        let label = if room_right >= measure("Sample Gallery Only") + 64.0 { "Sample Gallery Only" } else { "Sample only" };
+        let width = measure(label) + 56.0;
+        let area = Rect::from_min_size(
+            Pos2::new(pills_left, header_rect.top() + 9.0),
+            Vec2::new(width, 24.0),
+        );
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area), |ui| {
+            let mut on = true;
+            let changed = egui::Frame::none()
+                .fill(Color32::from_rgb(0xD9, 0xEE, 0xDF))
+                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0x4C, 0x9A, 0x62)))
+                .rounding(Rounding::same(11.0))
+                .inner_margin(egui::Margin::symmetric(10.0, 1.0))
+                .show(ui, |ui| {
+                    ui.checkbox(
+                        &mut on,
+                        egui::RichText::new(label).size(12.0).strong().color(Color32::from_rgb(0x12, 0x3B, 0x1F)),
+                    )
+                    .on_hover_text("Only the Sample Gallery is shown, for demonstrations. Untick to show your own folders again.")
+                    .changed()
+                })
+                .inner;
+            if changed {
+                action = Some(LibraryAction::TurnOffSampleGalleryOnly);
+            }
+        });
+        pills_left += width + 8.0;
+    }
+
     // Amber "FILTERED" pill beside the title, so a narrowed view is hard to miss.
     if let Some(summary) = params.filter_summary {
-        let left = title_right + 16.0;
+        let left = pills_left;
         // Stop short of the header buttons; long summaries are cut off with an ellipsis.
         let pill_area = Rect::from_min_max(
             Pos2::new(left, header_rect.top() + 9.0),

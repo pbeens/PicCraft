@@ -103,6 +103,10 @@ impl PicCraftApp {
                     .collect();
                 self.open_compare(ctx, &chosen);
             }
+            "sample-only" => {
+                self.config.sample_gallery_only = true;
+                self.search_query = "tag:night".into();
+            }
             "cache-location" => {
                 let mut dlg = crate::ui::cache_location_dialog::CacheLocationDialog::new();
                 dlg.target = Some(std::path::PathBuf::from("/Volumes/Photos Drive/PicCraft Cache"));

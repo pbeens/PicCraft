@@ -7093,6 +7093,7 @@ impl eframe::App for PicCraftApp {
                         let params = LibraryViewParams {
                             folder_title: &folder_title,
                             folder_subtitle: &folder_subtitle,
+                            sample_gallery_only: self.config.sample_gallery_only,
                             keyboard_nav: self.compare.is_none()
                                 && self.pending_trash.is_none()
                                 && self.rename_dialog.is_none()
@@ -7163,6 +7164,7 @@ impl eframe::App for PicCraftApp {
                     self.handle_library_photo_selection(key, ctrl, shift);
                 }
                 LibraryAction::ClearSelection => self.set_single_photo_selection(None),
+                LibraryAction::TurnOffSampleGalleryOnly => self.set_sample_gallery_only(false),
                 LibraryAction::SelectPhotos(keys) => {
                     let now = Instant::now();
                     self.selected_photo_keys = keys.iter().cloned().collect();
