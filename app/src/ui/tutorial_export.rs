@@ -301,9 +301,9 @@ fn export_tutorials_for_the_website() {
 #[test]
 #[ignore = "writes the export menu picture for the website"]
 fn export_menu_picture_for_the_website() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../releases/0.1.0-beta.7/screenshots");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../releases/0.1.0-beta.8/screenshots");
     std::fs::create_dir_all(&folder).unwrap();
-    let folders = crate::export::ExportFolders { current: String::new(), extra: vec!["Lightroom".into()], beside: false };
+    let folders = crate::export::ExportFolders { current: String::new(), extra: vec!["Lightroom".into()], beside: true };
 
     let ctx = egui::Context::default();
     crate::theme::apply_piccraft_style(&ctx);

@@ -23,6 +23,10 @@ description: "Make thumbnails any size, then zoom, pan and rotate photos in the 
 
 Click one photo. Hold `Ctrl` (`Cmd` on a Mac) to add more, hold `Shift` to take a whole run, or press `Ctrl+A` (`Cmd+A`) for all of them. Click an empty spot to unselect.
 
+## Copy a photo {#copy}
+
+Right-click a photo and choose **Copy Photo**, or choose **Copy Photo** from the **File** menu. The picture goes on the clipboard, turned the way PicCraft shows it, so you can paste it into a document, an email or an editor. **Copy File Path** copies the file's location instead.
+
 ## Move with the keyboard {#keys}
 
 In the thumbnails, the arrow keys move the selection one photo at a time, and Up and Down keep to the same column. Hold **Shift** to select a run of photos as you go. **Home** and **End** jump to the first and last photo, **Page Up** and **Page Down** move a screenful, and **Enter** opens the photo in the Photo Viewer. The grid scrolls to keep the selected photo in view. The keys wait while you are typing in a box, such as Search.

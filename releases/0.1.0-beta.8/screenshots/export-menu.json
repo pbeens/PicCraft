@@ -1,0 +1,32 @@
+{
+  "source": "export-menu-raw.png",
+  "output": "export-menu.webp",
+  "crop": [
+    60,
+    60,
+    1340,
+    560
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "New: save the copies in\nthe photo's own folder",
+      "at": [
+        960,
+        470
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1110,
+        465
+      ],
+      "to": [
+        1190,
+        226
+      ],
+      "bend": 0.2
+    }
+  ]
+}

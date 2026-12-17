@@ -271,6 +271,24 @@ fn export_one(
     Ok((path, data, resized || edge == FULL_SIZE))
 }
 
+/// Puts the photo itself on the clipboard, turned the way PicCraft shows it, ready to paste into
+/// a document, email or editor.
+pub fn copy_image_to_clipboard(path: &Path, rotation: u8) -> Result<(), String> {
+    let folder = path.parent().ok_or("The photo has no folder")?;
+    let picasa_steps = crate::embedded_keywords::load_picasa_ini_folder(folder)
+        .rotations
+        .get(&path.file_name().unwrap_or_default().to_string_lossy().to_lowercase())
+        .copied()
+        .unwrap_or(0);
+    let source = decode_source_for_export(path).map_err(|e| e.message().to_string())?;
+    let img = apply_rotation(source.image, (picasa_steps % 4) + (rotation % 4)).to_rgba8();
+    let (width, height) = (img.width() as usize, img.height() as usize);
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("Could not open the clipboard: {e}"))?;
+    clipboard
+        .set_image(arboard::ImageData { width, height, bytes: std::borrow::Cow::Owned(img.into_raw()) })
+        .map_err(|e| format!("Could not copy the photo: {e}"))
+}
+
 /// The size as it ends a file name and appears in menus: `1200 px`, or `full size`.
 pub fn size_label(edge: u32) -> String {
     if edge == FULL_SIZE {
@@ -855,5 +873,19 @@ mod tests {
         big.extend([0x01, 0x12, 0, 4, 0, 0, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0]);
         let exif = upright_exif(big).expect("kept");
         assert_eq!(Orientation::from_exif_chunk(&exif), Some(Orientation::NoTransforms));
+    }
+}
+
+#[cfg(test)]
+mod clipboard_tests {
+    /// Needs a desktop session with a clipboard, so it only runs on request.
+    #[test]
+    #[ignore]
+    fn copies_a_photo_to_the_clipboard() {
+        let dir = std::env::temp_dir().join("piccraft-clip-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.png");
+        image::RgbaImage::from_pixel(8, 4, image::Rgba([200, 30, 30, 255])).save(&path).unwrap();
+        super::copy_image_to_clipboard(&path, 0).unwrap();
     }
 }

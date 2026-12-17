@@ -2,6 +2,26 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T20:00:00-05:00 — Copy a photo to the clipboard
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Let people copy the picture itself from the right-click menus and the File menu.
+
+Prompt summary: Pointed out that a photo cannot be copied with right-click, and asked for Copy in the right-click menus (thumbnails and Photo Viewer) and under File.
+
+Technical context: Adds the `arboard` crate (image-data feature, already in the lock file's tree) for clipboard images; `export::copy_image_to_clipboard` applies the saved rotation.
+
+## 2026-12-17T19:00:00-05:00 — Exact-star and unrated filters, and beta 8 release pages
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Prepare the beta 8 release pages and add finer rating filters.
+
+Prompt summary: Confirmed the slideshow checks, then asked for the beta 8 revisions pages, new website screenshots and feature pages, the version bump to beta 8, and signing statements (all releases are signed). Also asked that the star filter can show just 1 star (and so on), and an Unrated choice.
+
+Technical context: `MarksFilter.exactly`; `_variables.yml` and `Cargo.toml` bumped to 0.1.0-beta.8.
+
 ## 2026-12-17T18:00:00-05:00 — Sample Gallery Only box in the header
 
 Environment: m4-mini | Agent: Claude Code

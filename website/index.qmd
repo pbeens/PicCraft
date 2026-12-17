@@ -27,13 +27,15 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 
 ## New in {{< var beta >}} {#new}
 
-- **Find photos by date** with the Dates button, by typing or clicking a range.
-- **Learn as you go** with [animated tutorials](tutorials/index.qmd), in PicCraft and here.
-- **Compare similar photos** side by side, and delete the ones you don't want.
-- **Export into one folder**, including a full-size copy.
-- **Ratings & Flags** is the new, clearer name for the Marks menu.
+- **Play a slideshow**, fullscreen, with the time per photo and Loop.
+- **Compare up to twelve photos**, as many as your screen holds, with the details on the photos.
+- **Drag a box to select** photos, and **move with the keyboard**.
+- **Copy a photo** to the clipboard from the right-click menu or the File menu.
+- **Choose where the cache lives**, and move an existing one.
+- **Export beside the original**, and filter by **exactly one star** or **unrated**.
+- **Four more tutorials**, eight in all.
 
-[See everything in {{< var beta >}}](revisions/beta-7.qmd), or look back at [earlier revisions](revisions/index.qmd).
+[See everything in {{< var beta >}}](revisions/beta-8.qmd), or look back at [earlier revisions](revisions/index.qmd).
 
 ## Screenshots {#screenshots}
 
@@ -102,7 +104,7 @@ Rename and move photos in PicCraft, so their notes stay with them. Other program
 PicCraft only moves, renames or deletes files when you ask it to. [More about your photos and files](features/your-photos.qmd).
 
 ::: {.panel}
-**This is beta software.** Keep your normal backups. PicCraft doesn't edit photos, play videos or make slideshows yet. Scanning a whole drive can take many minutes, and images over about 120 megapixels are skipped.
+**This is beta software.** Keep your normal backups. PicCraft doesn't edit photos or play videos yet. Scanning a whole drive can take many minutes, and images over about 120 megapixels are skipped.
 :::
 
 ## Install {#install}
@@ -139,7 +141,7 @@ These are plans, not promises. The order may change as people use the beta and r
 ### Later
 
 - Photo editing, always keeping the original
-- Slideshows and video
+- Video
 - A map of where photos were taken
 :::
 

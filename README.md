@@ -23,8 +23,8 @@ The only time PicCraft touches files on disk is when you ask it to: moving photo
 PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.7**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.1.0-beta.7-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.7/PicCraft-0.1.0-beta.7-setup.exe)
-- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.7-macos.dmg, about 19 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.7/PicCraft-0.1.0-beta.7-macos.dmg)
+- **Windows:** [Download the installer (PicCraft-0.1.0-beta.8-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.7-setup.exe)
+- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.8-macos.dmg, about 19 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.7-macos.dmg)
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
@@ -63,14 +63,14 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 
 - The application is still beta software.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
-- Photo editing, smart albums, timeline/GPS views, video support, slideshows, and advanced face analysis are incomplete or planned.
+- Photo editing, smart albums, timeline/GPS views, video support, and advanced face analysis are incomplete or planned.
 - There is no Linux installer yet. Linux users need to build PicCraft from the source code.
 
 ### Windows SmartScreen warning
 
 Because early beta executables are not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **“Windows protected your PC”** when the PicCraft setup installer is run. This warning means Windows cannot yet verify the publisher; it does not by itself indicate that PicCraft contains malware.
 
-Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.1.0-beta.7-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
+Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.1.0-beta.8-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
 
 The project plans to revisit code signing as distribution matures. Until then, download installers only from the official GitHub Releases page, which also lists a SHA-256 checksum for each file.
 

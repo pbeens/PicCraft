@@ -2,15 +2,15 @@
 
 # PicCraft 0.1.0-beta.8 — Beta
 
-**Release date:** TBD  
-**Platforms:** Windows [architecture] and/or macOS [versions, architectures]  
+**Release date:** December 17, 2026 (adjust if it ships later)  
+**Platforms:** Windows 64-bit; macOS 11 or later, Apple Silicon and Intel  
 **Status:** Beta
 
 ## Download
 
-- **Windows setup installer:** [download URL]
+- **Windows setup installer:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.8-setup.exe
 - **Installer filename:** `PicCraft-0.1.0-beta.8-setup.exe`
-- **macOS disk image:** [download URL]
+- **macOS disk image:** https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.8-macos.dmg
 - **Disk image filename:** `PicCraft-0.1.0-beta.8-macos.dmg`
 - **macOS signing:** Developer ID + notarized (since beta 7). Check the DMG with `spctl --assess --type open --context context:primary-signature -v` before uploading. Only if a build is ad-hoc signed, say so and include the "Open Anyway" first-launch steps.
 
@@ -28,48 +28,34 @@ The installer should not modify the original photo files. PicCraft's cache, inde
 
 New to PicCraft? The [PicCraft website](https://peter.beens.ca/PicCraft/) has [screenshots](https://peter.beens.ca/PicCraft/#screenshots), a [tour of the features](https://peter.beens.ca/PicCraft/features/) and [install help with pictures](https://peter.beens.ca/PicCraft/install.html).
 
-- [Improvement or feature]
-- [Bug fix or performance improvement]
-- [Documentation or diagnostics change]
+- Fullscreen slideshow (View → Slideshow), with the time per photo and Loop.
+- Compare takes as many photos as your screen holds, up to twelve, with the details on the photos' corners.
+- Drag a box over thumbnails to select them, and move through them with the keyboard.
+- Copy Photo, from the right-click menus and the File menu, puts the picture on the clipboard.
+- Choose where the cache lives, and move an existing cache.
+- Export into the same folder as the photo, and filter by exactly one star or by unrated.
+- A Compare button above the thumbnails, a Sample Gallery Only box to untick, and To Organize and Drop photos here folders in the Sample Gallery.
+- Four more tutorials, eight in all, and the version number in the title bar.
+- Fix: deleting a folder's last photo no longer makes the folder vanish.
+- New library: arboard, for the clipboard.
 
 ## What to test
 
 Please focus on these scenarios:
 
-- [Scenario]
-- [Scenario]
-- [Scenario]
+- Play a slideshow, and end it with Esc.
+- Select 8 to 12 photos and compare them on your screen size.
+- Right-click a photo, choose Copy Photo, and paste it into another program.
+- Move the cache to another drive.
+- Try the new Ratings & Flags choices: one star only, and unrated.
+- Watch the tutorials, and use PicCraft on Windows.
 
 When reporting a problem, include the steps to reproduce it, what you expected, what happened, and the approximate library size. Screenshots and diagnostic output are especially useful for performance issues.
 
 ## Known limitations
 
-- [Known limitation]
-- [Known limitation]
+- PicCraft does not edit photos or play videos yet.
+- The Windows installer is not code-signed, so SmartScreen may warn the first time.
+- Scanning a whole drive can take many minutes.
 
 This is preview software. Keep the original photo library and normal backups. Do not treat the PicCraft cache as a backup.
-
-## Tester email draft
-
-Subject: PicCraft 0.1.0-beta.8 is ready for testing
-
-Hi [name],
-
-I have a new PicCraft [alpha/beta/preview] build ready for testing:
-
-[download URL]
-
-This release focuses on:
-
-- [improvement]
-- [improvement]
-
-Please try these workflows:
-
-- [test scenario]
-- [test scenario]
-
-PicCraft is still preview software, so please keep your original photos and backups. If you find a problem, send me the steps you took, what you expected, what happened, and any screenshots or diagnostic information.
-
-Thanks,
-[sender]

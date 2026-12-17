@@ -1,0 +1,53 @@
+{
+  "source": "cache-location-raw.png",
+  "output": "cache-location.webp",
+  "crop": [
+    250,
+    440,
+    1900,
+    470
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Choose a folder\non a bigger drive",
+      "at": [
+        262,
+        610
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        598,
+        660
+      ],
+      "to": [
+        664,
+        672
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "label",
+      "text": "Moves what is built so far,\nso nothing is made again",
+      "at": [
+        1610,
+        740
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1600,
+        770
+      ],
+      "to": [
+        1410,
+        752
+      ],
+      "bend": -0.2
+    }
+  ],
+  "size": 1.0
+}

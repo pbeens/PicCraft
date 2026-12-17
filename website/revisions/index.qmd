@@ -10,6 +10,30 @@ description: "Every version of PicCraft, newest first, with the main changes and
 :::
 
 :::: {.revision}
+## [Beta 8](beta-8.qmd) {#beta-8}
+
+[0.1.0-beta.8 · December 17, 2026]{.revision-date}
+
+**New**
+
+- Fullscreen slideshow
+- Compare up to twelve photos, as many as your screen holds, with the details on the photos
+- Drag a box to select photos, and move with the keyboard
+- Copy Photo to the clipboard
+- Choose where the cache lives, and move an existing one
+- Export beside the original photo
+- Filter by exactly one star, or by unrated photos
+- Four more tutorials, eight in all
+- The version number in the title bar, with a link when there is an update
+
+**Changed and fixed**
+
+- Sample Gallery has **To Organize** and **Drop photos here** folders, and a Sample Gallery Only box to untick
+- Deleting a folder's last photo no longer removes the folder from the list
+
+::::
+
+:::: {.revision}
 ## [Beta 7](beta-7.qmd) {#beta-7}
 
 [0.1.0-beta.7 · December 16, 2026]{.revision-date}

@@ -1,0 +1,41 @@
+{
+  "source": "compare-button-raw.png",
+  "output": "compare-button.webp",
+  "crop": [
+    460,
+    120,
+    1740,
+    420
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1545,
+        158,
+        205,
+        40
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Select two or more photos,\nthen click Compare",
+      "at": [
+        1500,
+        330
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1560,
+        290
+      ],
+      "to": [
+        1640,
+        205
+      ],
+      "bend": 0.2
+    }
+  ]
+}

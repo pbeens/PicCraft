@@ -1,0 +1,101 @@
+---
+pagetitle: "What's new in PicCraft beta 8"
+description: "A fullscreen slideshow, keyboard moves, drag to select, a bigger Compare, copy a photo, a choosable cache folder, and four more tutorials."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 8
+
+[A slideshow, moving with the keyboard, drag to select, a Compare that fits your screen, and a cache you can put anywhere.]{.lead-line}
+
+[0.1.0-beta.8, released December 17, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.8)]{.revision-date}
+:::
+
+## Play a slideshow {#slideshow}
+
+Choose **View → Slideshow** to play the photos fullscreen: the ones you have selected if there are two or more, otherwise every photo in the folder you are looking at. It starts at five seconds a photo; pick 3, 5, 8 or 10 seconds, and turn **Loop** on or off. Photos you have rejected are skipped.
+
+- **Space** pauses and plays, **Left** and **Right** move between photos, and **Esc** ends it.
+- Move the mouse to show the controls.
+
+![The slideshow controls.](../assets/images/revisions/beta-8/slideshow-controls.webp){fig-alt="A photo shown fullscreen with its controls: how long each photo stays, and Loop. A callout reads: Move the mouse to show the controls."}
+
+[More on the slideshow](../features/viewer.qmd#slideshow).
+
+## Compare as many photos as your screen can hold {#compare}
+
+**Compare** now has a button in the bar above the thumbnails. The number of photos it accepts follows your screen: about four on a small laptop, six on a 1080p monitor, and up to twelve on a large one. If you select more than fit, the button is greyed out and says how many it can take. When one row would make the photos too small, they wrap into two or three rows.
+
+The details moved onto the photos' corners, so more of the window is picture:
+
+- **Top left:** the size in pixels. **Top right:** how large it is compared with the largest, or "largest".
+- **Bottom left:** the file size. **Bottom right:** the format.
+- Under the photo: its name, date and folder, and **Delete**.
+
+The window is as wide as its photos and opens in the middle of the screen.
+
+![Compare with the details on the photos' corners.](../assets/images/revisions/beta-8/compare-window.webp){fig-alt="The Compare window with four photos side by side. Each photo shows its size, its percentage of the largest, its file size and its format on its corners. Boxes and callouts mark these details on the second photo."}
+
+![The Compare button, above the thumbnails.](../assets/images/revisions/beta-8/compare-button.webp){fig-alt="The bar above the thumbnails with three photos selected and a callout pointing to the Compare button."}
+
+[More on comparing](../features/viewer.qmd#compare).
+
+## Drag to select, and move with the keyboard {#select}
+
+Press the mouse button on the space around the thumbnails and drag: a box appears and every photo it touches is selected.
+
+![Dragging a box over photos to select them.](../assets/images/revisions/beta-8/drag-select.webp){fig-alt="Thumbnails with a selection box drawn over several of them. A callout reads: Drag across the space around the photos to select several."}
+
+You can also move through the thumbnails without the mouse: the **arrow keys** move, **Shift** with an arrow extends the selection, **Home** and **End** jump to the first and last photo, **Page Up** and **Page Down** move a screenful, and **Enter** opens the photo. The grid scrolls to keep your place in view.
+
+[More on selecting](../features/viewer.qmd#select).
+
+## Copy a photo {#copy}
+
+Right-click a photo, in the thumbnails or the Photo Viewer, or open the **File** menu, and choose **Copy Photo**. The picture goes on the clipboard, ready to paste into a document, an email or an editor.
+
+## Choose where the cache lives {#cache}
+
+The cache holds the thumbnails and previews PicCraft makes so big folders open quickly. **Tools → Cache Maintenance → Change Cache Location** lets you put it on another drive. If a cache is already built, PicCraft can move it for you, with a progress bar, rather than starting again.
+
+![Choosing a new cache location.](../assets/images/revisions/beta-8/cache-location.webp){fig-alt="The Change Cache Location window showing the current location and a new one. Callouts read: Choose a folder on a bigger drive, and Moves what is built so far, so nothing is made again."}
+
+[More on large libraries](../features/large-libraries.qmd).
+
+## Export beside the original {#export}
+
+In the **Export folder** list, **Same folder as the photo** saves the copy next to the original instead of in a folder of its own. If the name is taken, the copy is numbered, such as `Beach_1200 px (1).jpg`; nothing is replaced.
+
+![The Export folder choices, with Same folder as the photo.](../assets/images/revisions/beta-8/export-menu.webp){fig-alt="The Export menu showing the Export folder list with exports and Same folder as the photo, and the size choices below. A callout points to Same folder as the photo."}
+
+[More on exporting](../features/export.qmd).
+
+## Find exactly one star, or unrated {#ratings}
+
+In **Ratings & Flags**, tick **Only this rating, not higher** to see just the 1-star photos, or just the 2, 3 or 4-star ones, instead of "that many or more". A new **Unrated (no stars)** choice finds the photos you have not rated yet.
+
+[More on ratings and filters](../features/ratings.qmd).
+
+## Sample Gallery is easier to practise on {#sample}
+
+- The **Unsorted** folder is now **To Organize**, for practising tags and ratings from nothing, and there is an empty **Drop photos here** folder for practising drag and drop.
+- While **Sample Gallery Only** is on, a checked box in the bar above the thumbnails says so. Untick it to turn the option off.
+
+![The Sample Gallery Only box.](../assets/images/revisions/beta-8/sample-only.webp){fig-alt="The folder header with a checked Sample Gallery Only box and a callout reading: Untick to show all your photos."}
+
+## Four more tutorials {#tutorials}
+
+**Help → Tutorials** now has eight. The new ones show the slideshow, tags with albums and folders, captions and alt text, and dates with Compare. [Watch them on this website](../tutorials/index.qmd).
+
+![A step from the slideshow tutorial.](../assets/tutorials/slideshow.jpg){fig-alt="A drawing of PicCraft playing a slideshow, with a note about the controls."}
+
+## Also new
+
+- The version number is in the title bar, with a link to the new version when there is one.
+- **Signed installers.** The Mac download is signed and notarized by Apple, so it opens without the "unidentified developer" warning.
+
+## Fixes {#fixes}
+
+- Deleting the last photo in a folder no longer makes the folder disappear from the list.

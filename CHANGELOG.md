@@ -6,8 +6,12 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.1.0-beta.8] - 2026-12-17
+
 ### Added
 
+- **Copy Photo.** Right-click a photo, in the thumbnails or the Photo Viewer, or open the **File** menu, and choose **Copy Photo** to put the picture on the clipboard, turned the way PicCraft shows it. Paste it into a document, an email or an editor. This adds the `arboard` clipboard library.
+- **Filter by exact stars, and by unrated.** In **Ratings & Flags**, tick **Only this rating, not higher** to see just the 1-star (or 2, 3 or 4-star) photos instead of that many or more, and choose **Unrated (no stars)** to find photos you have not rated yet.
 - **A checked "Sample Gallery Only" box in the header** (beside the folder title) while that option is on. Untick it to turn the option off, and the box disappears. In a very narrow window it is shortened, or left out, to avoid crowding the buttons.
 - **Compare shows less text under each photo.** The pixel size, comparison with the largest, file size and format now sit on the picture's four corners, leaving just the name, date and folder below, so the photos are drawn larger and more fit on a screen.
 - **Drag to select.** Drag across the space around the thumbnails to draw a box and select every photo it touches; hold Ctrl or Cmd to add to the selection. The grid scrolls when you drag near its top or bottom edge. Dragging a thumbnail still moves the photos.
@@ -292,7 +296,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - Logged a P0 task in `app/tasks.md` to debounce and pre-index live search so typing in the search field stays snappy across tens of thousands of photos.
 - Updated sidebar folder counts (Tree View, Simplified Tree View, Flat Folder View, `All Photos`, and the `FOLDERS` header) to show live per-folder search result counts and suppress zero-match folders whenever a search is active, and updated the sidebar `TAGS` list to show only tags associated with the matching search results (automatically restoring the full folder tree and tag list when search is cleared).
 
-[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.6...HEAD
+[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.8...HEAD
+[0.1.0-beta.8]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.7...v0.1.0-beta.8
 [0.1.0-beta.6]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.5...v0.1.0-beta.6
 [0.1.0-beta.5]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.4...v0.1.0-beta.5
 [0.1.0-beta.4]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.3...v0.1.0-beta.4

@@ -1,0 +1,32 @@
+{
+  "source": "drag-select-raw.png",
+  "output": "drag-select.webp",
+  "crop": [
+    460,
+    230,
+    1760,
+    600
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Drag across the space around\nthe photos to select several",
+      "at": [
+        1560,
+        640
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1400,
+        620
+      ],
+      "to": [
+        1170,
+        545
+      ],
+      "bend": 0.2
+    }
+  ]
+}

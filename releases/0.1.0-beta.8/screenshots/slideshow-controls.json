@@ -1,0 +1,32 @@
+{
+  "source": "slideshow-raw.png",
+  "output": "slideshow-controls.webp",
+  "crop": [
+    100,
+    880,
+    2020,
+    470
+  ],
+  "marks": [
+    {
+      "type": "label",
+      "text": "Move the mouse to show the controls:\nhow long each photo stays, and Loop",
+      "at": [
+        1100,
+        1060
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1100,
+        1100
+      ],
+      "to": [
+        1000,
+        1185
+      ],
+      "bend": 0.2
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "source": "sample-only-raw.png",
+  "output": "sample-only.webp",
+  "crop": [
+    460,
+    110,
+    1400,
+    250
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        683,
+        130,
+        264,
+        42
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Untick it to see your own\nfolders again",
+      "at": [
+        1340,
+        222
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1210,
+        210
+      ],
+      "to": [
+        955,
+        160
+      ],
+      "bend": 0.2
+    }
+  ]
+}

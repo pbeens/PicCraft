@@ -93,19 +93,33 @@ impl PicCraftApp {
                     self.start_slideshow(ctx);
                 }
             }
-            "compare" => {
+            "compare-button" | "compare" => {
+                let folder = gallery.join("Compare");
+                self.update_selected_folder(Some(normalize_folder_key(&folder)));
+                self.ensure_filtered_cache();
                 let chosen: Vec<String> = self
                     .photos
                     .iter()
-                    .filter(|p| p.folder_name == "Compare" || std::env::var_os("PICCRAFT_SHOT_MANY").is_some())
-                    .take(std::env::var("PICCRAFT_SHOT_MANY").ok().and_then(|v| v.parse().ok()).unwrap_or(2))
+                    .filter(|p| p.folder_name == "Compare")
+                    .take(4)
                     .map(|p| p.key.clone())
                     .collect();
-                self.open_compare(ctx, &chosen);
+                if shot == "compare" {
+                    self.open_compare(ctx, &chosen);
+                } else {
+                    let three: Vec<String> = chosen.into_iter().take(3).collect();
+                    self.selected_photo_key = three.first().cloned();
+                    self.selected_photo_keys = three.into_iter().collect();
+                }
             }
             "sample-only" => {
-                self.config.sample_gallery_only = true;
-                self.search_query = "tag:night".into();
+                self.set_sample_gallery_only(true);
+                let folder = gallery.join("Landscapes");
+                self.update_selected_folder(Some(normalize_folder_key(&folder)));
+            }
+            "drag-select" => {
+                let folder = gallery.join("Landscapes");
+                self.update_selected_folder(Some(normalize_folder_key(&folder)));
             }
             "cache-location" => {
                 let mut dlg = crate::ui::cache_location_dialog::CacheLocationDialog::new();
@@ -123,6 +137,26 @@ impl PicCraftApp {
 
     /// Opens the Ratings & Flags menu by clicking it.
     pub(super) fn screenshot_demo_input(&self, input: &mut egui::RawInput) {
+        if self.demo_shot.as_deref() == Some("drag-select") {
+            // A drag that starts in the empty space above the first photo and sweeps across five.
+            let (from, to) = (egui::Pos2::new(257.0, 150.0), egui::Pos2::new(640.0, 305.0));
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            match (self.frame_count as usize).checked_sub(CLICK_FRAME) {
+                Some(0) => input.events.push(egui::Event::PointerMoved(from)),
+                Some(2) => input.events.push(button(from, true)),
+                Some(n @ 4..=14) => {
+                    let t = (n - 4) as f32 / 10.0;
+                    input.events.push(egui::Event::PointerMoved(from + (to - from) * t));
+                }
+                _ => {}
+            }
+            return;
+        }
         if self.demo_shot.as_deref() != Some("ratings-menu") {
             return;
         }

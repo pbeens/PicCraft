@@ -163,6 +163,8 @@ pub enum ViewerAction {
     OpenWithDefaultApp(String),
     OpenOsProperties(String),
     CopyFilePath(String),
+    /// Put the photo itself on the clipboard.
+    CopyImage(String),
     /// Ask for a new name for this photo.
     RenamePhoto(String),
     /// Ask to move this photo to the Trash / Recycle Bin.
@@ -658,6 +660,16 @@ pub fn show_photo_viewer(
                 .clicked()
             {
                 action = Some(ViewerAction::ToggleRightPanel);
+                ui.close_menu();
+            }
+
+            if is_disk
+                && ui
+                    .button("Copy Photo")
+                    .on_hover_text("Puts the picture on the clipboard, to paste into a document or email.")
+                    .clicked()
+            {
+                action = Some(ViewerAction::CopyImage(cur_key.clone()));
                 ui.close_menu();
             }
 

@@ -39,6 +39,8 @@ pub enum LibraryAction {
     OpenPhotoWithDefaultApp(String),
     OpenPhotoOsProperties(String),
     CopyPhotoPath(String),
+    /// Put the photo itself on the clipboard.
+    CopyPhotoImage(String),
     OpenPhotoTagsPanel(String),
     RefreshPhotoThumbnails(Vec<String>),
     /// Sets a rating and/or flag on every listed photo.
@@ -443,7 +445,7 @@ pub fn show_library_view(
     let can_compare = params.selected_photo_keys.len() >= crate::ui::compare::MIN_PHOTOS;
     let btn_area = Rect::from_min_max(
         Pos2::new(
-            (header_rect.right() - if can_compare { 700.0 } else { 460.0 }).max(header_rect.left() + 140.0),
+            (header_rect.right() - if can_compare { 620.0 } else { 460.0 }).max(header_rect.left() + 140.0),
             header_rect.top() + 12.0,
         ),
         Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
@@ -515,7 +517,7 @@ pub fn show_library_view(
                 } else {
                     ui.add_enabled(
                         false,
-                        egui::Button::new(format!("Compare: up to {most_photos} fit this screen")),
+                        egui::Button::new(format!("Compare: max {most_photos}")),
                     )
                     .on_disabled_hover_text(format!(
                         "{sel_n} photos are selected, but this screen has room to compare {most_photos}. Select fewer, or use a larger window or screen."
@@ -1194,6 +1196,16 @@ pub fn show_library_view(
                             };
                             if ui.button(tag_lbl).clicked() {
                                 action = Some(LibraryAction::OpenPhotoTagsPanel(photo_key.clone()));
+                                ui.close_menu();
+                            }
+
+                            if is_disk
+                                && ui
+                                    .button("Copy Photo")
+                                    .on_hover_text("Puts the picture on the clipboard, to paste into a document or email.")
+                                    .clicked()
+                            {
+                                action = Some(LibraryAction::CopyPhotoImage(photo_key.clone()));
                                 ui.close_menu();
                             }
 

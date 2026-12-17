@@ -38,6 +38,6 @@ Choose **Tools → Sample Gallery → Reset Sample Gallery**. Samples you delete
 In **Tools → Sample Gallery**:
 
 - **Show Sample Gallery** adds or removes it. The files stay on your drive either way.
-- **Sample Gallery Only** hides your own folders, photos, albums and tags for a while, which is handy for showing someone how PicCraft works. Nothing is removed.
+- **Sample Gallery Only** hides your own folders, photos, albums and tags for a while, which is handy for showing someone how PicCraft works. Nothing is removed. While it is on, a checked **Sample Gallery Only** box sits above the thumbnails; untick it to turn the option off.
 
 See also: [Watched and hidden folders](folders.qmd) and [Tags and suggestions](tags.qmd).

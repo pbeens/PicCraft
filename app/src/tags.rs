@@ -254,16 +254,24 @@ impl FlagFilter {
 pub struct MarksFilter {
     /// Keep photos rated at least this many stars (`0` = no rating requirement).
     pub min_rating: u8,
+    /// With a rating chosen, keep only photos with exactly that many stars, not that many or more.
+    /// With no rating chosen (`min_rating` 0) it means only photos that have no stars at all.
+    pub exactly: bool,
     pub flag: FlagFilter,
 }
 
 impl MarksFilter {
     pub fn is_active(&self) -> bool {
-        self.min_rating > 0 || self.flag != FlagFilter::Any
+        self.min_rating > 0 || self.exactly || self.flag != FlagFilter::Any
     }
 
     pub fn matches(&self, rating: u8, flag: PhotoFlag) -> bool {
-        if rating < self.min_rating {
+        if self.exactly {
+            // Exactly the chosen stars; with none chosen, only unrated photos.
+            if rating != self.min_rating {
+                return false;
+            }
+        } else if rating < self.min_rating {
             return false;
         }
         match self.flag {
@@ -278,9 +286,14 @@ impl MarksFilter {
     /// Short description for the toolbar button, e.g. `3+ stars · Picked`.
     pub fn summary(&self) -> String {
         let mut parts = Vec::new();
+        if self.min_rating == 0 && self.exactly {
+            parts.push("Unrated".to_string());
+        }
         if self.min_rating > 0 {
             parts.push(if self.min_rating >= MAX_RATING {
                 format!("{} stars", MAX_RATING)
+            } else if self.exactly {
+                format!("{} star{} only", self.min_rating, if self.min_rating == 1 { "" } else { "s" })
             } else {
                 format!("{}+ stars", self.min_rating)
             });
@@ -3694,13 +3707,21 @@ mod tests {
         assert!(!raw.contains("rating") && !raw.contains("flag"), "defaults must not be written");
 
         // Library filter semantics.
-        let f = MarksFilter { min_rating: 3, flag: FlagFilter::HideRejected };
+        let f = MarksFilter { min_rating: 3, exactly: false, flag: FlagFilter::HideRejected };
         assert!(f.is_active() && f.matches(4, PhotoFlag::None) && f.matches(3, PhotoFlag::Picked));
         assert!(!f.matches(2, PhotoFlag::None) && !f.matches(5, PhotoFlag::Rejected));
         assert!(!MarksFilter::default().is_active() && MarksFilter::default().matches(0, PhotoFlag::Rejected));
-        let u = MarksFilter { min_rating: 0, flag: FlagFilter::Unflagged };
+        let u = MarksFilter { min_rating: 0, exactly: false, flag: FlagFilter::Unflagged };
         assert!(u.matches(0, PhotoFlag::None) && !u.matches(0, PhotoFlag::Picked));
         assert_eq!(f.summary(), "3+ stars · Hide rejected");
+
+        // Exactly one rating, and unrated only.
+        let one = MarksFilter { min_rating: 1, exactly: true, flag: FlagFilter::Any };
+        assert!(one.matches(1, PhotoFlag::None) && !one.matches(2, PhotoFlag::None) && !one.matches(0, PhotoFlag::None));
+        assert_eq!(one.summary(), "1 star only");
+        let unrated = MarksFilter { min_rating: 0, exactly: true, flag: FlagFilter::Any };
+        assert!(unrated.is_active() && unrated.matches(0, PhotoFlag::Picked) && !unrated.matches(1, PhotoFlag::None));
+        assert_eq!(unrated.summary(), "Unrated");
 
         // Older sidecars without the new fields load as unrated / unflagged.
         let legacy: PhotoSidecarEntry = serde_json::from_str(r#"{"tags":["A"]}"#).unwrap();

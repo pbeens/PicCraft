@@ -57,6 +57,8 @@ Click **Ratings & Flags** at the top, then choose the fewest stars you want to s
 | --- | --- |
 | Your best photos | **4+ stars** |
 | Only the keepers | **Picked** |
+| Photos you haven't rated yet | **Unrated (no stars)** |
+| Just the 1-star photos (or 2, 3 or 4) | Choose the stars, then tick **Only this rating, not higher** |
 | What's left to go through | **Unflagged** |
 | Everything except the rejects | **Hide rejected** |
 

@@ -1,0 +1,57 @@
+{
+  "source": "compare-raw.png",
+  "output": "compare-window.webp",
+  "crop": [
+    60,
+    270,
+    2110,
+    810
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        630,
+        410,
+        200,
+        34
+      ]
+    },
+    {
+      "type": "box",
+      "rect": [
+        895,
+        410,
+        198,
+        34
+      ]
+    },
+    {
+      "type": "box",
+      "rect": [
+        630,
+        830,
+        82,
+        34
+      ]
+    },
+    {
+      "type": "box",
+      "rect": [
+        1025,
+        830,
+        68,
+        34
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Size, comparison, file size\nand format sit on each\nphoto's corners",
+      "at": [
+        728,
+        716
+      ]
+    }
+  ],
+  "size": 0.8
+}

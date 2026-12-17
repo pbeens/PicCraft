@@ -2407,7 +2407,11 @@ impl PicCraftApp {
                 }
             }
         }
-        let current = self.image_cache.cache_dir();
+        let mut current = self.image_cache.cache_dir();
+        if self.screenshot.is_some() && current.is_none() {
+            // Screenshots keep the cache in memory; show a typical system folder instead.
+            current = Some(PathBuf::from("~/Library/Caches/com.PicCraft.PicCraft"));
+        }
         match show(ctx, &mut dlg, current.as_deref(), default_dir.as_deref()) {
             Action::Close => {}
             Action::Apply => {
@@ -3558,6 +3562,24 @@ impl PicCraftApp {
         }
     }
 
+    /// Puts one photo's picture on the clipboard.
+    fn copy_photo_image(&mut self, key: &str) {
+        let Some(path) = self.photo_disk_path(key) else { return };
+        let rotation = self
+            .photo_index_by_key
+            .get(key)
+            .and_then(|&i| self.photos.get(i))
+            .map(|p| self.tag_store.rotation_for_photo(p))
+            .unwrap_or(0);
+        match crate::export::copy_image_to_clipboard(&path, rotation) {
+            Ok(()) => {
+                let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                self.status_message = format!("Copied {name} to the clipboard.");
+            }
+            Err(err) => self.status_message = err,
+        }
+    }
+
     fn photo_disk_path(&self, photo_key: &str) -> Option<PathBuf> {
         self.photos.iter().find_map(|p| {
             if p.key == photo_key {
@@ -4687,6 +4709,16 @@ impl eframe::App for PicCraftApp {
                                 self.open_compare(ctx, &export_keys);
                             }
                         }
+                        let one = export_keys.len() == 1;
+                        if ui
+                            .add_enabled(one, egui::Button::new("Copy Photo"))
+                            .on_hover_text("Puts the picture on the clipboard, to paste into a document or email.")
+                            .on_disabled_hover_text("Select one photo first.")
+                            .clicked()
+                        {
+                            ui.close_menu();
+                            self.copy_photo_image(&export_keys[0]);
+                        }
                         let delete_label = match export_keys.len() {
                             0 | 1 => format!("Delete Photo (Move to {})...", crate::platform::trash_name()),
                             n => format!("Delete {n} Photos (Move to {})...", crate::platform::trash_name()),
@@ -5563,13 +5595,35 @@ impl eframe::App for PicCraftApp {
                                     (4, "4+ stars"),
                                     (5, "5 stars"),
                                 ] {
-                                    if ui
-                                        .selectable_label(self.marks_filter.min_rating == n, txt)
-                                        .clicked()
-                                    {
+                                    let on = self.marks_filter.min_rating == n
+                                        && !(n == 0 && self.marks_filter.exactly);
+                                    if ui.selectable_label(on, txt).clicked() {
+                                        let was_unrated =
+                                            self.marks_filter.min_rating == 0 && self.marks_filter.exactly;
                                         self.marks_filter.min_rating = n;
+                                        if n == 0 || was_unrated {
+                                            self.marks_filter.exactly = false;
+                                        }
                                     }
                                 }
+                                if ui
+                                    .selectable_label(
+                                        self.marks_filter.min_rating == 0 && self.marks_filter.exactly,
+                                        "Unrated (no stars)",
+                                    )
+                                    .clicked()
+                                {
+                                    self.marks_filter.min_rating = 0;
+                                    self.marks_filter.exactly = true;
+                                }
+                                // "Exactly": 1 star only, 2 stars only, and so on. Five is always exact.
+                                ui.add_enabled_ui(
+                                    (1..crate::tags::MAX_RATING).contains(&self.marks_filter.min_rating),
+                                    |ui| {
+                                        ui.checkbox(&mut self.marks_filter.exactly, "Only this rating, not higher")
+                                            .on_hover_text("Tick it to see just the 1-star (or 2-star, and so on) photos instead of that many or more.");
+                                    },
+                                );
                                 ui.separator();
                                 ui.label(egui::RichText::new("Flag").strong().size(12.0));
                                 for f in [
@@ -7235,6 +7289,7 @@ impl eframe::App for PicCraftApp {
                         }
                     }
                 }
+                LibraryAction::CopyPhotoImage(key) => self.copy_photo_image(&key),
                 LibraryAction::CopyPhotoPath(key) => {
                     let paths = self.selection_disk_paths(&key);
                     match paths.as_slice() {
@@ -7408,6 +7463,7 @@ impl eframe::App for PicCraftApp {
                 }
                 ViewerAction::ExportPhoto { key, edge } => self.export_photos(&[key], edge, ctx),
                 ViewerAction::ChangeExportFolder(change) => self.change_export_folder(change),
+                ViewerAction::CopyImage(key) => self.copy_photo_image(&key),
                 ViewerAction::CopyFilePath(key) => {
                     if let Some(path) = self.photo_disk_path(&key) {
                         let s = path.display().to_string();
@@ -11950,7 +12006,7 @@ mod tests {
         store.set_rating_and_flag(&photos[0], Some(5), None);
         assert_ne!(store.marks_generation, before);
 
-        let filter = MarksFilter { min_rating: 3, flag: crate::tags::FlagFilter::Any };
+        let filter = MarksFilter { min_rating: 3, exactly: false, flag: crate::tags::FlagFilter::Any };
         let mask = marks_pass_mask(&photos, &filter, &store);
         assert_eq!(mask, vec![true, false, false]);
 
