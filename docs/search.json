@@ -4,7 +4,7 @@
     "href": "picasa.html#scores",
     "title": "PicCraft and Picasa",
     "section": "Scores",
-    "text": "Scores\n\n\n\n50%\n\n\nFeature breadth\n67 shipped and 7 partial of 142 Picasa desktop features. A partial feature counts as half.\n\n\n\n\n\n\n\n83%\n\n\nEveryday organizing\n28 shipped and 2 partial of 35 weekly Picasa jobs: folders, search, tags, albums, export.\n\n\n\n\n\n\n\n45%\n\n\nTypical Picasa user\nEstimated. Includes people and light edits, which still have large gaps.\n\n\n\n\n\n\n\n68%\n\n\nOrganizer-only user\nEstimated. Browse, tag, album, search and export, without editing or naming new faces.\n\n\n\n\n\n\nBrowsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, collages, movies, maps, RAW and video are the large missing blocks.\nIf you mainly browsed folders, tagged and searched in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags, Basic Fixes, or Create → Collage or Movie, you cannot switch yet.\n\n\n\n\n\n\n\n\n\nIf you used Picasa for…\nReady\nMain gaps\n\n\n\n\nFolders, tags, albums, search and export\n≈ 68%\nCamera import, writing tags into files, smart albums\n\n\nThat, plus people and light edits\n≈ 45%\nNaming new faces, crop / straighten / red-eye\n\n\nThe full Picasa 3.9 desktop app\n≈ 45% (50% breadth)\nEditing, People detection, creative projects, map, RAW, video, print"
+    "text": "Scores\n\n\n\n50%\n\n\nFeature breadth\n68 shipped and 7 partial of 142 Picasa desktop features. A partial feature counts as half.\n\n\n\n\n\n\n\n83%\n\n\nEveryday organizing\n28 shipped and 2 partial of 35 weekly Picasa jobs: folders, search, tags, albums, export.\n\n\n\n\n\n\n\n45%\n\n\nTypical Picasa user\nEstimated. Includes people and light edits, which still have large gaps.\n\n\n\n\n\n\n\n68%\n\n\nOrganizer-only user\nEstimated. Browse, tag, album, search and export, without editing or naming new faces.\n\n\n\n\n\n\nBrowsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, collages, movies, maps, RAW and video are the large missing blocks.\nIf you mainly browsed folders, tagged and searched in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags, Basic Fixes, or Create → Collage or Movie, you cannot switch yet.\n\n\n\n\n\n\n\n\n\nIf you used Picasa for…\nReady\nMain gaps\n\n\n\n\nFolders, tags, albums, search and export\n≈ 68%\nCamera import, writing tags into files, smart albums\n\n\nThat, plus people and light edits\n≈ 45%\nNaming new faces, crop / straighten / red-eye\n\n\nThe full Picasa 3.9 desktop app\n≈ 45% (50% breadth)\nEditing, People detection, creative projects, map, RAW, video, print"
   },
   {
     "objectID": "picasa.html#legend",
@@ -18,7 +18,7 @@
     "href": "picasa.html#areas",
     "title": "PicCraft and Picasa",
     "section": "By area",
-    "text": "By area\nJump to an area, or read the tables in order.\n\nFolders Viewing Search Tags People Editing Export Creative Formats Map Photo info Platform\n\n\n\n\n\nArea\nBreadth\nReady\nShipped\nPartial\nMissing\n\n\n\n\nLibrary and folders\n66%\n≈ 75%\n14\n1\n7\n\n\nViewing\n88%\n≈ 78%\n13\n2\n1\n\n\nSearch and filters\n63%\n≈ 70%\n9\n1\n5\n\n\nTags, albums, captions, stars\n58%\n≈ 70%\n7\n0\n5\n\n\nPeople and faces\n30%\n≈ 25%\n3\n0\n7\n\n\nEditing\n3%\n≈ 5%\n0\n1\n19\n\n\nExport, print, share\n27%\n≈ 35%\n3\n1\n9\n\n\nCreative projects\n17%\n≈ 15%\n1\n0\n5\n\n\nFile formats\n70%\n≈ 55%\n7\n0\n3\n\n\nGeotagging\n0%\n0%\n0\n0\n4\n\n\nPhoto information\n50%\n—\n3\n0\n3\n\n\nPlatform and reliability\n94%\n—\n7\n1\n0\n\n\nAll in-scope features\n50%\n≈ 45%\n67\n7\n68"
+    "text": "By area\nJump to an area, or read the tables in order.\n\nFolders Viewing Search Tags People Editing Export Creative Formats Map Photo info Platform\n\n\n\n\n\nArea\nBreadth\nReady\nShipped\nPartial\nMissing\n\n\n\n\nLibrary and folders\n66%\n≈ 75%\n14\n1\n7\n\n\nViewing\n94%\n≈ 78%\n14\n2\n0\n\n\nSearch and filters\n63%\n≈ 70%\n9\n1\n5\n\n\nTags, albums, captions, stars\n58%\n≈ 70%\n7\n0\n5\n\n\nPeople and faces\n30%\n≈ 25%\n3\n0\n7\n\n\nEditing\n3%\n≈ 5%\n0\n1\n19\n\n\nExport, print, share\n27%\n≈ 35%\n3\n1\n9\n\n\nCreative projects\n17%\n≈ 15%\n1\n0\n5\n\n\nFile formats\n70%\n≈ 55%\n7\n0\n3\n\n\nGeotagging\n0%\n0%\n0\n0\n4\n\n\nPhoto information\n50%\n—\n3\n0\n3\n\n\nPlatform and reliability\n94%\n—\n7\n1\n0\n\n\nAll in-scope features\n50%\n≈ 45%\n68\n7\n67"
   },
   {
     "objectID": "picasa.html#folders",
@@ -32,7 +32,7 @@
     "href": "picasa.html#viewing",
     "title": "PicCraft and Picasa",
     "section": "Thumbnail grid and viewing",
-    "text": "Thumbnail grid and viewing\n88% breadth, about 78% ready. The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow.\n\n\n\n\n\n\n\n\n\n\nFeature\nStatus\nIn PicCraft\nWhen\n\n\n\n\nThumbnail grid\nShipped\nyes\n—\n\n\nThumbnail size slider\nShipped\n72–576 px (Picasa was about 72–288)\n—\n\n\nFilename under thumbnails\nShipped\nyes\n—\n\n\nSort by name, date, size\nShipped\nyes, plus rating\n—\n\n\nMulti-select\nShipped\nclick, Shift, Ctrl/Cmd, Select All\n—\n\n\nPhoto Viewer, previous / next\nShipped\nyes\n—\n\n\nFit, 1:1, zoom, pan\nShipped\nyes, including Picasa’s zoom curve\n—\n\n\nBottom filmstrip\nShipped\nyes, resizable\n—\n\n\nFullscreen slideshow\nShipped\n3/5/8/10 s, loop, keys; no transitions or music\n—\n\n\nProperties / Inspector\nShipped\nyes, dockable\n—\n\n\nAuto orientation\nShipped\nEXIF and Picasa rotate\n—\n\n\n90° rotate saved for other programs\nPartial\nremembered in .piccraft.json only\nwith file-writing\n\n\nCompare two photos, or two edits\nPartial\n2–12 photos, by screen size; no before/after edits\nwith the editor\n\n\nList view\nMissing\ngrid only\nlater\n\n\nArrow keys across the thumbnail grid\nShipped\narrows, Shift, Home, End, Page Up/Down, Enter\n—\n\n\nView original / reveal in Explorer or Finder\nShipped\nyes\n—\n\n\n\n\nSee Thumbnails and Photo Viewer."
+    "text": "Thumbnail grid and viewing\n94% breadth, about 78% ready. The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow and a sortable list view.\n\n\n\n\n\n\n\n\n\n\nFeature\nStatus\nIn PicCraft\nWhen\n\n\n\n\nThumbnail grid\nShipped\nyes\n—\n\n\nThumbnail size slider\nShipped\n72–576 px (Picasa was about 72–288)\n—\n\n\nFilename under thumbnails\nShipped\nyes\n—\n\n\nSort by name, date, size\nShipped\nyes, plus rating\n—\n\n\nMulti-select\nShipped\nclick, Shift, Ctrl/Cmd, Select All\n—\n\n\nPhoto Viewer, previous / next\nShipped\nyes\n—\n\n\nFit, 1:1, zoom, pan\nShipped\nyes, including Picasa’s zoom curve\n—\n\n\nBottom filmstrip\nShipped\nyes, resizable\n—\n\n\nFullscreen slideshow\nShipped\n3/5/8/10 s, loop, keys; no transitions or music\n—\n\n\nProperties / Inspector\nShipped\nyes, dockable\n—\n\n\nAuto orientation\nShipped\nEXIF and Picasa rotate\n—\n\n\n90° rotate saved for other programs\nPartial\nremembered in .piccraft.json only\nwith file-writing\n\n\nCompare two photos, or two edits\nPartial\n2–12 photos, by screen size; no before/after edits\nwith the editor\n\n\nList view\nShipped\nrows with picture, name, tags, date, size and stars; click a heading to sort\n—\n\n\nArrow keys across the thumbnail grid\nShipped\narrows, Shift, Home, End, Page Up/Down, Enter\n—\n\n\nView original / reveal in Explorer or Finder\nShipped\nyes\n—\n\n\n\n\nSee Thumbnails and Photo Viewer."
   },
   {
     "objectID": "picasa.html#search",
@@ -109,7 +109,7 @@
     "href": "picasa.html#must-haves",
     "title": "PicCraft and Picasa",
     "section": "Everyday organizing jobs",
-    "text": "Everyday organizing jobs\nThese are the jobs a Picasa user does every week. 28 shipped and 2 partial of 35 → 83%.\n\n\nShipped (28)\n\nWatch folders and the folder tree\nThumbnail grid and size slider\nPhoto Viewer with zoom and pan\nFilmstrip\nSearch (name, tags, people)\nTags, albums, captions, stars\nFullscreen slideshow\nMove and rename photos\nCreate folders\nExport resized copies\nRead existing Picasa people names\nMulti-select\nDate taken in Photo Info\nSort by date\nHide folders\nWindows and Mac apps\nJPEG and PNG\nDelete to Trash / Recycle Bin\nEXIF orientation\nInspector\nTag many photos at once\nNon-destructive organization storage\n\n\n\nPartial (2)\n\nRotate (remembered in PicCraft, not yet written into the file)\nUndo (moves and renames; not edits)\n\n\n\nMissing (5)\n\nDetect and name new faces\nCrop\nStraighten\nRed-eye\nAuto enhance"
+    "text": "Everyday organizing jobs\nThese are the jobs a Picasa user does every week. 28 shipped and 2 partial of 35 → 83%.\n\n\nShipped (28)\n\nWatch folders and the folder tree\nThumbnail grid and size slider\nPhoto Viewer with zoom and pan\nFilmstrip\nSearch (name, tags, people)\nTags, albums, captions, stars\nFullscreen slideshow\nList view with sortable columns\nMove and rename photos\nCreate folders\nExport resized copies\nRead existing Picasa people names\nMulti-select\nDate taken in Photo Info\nSort by date\nHide folders\nWindows and Mac apps\nJPEG and PNG\nDelete to Trash / Recycle Bin\nEXIF orientation\nInspector\nTag many photos at once\nNon-destructive organization storage\n\n\n\nPartial (2)\n\nRotate (remembered in PicCraft, not yet written into the file)\nUndo (moves and renames; not edits)\n\n\n\nMissing (5)\n\nDetect and name new faces\nCrop\nStraighten\nRed-eye\nAuto enhance"
   },
   {
     "objectID": "picasa.html#next",
@@ -354,7 +354,7 @@
     "href": "index.html#new",
     "title": "PicCraft home page",
     "section": "New in Beta 8",
-    "text": "New in Beta 8\n\nPlay a slideshow, fullscreen, with the time per photo and Loop.\nCompare up to twelve photos, as many as your screen holds, with the details on the photos.\nDrag a box to select photos, and move with the keyboard.\nCopy a photo to the clipboard from the right-click menu or the File menu.\nChoose where the cache lives, and move an existing one.\nExport beside the original, and filter by exactly one star or unrated.\nFour more tutorials, eight in all.\n\nSee everything in Beta 8, or look back at earlier revisions."
+    "text": "New in Beta 8\n\nPlay a slideshow, fullscreen, with the time per photo and Loop.\nSee photos as a list, and click a column to sort by it.\nCompare up to twelve photos, as many as your screen holds, with the details on the photos.\nDrag a box to select photos, and move with the keyboard.\nCopy a photo to the clipboard from the right-click menu or the File menu.\nChoose where the cache lives, and move an existing one.\nExport beside the original, and filter by exactly one star or unrated.\nFour more tutorials, eight in all.\n\nSee everything in Beta 8, or look back at earlier revisions."
   },
   {
     "objectID": "index.html#screenshots",
@@ -896,6 +896,13 @@
     "text": "Select photos\nClick one photo. Hold Ctrl (Cmd on a Mac) to add more, hold Shift to take a whole run, or press Ctrl+A (Cmd+A) for all of them. Click an empty spot to unselect."
   },
   {
+    "objectID": "features/viewer.html#list",
+    "href": "features/viewer.html#list",
+    "title": "Thumbnails and the Photo Viewer in PicCraft",
+    "section": "Show the photos as a list",
+    "text": "Show the photos as a list\nClick List in the bar above the thumbnails, or choose View → Show as List, to see the photos as rows: a small picture, the name, tags, date, size and stars (with Picked or Rejected). Click List again, or View → Show Thumbnails, to go back.\n\n\n\nThe library as a list, sorted by stars.\n\n\nClick a column heading to sort by it: Name, Date, Size or Stars. Click the same heading again to reverse the order. The arrow beside the heading shows the direction. The Sort box and the A-Z button at the top change with it, and changing them changes the headings, because they are the same setting. The list works like the thumbnails: click, Ctrl/Shift-click, drag photos to a folder, double-click to open, right-click for the menu, and the arrow keys, Home, End and Page Up and Down to move."
+  },
+  {
     "objectID": "features/viewer.html#copy",
     "href": "features/viewer.html#copy",
     "title": "Thumbnails and the Photo Viewer in PicCraft",
@@ -1152,7 +1159,7 @@
     "href": "revisions/index.html#beta-8",
     "title": "PicCraft revisions",
     "section": "Beta 8",
-    "text": "Beta 8\n0.1.0-beta.8 · December 17, 2026\nNew\n\nFullscreen slideshow\nCompare up to twelve photos, as many as your screen holds, with the details on the photos\nDrag a box to select photos, and move with the keyboard\nCopy Photo to the clipboard\nChoose where the cache lives, and move an existing one\nExport beside the original photo\nFilter by exactly one star, or by unrated photos\nFour more tutorials, eight in all\nThe version number in the title bar, with a link when there is an update\n\nChanged and fixed\n\nSample Gallery has To Organize and Drop photos here folders, and a Sample Gallery Only box to untick\nDeleting a folder’s last photo no longer removes the folder from the list\nA filter that hides every photo in a folder now says so and offers Clear Filters"
+    "text": "Beta 8\n0.1.0-beta.8 · December 17, 2026\nNew\n\nFullscreen slideshow\nList view, with columns you click to sort\nCompare up to twelve photos, as many as your screen holds, with the details on the photos\nDrag a box to select photos, and move with the keyboard\nCopy Photo to the clipboard\nChoose where the cache lives, and move an existing one\nExport beside the original photo\nFilter by exactly one star, or by unrated photos\nFour more tutorials, eight in all\nThe version number in the title bar, with a link when there is an update\n\nChanged and fixed\n\nSample Gallery has To Organize and Drop photos here folders, and a Sample Gallery Only box to untick\nDeleting a folder’s last photo no longer removes the folder from the list\nA filter that hides every photo in a folder now says so and offers Clear Filters"
   },
   {
     "objectID": "revisions/index.html#beta-7",
@@ -1216,6 +1223,13 @@
     "title": "What’s new in PicCraft beta 8",
     "section": "Compare as many photos as your screen can hold",
     "text": "Compare as many photos as your screen can hold\nCompare now has a button in the bar above the thumbnails. The number of photos it accepts follows your screen: about four on a small laptop, six on a 1080p monitor, and up to twelve on a large one. If you select more than fit, the button is greyed out and says how many it can take. When one row would make the photos too small, they wrap into two or three rows.\nThe details moved onto the photos’ corners, so more of the window is picture:\n\nTop left: the size in pixels. Top right: how large it is compared with the largest, or “largest”.\nBottom left: the file size. Bottom right: the format.\nUnder the photo: its name, date and folder, and Delete.\n\nThe window is as wide as its photos and opens in the middle of the screen.\n\n\n\nCompare with the details on the photos’ corners.\n\n\n\n\n\nThe Compare button, above the thumbnails.\n\n\nMore on comparing."
+  },
+  {
+    "objectID": "revisions/beta-8.html#list",
+    "href": "revisions/beta-8.html#list",
+    "title": "What’s new in PicCraft beta 8",
+    "section": "See the photos as a list",
+    "text": "See the photos as a list\nClick List above the thumbnails, or choose View → Show as List, for rows with a small picture, the name, tags, date, size and stars. Click a column heading to sort by it, and click it again to reverse the order. The arrow beside the heading shows the direction, and the Sort box and A-Z button at the top stay in step with it.\n\n\n\nThe list view, sorted by stars.\n\n\nMore on the list view."
   },
   {
     "objectID": "revisions/beta-8.html#select",

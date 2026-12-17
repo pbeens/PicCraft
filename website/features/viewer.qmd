@@ -23,6 +23,14 @@ description: "Make thumbnails any size, then zoom, pan and rotate photos in the 
 
 Click one photo. Hold `Ctrl` (`Cmd` on a Mac) to add more, hold `Shift` to take a whole run, or press `Ctrl+A` (`Cmd+A`) for all of them. Click an empty spot to unselect.
 
+## Show the photos as a list {#list}
+
+Click **List** in the bar above the thumbnails, or choose **View → Show as List**, to see the photos as rows: a small picture, the name, tags, date, size and stars (with Picked or Rejected). Click **List** again, or **View → Show Thumbnails**, to go back.
+
+![The library as a list, sorted by stars.](../assets/images/revisions/beta-8/list-view.webp){fig-alt="The library shown as a list with columns for name, tags, date, size and stars, sorted by stars with a down arrow beside the Stars heading. Numbered marks show 1, the List button, and 2, the Stars heading."}
+
+Click a column heading to sort by it: **Name**, **Date**, **Size** or **Stars**. Click the same heading again to reverse the order. The arrow beside the heading shows the direction. The **Sort** box and the **A-Z** button at the top change with it, and changing them changes the headings, because they are the same setting. The list works like the thumbnails: click, `Ctrl`/`Shift`-click, drag photos to a folder, double-click to open, right-click for the menu, and the arrow keys, Home, End and Page Up and Down to move.
+
 ## Copy a photo {#copy}
 
 Right-click a photo and choose **Copy Photo**, or choose **Copy Photo** from the **File** menu. The picture goes on the clipboard, turned the way PicCraft shows it, so you can paste it into a document, an email or an editor. **Copy File Path** copies the file's location instead.

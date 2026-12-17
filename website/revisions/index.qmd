@@ -17,6 +17,7 @@ description: "Every version of PicCraft, newest first, with the main changes and
 **New**
 
 - Fullscreen slideshow
+- List view, with columns you click to sort
 - Compare up to twelve photos, as many as your screen holds, with the details on the photos
 - Drag a box to select photos, and move with the keyboard
 - Copy Photo to the clipboard

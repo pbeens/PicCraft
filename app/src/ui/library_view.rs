@@ -1,6 +1,6 @@
 use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
-use crate::model::{FolderSection, PhotoItem, PhotoSource, SearchOptions};
+use crate::model::{FolderSection, PhotoItem, PhotoSource, SearchOptions, SortField};
 use crate::platform;
 use crate::tags::{MarksFilter, PhotoFlag, TagStore};
 use crate::theme::{metrics, palette};
@@ -15,6 +15,10 @@ pub enum LibraryAction {
     },
     /// Unselect every photo.
     ClearSelection,
+    /// A list column heading was clicked: sort by it, or reverse the order if it already is.
+    SortBy(SortField),
+    /// Show the photos as a list (true) or as thumbnails (false).
+    SetListView(bool),
     /// Turn Sample Gallery Only off (from the checkbox in the header).
     TurnOffSampleGalleryOnly,
     /// Make exactly these photos the selection (drag-selecting over the thumbnails). The photo
@@ -150,6 +154,11 @@ pub struct LibraryViewParams<'a> {
     pub keyboard_nav: bool,
     /// Sample Gallery Only is on: the header shows a checked box that turns it off.
     pub sample_gallery_only: bool,
+    /// Show a list with sortable columns instead of thumbnails.
+    pub list_view: bool,
+    /// The order the photos are in, which the list's column headings show and change.
+    pub sort_field: SortField,
+    pub sort_reverse: bool,
 }
 
 /// Describes the filters in force, for example `"beach"  ·  3+ stars  ·  Tag: Travel`.
@@ -316,7 +325,7 @@ pub fn show_library_view(
     // Folder header bar (`constants.ui`: alabel_fldrcol = #E2E2E2, alayout_titleColor = #634B45)
     let header_rect = ui.allocate_space(Vec2::new(ui.available_width(), 62.0)).1;
     // Room kept for the buttons on the right of the header.
-    let buttons_width = if params.include_subfolders.is_some() { 390.0 } else { 260.0 };
+    let buttons_width = if params.include_subfolders.is_some() { 446.0 } else { 316.0 };
     let title_right;
     {
         let painter = ui.painter();
@@ -449,7 +458,7 @@ pub fn show_library_view(
     let can_compare = params.selected_photo_keys.len() >= crate::ui::compare::MIN_PHOTOS;
     let btn_area = Rect::from_min_max(
         Pos2::new(
-            (header_rect.right() - if can_compare { 620.0 } else { 460.0 }).max(header_rect.left() + 140.0),
+            (header_rect.right() - if can_compare { 676.0 } else { 516.0 }).max(header_rect.left() + 140.0),
             header_rect.top() + 12.0,
         ),
         Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
@@ -498,6 +507,23 @@ pub fn show_library_view(
             }
             if ui.button("Refresh").clicked() {
                 action = Some(LibraryAction::Refresh);
+            }
+            let list_btn = egui::Button::new(egui::RichText::new("List").color(if params.list_view {
+                Color32::WHITE
+            } else {
+                palette::TEXT_PRIMARY
+            }))
+            .fill(if params.list_view { palette::ALIST_SELECTED } else { Color32::from_rgb(0xFA, 0xF9, 0xF6) });
+            if ui
+                .add(list_btn)
+                .on_hover_text(if params.list_view {
+                    "Go back to thumbnails"
+                } else {
+                    "Show the photos as a list. Click a column heading to sort by it."
+                })
+                .clicked()
+            {
+                action = Some(LibraryAction::SetListView(!params.list_view));
             }
             // One click to compare while photos are selected. With more than the screen has
             // room for, the button is greyed out and says how many fit.
@@ -815,6 +841,10 @@ pub fn show_library_view(
             }
         });
         return action;
+    }
+
+    if params.list_view {
+        return show_list_view(ui, params, cache, room, most_photos, action);
     }
 
     // Virtualized thumbnail grid using `constants.ui` gutters (`alayout_thumbGutterX=12`, `alayout_thumbGutterY=22`).
@@ -1180,291 +1210,7 @@ pub fn show_library_view(
                         };
                         let resp = resp.on_hover_text(hover_text);
 
-                        if resp.drag_started() && matches!(photo.source, PhotoSource::Disk(_)) {
-                            let drag_keys: Vec<String> = if is_selected
-                                && params.selected_photo_keys.len() > 1
-                            {
-                                params
-                                    .photos
-                                    .iter()
-                                    .filter(|p| {
-                                        params.selected_photo_keys.contains(&p.key)
-                                            && matches!(p.source, PhotoSource::Disk(_))
-                                    })
-                                    .map(|p| p.key.clone())
-                                    .collect()
-                            } else {
-                                vec![photo.key.clone()]
-                            };
-                            if !drag_keys.is_empty() {
-                                action = Some(LibraryAction::StartDragPhotos(drag_keys));
-                            }
-                        } else if resp.double_clicked() {
-                            action = Some(LibraryAction::OpenPhoto(photo.key.clone()));
-                        } else if resp.clicked() {
-                            let mods = ui.input(|i| i.modifiers);
-                            action = Some(LibraryAction::SelectPhoto {
-                                key: photo.key.clone(),
-                                ctrl: mods.ctrl || mods.command,
-                                shift: mods.shift,
-                            });
-                        }
-
-                        // Image right-click context menu (OS-aware file manager, OS properties, tags, refresh)
-                        let is_disk = matches!(photo.source, PhotoSource::Disk(_));
-                        let multi_selected = is_selected && params.selected_photo_keys.len() > 1;
-                        let selected_count = params.selected_photo_keys.len();
-                        let photo_key = photo.key.clone();
-                        resp.context_menu(|ui| {
-                            ui.set_min_width(210.0);
-                            if ui.button("Open in Photo Viewer").clicked() {
-                                action = Some(LibraryAction::OpenPhoto(photo_key.clone()));
-                                ui.close_menu();
-                            }
-                            let tag_lbl = if multi_selected {
-                                format!("Tag {} Selected Photos...", selected_count)
-                            } else {
-                                "Photo Properties & Tags".to_string()
-                            };
-                            if ui.button(tag_lbl).clicked() {
-                                action = Some(LibraryAction::OpenPhotoTagsPanel(photo_key.clone()));
-                                ui.close_menu();
-                            }
-
-                            if is_disk
-                                && ui
-                                    .button("Copy Photo")
-                                    .on_hover_text("Puts the picture on the clipboard, to paste into a document or email.")
-                                    .clicked()
-                            {
-                                action = Some(LibraryAction::CopyPhotoImage(photo_key.clone()));
-                                ui.close_menu();
-                            }
-
-                            ui.separator();
-
-                            let marks_keys: Vec<String> = if is_selected {
-                                params.selected_photo_keys.iter().cloned().collect()
-                            } else {
-                                vec![photo_key.clone()]
-                            };
-                            let marks_label = if marks_keys.len() > 1 {
-                                format!("Rate / Flag {} Photos", marks_keys.len())
-                            } else {
-                                "Rate / Flag".to_string()
-                            };
-                            ui.menu_button(marks_label, |ui| {
-                                for r in 1..=5u8 {
-                                    let label = format!(
-                                        "{} {}",
-                                        "★".repeat(r as usize),
-                                        r
-                                    );
-                                    if ui.button(label).clicked() {
-                                        action = Some(LibraryAction::MarkPhotos {
-                                            keys: marks_keys.clone(),
-                                            rating: Some(r),
-                                            flag: None,
-                                        });
-                                        ui.close_menu();
-                                    }
-                                }
-                                if ui.button("Clear rating (0)").clicked() {
-                                    action = Some(LibraryAction::MarkPhotos {
-                                        keys: marks_keys.clone(),
-                                        rating: Some(0),
-                                        flag: None,
-                                    });
-                                    ui.close_menu();
-                                }
-                                ui.separator();
-                                for (label, f) in [
-                                    ("Pick (P)", PhotoFlag::Picked),
-                                    ("Reject (X)", PhotoFlag::Rejected),
-                                    ("Unflag (U)", PhotoFlag::None),
-                                ] {
-                                    if ui.button(label).clicked() {
-                                        action = Some(LibraryAction::MarkPhotos {
-                                            keys: marks_keys.clone(),
-                                            rating: None,
-                                            flag: Some(f),
-                                        });
-                                        ui.close_menu();
-                                    }
-                                }
-                            });
-
-                            if is_disk {
-                                let label = if marks_keys.len() > 1 {
-                                    format!("Rename {} Photos...", marks_keys.len())
-                                } else {
-                                    "Rename...".to_string()
-                                };
-                                if ui.button(label).clicked() {
-                                    action = Some(LibraryAction::RenamePhotos(marks_keys.clone()));
-                                    ui.close_menu();
-                                }
-                                let label = if marks_keys.len() > 1 {
-                                    format!("Export {} Photos", marks_keys.len())
-                                } else {
-                                    "Export".to_string()
-                                };
-                                match export_size_menu(ui, label, params.export_folders) {
-                                    Some(ExportChoice::Size(edge)) => {
-                                        action = Some(LibraryAction::ExportPhotos {
-                                            keys: marks_keys.clone(),
-                                            edge,
-                                        });
-                                    }
-                                    Some(ExportChoice::Folder(change)) => {
-                                        action = Some(LibraryAction::ChangeExportFolder(change));
-                                    }
-                                    None => {}
-                                }
-                            }
-
-                            ui.separator();
-
-                            if is_disk {
-                                let reveal_lbl = if multi_selected {
-                                    format!("{} ({} Selected)", platform::reveal_file_label(), selected_count)
-                                } else {
-                                    platform::reveal_file_label().to_string()
-                                };
-                                if ui.button(reveal_lbl).clicked() {
-                                    action =
-                                        Some(LibraryAction::ShowPhotoInFileManager(photo_key.clone()));
-                                    ui.close_menu();
-                                }
-                                if ui.button(platform::open_default_app_label()).clicked() {
-                                    action =
-                                        Some(LibraryAction::OpenPhotoWithDefaultApp(photo_key.clone()));
-                                    ui.close_menu();
-                                }
-                                let copy_lbl = if multi_selected {
-                                    format!("Copy {} File Paths", selected_count)
-                                } else {
-                                    "Copy File Path".to_string()
-                                };
-                                if ui.button(copy_lbl).clicked() {
-                                    action = Some(LibraryAction::CopyPhotoPath(photo_key.clone()));
-                                    ui.close_menu();
-                                }
-                                if let Some(props_lbl) = platform::os_properties_label() {
-                                    if ui.button(props_lbl).clicked() {
-                                        action = Some(LibraryAction::OpenPhotoOsProperties(
-                                            photo_key.clone(),
-                                        ));
-                                        ui.close_menu();
-                                    }
-                                }
-                            } else {
-                                ui.label(
-                                    egui::RichText::new("Built-in Sample Gallery image")
-                                        .size(11.0)
-                                        .color(palette::TEXT_MUTED),
-                                );
-                            }
-
-                            if multi_selected {
-                                let ok = crate::ui::compare::can_compare(room, selected_count);
-                                if ui
-                                    .add_enabled(ok, egui::Button::new(format!("Compare {} Photos...", selected_count)))
-                                    .on_hover_text("Shows the photos side by side, sized by resolution.")
-                                    .on_disabled_hover_text(format!("This screen has room to compare up to {most_photos} photos. Select fewer."))
-                                    .clicked()
-                                {
-                                    action = Some(LibraryAction::ComparePhotos(
-                                        params.selected_photo_keys.iter().cloned().collect(),
-                                    ));
-                                    ui.close_menu();
-                                }
-                            }
-
-                            ui.separator();
-
-                            let refresh_lbl = if multi_selected {
-                                format!("Refresh Thumbnails ({} Selected)", selected_count)
-                            } else {
-                                "Refresh Thumbnail".to_string()
-                            };
-                            if ui.button(refresh_lbl).clicked() {
-                                let keys = if multi_selected {
-                                    params.selected_photo_keys.iter().cloned().collect()
-                                } else {
-                                    vec![photo_key.clone()]
-                                };
-                                action = Some(LibraryAction::RefreshPhotoThumbnails(keys));
-                                ui.close_menu();
-                            }
-
-                            ui.separator();
-                            {
-                                let album_keys: Vec<String> = if multi_selected {
-                                    params.selected_photo_keys.iter().cloned().collect()
-                                } else {
-                                    vec![photo_key.clone()]
-                                };
-                                if let Some(choice) = album_pick_menu(ui, params.albums) {
-                                    match choice {
-                                        AlbumChoice::Existing(id) => {
-                                            action = Some(LibraryAction::AddToAlbum {
-                                                keys: album_keys.clone(),
-                                                album_id: id,
-                                            });
-                                        }
-                                        AlbumChoice::New => {
-                                            action = Some(LibraryAction::NewAlbumWith(album_keys.clone()));
-                                        }
-                                    }
-                                    ui.close_menu();
-                                }
-                                if params.current_album_id.is_some()
-                                    && ui
-                                        .button("Remove from This Album")
-                                        .on_hover_text("The photo stays on your drive and in its folder.")
-                                        .clicked()
-                                {
-                                    action = Some(LibraryAction::RemoveFromAlbum(album_keys));
-                                    ui.close_menu();
-                                }
-                            }
-
-                            if is_disk {
-                                ui.separator();
-                                let keys: Vec<String> = if multi_selected {
-                                    params.selected_photo_keys.iter().cloned().collect()
-                                } else {
-                                    vec![photo_key.clone()]
-                                };
-                                let exclude_lbl = if multi_selected {
-                                    format!("Exclude {} Photos from PicCraft", selected_count)
-                                } else {
-                                    "Exclude from PicCraft".to_string()
-                                };
-                                if ui
-                                    .button(exclude_lbl)
-                                    .on_hover_text("Hide from PicCraft. The file stays where it is; undo it in Tools > Folder Manager.")
-                                    .clicked()
-                                {
-                                    action = Some(LibraryAction::ExcludePhotos(keys.clone()));
-                                    ui.close_menu();
-                                }
-                                let trash_lbl = if multi_selected {
-                                    format!("Delete {} Photos (Move to {})...", selected_count, platform::trash_name())
-                                } else {
-                                    format!("Delete (Move to {})...", platform::trash_name())
-                                };
-                                if ui
-                                    .button(trash_lbl)
-                                    .on_hover_text("Asks first, then moves the file off your drive into the system bin. You can restore it from there.")
-                                    .clicked()
-                                {
-                                    action = Some(LibraryAction::TrashPhotos(keys));
-                                    ui.close_menu();
-                                }
-                            }
-                        });
+                        photo_interaction(ui, params, photo, is_selected, &resp, room, most_photos, &mut action);
                     }
                 });
             }
@@ -1493,6 +1239,613 @@ pub fn show_library_view(
         }
     }
 
+    action
+}
+
+/// What clicking, double-clicking, dragging and right-clicking a photo does, in the thumbnail
+/// grid and the list alike. `is_selected` says whether the photo is in the selection.
+#[allow(clippy::too_many_arguments)]
+fn photo_interaction(
+    ui: &mut Ui,
+    params: &LibraryViewParams<'_>,
+    photo: &PhotoItem,
+    is_selected: bool,
+    resp: &egui::Response,
+    room: Vec2,
+    most_photos: usize,
+    action: &mut Option<LibraryAction>,
+) {
+    if resp.drag_started() && matches!(photo.source, PhotoSource::Disk(_)) {
+        let drag_keys: Vec<String> = if is_selected
+            && params.selected_photo_keys.len() > 1
+        {
+            params
+                .photos
+                .iter()
+                .filter(|p| {
+                    params.selected_photo_keys.contains(&p.key)
+                        && matches!(p.source, PhotoSource::Disk(_))
+                })
+                .map(|p| p.key.clone())
+                .collect()
+        } else {
+            vec![photo.key.clone()]
+        };
+        if !drag_keys.is_empty() {
+            *action = Some(LibraryAction::StartDragPhotos(drag_keys));
+        }
+    } else if resp.double_clicked() {
+        *action = Some(LibraryAction::OpenPhoto(photo.key.clone()));
+    } else if resp.clicked() {
+        let mods = ui.input(|i| i.modifiers);
+        *action = Some(LibraryAction::SelectPhoto {
+            key: photo.key.clone(),
+            ctrl: mods.ctrl || mods.command,
+            shift: mods.shift,
+        });
+    }
+
+    // Image right-click context menu (OS-aware file manager, OS properties, tags, refresh)
+    let is_disk = matches!(photo.source, PhotoSource::Disk(_));
+    let multi_selected = is_selected && params.selected_photo_keys.len() > 1;
+    let selected_count = params.selected_photo_keys.len();
+    let photo_key = photo.key.clone();
+    resp.context_menu(|ui| {
+        ui.set_min_width(210.0);
+        if ui.button("Open in Photo Viewer").clicked() {
+            *action = Some(LibraryAction::OpenPhoto(photo_key.clone()));
+            ui.close_menu();
+        }
+        let tag_lbl = if multi_selected {
+            format!("Tag {} Selected Photos...", selected_count)
+        } else {
+            "Photo Properties & Tags".to_string()
+        };
+        if ui.button(tag_lbl).clicked() {
+            *action = Some(LibraryAction::OpenPhotoTagsPanel(photo_key.clone()));
+            ui.close_menu();
+        }
+
+        if is_disk
+            && ui
+                .button("Copy Photo")
+                .on_hover_text("Puts the picture on the clipboard, to paste into a document or email.")
+                .clicked()
+        {
+            *action = Some(LibraryAction::CopyPhotoImage(photo_key.clone()));
+            ui.close_menu();
+        }
+
+        ui.separator();
+
+        let marks_keys: Vec<String> = if is_selected {
+            params.selected_photo_keys.iter().cloned().collect()
+        } else {
+            vec![photo_key.clone()]
+        };
+        let marks_label = if marks_keys.len() > 1 {
+            format!("Rate / Flag {} Photos", marks_keys.len())
+        } else {
+            "Rate / Flag".to_string()
+        };
+        ui.menu_button(marks_label, |ui| {
+            for r in 1..=5u8 {
+                let label = format!(
+                    "{} {}",
+                    "★".repeat(r as usize),
+                    r
+                );
+                if ui.button(label).clicked() {
+                    *action = Some(LibraryAction::MarkPhotos {
+                        keys: marks_keys.clone(),
+                        rating: Some(r),
+                        flag: None,
+                    });
+                    ui.close_menu();
+                }
+            }
+            if ui.button("Clear rating (0)").clicked() {
+                *action = Some(LibraryAction::MarkPhotos {
+                    keys: marks_keys.clone(),
+                    rating: Some(0),
+                    flag: None,
+                });
+                ui.close_menu();
+            }
+            ui.separator();
+            for (label, f) in [
+                ("Pick (P)", PhotoFlag::Picked),
+                ("Reject (X)", PhotoFlag::Rejected),
+                ("Unflag (U)", PhotoFlag::None),
+            ] {
+                if ui.button(label).clicked() {
+                    *action = Some(LibraryAction::MarkPhotos {
+                        keys: marks_keys.clone(),
+                        rating: None,
+                        flag: Some(f),
+                    });
+                    ui.close_menu();
+                }
+            }
+        });
+
+        if is_disk {
+            let label = if marks_keys.len() > 1 {
+                format!("Rename {} Photos...", marks_keys.len())
+            } else {
+                "Rename...".to_string()
+            };
+            if ui.button(label).clicked() {
+                *action = Some(LibraryAction::RenamePhotos(marks_keys.clone()));
+                ui.close_menu();
+            }
+            let label = if marks_keys.len() > 1 {
+                format!("Export {} Photos", marks_keys.len())
+            } else {
+                "Export".to_string()
+            };
+            match export_size_menu(ui, label, params.export_folders) {
+                Some(ExportChoice::Size(edge)) => {
+                    *action = Some(LibraryAction::ExportPhotos {
+                        keys: marks_keys.clone(),
+                        edge,
+                    });
+                }
+                Some(ExportChoice::Folder(change)) => {
+                    *action = Some(LibraryAction::ChangeExportFolder(change));
+                }
+                None => {}
+            }
+        }
+
+        ui.separator();
+
+        if is_disk {
+            let reveal_lbl = if multi_selected {
+                format!("{} ({} Selected)", platform::reveal_file_label(), selected_count)
+            } else {
+                platform::reveal_file_label().to_string()
+            };
+            if ui.button(reveal_lbl).clicked() {
+                *action =
+                    Some(LibraryAction::ShowPhotoInFileManager(photo_key.clone()));
+                ui.close_menu();
+            }
+            if ui.button(platform::open_default_app_label()).clicked() {
+                *action =
+                    Some(LibraryAction::OpenPhotoWithDefaultApp(photo_key.clone()));
+                ui.close_menu();
+            }
+            let copy_lbl = if multi_selected {
+                format!("Copy {} File Paths", selected_count)
+            } else {
+                "Copy File Path".to_string()
+            };
+            if ui.button(copy_lbl).clicked() {
+                *action = Some(LibraryAction::CopyPhotoPath(photo_key.clone()));
+                ui.close_menu();
+            }
+            if let Some(props_lbl) = platform::os_properties_label() {
+                if ui.button(props_lbl).clicked() {
+                    *action = Some(LibraryAction::OpenPhotoOsProperties(
+                        photo_key.clone(),
+                    ));
+                    ui.close_menu();
+                }
+            }
+        } else {
+            ui.label(
+                egui::RichText::new("Built-in Sample Gallery image")
+                    .size(11.0)
+                    .color(palette::TEXT_MUTED),
+            );
+        }
+
+        if multi_selected {
+            let ok = crate::ui::compare::can_compare(room, selected_count);
+            if ui
+                .add_enabled(ok, egui::Button::new(format!("Compare {} Photos...", selected_count)))
+                .on_hover_text("Shows the photos side by side, sized by resolution.")
+                .on_disabled_hover_text(format!("This screen has room to compare up to {most_photos} photos. Select fewer."))
+                .clicked()
+            {
+                *action = Some(LibraryAction::ComparePhotos(
+                    params.selected_photo_keys.iter().cloned().collect(),
+                ));
+                ui.close_menu();
+            }
+        }
+
+        ui.separator();
+
+        let refresh_lbl = if multi_selected {
+            format!("Refresh Thumbnails ({} Selected)", selected_count)
+        } else {
+            "Refresh Thumbnail".to_string()
+        };
+        if ui.button(refresh_lbl).clicked() {
+            let keys = if multi_selected {
+                params.selected_photo_keys.iter().cloned().collect()
+            } else {
+                vec![photo_key.clone()]
+            };
+            *action = Some(LibraryAction::RefreshPhotoThumbnails(keys));
+            ui.close_menu();
+        }
+
+        ui.separator();
+        {
+            let album_keys: Vec<String> = if multi_selected {
+                params.selected_photo_keys.iter().cloned().collect()
+            } else {
+                vec![photo_key.clone()]
+            };
+            if let Some(choice) = album_pick_menu(ui, params.albums) {
+                match choice {
+                    AlbumChoice::Existing(id) => {
+                        *action = Some(LibraryAction::AddToAlbum {
+                            keys: album_keys.clone(),
+                            album_id: id,
+                        });
+                    }
+                    AlbumChoice::New => {
+                        *action = Some(LibraryAction::NewAlbumWith(album_keys.clone()));
+                    }
+                }
+                ui.close_menu();
+            }
+            if params.current_album_id.is_some()
+                && ui
+                    .button("Remove from This Album")
+                    .on_hover_text("The photo stays on your drive and in its folder.")
+                    .clicked()
+            {
+                *action = Some(LibraryAction::RemoveFromAlbum(album_keys));
+                ui.close_menu();
+            }
+        }
+
+        if is_disk {
+            ui.separator();
+            let keys: Vec<String> = if multi_selected {
+                params.selected_photo_keys.iter().cloned().collect()
+            } else {
+                vec![photo_key.clone()]
+            };
+            let exclude_lbl = if multi_selected {
+                format!("Exclude {} Photos from PicCraft", selected_count)
+            } else {
+                "Exclude from PicCraft".to_string()
+            };
+            if ui
+                .button(exclude_lbl)
+                .on_hover_text("Hide from PicCraft. The file stays where it is; undo it in Tools > Folder Manager.")
+                .clicked()
+            {
+                *action = Some(LibraryAction::ExcludePhotos(keys.clone()));
+                ui.close_menu();
+            }
+            let trash_lbl = if multi_selected {
+                format!("Delete {} Photos (Move to {})...", selected_count, platform::trash_name())
+            } else {
+                format!("Delete (Move to {})...", platform::trash_name())
+            };
+            if ui
+                .button(trash_lbl)
+                .on_hover_text("Asks first, then moves the file off your drive into the system bin. You can restore it from there.")
+                .clicked()
+            {
+                *action = Some(LibraryAction::TrashPhotos(keys));
+                ui.close_menu();
+            }
+        }
+    });
+}
+
+/// Height of one row in the list view, and of its column headings.
+const LIST_ROW_H: f32 = 46.0;
+const LIST_HEADER_H: f32 = 28.0;
+
+/// Where the list's columns sit, from the left edge of a row.
+struct ListColumns {
+    thumb: f32,
+    name: f32,
+    name_w: f32,
+    tags: Option<(f32, f32)>,
+    date: f32,
+    size: f32,
+    stars: f32,
+}
+
+const LIST_PAD: f32 = 12.0;
+const LIST_THUMB_W: f32 = 58.0;
+const LIST_DATE_W: f32 = 124.0;
+const LIST_SIZE_W: f32 = 84.0;
+const LIST_STARS_W: f32 = 96.0;
+
+fn list_columns(width: f32) -> ListColumns {
+    let fixed = LIST_PAD + LIST_THUMB_W + LIST_DATE_W + LIST_SIZE_W + LIST_STARS_W;
+    let flex = (width - fixed - 20.0).max(160.0);
+    // The tags column only appears when there is room for it beside a useful name column.
+    let show_tags = flex >= 420.0;
+    let name_w = if show_tags { flex * 0.55 } else { flex };
+    let name = LIST_PAD + LIST_THUMB_W;
+    let after_names = name + flex;
+    let tags = show_tags.then(|| (name + name_w, flex - name_w));
+    ListColumns {
+        thumb: LIST_PAD,
+        name,
+        name_w,
+        tags,
+        date: after_names,
+        size: after_names + LIST_DATE_W,
+        stars: after_names + LIST_DATE_W + LIST_SIZE_W,
+    }
+}
+
+/// Whether a heading's arrow points up: the values run from low to high (A to Z, smallest, oldest).
+/// Name sorts A to Z by default; date, size and rating start with the newest, largest and best.
+pub fn sort_arrow_up(field: SortField, reverse: bool) -> bool {
+    (field == SortField::Name) != reverse
+}
+
+/// What clicking a heading does to the order: a new column starts in its usual direction, and
+/// clicking the column already in use flips it.
+pub fn sort_after_click(current: (SortField, bool), clicked: SortField) -> (SortField, bool) {
+    if current.0 == clicked {
+        (clicked, !current.1)
+    } else {
+        (clicked, false)
+    }
+}
+
+/// The photo a key moves to in the list, or `None` when there are no photos. With nothing
+/// selected, movement starts at the first photo (End starts at the last).
+fn list_step(current: Option<usize>, count: usize, step: GridStep, page: usize) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    let last = count - 1;
+    let from = match current {
+        Some(i) => i.min(last),
+        None => {
+            return Some(if step == GridStep::End { last } else { 0 });
+        }
+    };
+    Some(match step {
+        GridStep::Up | GridStep::Left => from.saturating_sub(1),
+        GridStep::Down | GridStep::Right => (from + 1).min(last),
+        GridStep::PageUp => from.saturating_sub(page),
+        GridStep::PageDown => (from + page).min(last),
+        GridStep::Home => 0,
+        GridStep::End => last,
+    })
+}
+
+/// The photos as rows with a small picture, name, tags, date, size and stars. Clicking a heading
+/// sorts by that column, and clicking it again reverses the order.
+fn show_list_view(
+    ui: &mut Ui,
+    params: &LibraryViewParams<'_>,
+    cache: &mut ImageCache,
+    room: Vec2,
+    most_photos: usize,
+    mut action: Option<LibraryAction>,
+) -> Option<LibraryAction> {
+    let width = ui.available_width();
+    let cols = list_columns(width);
+
+    // Column headings.
+    let (head, _) = ui.allocate_exact_size(Vec2::new(width, LIST_HEADER_H), Sense::hover());
+    ui.painter().rect_filled(head, Rounding::ZERO, Color32::from_rgb(0xEE, 0xEE, 0xEC));
+    ui.painter().line_segment(
+        [head.left_bottom(), head.right_bottom()],
+        Stroke::new(1.0_f32, palette::BORDER_LIGHT),
+    );
+    let mut headings: Vec<(&str, Option<SortField>, f32, f32)> = vec![
+        ("Name", Some(SortField::Name), cols.name, cols.name_w),
+        ("Date", Some(SortField::Date), cols.date, LIST_DATE_W),
+        ("Size", Some(SortField::Size), cols.size, LIST_SIZE_W),
+        ("Stars", Some(SortField::Rating), cols.stars, LIST_STARS_W),
+    ];
+    if let Some((x, w)) = cols.tags {
+        headings.push(("Tags", None, x, w));
+    }
+    for (label, field, x, w) in headings {
+        let cell = Rect::from_min_size(head.min + Vec2::new(x, 0.0), Vec2::new(w, LIST_HEADER_H));
+        let active = field == Some(params.sort_field);
+        let mut color = if active { palette::ALAYOUT_TITLE_TEXT } else { palette::TEXT_PRIMARY };
+        if let Some(field) = field {
+            let resp = ui
+                .interact(cell, ui.id().with(("list_heading", label)), Sense::click())
+                .on_hover_text(format!("Sort by {}. Click again to reverse the order.", field.label().to_lowercase()));
+            if resp.hovered() {
+                ui.painter().rect_filled(cell, Rounding::ZERO, Color32::from_rgb(0xE2, 0xE2, 0xDF));
+                color = palette::ALAYOUT_TITLE_TEXT;
+            }
+            if resp.clicked() {
+                action = Some(LibraryAction::SortBy(field));
+            }
+        }
+        let font = egui::FontId::proportional(13.0);
+        let galley = ui.painter().layout_no_wrap(label.to_string(), font, color);
+        let text_pos = Pos2::new(cell.left() + 4.0, cell.center().y - galley.size().y / 2.0);
+        let text_w = galley.size().x;
+        ui.painter().with_clip_rect(cell).galley(text_pos, galley, color);
+        if active {
+            // A small triangle after the name: up when the values run low to high.
+            let c = Pos2::new(cell.left() + 4.0 + text_w + 10.0, cell.center().y);
+            let up = sort_arrow_up(params.sort_field, params.sort_reverse);
+            let (a, b) = if up { (3.0, -3.0) } else { (-3.0, 3.0) };
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![
+                    Pos2::new(c.x - 4.5, c.y + a),
+                    Pos2::new(c.x + 4.5, c.y + a),
+                    Pos2::new(c.x, c.y + b),
+                ],
+                color,
+                Stroke::NONE,
+            ));
+        }
+    }
+
+    // Keyboard: arrows, Page Up/Down, Home, End and Enter, as in the thumbnail grid.
+    let count = params.photos.len();
+    let vp_h = ui.available_height();
+    let cursor_id = egui::Id::new("library_grid_cursor");
+    let offset_id = egui::Id::new("library_list_offset");
+    let mut scroll_to: Option<f32> = None;
+    if params.keyboard_nav && action.is_none() && !ui.ctx().wants_keyboard_input() {
+        let anchor = params
+            .selected_photo_key
+            .as_deref()
+            .and_then(|k| params.photos.iter().position(|p| p.key == k));
+        let stored: Option<String> = ui.data(|d| d.get_temp(cursor_id));
+        let current = stored
+            .and_then(|k| {
+                let selected = params.selected_photo_keys.contains(&k)
+                    || params.selected_photo_key.as_deref() == Some(k.as_str());
+                selected.then(|| params.photos.iter().position(|p| p.key == k)).flatten()
+            })
+            .or(anchor);
+        let page = ((vp_h / LIST_ROW_H) as usize).saturating_sub(1).max(1);
+        match read_grid_key(ui) {
+            Some(GridKey::Open) => {
+                if let Some(i) = current {
+                    action = Some(LibraryAction::OpenPhoto(params.photos[i].key.clone()));
+                }
+            }
+            Some(GridKey::Move(step, shift)) => {
+                if let Some(i) = list_step(current, count, step, page) {
+                    let key = params.photos[i].key.clone();
+                    ui.data_mut(|d| d.insert_temp(cursor_id, key.clone()));
+                    let from: f32 = ui.data(|d| d.get_temp(offset_id)).unwrap_or(0.0);
+                    let (top, bottom) = (i as f32 * LIST_ROW_H, (i + 1) as f32 * LIST_ROW_H);
+                    scroll_to = if top < from {
+                        Some(top)
+                    } else if bottom > from + vp_h {
+                        Some(bottom - vp_h)
+                    } else {
+                        None
+                    };
+                    action = Some(LibraryAction::SelectPhoto { key, ctrl: false, shift });
+                }
+            }
+            None => {}
+        }
+    }
+
+    let mut scroll = egui::ScrollArea::vertical().id_salt("library_list_scroll").auto_shrink([false, false]);
+    if let Some(y) = scroll_to {
+        scroll = scroll.vertical_scroll_offset(y);
+    }
+    let out = ui
+        .scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            scroll.show_rows(ui, LIST_ROW_H, count, |ui, range| {
+                for i in range {
+                    let photo = params.photos[i];
+                    let is_selected = params.selected_photo_keys.contains(&photo.key)
+                        || params.selected_photo_key.as_deref() == Some(photo.key.as_str());
+                    let (rect, resp) =
+                        ui.allocate_exact_size(Vec2::new(ui.available_width(), LIST_ROW_H), Sense::click_and_drag());
+                    let bg = if is_selected {
+                        Color32::from_rgb(0xD3, 0xE8, 0xFC)
+                    } else if resp.hovered() {
+                        Color32::from_rgb(0xEF, 0xF1, 0xF2)
+                    } else if i % 2 == 1 {
+                        Color32::from_rgb(0xF7, 0xF7, 0xF5)
+                    } else {
+                        Color32::WHITE
+                    };
+                    let painter = ui.painter();
+                    painter.rect_filled(rect, Rounding::ZERO, bg);
+
+                    // Small picture.
+                    let pic = Rect::from_min_size(
+                        Pos2::new(rect.left() + cols.thumb, rect.top() + 3.0),
+                        Vec2::new(LIST_THUMB_W - 10.0, LIST_ROW_H - 6.0),
+                    );
+                    match cache.request_photo(photo, ImageTier::Thumbnail, 0, LoadPriority::Visible) {
+                        TextureLookup::Ready(t) => {
+                            painter.image(
+                                t.id(),
+                                fit_rect_inside(pic, t.size_vec2()),
+                                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                Color32::WHITE,
+                            );
+                        }
+                        _ => {
+                            painter.rect_filled(pic, Rounding::same(2.0), Color32::from_rgb(0xE2, 0xE2, 0xE0));
+                        }
+                    }
+
+                    let text = |x: f32, w: f32, s: &str, color: Color32| {
+                        let cell = Rect::from_min_size(
+                            Pos2::new(rect.left() + x, rect.top()),
+                            Vec2::new(w - 8.0, LIST_ROW_H),
+                        );
+                        painter.with_clip_rect(cell).text(
+                            Pos2::new(cell.left() + 4.0, rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            s,
+                            egui::FontId::proportional(13.0),
+                            color,
+                        );
+                    };
+                    let primary = if is_selected { palette::ALIST_SELECTED } else { palette::TEXT_PRIMARY };
+                    text(cols.name, cols.name_w, &photo.filename, primary);
+                    if let Some((x, w)) = cols.tags {
+                        let tags = params.tag_store.all_effective_tags_for_photo(photo);
+                        text(x, w, &tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join("  "), palette::TEXT_MUTED);
+                    }
+                    text(cols.date, LIST_DATE_W, &photo.display_date(), palette::TEXT_MUTED);
+                    text(cols.size, LIST_SIZE_W, &photo.display_size(), palette::TEXT_MUTED);
+
+                    let (rating, flag) = params.tag_store.rating_and_flag(photo);
+                    let mid = rect.center().y;
+                    if rating > 0 {
+                        crate::ui::photo_viewer::paint_star(
+                            painter,
+                            Pos2::new(rect.left() + cols.stars + 10.0, mid),
+                            6.5,
+                            Color32::from_rgb(0xF2, 0xB7, 0x2D),
+                        );
+                        painter.text(
+                            Pos2::new(rect.left() + cols.stars + 21.0, mid),
+                            egui::Align2::LEFT_CENTER,
+                            rating.to_string(),
+                            egui::FontId::proportional(13.0),
+                            palette::TEXT_PRIMARY,
+                        );
+                    }
+                    let (flag_text, flag_color) = match flag {
+                        PhotoFlag::Picked => ("Picked", Color32::from_rgb(0x2E, 0x8B, 0x57)),
+                        PhotoFlag::Rejected => ("Rejected", Color32::from_rgb(0xB0, 0x3A, 0x3A)),
+                        PhotoFlag::None => ("", Color32::TRANSPARENT),
+                    };
+                    if !flag_text.is_empty() {
+                        painter.text(
+                            Pos2::new(rect.left() + cols.stars + 36.0, mid),
+                            egui::Align2::LEFT_CENTER,
+                            flag_text,
+                            egui::FontId::proportional(11.0),
+                            flag_color,
+                        );
+                    }
+
+                    let resp = resp.on_hover_text(format!(
+                        "{}\n{} \u{2022} {}\nClick to select \u{2022} Double-click to open",
+                        photo.filename,
+                        photo.display_size(),
+                        photo.format_label
+                    ));
+                    photo_interaction(ui, params, photo, is_selected, &resp, room, most_photos, &mut action);
+                }
+            })
+        })
+        .inner;
+    ui.data_mut(|d| d.insert_temp(offset_id, out.state.offset.y));
     action
 }
 
@@ -2044,5 +2397,40 @@ mod keyboard_tests {
         assert_eq!(photos_in_band(&r, &g, band(0.0, 0.0, 400.0, 400.0)).len(), 7);
         // The gap between two rows holds nothing.
         assert!(photos_in_band(&r, &g, band(0.0, 101.0, 400.0, 109.0)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod list_tests {
+    use super::*;
+
+    #[test]
+    fn clicking_a_heading_sorts_then_reverses() {
+        // A new column starts in its usual order, even when the old one was reversed.
+        assert_eq!(sort_after_click((SortField::Name, true), SortField::Date), (SortField::Date, false));
+        // The same column flips.
+        assert_eq!(sort_after_click((SortField::Date, false), SortField::Date), (SortField::Date, true));
+        assert_eq!(sort_after_click((SortField::Date, true), SortField::Date), (SortField::Date, false));
+    }
+
+    #[test]
+    fn the_arrow_follows_the_direction_of_the_values() {
+        assert!(sort_arrow_up(SortField::Name, false));
+        assert!(!sort_arrow_up(SortField::Name, true));
+        assert!(!sort_arrow_up(SortField::Date, false));
+        assert!(sort_arrow_up(SortField::Size, true));
+        assert!(!sort_arrow_up(SortField::Rating, false));
+    }
+
+    #[test]
+    fn keys_move_through_the_list() {
+        assert_eq!(list_step(None, 0, GridStep::Down, 5), None);
+        assert_eq!(list_step(None, 10, GridStep::Down, 5), Some(0));
+        assert_eq!(list_step(None, 10, GridStep::End, 5), Some(9));
+        assert_eq!(list_step(Some(3), 10, GridStep::Down, 5), Some(4));
+        assert_eq!(list_step(Some(0), 10, GridStep::Up, 5), Some(0));
+        assert_eq!(list_step(Some(8), 10, GridStep::PageDown, 5), Some(9));
+        assert_eq!(list_step(Some(8), 10, GridStep::PageUp, 5), Some(3));
+        assert_eq!(list_step(Some(4), 10, GridStep::Home, 5), Some(0));
     }
 }

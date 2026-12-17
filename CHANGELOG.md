@@ -14,6 +14,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **List view.** Click **List** above the thumbnails (or **View → Show as List**) to see the photos as rows with a small picture, name, tags, date, size and stars. Click a column heading to sort by it, and again to reverse the order. The Sort box, the A-Z button and the Sort items in the menu follow the headings. Not saved between sessions yet.
 - **Copy Photo.** Right-click a photo, in the thumbnails or the Photo Viewer, or open the **File** menu, and choose **Copy Photo** to put the picture on the clipboard, turned the way PicCraft shows it. Paste it into a document, an email or an editor. This adds the `arboard` clipboard library.
 - **Filter by exact stars, and by unrated.** In **Ratings & Flags**, tick **Only this rating, not higher** to see just the 1-star (or 2, 3 or 4-star) photos instead of that many or more, and choose **Unrated (no stars)** to find photos you have not rated yet.
 - **A checked "Sample Gallery Only" box in the header** (beside the folder title) while that option is on. Untick it to turn the option off, and the box disappears. In a very narrow window it is shortened, or left out, to avoid crowding the buttons.

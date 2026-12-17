@@ -42,6 +42,14 @@ The window is as wide as its photos and opens in the middle of the screen.
 
 [More on comparing](../features/viewer.qmd#compare).
 
+## See the photos as a list {#list}
+
+Click **List** above the thumbnails, or choose **View → Show as List**, for rows with a small picture, the name, tags, date, size and stars. Click a column heading to sort by it, and click it again to reverse the order. The arrow beside the heading shows the direction, and the **Sort** box and **A-Z** button at the top stay in step with it.
+
+![The list view, sorted by stars.](../assets/images/revisions/beta-8/list-view.webp){fig-alt="The library as a list with columns for name, tags, date, size and stars, sorted by stars with a down arrow beside the Stars heading. Numbered marks show 1, the List button, and 2, the Stars heading."}
+
+[More on the list view](../features/viewer.qmd#list).
+
 ## Drag to select, and move with the keyboard {#select}
 
 Press the mouse button on the space around the thumbnails and drag: a box appears and every photo it touches is selected.

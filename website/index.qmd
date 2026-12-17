@@ -28,6 +28,7 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 ## New in {{< var beta >}} {#new}
 
 - **Play a slideshow**, fullscreen, with the time per photo and Loop.
+- **See photos as a list**, and click a column to sort by it.
 - **Compare up to twelve photos**, as many as your screen holds, with the details on the photos.
 - **Drag a box to select** photos, and **move with the keyboard**.
 - **Copy a photo** to the clipboard from the right-click menu or the File menu.

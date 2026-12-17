@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T22:00:00-05:00 — List view
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Add a list view of the photos as the next Picasa-parity feature.
+
+Prompt summary: Chose List view from the proposed features, with column headings for size, stars, date and name that sort when clicked and reverse when clicked again, and with the Sort menu and direction choices at the top kept in step.
+
+Technical context: `show_list_view` in `ui/library_view.rs`; headings call `LibraryAction::SortBy`, which updates `sort_field` and `sort_reverse`, the same state the menus use. The click and right-click code of the thumbnail grid moved into `photo_interaction`, shared by both views.
+
 ## 2026-12-17T21:30:00-05:00 — Wrong message when a ratings filter hides every photo
 
 Environment: m4-mini | Agent: Claude Code

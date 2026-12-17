@@ -1,0 +1,47 @@
+{
+ "source": "list-view-raw.png",
+ "output": "list-view.webp",
+ "crop": [
+  450,
+  40,
+  1782,
+  620
+ ],
+ "size": 1,
+ "marks": [
+  {
+   "type": "box",
+   "rect": [
+    1730,
+    160,
+    50,
+    36
+   ]
+  },
+  {
+   "type": "step",
+   "number": 1,
+   "at": [
+    1790,
+    130
+   ]
+  },
+  {
+   "type": "box",
+   "rect": [
+    1980,
+    246,
+    150,
+    34
+   ]
+  },
+  {
+   "type": "step",
+   "number": 2,
+   "at": [
+    2155,
+    262
+   ]
+  }
+ ]
+}

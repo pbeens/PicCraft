@@ -178,6 +178,7 @@ The following is the current feature inventory. Items described as planned or in
 ### Photo browsing and viewing
 
 - Browse photos in a responsive thumbnail grid with filename captions and selection highlighting.
+- Or show them as a list with name, tags, date, size and stars; click a column heading to sort, and again to reverse.
 - Sort by name, date, size, or rating in ascending or descending order.
 - Select multiple photos with Ctrl-click (Cmd-click on macOS), Shift-click, and Ctrl/Cmd+A.
 - Open a full-canvas Photo Viewer with Previous and Next navigation.

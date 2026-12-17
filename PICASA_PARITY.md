@@ -14,7 +14,7 @@ PicCraft is an independent project. It is not affiliated with Google or Picasa.
 
 | | Value | Kind |
 |---|---|---|
-| **Feature breadth** vs Picasa desktop | **≈ 50%** | measured: 67 shipped + 7 partial of 142 (partial counts as half) |
+| **Feature breadth** vs Picasa desktop | **≈ 50%** | measured: 68 shipped + 7 partial of 142 (partial counts as half) |
 | **Must-have organizing features** | **≈ 83%** | measured: 28 shipped + 2 partial of 35 |
 | **Ready to replace Picasa**, typical user | **≈ 45%** | estimated (weighted by how a family Picasa library was used) |
 | **Ready to replace Picasa**, organizer-only | **≈ 68%** | estimated (browse, tag, album, search, export; no editing or new faces) |
@@ -128,7 +128,7 @@ Sources for the Picasa side: Picasa's public help, the 3.9 changelog (side-by-si
 
 ## B. Thumbnail grid and viewing
 
-**Breadth: 13 shipped + 2 partial of 16 → 88%.** Ready ≈ 78%. The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow.
+**Breadth: 14 shipped + 2 partial of 16 → 94%.** Ready ≈ 78%. The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow and a sortable list view.
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
@@ -145,7 +145,7 @@ Sources for the Picasa side: Picasa's public help, the 3.9 changelog (side-by-si
 | Auto orientation (EXIF / Picasa rotate) | yes | yes, including `.picasa.ini` rotate | Shipped | — |
 | 90° rotate saved for other programs | lossless JPEG / tag | remembered in `.piccraft.json` only | Partial | write EXIF when file-writing starts |
 | Compare two photos, or two edits (AB / AA in 3.9) | yes | 2–12 photos side by side (by screen size); no before/after edits | Partial | before/after with the editor |
-| List view | yes | grid only | Missing | later |
+| List view | yes | rows with picture, name, tags, date, size and stars; click a heading to sort, again to reverse | Shipped | — |
 | Arrow-key movement across the thumbnail grid | yes | yes: arrows, Shift to extend, Home, End, Page Up/Down, Enter | Shipped | — |
 | View original / open in another app / reveal in Explorer or Finder | yes | yes | Shipped | — |
 
@@ -454,7 +454,7 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 | Area | Rows | Shipped | Partial | Missing | Breadth |
 |---|---|---|---|---|---|
 | A Library and folders | 22 | 14 | 1 | 7 | 66% |
-| B Viewing | 16 | 13 | 2 | 1 | 88% |
+| B Viewing | 16 | 14 | 2 | 0 | 94% |
 | C Search and filters | 15 | 9 | 1 | 5 | 63% |
 | D Tags, albums, captions, stars | 12 | 7 | 0 | 5 | 58% |
 | E People and faces | 10 | 3 | 0 | 7 | 30% |
@@ -465,12 +465,12 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 | J Geotagging | 4 | 0 | 0 | 4 | 0% |
 | K Photo information | 6 | 3 | 0 | 3 | 50% |
 | L Platform and reliability | 8 | 7 | 1 | 0 | 94% |
-| **In-scope total** | **142** | **67** | **7** | **68** | **50%** |
+| **In-scope total** | **142** | **68** | **7** | **67** | **50%** |
 | Must-have organizing | 35 | 28 | 2 | 5 | 83% |
 | Beyond Picasa | 24 | — | — | — | not in the % |
 | Cloud n/a | 8 | — | — | — | not in the % |
 
-Arithmetic: `(67 + 7 × 0.5) / 142 = 70.5 / 142 ≈ 49.6%`, reported as **50%**.
+Arithmetic: `(68 + 7 × 0.5) / 142 = 71.5 / 142 ≈ 50.4%`, reported as **50%**.
 
 ---
 
@@ -493,6 +493,7 @@ Do not raise a row to Shipped unless a Picasa user can finish that job in the ru
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | List view shipped (unreleased beta 8): Viewing 94%, breadth stays 50% (50.4%). |
 | 2026-12-17 | Grid keyboard navigation shipped (unreleased beta 8): Viewing 88%, breadth 50%. Choosing where the cache lives is a PicCraft extra and does not change the scores. |
 | 2026-12-17 | Fullscreen slideshow shipped (unreleased beta 8): Viewing 84%, Creative projects 17%, breadth 49%, must-have 83%. Readiness estimates left as they were. |
 | 2026-12-17 | Added the Legend for status values and P0–P3 roadmap labels. |

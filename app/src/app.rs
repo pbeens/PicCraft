@@ -379,6 +379,8 @@ pub struct PicCraftApp {
     pending_search_submitted_at: Option<Instant>,
     sort_field: SortField,
     sort_reverse: bool,
+    /// The library shows a list with sortable columns instead of thumbnails (not saved).
+    list_view: bool,
     thumb_slider: f32,
     show_captions: bool,
     caption_edit: crate::ui::right_panel::CaptionEditState,
@@ -792,6 +794,7 @@ impl PicCraftApp {
             pending_search_submitted_at: None,
             sort_field,
             sort_reverse,
+            list_view: false,
             thumb_slider,
             show_captions: true,
             caption_edit: Default::default(),
@@ -4777,6 +4780,22 @@ impl eframe::App for PicCraftApp {
                             self.view_mode = ViewMode::Viewer;
                             ui.close_menu();
                         }
+                        ui.separator();
+                        if ui.selectable_label(!self.list_view, "Show Thumbnails").clicked() {
+                            self.list_view = false;
+                            self.view_mode = ViewMode::Library;
+                            ui.close_menu();
+                        }
+                        if ui
+                            .selectable_label(self.list_view, "Show as List")
+                            .on_hover_text("Rows with a name, date, size and stars. Click a column heading to sort by it.")
+                            .clicked()
+                        {
+                            self.list_view = true;
+                            self.view_mode = ViewMode::Library;
+                            ui.close_menu();
+                        }
+                        ui.separator();
                         if ui
                             .add_enabled(!self.cached_filtered_indices.is_empty(), egui::Button::new("Slideshow"))
                             .on_hover_text("Plays the photos fullscreen. Space pauses, Esc ends it.")
@@ -7148,6 +7167,9 @@ impl eframe::App for PicCraftApp {
                             folder_title: &folder_title,
                             folder_subtitle: &folder_subtitle,
                             sample_gallery_only: self.config.sample_gallery_only,
+                            list_view: self.list_view,
+                            sort_field: self.sort_field,
+                            sort_reverse: self.sort_reverse,
                             keyboard_nav: self.compare.is_none()
                                 && self.pending_trash.is_none()
                                 && self.rename_dialog.is_none()
@@ -7289,6 +7311,12 @@ impl eframe::App for PicCraftApp {
                         }
                     }
                 }
+                LibraryAction::SortBy(field) => {
+                    let (field, reverse) = crate::ui::library_view::sort_after_click((self.sort_field, self.sort_reverse), field);
+                    self.sort_field = field;
+                    self.sort_reverse = reverse;
+                }
+                LibraryAction::SetListView(on) => self.list_view = on,
                 LibraryAction::CopyPhotoImage(key) => self.copy_photo_image(&key),
                 LibraryAction::CopyPhotoPath(key) => {
                     let paths = self.selection_disk_paths(&key);

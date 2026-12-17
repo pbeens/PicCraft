@@ -25,7 +25,7 @@ Picasa's old online albums, Google+ buttons and similar cloud tools are left out
 
 ### Feature breadth
 
-67 shipped and 7 partial of 142 Picasa desktop features. A partial feature counts as half.
+68 shipped and 7 partial of 142 Picasa desktop features. A partial feature counts as half.
 
 <div class="bar" aria-hidden="true"><span style="width: 50%"></span></div>
 :::
@@ -134,7 +134,7 @@ Jump to an area, or read the tables in order.
 | Area | Breadth | Ready | Shipped | Partial | Missing |
 |---|---|---|---|---|---|
 | [Library and folders](#folders) | 66% | ≈ 75% | 14 | 1 | 7 |
-| [Viewing](#viewing) | 88% | ≈ 78% | 13 | 2 | 1 |
+| [Viewing](#viewing) | 94% | ≈ 78% | 14 | 2 | 0 |
 | [Search and filters](#search) | 63% | ≈ 70% | 9 | 1 | 5 |
 | [Tags, albums, captions, stars](#tags) | 58% | ≈ 70% | 7 | 0 | 5 |
 | [People and faces](#people) | 30% | ≈ 25% | 3 | 0 | 7 |
@@ -145,7 +145,7 @@ Jump to an area, or read the tables in order.
 | [Geotagging](#map) | 0% | 0% | 0 | 0 | 4 |
 | [Photo information](#info) | 50% | — | 3 | 0 | 3 |
 | [Platform and reliability](#platform) | 94% | — | 7 | 1 | 0 |
-| **All in-scope features** | **50%** | **≈ 45%** | **67** | **7** | **68** |
+| **All in-scope features** | **50%** | **≈ 45%** | **68** | **7** | **67** |
 
 :::
 
@@ -184,7 +184,7 @@ Jump to an area, or read the tables in order.
 
 ## Thumbnail grid and viewing {#viewing}
 
-**88% breadth, about 78% ready.** The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow.
+**94% breadth, about 78% ready.** The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow and a sortable list view.
 
 ::: {.compare}
 
@@ -203,7 +203,7 @@ Jump to an area, or read the tables in order.
 | Auto orientation | Shipped | EXIF and Picasa rotate | — |
 | 90° rotate saved for other programs | Partial | remembered in `.piccraft.json` only | with file-writing |
 | Compare two photos, or two edits | Partial | 2–12 photos, by screen size; no before/after edits | with the editor |
-| List view | Missing | grid only | later |
+| List view | Shipped | rows with picture, name, tags, date, size and stars; click a heading to sort | — |
 | Arrow keys across the thumbnail grid | Shipped | arrows, Shift, Home, End, Page Up/Down, Enter | — |
 | View original / reveal in Explorer or Finder | Shipped | yes | — |
 
@@ -445,6 +445,7 @@ These are the jobs a Picasa user does every week. **28 shipped and 2 partial of 
 - Search (name, tags, people)
 - Tags, albums, captions, stars
 - Fullscreen slideshow
+- List view with sortable columns
 - Move and rename photos
 - Create folders
 - Export resized copies

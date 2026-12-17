@@ -117,6 +117,12 @@ impl PicCraftApp {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
             }
+            "list-view" | "list-click" => {
+                self.list_view = true;
+                self.sort_field = SortField::Rating;
+                let folder = gallery.join("Landscapes");
+                self.update_selected_folder(Some(normalize_folder_key(&folder)));
+            }
             "drag-select" => {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
@@ -137,6 +143,25 @@ impl PicCraftApp {
 
     /// Opens the Ratings & Flags menu by clicking it.
     pub(super) fn screenshot_demo_input(&self, input: &mut egui::RawInput) {
+        if self.demo_shot.as_deref() == Some("list-click") {
+            // Click the Size heading, then the Size heading again.
+            let at = egui::Pos2::new(1030.0, 146.0);
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            match (self.frame_count as usize).checked_sub(CLICK_FRAME) {
+                Some(0) => input.events.push(egui::Event::PointerMoved(at)),
+                Some(2) => input.events.push(button(true)),
+                Some(3) => input.events.push(button(false)),
+                Some(10) => input.events.push(button(true)),
+                Some(11) => input.events.push(button(false)),
+                _ => {}
+            }
+            return;
+        }
         if self.demo_shot.as_deref() == Some("drag-select") {
             // A drag that starts in the empty space above the first photo and sweeps across five.
             let (from, to) = (egui::Pos2::new(257.0, 150.0), egui::Pos2::new(640.0, 305.0));
