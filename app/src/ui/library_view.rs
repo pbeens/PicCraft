@@ -396,7 +396,7 @@ pub fn show_library_view(
     let can_compare = params.selected_photo_keys.len() >= crate::ui::compare::MIN_PHOTOS;
     let btn_area = Rect::from_min_max(
         Pos2::new(
-            (header_rect.right() - if can_compare { 620.0 } else { 460.0 }).max(header_rect.left() + 140.0),
+            (header_rect.right() - if can_compare { 700.0 } else { 460.0 }).max(header_rect.left() + 140.0),
             header_rect.top() + 12.0,
         ),
         Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
@@ -446,22 +446,34 @@ pub fn show_library_view(
             if ui.button("Refresh").clicked() {
                 action = Some(LibraryAction::Refresh);
             }
-            // One click to compare while two to five photos are selected.
-            if can_compare
-                && ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(format!("Compare {} Photos", sel_n))
-                                .color(Color32::WHITE)
-                                .strong(),
+            // One click to compare while photos are selected. With more than the screen has
+            // room for, the button is greyed out and says how many fit.
+            if can_compare {
+                if sel_n <= most_photos {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(format!("Compare {} Photos", sel_n))
+                                    .color(Color32::WHITE)
+                                    .strong(),
+                            )
+                            .fill(palette::ALIST_SELECTED),
                         )
-                        .fill(palette::ALIST_SELECTED),
+                        .on_hover_text("Shows the selected photos side by side, sized by resolution.")
+                        .clicked()
+                    {
+                        let keys: Vec<String> = params.selected_photo_keys.iter().cloned().collect();
+                        action = Some(LibraryAction::ComparePhotos(keys));
+                    }
+                } else {
+                    ui.add_enabled(
+                        false,
+                        egui::Button::new(format!("Compare: up to {most_photos} fit this screen")),
                     )
-                    .on_hover_text("Shows the selected photos side by side, sized by resolution.")
-                    .clicked()
-            {
-                let keys: Vec<String> = params.selected_photo_keys.iter().cloned().collect();
-                action = Some(LibraryAction::ComparePhotos(keys));
+                    .on_disabled_hover_text(format!(
+                        "{sel_n} photos are selected, but this screen has room to compare {most_photos}. Select fewer, or use a larger window or screen."
+                    ));
+                }
             }
             if let Some(mut include) = params.include_subfolders {
                 ui.add_space(6.0);

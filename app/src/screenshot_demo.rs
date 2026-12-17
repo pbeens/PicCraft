@@ -97,8 +97,8 @@ impl PicCraftApp {
                 let chosen: Vec<String> = self
                     .photos
                     .iter()
-                    .filter(|p| p.folder_name == "Compare")
-                    .take(2)
+                    .filter(|p| p.folder_name == "Compare" || std::env::var_os("PICCRAFT_SHOT_MANY").is_some())
+                    .take(std::env::var("PICCRAFT_SHOT_MANY").ok().and_then(|v| v.parse().ok()).unwrap_or(2))
                     .map(|p| p.key.clone())
                     .collect();
                 self.open_compare(ctx, &chosen);
