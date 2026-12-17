@@ -29,7 +29,9 @@ Click **List** in the bar above the thumbnails, or choose **View → Show as Lis
 
 ![The library as a list, sorted by stars.](../assets/images/revisions/beta-8/list-view.webp){fig-alt="The library shown as a list with columns for name, tags, date, size and stars, sorted by stars with a down arrow beside the Stars heading. Numbered marks show 1, the List button, and 2, the Stars heading."}
 
-Click a column heading to sort by it: **Name**, **Date**, **Size** or **Stars**. Click the same heading again to reverse the order. The arrow beside the heading shows the direction. The **Sort** box and the **A-Z** button at the top change with it, and changing them changes the headings, because they are the same setting. The list works like the thumbnails: click, `Ctrl`/`Shift`-click, drag photos to a folder, double-click to open, right-click for the menu, and the arrow keys, Home, End and Page Up and Down to move.
+Click a column heading to sort by it: **Name**, **Date**, **Size** or **Stars**. Click the same heading again to reverse the order. The arrow beside the heading shows the direction. The **Tags** heading goes A to Z on the first click and puts the most-used tags first on the next, among the photos in view. Sorting only changes the order you see here.
+
+Drag the line between two headings to make a column wider and its neighbour narrower. Double-click a line to put the columns back. Click a tag in the **Tags** column to show only the photos with that tag, just as clicking it in the sidebar does; click the amber **FILTERED** label to see everything again. The **Sort** box and the **A-Z** button at the top change with it, and changing them changes the headings, because they are the same setting. The list works like the thumbnails: click, `Ctrl`/`Shift`-click, drag photos to a folder, double-click to open, right-click for the menu, and the arrow keys, Home, End and Page Up and Down to move.
 
 ## Copy a photo {#copy}
 

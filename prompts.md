@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T22:30:00-05:00 — List view: resizable columns, clickable tags, tag sorting
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Extend the list view with resizable columns, clickable tags and a sortable Tags column.
+
+Prompt summary: Asked whether list columns can be resized by dragging, and that clicking a tag in the list filters by that tag. Then asked that the Tags heading sort alphabetically on the first click and by popularity on the next, only within the current view and without changing any other order.
+
 ## 2026-12-17T22:00:00-05:00 — List view
 
 Environment: m4-mini | Agent: Claude Code

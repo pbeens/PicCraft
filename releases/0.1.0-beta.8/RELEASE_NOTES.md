@@ -30,7 +30,7 @@ New to PicCraft? The [PicCraft website](https://peter.beens.ca/PicCraft/) has [s
 
 - Fullscreen slideshow (View → Slideshow), with the time per photo and Loop.
 - Compare takes as many photos as your screen holds, up to twelve, with the details on the photos' corners.
-- List view: rows with name, tags, date, size and stars; click a heading to sort, again to reverse.
+- List view: rows with name, tags, date, size and stars; click a heading to sort, again to reverse; Tags sorts A-Z then most used; drag headings to resize; click a tag to filter.
 - Drag a box over thumbnails to select them, and move through them with the keyboard.
 - Copy Photo, from the right-click menus and the File menu, puts the picture on the clipboard.
 - Choose where the cache lives, and move an existing cache.

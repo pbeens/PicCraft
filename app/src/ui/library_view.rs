@@ -19,6 +19,8 @@ pub enum LibraryAction {
     SortBy(SortField),
     /// Show the photos as a list (true) or as thumbnails (false).
     SetListView(bool),
+    /// A tag was clicked in the list: show only the photos with it, as clicking it in the sidebar does.
+    FilterByTag(String),
     /// Turn Sample Gallery Only off (from the checkbox in the header).
     TurnOffSampleGalleryOnly,
     /// Make exactly these photos the selection (drag-selecting over the thumbnails). The photo
@@ -1549,49 +1551,78 @@ const LIST_HEADER_H: f32 = 28.0;
 /// Where the list's columns sit, from the left edge of a row.
 struct ListColumns {
     thumb: f32,
-    name: f32,
-    name_w: f32,
-    tags: Option<(f32, f32)>,
-    date: f32,
-    size: f32,
-    stars: f32,
+    /// Left edge and width of each column, in the order name, tags, date, size, stars. A tags
+    /// width of zero means that column is left out.
+    x: [f32; 5],
+    w: [f32; 5],
 }
 
 const LIST_PAD: f32 = 12.0;
 const LIST_THUMB_W: f32 = 58.0;
-const LIST_DATE_W: f32 = 124.0;
-const LIST_SIZE_W: f32 = 84.0;
-const LIST_STARS_W: f32 = 96.0;
+/// Narrowest a column can be dragged.
+const LIST_MIN_COL: f32 = 56.0;
+const LIST_NAMES: [&str; 5] = ["Name", "Tags", "Date", "Size", "Stars"];
 
-fn list_columns(width: f32) -> ListColumns {
-    let fixed = LIST_PAD + LIST_THUMB_W + LIST_DATE_W + LIST_SIZE_W + LIST_STARS_W;
-    let flex = (width - fixed - 20.0).max(160.0);
-    // The tags column only appears when there is room for it beside a useful name column.
-    let show_tags = flex >= 420.0;
-    let name_w = if show_tags { flex * 0.55 } else { flex };
-    let name = LIST_PAD + LIST_THUMB_W;
-    let after_names = name + flex;
-    let tags = show_tags.then(|| (name + name_w, flex - name_w));
-    ListColumns {
-        thumb: LIST_PAD,
-        name,
-        name_w,
-        tags,
-        date: after_names,
-        size: after_names + LIST_DATE_W,
-        stars: after_names + LIST_DATE_W + LIST_SIZE_W,
+/// The widths of the five columns when nobody has dragged them: date, size and stars have fixed
+/// widths, and the name and tags share the rest (the tags are left out when there is no room).
+fn default_list_widths(width: f32) -> [f32; 5] {
+    let fixed = 124.0 + 84.0 + 96.0;
+    let flex = (width - LIST_PAD - LIST_THUMB_W - fixed - 20.0).max(160.0);
+    if flex >= 420.0 {
+        [flex * 0.55, flex * 0.45, 124.0, 84.0, 96.0]
+    } else {
+        [flex, 0.0, 124.0, 84.0, 96.0]
     }
+}
+
+/// The widths to use: the dragged ones, kept to the window's width by letting the name column
+/// take up any difference, or the defaults.
+fn list_widths(width: f32, dragged: Option<[f32; 5]>) -> [f32; 5] {
+    let Some(mut w) = dragged else {
+        return default_list_widths(width);
+    };
+    let target = width - LIST_PAD - LIST_THUMB_W - 20.0;
+    let diff = target - w.iter().sum::<f32>();
+    w[0] = (w[0] + diff).max(LIST_MIN_COL);
+    w
+}
+
+fn list_columns(w: [f32; 5]) -> ListColumns {
+    let mut x = [0.0; 5];
+    let mut at = LIST_PAD + LIST_THUMB_W;
+    for i in 0..5 {
+        x[i] = at;
+        at += w[i];
+    }
+    ListColumns { thumb: LIST_PAD, x, w }
+}
+
+/// Moves the boundary between two columns by `dx`, taking the width from one neighbour and giving
+/// it to the other so the list keeps its total width, and neither gets narrower than the minimum.
+fn drag_boundary(widths: &mut [f32; 5], left: usize, right: usize, dx: f32) {
+    let lo = LIST_MIN_COL - widths[left];
+    let hi = widths[right] - LIST_MIN_COL;
+    if lo > hi {
+        return;
+    }
+    let dx = dx.clamp(lo, hi);
+    widths[left] += dx;
+    widths[right] -= dx;
 }
 
 /// Whether a heading's arrow points up: the values run from low to high (A to Z, smallest, oldest).
 /// Name sorts A to Z by default; date, size and rating start with the newest, largest and best.
 pub fn sort_arrow_up(field: SortField, reverse: bool) -> bool {
-    (field == SortField::Name) != reverse
+    matches!(field, SortField::Name | SortField::TagsAlpha) != reverse
 }
 
 /// What clicking a heading does to the order: a new column starts in its usual direction, and
 /// clicking the column already in use flips it.
 pub fn sort_after_click(current: (SortField, bool), clicked: SortField) -> (SortField, bool) {
+    // The Tags heading goes A-Z first, then by how many photos share the tag, then back.
+    if clicked == SortField::TagsAlpha {
+        return if current.0 == SortField::TagsAlpha { (SortField::TagsPopular, false) } else { (SortField::TagsAlpha, false) };
+    }
     if current.0 == clicked {
         (clicked, !current.1)
     } else {
@@ -1633,7 +1664,10 @@ fn show_list_view(
     mut action: Option<LibraryAction>,
 ) -> Option<LibraryAction> {
     let width = ui.available_width();
-    let cols = list_columns(width);
+    let widths_id = egui::Id::new("library_list_widths");
+    let dragged: Option<[f32; 5]> = ui.data(|d| d.get_temp::<Vec<f32>>(widths_id)).and_then(|v| v.try_into().ok());
+    let mut widths = list_widths(width, dragged);
+    let mut changed = false;
 
     // Column headings.
     let (head, _) = ui.allocate_exact_size(Vec2::new(width, LIST_HEADER_H), Sense::hover());
@@ -1642,52 +1676,91 @@ fn show_list_view(
         [head.left_bottom(), head.right_bottom()],
         Stroke::new(1.0_f32, palette::BORDER_LIGHT),
     );
-    let mut headings: Vec<(&str, Option<SortField>, f32, f32)> = vec![
-        ("Name", Some(SortField::Name), cols.name, cols.name_w),
-        ("Date", Some(SortField::Date), cols.date, LIST_DATE_W),
-        ("Size", Some(SortField::Size), cols.size, LIST_SIZE_W),
-        ("Stars", Some(SortField::Rating), cols.stars, LIST_STARS_W),
-    ];
-    if let Some((x, w)) = cols.tags {
-        headings.push(("Tags", None, x, w));
-    }
-    for (label, field, x, w) in headings {
-        let cell = Rect::from_min_size(head.min + Vec2::new(x, 0.0), Vec2::new(w, LIST_HEADER_H));
-        let active = field == Some(params.sort_field);
-        let mut color = if active { palette::ALAYOUT_TITLE_TEXT } else { palette::TEXT_PRIMARY };
-        if let Some(field) = field {
+    let fields = [Some(SortField::Name), Some(SortField::TagsAlpha), Some(SortField::Date), Some(SortField::Size), Some(SortField::Rating)];
+    let visible: Vec<usize> = (0..5).filter(|&i| widths[i] > 0.0).collect();
+    {
+        let cols = list_columns(widths);
+        for &i in &visible {
+            let (mut label, field) = (LIST_NAMES[i], fields[i]);
+            let is_tags = i == 1;
+            if is_tags && matches!(params.sort_field, SortField::TagsAlpha | SortField::TagsPopular) {
+                label = params.sort_field.label();
+            }
+            // Leave the edge to the drag handle between this column and the next.
+            let cell = Rect::from_min_size(head.min + Vec2::new(cols.x[i], 0.0), Vec2::new(cols.w[i] - 5.0, LIST_HEADER_H));
+            let active = if is_tags {
+                matches!(params.sort_field, SortField::TagsAlpha | SortField::TagsPopular)
+            } else {
+                field == Some(params.sort_field)
+            };
+            let mut color = if active { palette::ALAYOUT_TITLE_TEXT } else { palette::TEXT_PRIMARY };
+            if let Some(field) = field {
+                let resp = ui
+                    .interact(cell, ui.id().with(("list_heading", LIST_NAMES[i])), Sense::click())
+                    .on_hover_text(if is_tags {
+                        "Sort by tags, A to Z. Click again to put the most-used tags first.".to_string()
+                    } else {
+                        format!("Sort by {}. Click again to reverse the order.", field.label().to_lowercase())
+                    });
+                if resp.hovered() {
+                    ui.painter().rect_filled(cell, Rounding::ZERO, Color32::from_rgb(0xE2, 0xE2, 0xDF));
+                    color = palette::ALAYOUT_TITLE_TEXT;
+                }
+                if resp.clicked() {
+                    action = Some(LibraryAction::SortBy(field));
+                }
+            }
+            let font = egui::FontId::proportional(13.0);
+            let galley = ui.painter().layout_no_wrap(label.to_string(), font, color);
+            let text_pos = Pos2::new(cell.left() + 4.0, cell.center().y - galley.size().y / 2.0);
+            let text_w = galley.size().x;
+            ui.painter().with_clip_rect(cell).galley(text_pos, galley, color);
+            if active {
+                // A small triangle after the name: up when the values run low to high.
+                let c = Pos2::new(cell.left() + 4.0 + text_w + 10.0, cell.center().y);
+                let up = sort_arrow_up(params.sort_field, params.sort_reverse);
+                let (a, b) = if up { (3.0, -3.0) } else { (-3.0, 3.0) };
+                ui.painter().add(egui::Shape::convex_polygon(
+                    vec![
+                        Pos2::new(c.x - 4.5, c.y + a),
+                        Pos2::new(c.x + 4.5, c.y + a),
+                        Pos2::new(c.x, c.y + b),
+                    ],
+                    color,
+                    Stroke::NONE,
+                ));
+            }
+        }
+        // Drag the line between two headings to make one column wider and its neighbour narrower.
+        // Double-click a line to put the columns back.
+        for pair in visible.windows(2) {
+            let (l, r) = (pair[0], pair[1]);
+            let x = head.left() + cols.x[r];
+            let grip = Rect::from_min_max(Pos2::new(x - 5.0, head.top()), Pos2::new(x + 1.0, head.bottom()));
             let resp = ui
-                .interact(cell, ui.id().with(("list_heading", label)), Sense::click())
-                .on_hover_text(format!("Sort by {}. Click again to reverse the order.", field.label().to_lowercase()));
-            if resp.hovered() {
-                ui.painter().rect_filled(cell, Rounding::ZERO, Color32::from_rgb(0xE2, 0xE2, 0xDF));
-                color = palette::ALAYOUT_TITLE_TEXT;
+                .interact(grip, ui.id().with(("list_grip", l)), Sense::click_and_drag())
+                .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+                .on_hover_text("Drag to resize the column. Double-click to reset the columns.");
+            let hot = resp.hovered() || resp.dragged();
+            ui.painter().line_segment(
+                [Pos2::new(x - 2.0, head.top() + 6.0), Pos2::new(x - 2.0, head.bottom() - 6.0)],
+                Stroke::new(if hot { 2.0_f32 } else { 1.0_f32 }, if hot { palette::ALIST_SELECTED } else { palette::BORDER_LIGHT }),
+            );
+            if resp.dragged() {
+                drag_boundary(&mut widths, l, r, resp.drag_delta().x);
+                changed = true;
             }
-            if resp.clicked() {
-                action = Some(LibraryAction::SortBy(field));
+            if resp.double_clicked() {
+                ui.data_mut(|d| d.remove::<Vec<f32>>(widths_id));
+                widths = default_list_widths(width);
+                changed = false;
             }
-        }
-        let font = egui::FontId::proportional(13.0);
-        let galley = ui.painter().layout_no_wrap(label.to_string(), font, color);
-        let text_pos = Pos2::new(cell.left() + 4.0, cell.center().y - galley.size().y / 2.0);
-        let text_w = galley.size().x;
-        ui.painter().with_clip_rect(cell).galley(text_pos, galley, color);
-        if active {
-            // A small triangle after the name: up when the values run low to high.
-            let c = Pos2::new(cell.left() + 4.0 + text_w + 10.0, cell.center().y);
-            let up = sort_arrow_up(params.sort_field, params.sort_reverse);
-            let (a, b) = if up { (3.0, -3.0) } else { (-3.0, 3.0) };
-            ui.painter().add(egui::Shape::convex_polygon(
-                vec![
-                    Pos2::new(c.x - 4.5, c.y + a),
-                    Pos2::new(c.x + 4.5, c.y + a),
-                    Pos2::new(c.x, c.y + b),
-                ],
-                color,
-                Stroke::NONE,
-            ));
         }
     }
+    if changed {
+        ui.data_mut(|d| d.insert_temp(widths_id, widths.to_vec()));
+    }
+    let cols = list_columns(widths);
 
     // Keyboard: arrows, Page Up/Down, Home, End and Enter, as in the thumbnail grid.
     let count = params.photos.len();
@@ -1794,25 +1867,21 @@ fn show_list_view(
                         );
                     };
                     let primary = if is_selected { palette::ALIST_SELECTED } else { palette::TEXT_PRIMARY };
-                    text(cols.name, cols.name_w, &photo.filename, primary);
-                    if let Some((x, w)) = cols.tags {
-                        let tags = params.tag_store.all_effective_tags_for_photo(photo);
-                        text(x, w, &tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join("  "), palette::TEXT_MUTED);
-                    }
-                    text(cols.date, LIST_DATE_W, &photo.display_date(), palette::TEXT_MUTED);
-                    text(cols.size, LIST_SIZE_W, &photo.display_size(), palette::TEXT_MUTED);
+                    text(cols.x[0], cols.w[0], &photo.filename, primary);
+                    text(cols.x[2], cols.w[2], &photo.display_date(), palette::TEXT_MUTED);
+                    text(cols.x[3], cols.w[3], &photo.display_size(), palette::TEXT_MUTED);
 
                     let (rating, flag) = params.tag_store.rating_and_flag(photo);
                     let mid = rect.center().y;
                     if rating > 0 {
                         crate::ui::photo_viewer::paint_star(
                             painter,
-                            Pos2::new(rect.left() + cols.stars + 10.0, mid),
+                            Pos2::new(rect.left() + cols.x[4] + 10.0, mid),
                             6.5,
                             Color32::from_rgb(0xF2, 0xB7, 0x2D),
                         );
                         painter.text(
-                            Pos2::new(rect.left() + cols.stars + 21.0, mid),
+                            Pos2::new(rect.left() + cols.x[4] + 21.0, mid),
                             egui::Align2::LEFT_CENTER,
                             rating.to_string(),
                             egui::FontId::proportional(13.0),
@@ -1826,7 +1895,7 @@ fn show_list_view(
                     };
                     if !flag_text.is_empty() {
                         painter.text(
-                            Pos2::new(rect.left() + cols.stars + 36.0, mid),
+                            Pos2::new(rect.left() + cols.x[4] + 36.0, mid),
                             egui::Align2::LEFT_CENTER,
                             flag_text,
                             egui::FontId::proportional(11.0),
@@ -1841,6 +1910,48 @@ fn show_list_view(
                         photo.format_label
                     ));
                     photo_interaction(ui, params, photo, is_selected, &resp, room, most_photos, &mut action);
+
+                    // Each tag is a link: clicking it shows only the photos with that tag.
+                    if cols.w[1] > 0.0 {
+                        let cell = Rect::from_min_size(
+                            Pos2::new(rect.left() + cols.x[1], rect.top()),
+                            Vec2::new(cols.w[1] - 8.0, LIST_ROW_H),
+                        );
+                        let mut at = cell.left() + 4.0;
+                        for tag in params.tag_store.all_effective_tags_for_photo(photo) {
+                            if at >= cell.right() {
+                                break;
+                            }
+                            let galley = ui.painter().layout_no_wrap(
+                                format!("#{tag}"),
+                                egui::FontId::proportional(13.0),
+                                palette::TEXT_MUTED,
+                            );
+                            let size = galley.size();
+                            let chip = Rect::from_min_size(Pos2::new(at, rect.center().y - size.y / 2.0), size)
+                                .intersect(cell);
+                            at += size.x + 10.0;
+                            if chip.width() < 4.0 {
+                                continue;
+                            }
+                            let hit = ui
+                                .interact(chip.expand2(Vec2::new(2.0, 4.0)).intersect(cell), ui.id().with(("list_tag", i, tag.as_str())), Sense::click())
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .on_hover_text(format!("Show only photos tagged {tag}"));
+                            let color = if hit.hovered() { palette::ALIST_SELECTED } else { palette::TEXT_MUTED };
+                            let painter = ui.painter().with_clip_rect(cell);
+                            painter.galley(chip.min, galley, color);
+                            if hit.hovered() {
+                                painter.line_segment(
+                                    [chip.left_bottom(), chip.right_bottom()],
+                                    Stroke::new(1.0_f32, color),
+                                );
+                            }
+                            if hit.clicked() {
+                                action = Some(LibraryAction::FilterByTag(tag.clone()));
+                            }
+                        }
+                    }
                 }
             })
         })
@@ -2414,12 +2525,46 @@ mod list_tests {
     }
 
     #[test]
+    fn the_tags_heading_goes_alphabetical_then_most_used_then_back() {
+        let a = SortField::TagsAlpha;
+        assert_eq!(sort_after_click((SortField::Name, false), a), (SortField::TagsAlpha, false));
+        assert_eq!(sort_after_click((SortField::TagsAlpha, false), a), (SortField::TagsPopular, false));
+        assert_eq!(sort_after_click((SortField::TagsPopular, true), a), (SortField::TagsAlpha, false));
+    }
+
+    #[test]
     fn the_arrow_follows_the_direction_of_the_values() {
         assert!(sort_arrow_up(SortField::Name, false));
         assert!(!sort_arrow_up(SortField::Name, true));
         assert!(!sort_arrow_up(SortField::Date, false));
         assert!(sort_arrow_up(SortField::Size, true));
         assert!(!sort_arrow_up(SortField::Rating, false));
+    }
+
+    #[test]
+    fn dragging_a_line_moves_width_between_neighbours() {
+        let mut w = [300.0, 200.0, 124.0, 84.0, 96.0];
+        drag_boundary(&mut w, 0, 1, 50.0);
+        assert_eq!(w, [350.0, 150.0, 124.0, 84.0, 96.0]);
+        // Neither column goes under the minimum, and the total never changes.
+        drag_boundary(&mut w, 0, 1, 500.0);
+        assert_eq!(w[1], LIST_MIN_COL);
+        drag_boundary(&mut w, 0, 1, -5000.0);
+        assert_eq!(w[0], LIST_MIN_COL);
+        assert!((w.iter().sum::<f32>() - 804.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn dragged_widths_follow_the_window() {
+        let w = [300.0, 200.0, 124.0, 84.0, 96.0];
+        let total = 300.0 + 200.0 + 124.0 + 84.0 + 96.0;
+        let width = LIST_PAD + LIST_THUMB_W + total + 20.0;
+        assert_eq!(list_widths(width, Some(w)), w);
+        // A wider window gives the extra to the name column.
+        assert_eq!(list_widths(width + 100.0, Some(w))[0], 400.0);
+        // The defaults leave the tags out of a narrow list.
+        assert_eq!(default_list_widths(700.0)[1], 0.0);
+        assert!(default_list_widths(1800.0)[1] > 0.0);
     }
 
     #[test]

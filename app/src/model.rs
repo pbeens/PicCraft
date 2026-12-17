@@ -303,6 +303,11 @@ pub enum SortField {
     /// Star rating, highest first. Applied after the normal filter/sort (see
     /// `PicCraftApp::apply_marks_filter`); ties keep name order.
     Rating,
+    /// By each photo's first tag, A to Z; photos with no tag come last. Applied after the normal
+    /// filter/sort, like `Rating`.
+    TagsAlpha,
+    /// By how many photos share the photo's most-used tag, most first; untagged photos come last.
+    TagsPopular,
 }
 
 impl SortField {
@@ -312,6 +317,8 @@ impl SortField {
             SortField::Date => "Date",
             SortField::Size => "Size",
             SortField::Rating => "Rating",
+            SortField::TagsAlpha => "Tags (A-Z)",
+            SortField::TagsPopular => "Tags (most used)",
         }
     }
 
@@ -319,7 +326,7 @@ impl SortField {
     /// so the engine sorts by name and the rating pass keeps that order for equal ratings.
     pub fn underlying(self) -> SortField {
         match self {
-            SortField::Rating => SortField::Name,
+            SortField::Rating | SortField::TagsAlpha | SortField::TagsPopular => SortField::Name,
             other => other,
         }
     }

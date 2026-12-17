@@ -3056,6 +3056,17 @@ impl PicCraftApp {
                 if reverse { rating } else { -rating }
             });
         }
+        if matches!(self.sort_field, SortField::TagsAlpha | SortField::TagsPopular) {
+            let (photos, store) = (&self.photos, &self.tag_store);
+            let popular = self.sort_field == SortField::TagsPopular;
+            self.cached_filtered_indices = sort_by_tags(
+                std::mem::take(&mut self.cached_filtered_indices),
+                photos,
+                store,
+                popular,
+                self.sort_reverse,
+            );
+        }
     }
 
     /// Whether the view is split into folders: "Group by folder" is on, and a folder is selected
@@ -4948,7 +4959,7 @@ impl eframe::App for PicCraftApp {
                             ui_state_mutated = Some("undo_move");
                         }
                         ui.separator();
-                        for field in [SortField::Name, SortField::Date, SortField::Size, SortField::Rating] {
+                        for field in [SortField::Name, SortField::Date, SortField::Size, SortField::Rating, SortField::TagsAlpha, SortField::TagsPopular] {
                             if ui
                                 .selectable_label(
                                     self.sort_field == field,
@@ -5700,6 +5711,8 @@ impl eframe::App for PicCraftApp {
                                 ui.selectable_value(&mut self.sort_field, SortField::Date, "Date");
                                 ui.selectable_value(&mut self.sort_field, SortField::Size, "Size");
                                 ui.selectable_value(&mut self.sort_field, SortField::Rating, "Rating");
+                                ui.selectable_value(&mut self.sort_field, SortField::TagsAlpha, "Tags (A-Z)");
+                                ui.selectable_value(&mut self.sort_field, SortField::TagsPopular, "Tags (most used)");
                             });
                     });
                 });
@@ -7317,6 +7330,11 @@ impl eframe::App for PicCraftApp {
                     self.sort_reverse = reverse;
                 }
                 LibraryAction::SetListView(on) => self.list_view = on,
+                LibraryAction::FilterByTag(name) => {
+                    if let Some(key) = canonical_tag_key(&name) {
+                        self.select_sidebar_tag(Some(key));
+                    }
+                }
                 LibraryAction::CopyPhotoImage(key) => self.copy_photo_image(&key),
                 LibraryAction::CopyPhotoPath(key) => {
                     let paths = self.selection_disk_paths(&key);
@@ -10285,7 +10303,7 @@ fn filter_and_sort_indices_fast(
         let a = &photos[ia];
         let b = &photos[ib];
         let ord = match sort_field {
-            SortField::Name | SortField::Rating => cmp_ascii_ignore_case(&a.filename, &b.filename),
+            SortField::Name | SortField::Rating | SortField::TagsAlpha | SortField::TagsPopular => cmp_ascii_ignore_case(&a.filename, &b.filename),
             SortField::Date => b.modified_secs.cmp(&a.modified_secs),
             SortField::Size => b.file_size.cmp(&a.file_size),
         };
@@ -10296,6 +10314,51 @@ fn filter_and_sort_indices_fast(
         }
     });
 
+    indices
+}
+
+/// Orders photos by their tags, keeping the existing (name) order between equals. `popular` puts
+/// the photos whose most-used tag is shared by the most photos in view first; otherwise the first tag, A
+/// to Z. `reverse` flips that. Untagged photos always come last.
+fn sort_by_tags(
+    mut indices: Vec<usize>,
+    photos: &[PhotoItem],
+    store: &TagStore,
+    popular: bool,
+    reverse: bool,
+) -> Vec<usize> {
+    let tags_of = |idx: usize| -> Vec<String> {
+        store.all_effective_tags_for_photo(&photos[idx]).iter().filter_map(|t| canonical_tag_key(t)).collect()
+    };
+    let counts: HashMap<String, usize> = if popular {
+        let mut counts = HashMap::new();
+        // Counted among the photos in view, so "most used" means most common here.
+        for &i in &indices {
+            for key in tags_of(i) {
+                *counts.entry(key).or_insert(0) += 1;
+            }
+        }
+        counts
+    } else {
+        HashMap::new()
+    };
+    // (has no tags, first tag A to Z, how many photos share the most-used tag)
+    let keyed = |idx: usize| -> (bool, String, usize) {
+        let tags = tags_of(idx);
+        let first = tags.iter().min().cloned().unwrap_or_default();
+        let most = tags.iter().filter_map(|t| counts.get(t)).copied().max().unwrap_or(0);
+        (tags.is_empty(), first, most)
+    };
+    let mut keys: HashMap<usize, (bool, String, usize)> = indices.iter().map(|&i| (i, keyed(i))).collect();
+    indices.sort_by(|a, b| {
+        let (ka, kb) = (&keys[a], &keys[b]);
+        if ka.0 != kb.0 {
+            return ka.0.cmp(&kb.0);
+        }
+        let ord = if popular { kb.2.cmp(&ka.2) } else { ka.1.cmp(&kb.1) };
+        if reverse { ord.reverse() } else { ord }
+    });
+    keys.clear();
     indices
 }
 
