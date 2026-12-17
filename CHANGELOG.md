@@ -6,6 +6,11 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **A Compare button** appears beside the Help menu when two to five photos are selected.
+- **The version number** shows at the top right, and the green **Update available** button now opens that release's page on GitHub.
+
 ### Changed
 
 - **Compare Photos shows all the photos in one row**, so they can be compared side by side at the same scale. It now holds two to five photos instead of up to six in two or three rows.

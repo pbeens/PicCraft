@@ -1553,7 +1553,7 @@ impl PicCraftApp {
         }
     }
 
-    /// Opens the Compare window for these photos (two to six).
+    /// Opens the Compare window for these photos (two to five).
     fn open_compare(&mut self, keys: &[String]) {
         use crate::ui::compare::{CompareState, MAX_PHOTOS, MIN_PHOTOS};
         let photos: Vec<PhotoItem> = self
@@ -4501,8 +4501,8 @@ impl eframe::App for PicCraftApp {
                             let ok = (crate::ui::compare::MIN_PHOTOS..=crate::ui::compare::MAX_PHOTOS).contains(&n);
                             if ui
                                 .add_enabled(ok, egui::Button::new("Compare Photos..."))
-                                .on_hover_text("Shows two to six selected photos side by side, sized by resolution.")
-                                .on_disabled_hover_text("Select two to six photos first.")
+                                .on_hover_text("Shows two to five selected photos side by side, sized by resolution.")
+                                .on_disabled_hover_text("Select two to five photos first.")
                                 .clicked()
                             {
                                 ui.close_menu();
@@ -5032,12 +5032,36 @@ impl eframe::App for PicCraftApp {
                         }
                     });
 
+                    // One click to compare: shown while two to five photos are selected.
+                    let compare_keys = self.current_photo_keys();
+                    if (crate::ui::compare::MIN_PHOTOS..=crate::ui::compare::MAX_PHOTOS)
+                        .contains(&compare_keys.len())
+                        && self.compare.is_none()
+                        && self.view_mode == ViewMode::Library
+                    {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(format!("Compare {} Photos", compare_keys.len()))
+                                        .color(Color32::WHITE)
+                                        .strong(),
+                                )
+                                .fill(palette::ALIST_SELECTED),
+                            )
+                            .on_hover_text("Shows the selected photos side by side, sized by resolution.")
+                            .clicked()
+                        {
+                            self.open_compare(&compare_keys);
+                        }
+                    }
+
                     // Support link, always visible at the right end of the menu bar.
                     let update_tag = match &self.update_status {
-                        Some(updates::UpdateStatus::Available(info)) => Some(info.tag.clone()),
+                        Some(updates::UpdateStatus::Available(info)) => {
+                            Some((info.tag.clone(), info.url.clone()))
+                        }
                         _ => None,
                     };
-                    let mut open_update_window = false;
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if buy_me_a_coffee_button(ui, 20.0)
                             .on_hover_text("Support PicCraft's development")
@@ -5045,7 +5069,13 @@ impl eframe::App for PicCraftApp {
                         {
                             ctx.open_url(egui::OpenUrl::new_tab("https://buymeacoffee.com/pbeens"));
                         }
-                        if let Some(tag) = &update_tag {
+                        // The version number sits left of the coffee button, so it is always visible.
+                        ui.label(
+                            egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
+                                .size(12.0)
+                                .color(palette::TEXT_MUTED),
+                        );
+                        if let Some((tag, url)) = &update_tag {
                             if ui
                                 .add(
                                     egui::Button::new(
@@ -5053,16 +5083,13 @@ impl eframe::App for PicCraftApp {
                                     )
                                     .fill(Color32::from_rgb(0x2E, 0x8B, 0x57)),
                                 )
-                                .on_hover_text(format!("PicCraft {} is available. Click for instructions.", tag))
+                                .on_hover_text(format!("PicCraft {} is available. Click to open its release page.", tag))
                                 .clicked()
                             {
-                                open_update_window = true;
+                                ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
                             }
                         }
                     });
-                    if open_update_window {
-                        self.show_update_window = true;
-                    }
                 });
             });
 
@@ -8884,7 +8911,7 @@ impl eframe::App for PicCraftApp {
                     for line in [
                         "Animated tutorials under Help, for adding folders and for rating, rejecting, and picking",
                         "Show photos from a range of dates",
-                        "Compare two to six photos side by side",
+                        "Compare two to five photos side by side",
                         "Rename photos, one at a time or a whole selection with numbers",
                         "Export copies into one folder, with their tags, ratings, and captions",
                         "View Snagit captures (.snagx) with their annotations",

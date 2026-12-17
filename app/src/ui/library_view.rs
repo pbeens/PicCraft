@@ -1173,7 +1173,7 @@ pub fn show_library_view(
                                 if ui
                                     .add_enabled(ok, egui::Button::new(format!("Compare {} Photos...", selected_count)))
                                     .on_hover_text("Shows the photos side by side, sized by resolution.")
-                                    .on_disabled_hover_text("Select two to six photos to compare them.")
+                                    .on_disabled_hover_text("Select two to five photos to compare them.")
                                     .clicked()
                                 {
                                     action = Some(LibraryAction::ComparePhotos(

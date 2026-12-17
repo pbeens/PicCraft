@@ -42,6 +42,16 @@ Goal: Produce the 0.1.0-beta.7 Windows setup file.
 
 Prompt summary: Said the beta 7 software is ready and will be tested on the Mac, and asked for the beta 7 Windows setup file.
 
+## 2026-12-17T09:00:00-05:00 — Settle the export numbering and build the top-row items
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Finish the beta 8 title-bar items.
+
+Prompt summary: Chose the parenthesis numbering (`(1)`, `(2)`) for same-folder exports, since nobody will make over nine copies. Asked to proceed with the beta 8 list.
+
+Technical context: Added the version label, the update button's release link and the Compare button to the top row in `app.rs`.
+
 ## 2026-12-16T13:00:00-05:00 — Settle the beta 8 list; Compare in one row
 
 Environment: m4-mini | Agent: Claude Code
