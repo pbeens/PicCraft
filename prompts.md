@@ -42,6 +42,16 @@ Goal: Produce the 0.1.0-beta.7 Windows setup file.
 
 Prompt summary: Said the beta 7 software is ready and will be tested on the Mac, and asked for the beta 7 Windows setup file.
 
+## 2026-12-16T13:00:00-05:00 — Settle the beta 8 list; Compare in one row
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Record decisions on the beta 8 tasks and fix the Compare layout.
+
+Prompt summary: Chose that clicking the title-bar update notice opens the release page, and asked for a Compare button for 2 to 5 photos. Said Compare must show every photo side by side, not in two rows. Picked three tutorials (tagging, albums and subfolders; captions and alt text; Compare and Dates). Questioned the "To sort" folder name. Wanted same-folder export copies numbered like Rename.
+
+Technical context: Compare window is now one row with a limit of five (`ui/compare.rs`); decisions recorded in `tasks.md`.
+
 ## 2026-12-16T12:00:00-05:00 — Document the signed Mac version and start beta 8
 
 Environment: m4-mini | Agent: Claude Code

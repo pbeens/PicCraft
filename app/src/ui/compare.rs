@@ -1,4 +1,4 @@
-//! The Compare window: two to six photos side by side, each drawn at a size relative to the
+//! The Compare window: two to five photos side by side, all in one row, each drawn at a size relative to the
 //! largest one, with the details that help decide which to keep and a Delete button under each.
 
 use crate::disk_cache::ImageTier;
@@ -10,7 +10,7 @@ use egui::{Color32, Rounding, Vec2};
 
 /// Fewest and most photos the window compares.
 pub const MIN_PHOTOS: usize = 2;
-pub const MAX_PHOTOS: usize = 6;
+pub const MAX_PHOTOS: usize = 5;
 
 /// Height taken by the title bar, the note, and the details and Delete button under a photo.
 const CHROME_ROW: f32 = 215.0;
@@ -20,12 +20,12 @@ const MIN_EDGE: f32 = 220.0;
 const MAX_EDGE: f32 = 900.0;
 
 /// Edge of the square the largest photo fills: as big as the window allows for this many
-/// photos, using most of the screen.
+/// photos, using most of the screen. The photos always sit in one row, so they can be compared
+/// side by side at the same scale.
 pub fn box_edge(screen: Vec2, photos: usize) -> f32 {
-    let cols = if photos > 3 { 3 } else { photos.max(1) } as f32;
-    let rows = photos.max(1).div_ceil(3) as f32;
+    let cols = photos.max(1) as f32;
     let by_width = (screen.x * 0.94 - 30.0) / cols - 16.0;
-    let by_height = (screen.y * 0.92 - CHROME_FIXED) / rows - CHROME_ROW;
+    let by_height = screen.y * 0.92 - CHROME_FIXED - CHROME_ROW;
     by_width.min(by_height).clamp(MIN_EDGE, MAX_EDGE)
 }
 
@@ -142,14 +142,9 @@ pub fn show(
                     .color(palette::TEXT_MUTED),
                 );
                 ui.add_space(6.0);
-                let per_row = if state.entries.len() > 3 { 3 } else { state.entries.len().max(1) };
-                for (row_no, row) in state.entries.chunks(per_row).enumerate() {
-                    if row_no > 0 {
-                        ui.add_space(10.0);
-                    }
+                {
                     ui.horizontal_top(|ui| {
-                        for (i, entry) in row.iter().enumerate() {
-                            let index = row_no * per_row + i;
+                        for (index, entry) in state.entries.iter().enumerate() {
                             let scale = scales.get(index).copied().unwrap_or(1.0);
                             let is_largest = state.entries.len() > 1
                                 && (scale - largest).abs() < f32::EPSILON
@@ -259,11 +254,11 @@ mod tests {
     fn the_window_grows_with_the_screen_and_shrinks_for_more_photos() {
         let screen = Vec2::new(1920.0, 1080.0);
         let two = box_edge(screen, 2);
-        let six = box_edge(screen, 6);
+        let five = box_edge(screen, 5);
         assert!(two > 400.0, "two photos get a large box, got {two}");
-        assert!(six < two);
-        assert!(six >= MIN_EDGE);
-        assert!(box_edge(Vec2::new(800.0, 600.0), 6) >= MIN_EDGE);
+        assert!(five < two);
+        assert!(five >= MIN_EDGE);
+        assert!(box_edge(Vec2::new(800.0, 600.0), 5) >= MIN_EDGE);
     }
 
     #[test]

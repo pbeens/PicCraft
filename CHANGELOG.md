@@ -6,6 +6,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Changed
+
+- **Compare Photos shows all the photos in one row**, so they can be compared side by side at the same scale. It now holds two to five photos instead of up to six in two or three rows.
+
 ### Fixed
 
 - **A folder no longer vanishes from the sidebar when you delete its last photo.** Deleting (or excluding) the only photo in a folder, such as `exports`, used to remove the empty folder from the folder list until the next rescan. It now stays, as a drop target.
