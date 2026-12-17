@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://peter.beens.ca/PicCraft/picasa.html</loc>
-    <lastmod>2026-12-17T14:14:49.062Z</lastmod>
+    <lastmod>2026-12-17T15:12:36.868Z</lastmod>
   </url>
   <url>
     <loc>https://peter.beens.ca/PicCraft/revisions/index.html</loc>
@@ -22,42 +22,70 @@
   </url>
   <url>
     <loc>https://peter.beens.ca/PicCraft/tutorials/reject.html</loc>
-    <lastmod>2026-12-17T13:53:55.068Z</lastmod>
+    <lastmod>2026-12-17T15:16:09.262Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/tutorials/index.html</loc>
-    <lastmod>2026-12-17T13:54:33.482Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/tutorials/add-folders.html</loc>
+    <lastmod>2026-12-17T15:15:01.564Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/tutorials/pick.html</loc>
-    <lastmod>2026-12-17T13:54:10.791Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/tutorials/dates-compare.html</loc>
+    <lastmod>2026-12-17T15:16:47.549Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/tutorials/captions.html</loc>
-    <lastmod>2026-12-17T13:53:30.678Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/tutorials/tags-albums-folders.html</loc>
+    <lastmod>2026-12-17T15:15:25.825Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/index.html</loc>
-    <lastmod>2026-12-17T13:20:14.104Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/install.html</loc>
+    <lastmod>2026-12-17T02:09:04.157Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/subfolders.html</loc>
+    <loc>https://peter.beens.ca/PicCraft/features/tags.html</loc>
+    <lastmod>2026-12-14T20:11:37.066Z</lastmod>
+  </url>
+  <url>
+    <loc>https://peter.beens.ca/PicCraft/features/viewer.html</loc>
+    <lastmod>2026-12-17T15:12:28.345Z</lastmod>
+  </url>
+  <url>
+    <loc>https://peter.beens.ca/PicCraft/features/people.html</loc>
+    <lastmod>2026-12-17T13:20:14.072Z</lastmod>
+  </url>
+  <url>
+    <loc>https://peter.beens.ca/PicCraft/features/large-libraries.html</loc>
+    <lastmod>2026-12-17T15:12:28.345Z</lastmod>
+  </url>
+  <url>
+    <loc>https://peter.beens.ca/PicCraft/features/rename.html</loc>
     <lastmod>2026-12-14T20:11:37.065Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/sample-gallery.html</loc>
-    <lastmod>2026-12-17T13:14:14.446Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/features/filters.html</loc>
+    <lastmod>2026-12-16T04:58:39.772Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/albums.html</loc>
-    <lastmod>2026-12-16T04:27:33.997Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/features/your-photos.html</loc>
+    <lastmod>2026-12-16T04:27:33.998Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/index.html</loc>
-    <lastmod>2026-12-17T13:20:14.066Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/features/search.html</loc>
+    <lastmod>2026-12-16T04:58:39.774Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/dates.html</loc>
+    <loc>https://peter.beens.ca/PicCraft/features/ratings.html</loc>
+    <lastmod>2026-12-16T04:58:39.771Z</lastmod>
+  </url>
+  <url>
+    <loc>https://peter.beens.ca/PicCraft/features/export.html</loc>
+    <lastmod>2026-12-17T13:42:08.669Z</lastmod>
+  </url>
+  <url>
+    <loc>https://peter.beens.ca/PicCraft/features/captions.html</loc>
+    <lastmod>2026-12-16T04:32:17.057Z</lastmod>
+  </url>
+  <url>
+    <loc>https://peter.beens.ca/PicCraft/features/snagit.html</loc>
     <lastmod>2026-12-16T04:27:33.997Z</lastmod>
   </url>
   <url>
@@ -65,72 +93,48 @@
     <lastmod>2026-12-16T04:38:50.230Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/snagit.html</loc>
+    <loc>https://peter.beens.ca/PicCraft/features/dates.html</loc>
     <lastmod>2026-12-16T04:27:33.997Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/captions.html</loc>
-    <lastmod>2026-12-16T04:32:17.057Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/features/index.html</loc>
+    <lastmod>2026-12-17T13:20:14.066Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/export.html</loc>
-    <lastmod>2026-12-17T13:42:08.669Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/features/albums.html</loc>
+    <lastmod>2026-12-16T04:27:33.997Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/ratings.html</loc>
-    <lastmod>2026-12-16T04:58:39.771Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/features/sample-gallery.html</loc>
+    <lastmod>2026-12-17T13:14:14.446Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/search.html</loc>
-    <lastmod>2026-12-16T04:58:39.774Z</lastmod>
-  </url>
-  <url>
-    <loc>https://peter.beens.ca/PicCraft/features/your-photos.html</loc>
-    <lastmod>2026-12-16T04:27:33.998Z</lastmod>
-  </url>
-  <url>
-    <loc>https://peter.beens.ca/PicCraft/features/filters.html</loc>
-    <lastmod>2026-12-16T04:58:39.772Z</lastmod>
-  </url>
-  <url>
-    <loc>https://peter.beens.ca/PicCraft/features/rename.html</loc>
+    <loc>https://peter.beens.ca/PicCraft/features/subfolders.html</loc>
     <lastmod>2026-12-14T20:11:37.065Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/large-libraries.html</loc>
-    <lastmod>2026-12-16T04:27:33.997Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/index.html</loc>
+    <lastmod>2026-12-17T13:20:14.104Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/people.html</loc>
-    <lastmod>2026-12-17T13:20:14.072Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/tutorials/captions.html</loc>
+    <lastmod>2026-12-17T15:15:45.122Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/viewer.html</loc>
-    <lastmod>2026-12-17T14:14:49.063Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/tutorials/pick.html</loc>
+    <lastmod>2026-12-17T15:16:24.939Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/features/tags.html</loc>
-    <lastmod>2026-12-14T20:11:37.066Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/tutorials/index.html</loc>
+    <lastmod>2026-12-17T15:17:07.311Z</lastmod>
   </url>
   <url>
-    <loc>https://peter.beens.ca/PicCraft/install.html</loc>
-    <lastmod>2026-12-17T02:09:04.157Z</lastmod>
-  </url>
-  <url>
-    <loc>https://peter.beens.ca/PicCraft/tutorials/tags-albums-folders.html</loc>
-    <lastmod>2026-12-17T13:53:11.048Z</lastmod>
-  </url>
-  <url>
-    <loc>https://peter.beens.ca/PicCraft/tutorials/dates-compare.html</loc>
-    <lastmod>2026-12-17T13:54:33.482Z</lastmod>
-  </url>
-  <url>
-    <loc>https://peter.beens.ca/PicCraft/tutorials/add-folders.html</loc>
-    <lastmod>2026-12-17T13:52:45.679Z</lastmod>
+    <loc>https://peter.beens.ca/PicCraft/tutorials/slideshow.html</loc>
+    <lastmod>2026-12-17T15:17:07.311Z</lastmod>
   </url>
   <url>
     <loc>https://peter.beens.ca/PicCraft/tutorials/rate.html</loc>
-    <lastmod>2026-12-17T13:53:39.902Z</lastmod>
+    <lastmod>2026-12-17T15:15:54.210Z</lastmod>
   </url>
   <url>
     <loc>https://peter.beens.ca/PicCraft/revisions/beta-6.html</loc>

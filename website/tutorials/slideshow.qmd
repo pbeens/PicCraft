@@ -1,0 +1,46 @@
+---
+pagetitle: "Play a fullscreen slideshow: PicCraft tutorial"
+description: "Play selected photos fullscreen, pause, step and change the speed."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Play a fullscreen slideshow
+
+[A slideshow plays your photos fullscreen, one after another, so you can sit back and watch them, or show them to someone else.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/slideshow.jpg" aria-label="Animation: Play a fullscreen slideshow">
+<source src="../assets/tutorials/slideshow.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Slideshow: play your photos fullscreen
+
+- **Which photos:** Select two or more photos to play just those. With nothing selected, it plays every photo you can see in the folder, album or search, in the order shown.
+- **Start it:** Choose View, then Slideshow. In the Photo Viewer there is also a Slideshow button in the top bar, which plays the photos in view starting from the one you have open.
+- **Pause and step:** Press Space to pause or play. Press Right for the next photo and Left for the one before.
+- **Speed:** Move the mouse to show the controls bar. Choose 3, 5, 8 or 10 seconds for each photo. It starts at 5. PicCraft remembers your choice until you close it.
+- **Loop:** With Loop on, the slideshow starts again after the last photo. Turn it off to stop at the end.
+- **Rejected photos:** Photos you flagged Rejected are skipped, so the misses are not shown.
+- **Leave:** Press Esc, click Exit, or double-click the photo. The controls and the hint line hide themselves when the mouse is still.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. Select the photos to play: click one, then Shift-click another.
+2. Choose View, then Slideshow.
+3. The photos fill the screen and change by themselves.
+4. Press Space to pause, and Space again to play.
+5. Press Right for the next photo, Left for the one before.
+6. Move the mouse to show the controls. Pick how long each photo stays.
+7. With nothing selected it plays every photo in view.
+8. Press Esc to leave the slideshow.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+

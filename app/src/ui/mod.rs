@@ -1,3 +1,4 @@
+pub mod cache_location_dialog;
 pub mod compare;
 pub mod date_range;
 pub mod folder_manager;

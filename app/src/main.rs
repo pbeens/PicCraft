@@ -2,6 +2,7 @@
 
 mod albums;
 mod app;
+mod cache_location;
 mod cache_maintenance;
 mod diagnostics;
 mod disk_cache;

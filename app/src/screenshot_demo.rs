@@ -93,6 +93,11 @@ impl PicCraftApp {
                     self.start_slideshow(ctx);
                 }
             }
+            "cache-location" => {
+                let mut dlg = crate::ui::cache_location_dialog::CacheLocationDialog::new();
+                dlg.target = Some(std::path::PathBuf::from("/Volumes/Photos Drive/PicCraft Cache"));
+                self.cache_location = Some(dlg);
+            }
             "filtered" => {
                 self.search_query = "tag:night".into();
                 self.marks_filter.min_rating = 4;

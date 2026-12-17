@@ -202,7 +202,8 @@ These directly strengthen day-to-day browsing, speed, and reliability before we 
 3. **Starred Photos & Favorites Filter**
    - Toggle a star on any photo (`Space` or star badge in grid/viewer), persisted lazily in per-folder `.piccraft.json` sidecars (`version: 1`), plus a one-click "Starred Only" filter and quick Smart Collection in the sidebar.
 4. **Right-Click Context Menus & File Actions** *(Core cross-platform folder & image right-click menus implemented: Open/Show in File Explorer/Finder/File Manager, Open in Terminal, Open with Default App, Copy Path, native OS Properties / Get Info, targeted Refresh Thumbnails, Rescan Folder, watch-mode switch, and confirmation-protected Remove from Watch List; remaining: editor/agent app detection such as VS Code / Antigravity and opt-in `AI-friendly` mode toggle.)*
-5. **Fullscreen Slideshow Mode** — DONE (beta 8; interval and loop kept in memory only, no transitions or music)
+5. **Grid keyboard navigation and cache location (beta 8)** — DONE: arrows, Shift-extend, Home/End, Page Up/Down, Enter in `library_view.rs`; `cache_location.rs` and `ui/cache_location_dialog.rs` for the optional `cache_dir` setting and the move.
+6. **Fullscreen Slideshow Mode** — DONE (beta 8; interval and loop kept in memory only, no transitions or music)
    - Clean fullscreen slideshow with play/pause, adjustable interval, loop toggle, and keyboard navigation (`Space`, `Left`, `Right`, `Esc`).
 6. **Keyboard-First Library Navigation**
    - Arrow-key movement across the thumbnail grid, `Ctrl+A` Select All, multi-select (`Shift+Click`, `Ctrl+Click`), and `Enter` to open in Viewer.

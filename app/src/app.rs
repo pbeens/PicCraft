@@ -393,6 +393,7 @@ pub struct PicCraftApp {
     last_completed_move: Option<Vec<CompletedPhotoMove>>,
     rename_dialog: Option<RenameDialog>,
     cache_maint_modal: Option<CacheMaintModal>,
+    cache_location: Option<crate::ui::cache_location_dialog::CacheLocationDialog>,
     cache_stats_rx: Option<Receiver<CacheStatistics>>,
     prune_report_rx: Option<Receiver<cache_maintenance::PruneReport>>,
     prune_result_rx: Option<Receiver<String>>,
@@ -680,7 +681,7 @@ impl PicCraftApp {
         let cache_cfg = if screenshot.is_some() {
             CacheConfig::in_memory_only(config.preview_max_edge)
         } else {
-            CacheConfig::default_os_cache(config.preview_max_edge)
+            CacheConfig::for_location(config.preview_max_edge, config.cache_dir.as_deref())
         };
         let image_cache = if normal_mode {
             // Non-blocking startup: defer loading library-index.json and scanning thumbs/ onto a
@@ -805,6 +806,7 @@ impl PicCraftApp {
             last_completed_move: None,
             rename_dialog: None,
             cache_maint_modal: None,
+            cache_location: None,
             cache_stats_rx: None,
             prune_report_rx: None,
             prune_result_rx: None,
@@ -2373,6 +2375,101 @@ impl PicCraftApp {
                 ctx.request_repaint_after(Duration::from_millis(80));
             }
         }
+    }
+
+    /// Draws the Change Cache Location window and finishes a move when its worker is done.
+    fn run_cache_location_dialog(&mut self, ctx: &egui::Context) {
+        use crate::ui::cache_location_dialog::{show, Action};
+        let Some(mut dlg) = self.cache_location.take() else {
+            return;
+        };
+        let default_dir = crate::cache_location::default_cache_dir();
+        if let Some(work) = &dlg.work {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            if let Ok(result) = work.rx.try_recv() {
+                dlg.work = None;
+                let wanted = dlg.wanted(default_dir.as_deref());
+                match result {
+                    Ok(bytes) => {
+                        self.finish_cache_location(ctx, wanted, dlg.use_default);
+                        self.status_message = format!(
+                            "Cache moved ({} MB). It will be used from the new location.",
+                            bytes >> 20
+                        );
+                        return;
+                    }
+                    Err(e) => {
+                        // Nothing was changed on disk: reopen the cache where it was.
+                        self.finish_cache_location(ctx, self.config.cache_dir.clone(), self.config.cache_dir.is_none());
+                        dlg.error = Some(e);
+                    }
+                }
+            }
+        }
+        let current = self.image_cache.cache_dir();
+        match show(ctx, &mut dlg, current.as_deref(), default_dir.as_deref()) {
+            Action::Close => {}
+            Action::Apply => {
+                if self.start_cache_location_change(ctx, &mut dlg, current, default_dir) {
+                    // Finished without needing a background move.
+                    return;
+                }
+                self.cache_location = Some(dlg);
+            }
+            Action::None => self.cache_location = Some(dlg),
+        }
+    }
+
+    /// Validates the choice, stops the running cache and starts the move (or switches at once).
+    /// Returns true when the change is already complete.
+    fn start_cache_location_change(
+        &mut self,
+        ctx: &egui::Context,
+        dlg: &mut crate::ui::cache_location_dialog::CacheLocationDialog,
+        current: Option<PathBuf>,
+        default_dir: Option<PathBuf>,
+    ) -> bool {
+        let Some(new_dir) = dlg.wanted(default_dir.as_deref()) else {
+            return false;
+        };
+        if let Err(e) = crate::cache_location::check_target(current.as_deref(), &new_dir, dlg.move_existing) {
+            dlg.error = Some(e);
+            return false;
+        }
+        dlg.error = None;
+        // Stop the running cache first; this writes its index to the old folder one last time.
+        let placeholder = ImageCache::new_with_ctx(
+            CacheConfig::in_memory_only(self.config.preview_max_edge),
+            Some(ctx.clone()),
+        );
+        drop(std::mem::replace(&mut self.image_cache, placeholder));
+        match (dlg.move_existing, current) {
+            (true, Some(src)) => {
+                let done = Arc::new(std::sync::atomic::AtomicU64::new(0));
+                let total = Arc::new(std::sync::atomic::AtomicU64::new(0));
+                let (tx, rx) = mpsc::channel();
+                let (d, t, dst) = (Arc::clone(&done), Arc::clone(&total), new_dir);
+                std::thread::spawn(move || {
+                    let _ = tx.send(crate::cache_location::move_cache(&src, &dst, &d, &t));
+                });
+                dlg.work = Some(crate::ui::cache_location_dialog::MoveWork { rx, done, total });
+                false
+            }
+            _ => {
+                self.finish_cache_location(ctx, Some(new_dir), dlg.use_default);
+                self.status_message = "Cache location changed. PicCraft will rebuild the cache as you browse.".into();
+                true
+            }
+        }
+    }
+
+    /// Records the cache folder in the settings and starts a fresh cache there.
+    fn finish_cache_location(&mut self, ctx: &egui::Context, dir: Option<PathBuf>, is_default: bool) {
+        self.config.cache_dir = if is_default { None } else { dir };
+        self.save_config_if_normal();
+        let cfg = CacheConfig::for_location(self.config.preview_max_edge, self.config.cache_dir.as_deref());
+        self.image_cache = ImageCache::new_async_with_ctx(cfg, Some(ctx.clone()));
+        self.image_cache.start_async_cache_init();
     }
 
     fn save_config_if_normal(&self) {
@@ -4892,6 +4989,18 @@ impl eframe::App for PicCraftApp {
                                 ui.close_menu();
                                 self.open_cache_backup_dialog();
                             }
+                            if ui
+                                .add_enabled(
+                                    cache_dir_opt.is_some(),
+                                    egui::Button::new("Change Cache Location..."),
+                                )
+                                .on_hover_text("Keep the cache on another drive, and move what is built so far")
+                                .clicked()
+                            {
+                                ui.close_menu();
+                                self.cache_location =
+                                    Some(crate::ui::cache_location_dialog::CacheLocationDialog::new());
+                            }
                             if ui.button("Show Cache Statistics").clicked() {
                                 ui.close_menu();
                                 self.start_cache_stats_scan(false);
@@ -6982,6 +7091,12 @@ impl eframe::App for PicCraftApp {
                         let params = LibraryViewParams {
                             folder_title: &folder_title,
                             folder_subtitle: &folder_subtitle,
+                            keyboard_nav: self.compare.is_none()
+                                && self.pending_trash.is_none()
+                                && self.rename_dialog.is_none()
+                                && self.move_photos_dialog.is_none()
+                                && self.folder_op_dialog.is_none()
+                                && self.cache_location.is_none(),
                             photos: &visible_photos,
                             empty_reason: empty_view_reason,
                             selected_photo_key: &self.selected_photo_key,
@@ -7757,6 +7872,8 @@ impl eframe::App for PicCraftApp {
                 self.move_photos_dialog = Some(dlg);
             }
         }
+
+        self.run_cache_location_dialog(ctx);
 
         // 9f. Cache Maintenance Modals (Statistics, Verify, Safe Orphan Cleanup, Rebuild Confirm)
         if let Some(modal) = self.cache_maint_modal.take() {

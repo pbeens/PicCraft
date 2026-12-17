@@ -95,3 +95,16 @@ pub(super) const COMPARE: Intro = (
         ("Delete", "The Delete button under a photo moves just that photo to the Trash or Recycle Bin. PicCraft asks first, unless you have turned off Confirm Before Delete in the Tools menu."),
     ],
 );
+
+pub(super) const SLIDESHOW: Intro = (
+    "A slideshow plays your photos fullscreen, one after another, so you can sit back and watch them, or show them to someone else.",
+    &[
+        ("Which photos", "Select two or more photos to play just those. With nothing selected, it plays every photo you can see in the folder, album or search, in the order shown."),
+        ("Start it", "Choose View, then Slideshow. In the Photo Viewer there is also a Slideshow button in the top bar, which plays the photos in view starting from the one you have open."),
+        ("Pause and step", "Press Space to pause or play. Press Right for the next photo and Left for the one before."),
+        ("Speed", "Move the mouse to show the controls bar. Choose 3, 5, 8 or 10 seconds for each photo. It starts at 5. PicCraft remembers your choice until you close it."),
+        ("Loop", "With Loop on, the slideshow starts again after the last photo. Turn it off to stop at the end."),
+        ("Rejected photos", "Photos you flagged Rejected are skipped, so the misses are not shown."),
+        ("Leave", "Press Esc, click Exit, or double-click the photo. The controls and the hint line hide themselves when the mouse is still."),
+    ],
+);

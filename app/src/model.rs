@@ -657,6 +657,9 @@ pub struct AppConfig {
     pub sample_gallery_only: bool,
     #[serde(default = "default_preview_max_edge")]
     pub preview_max_edge: u32,
+    /// Folder holding the thumbnail and preview cache; `None` means the system default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_dir: Option<PathBuf>,
     /// List sidebar tags A to Z instead of most used first. Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sidebar_tags_alphabetical: bool,
@@ -826,6 +829,7 @@ impl Default for AppConfig {
             show_sample_gallery: true,
             sample_gallery_only: false,
             preview_max_edge: default_preview_max_edge(),
+            cache_dir: None,
             sidebar_tags_alphabetical: false,
             sidebar_tags_height: default_sidebar_tags_height(),
             sidebar_albums_height: 0.0,

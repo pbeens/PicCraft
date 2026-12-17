@@ -1,6 +1,6 @@
 ---
 pagetitle: "PicCraft tutorials"
-description: "Short animations showing how to add your photo folders, organize your photos, add captions and alt text, and find and compare photos."
+description: "Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, and play a slideshow."
 ---
 
 <!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
@@ -78,6 +78,19 @@ Make a short list, export it, and clear it when you're done.
 ### [Find photos by date, and compare them](dates-compare.qmd)
 
 Show photos from a range of years, then compare two similar photos side by side.
+:::
+
+:::::
+
+## Viewing your photos
+
+::::: {.cards}
+::: {.card}
+![](../assets/tutorials/slideshow.jpg)\
+
+### [Play a fullscreen slideshow](slideshow.qmd)
+
+Play selected photos fullscreen, pause, step and change the speed.
 :::
 
 :::::

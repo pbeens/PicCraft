@@ -134,6 +134,9 @@ pub struct LibraryViewParams<'a> {
     pub albums: &'a [crate::albums::AlbumSummary],
     /// Id of the album being viewed, if any.
     pub current_album_id: Option<&'a str>,
+    /// Arrow keys, Home, End, Page Up/Down and Enter move through the thumbnails. Off while a
+    /// window or text box has the keyboard.
+    pub keyboard_nav: bool,
 }
 
 /// Describes the filters in force, for example `"beach"  ·  3+ stars  ·  Tag: Travel`.
@@ -734,6 +737,46 @@ pub fn show_library_view(
 
     let mut visible_row_range: Option<std::ops::Range<usize>> = None;
     let vp = ui.available_size();
+    let mut scroll_to: Option<f32> = None;
+    if params.keyboard_nav && action.is_none() && !ui.ctx().wants_keyboard_input() {
+        let page = ((vp.y / (cell_h + row_gap)) as usize).saturating_sub(1).max(1);
+        let cursor_id = egui::Id::new("library_grid_cursor");
+        let anchor = params
+            .selected_photo_key
+            .as_deref()
+            .and_then(|k| params.photos.iter().position(|p| p.key == k));
+        let stored: Option<String> = ui.data(|d| d.get_temp(cursor_id));
+        let current = stored
+            .and_then(|k| {
+                let selected = params.selected_photo_keys.contains(&k)
+                    || params.selected_photo_key.as_deref() == Some(k.as_str());
+                if selected {
+                    params.photos.iter().position(|p| p.key == k)
+                } else {
+                    None
+                }
+            })
+            .or(anchor);
+        if let Some(press) = read_grid_key(ui) {
+            match press {
+                GridKey::Open => {
+                    if let Some(i) = current {
+                        action = Some(LibraryAction::OpenPhoto(params.photos[i].key.clone()));
+                    }
+                }
+                GridKey::Move(step, shift) => {
+                    if let Some(i) = step_index(&rows, params.photos.len(), current, step, page) {
+                        let key = params.photos[i].key.clone();
+                        ui.data_mut(|d| d.insert_temp(cursor_id, key.clone()));
+                        let from = f32::from_bits(GRID_SCROLL_Y.load(std::sync::atomic::Ordering::Relaxed));
+                        scroll_to = scroll_for_index(&rows, i, cell_h, from, vp.y);
+                        action = Some(LibraryAction::SelectPhoto { key, ctrl: false, shift });
+                    }
+                }
+            }
+        }
+    }
+
     // Tiles larger than the cached thumbnails (320 px) would look soft, so draw them from the
     // viewer preview instead, but only when few enough tiles are on screen to stay inside the
     // GPU preview budget (otherwise previews would keep evicting each other).
@@ -755,6 +798,10 @@ pub fn show_library_view(
         // Dragging the background would otherwise cover half of the resize lines on either side.
         .drag_to_scroll(false)
         .auto_shrink([false, false]);
+    let scroll_area = match scroll_to {
+        Some(y) => scroll_area.vertical_scroll_offset(y),
+        None => scroll_area,
+    };
     show_visible_rows(scroll_area, ui, &rows, grid_height, |ui, row_range| {
             visible_row_range = Some(row_range.clone());
             ui.spacing_mut().item_spacing.y = row_gap;
@@ -1325,6 +1372,114 @@ pub fn show_library_view(
 /// Height of a folder heading between the thumbnails.
 const FOLDER_HEADING_H: f32 = 34.0;
 
+/// A keyboard movement through the thumbnail grid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GridStep {
+    Left,
+    Right,
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    Home,
+    End,
+}
+
+enum GridKey {
+    Move(GridStep, bool),
+    Open,
+}
+
+/// The navigation key pressed this frame, if any. Ctrl, Cmd and Alt combinations are left to
+/// the rest of the app.
+fn read_grid_key(ui: &Ui) -> Option<GridKey> {
+    ui.input(|i| {
+        if i.modifiers.command || i.modifiers.alt {
+            return None;
+        }
+        let shift = i.modifiers.shift;
+        use egui::Key;
+        if i.key_pressed(Key::Enter) && !shift {
+            return Some(GridKey::Open);
+        }
+        [
+            (Key::ArrowLeft, GridStep::Left),
+            (Key::ArrowRight, GridStep::Right),
+            (Key::ArrowUp, GridStep::Up),
+            (Key::ArrowDown, GridStep::Down),
+            (Key::PageUp, GridStep::PageUp),
+            (Key::PageDown, GridStep::PageDown),
+            (Key::Home, GridStep::Home),
+            (Key::End, GridStep::End),
+        ]
+        .into_iter()
+        .find(|(k, _)| i.key_pressed(*k))
+        .map(|(_, step)| GridKey::Move(step, shift))
+    })
+}
+
+/// Where a movement lands: the photo index after `step` from `current`. Up and Down keep the
+/// column where the next row has one, and stop at the first and last row. With nothing selected,
+/// movement starts at the first photo (End starts at the last).
+fn step_index(
+    rows: &[GridRow],
+    count: usize,
+    current: Option<usize>,
+    step: GridStep,
+    page_rows: usize,
+) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    let photo_rows: Vec<&std::ops::Range<usize>> = rows
+        .iter()
+        .filter_map(|r| match &r.content {
+            GridRowContent::Photos(range) => Some(range),
+            GridRowContent::Heading(_) => None,
+        })
+        .collect();
+    let Some(cur) = current.filter(|&c| c < count) else {
+        return Some(if step == GridStep::End { count - 1 } else { 0 });
+    };
+    let row = photo_rows.iter().position(|r| r.contains(&cur))?;
+    let col = cur - photo_rows[row].start;
+    let to_row = |target: usize| {
+        let r = photo_rows[target];
+        r.start + col.min(r.end - r.start - 1)
+    };
+    let last_row = photo_rows.len() - 1;
+    Some(match step {
+        GridStep::Left => cur.saturating_sub(1),
+        GridStep::Right => (cur + 1).min(count - 1),
+        GridStep::Up => to_row(row.saturating_sub(1)),
+        GridStep::Down => to_row((row + 1).min(last_row)),
+        GridStep::PageUp => to_row(row.saturating_sub(page_rows)),
+        GridStep::PageDown => to_row((row + page_rows).min(last_row)),
+        GridStep::Home => 0,
+        GridStep::End => count - 1,
+    })
+}
+
+/// The scroll position that brings photo `index` fully into view, or `None` when it already is.
+/// A photo that starts a folder section also brings that section's heading into view.
+fn scroll_for_index(rows: &[GridRow], index: usize, cell_h: f32, from: f32, view_h: f32) -> Option<f32> {
+    let pos = rows.iter().position(
+        |r| matches!(&r.content, GridRowContent::Photos(range) if range.contains(&index)),
+    )?;
+    let mut top = rows[pos].top;
+    if pos > 0 && matches!(rows[pos - 1].content, GridRowContent::Heading(_)) {
+        top = rows[pos - 1].top;
+    }
+    let bottom = rows[pos].top + cell_h;
+    if top < from {
+        Some(top)
+    } else if bottom > from + view_h {
+        Some((bottom - view_h).max(0.0))
+    } else {
+        None
+    }
+}
+
 /// One line of the thumbnail grid: a folder heading or a row of photos.
 struct GridRow {
     /// Distance from the top of the grid.
@@ -1401,6 +1556,7 @@ fn show_visible_rows(
     add_rows: impl FnOnce(&mut Ui, std::ops::Range<usize>),
 ) {
     scroll_area.show_viewport(ui, |ui, viewport| {
+        GRID_SCROLL_Y.store(viewport.min.y.to_bits(), std::sync::atomic::Ordering::Relaxed);
         ui.set_height(grid_height);
         let visible = rows_between(rows, viewport.min.y, viewport.max.y);
         let Some(first) = rows.get(visible.start) else {
@@ -1473,6 +1629,7 @@ enum CellImage {
 }
 
 static GRID_VIEWPORT_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static GRID_SCROLL_Y: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static GRID_VIEWPORT_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// Size of the area the thumbnail grid was last drawn in (zero before the first draw).
@@ -1587,5 +1744,73 @@ mod fit_all_tests {
         assert_eq!(describe(&rows), ["0 photos 0..3", "110 photos 3..5"]);
         assert_eq!(height, 220.0);
         assert!(layout_grid_rows(0, &[], 3, 100.0, 10.0).0.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod keyboard_tests {
+    use super::*;
+    use crate::model::FolderSection;
+
+    // Seven photos in rows of three: 0 1 2 / 3 4 5 / 6.
+    fn rows() -> Vec<GridRow> {
+        layout_grid_rows(7, &[], 3, 100.0, 10.0).0
+    }
+
+    #[test]
+    fn left_and_right_walk_the_photos_and_stop_at_the_ends() {
+        let r = rows();
+        assert_eq!(step_index(&r, 7, Some(2), GridStep::Right, 3), Some(3));
+        assert_eq!(step_index(&r, 7, Some(3), GridStep::Left, 3), Some(2));
+        assert_eq!(step_index(&r, 7, Some(0), GridStep::Left, 3), Some(0));
+        assert_eq!(step_index(&r, 7, Some(6), GridStep::Right, 3), Some(6));
+    }
+
+    #[test]
+    fn up_and_down_keep_the_column_and_clamp_on_a_short_row() {
+        let r = rows();
+        assert_eq!(step_index(&r, 7, Some(4), GridStep::Down, 3), Some(6));
+        assert_eq!(step_index(&r, 7, Some(5), GridStep::Down, 3), Some(6));
+        assert_eq!(step_index(&r, 7, Some(6), GridStep::Up, 3), Some(3));
+        assert_eq!(step_index(&r, 7, Some(1), GridStep::Up, 3), Some(1));
+        assert_eq!(step_index(&r, 7, Some(6), GridStep::Down, 3), Some(6));
+    }
+
+    #[test]
+    fn home_end_and_paging_jump() {
+        let r = rows();
+        assert_eq!(step_index(&r, 7, Some(4), GridStep::Home, 3), Some(0));
+        assert_eq!(step_index(&r, 7, Some(4), GridStep::End, 3), Some(6));
+        assert_eq!(step_index(&r, 7, Some(1), GridStep::PageDown, 2), Some(6));
+        assert_eq!(step_index(&r, 7, Some(6), GridStep::PageUp, 1), Some(3));
+    }
+
+    #[test]
+    fn with_nothing_selected_movement_starts_at_the_first_photo() {
+        let r = rows();
+        assert_eq!(step_index(&r, 7, None, GridStep::Down, 3), Some(0));
+        assert_eq!(step_index(&r, 7, None, GridStep::End, 3), Some(6));
+        assert_eq!(step_index(&r, 0, None, GridStep::Down, 3), None);
+    }
+
+    #[test]
+    fn rows_never_run_across_a_folder_heading() {
+        // Folder A has 4 photos (rows 0 1 2 / 3), folder B has 2 (4 5).
+        let sections = [
+            FolderSection { title: "A".into(), count: 4 },
+            FolderSection { title: "B".into(), count: 2 },
+        ];
+        let (r, _) = layout_grid_rows(6, &sections, 3, 100.0, 10.0);
+        assert_eq!(step_index(&r, 6, Some(3), GridStep::Down, 3), Some(4));
+        assert_eq!(step_index(&r, 6, Some(5), GridStep::Up, 3), Some(3));
+        assert_eq!(step_index(&r, 6, Some(3), GridStep::Right, 3), Some(4));
+    }
+
+    #[test]
+    fn scrolling_only_happens_when_the_photo_is_out_of_view() {
+        let r = rows(); // row tops 0, 110, 220; each 100 tall
+        assert_eq!(scroll_for_index(&r, 1, 100.0, 0.0, 250.0), None);
+        assert_eq!(scroll_for_index(&r, 6, 100.0, 0.0, 250.0), Some(70.0));
+        assert_eq!(scroll_for_index(&r, 0, 100.0, 150.0, 250.0), Some(0.0));
     }
 }

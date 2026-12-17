@@ -346,6 +346,15 @@ impl CacheConfig {
         }
     }
 
+    /// Like `default_os_cache`, but uses the user's chosen folder when there is one.
+    pub fn for_location(preview_max_edge: u32, custom: Option<&Path>) -> Self {
+        let mut cfg = Self::default_os_cache(preview_max_edge);
+        if let Some(dir) = custom {
+            cfg.cache_dir = Some(dir.to_path_buf());
+        }
+        cfg
+    }
+
     pub fn in_memory_only(preview_max_edge: u32) -> Self {
         Self {
             cache_dir: None,

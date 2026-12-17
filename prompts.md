@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T14:00:00-05:00 — Slideshow tutorial, grid keyboard navigation and cache location
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Add three more roadmap items.
+
+Prompt summary: Approved building a slideshow tutorial, keyboard navigation in the thumbnail grid, and a way to choose the cache location, including moving an existing cache to the new place.
+
+Technical context: New optional `cache_dir` setting (approved persistence change); `cache_location.rs` copies then removes; grid keys in `library_view.rs`; `tutorial_slideshow.rs`.
+
 ## 2026-12-17T13:00:00-05:00 — Fullscreen slideshow
 
 Environment: m4-mini | Agent: Claude Code

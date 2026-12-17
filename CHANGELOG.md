@@ -8,6 +8,9 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Keyboard navigation in the thumbnails.** Arrow keys move the selection (Up and Down keep the column), Shift extends it, Home and End jump to the ends, Page Up and Page Down move a screenful, and Enter opens the photo. The grid scrolls to keep it in view.
+- **Choose where the cache lives.** **Tools → Cache Maintenance → Change Cache Location...** picks a folder (a `PicCraft Cache` folder is made inside it) and can move the existing cache there, copying first and removing the old files only when every file arrived. New optional `cache_dir` setting in `watchedfolders.json`, omitted when the default is used.
+- **A slideshow tutorial** under **Help → Tutorials**, also on the website.
 - **Fullscreen slideshow.** **View → Slideshow**, or the **Slideshow** button in the viewer, plays the selected photos (or all visible ones) fullscreen, advancing every 5 seconds. Space pauses, Left and Right step, Esc exits; the controls bar offers 3, 5, 8 or 10 seconds and a Loop switch. Rejected photos are skipped. The interval and loop choice are remembered while the app runs, not saved to disk.
 - **Three more tutorials** under **Help → Tutorials**, also on the website: **Tags, albums and folders** (tag a photo, copy the tag with +All, add photos to an album, make a subfolder and drag photos into it), **Add captions and alt text**, and **Find photos by date, and compare them**. The menu now has a **Finding and comparing** group.
 - **Export beside the original.** **Export folder** has a new choice, **Same folder as the photo**, that saves copies in the photo's own folder instead of a subfolder. Names are numbered, as before, when one is already taken (`Beach_1200 px (1).jpg`).

@@ -25,6 +25,8 @@ The small pictures are saved in your computer's cache folder, not beside your ph
 
 The larger copies used by the Photo Viewer are limited to 1 GB to begin with. The ones you haven't opened for the longest are removed first. Change the limit under **Tools → Cache Maintenance → Preview Cache Limit**.
 
+To keep the saved copies somewhere else, for example on a larger drive, choose **Tools → Cache Maintenance → Change Cache Location...**. Choose a folder, and PicCraft makes a **PicCraft Cache** folder inside it. Leave **Move the existing cache** ticked and everything already made is copied over, then the old copy is removed, so nothing has to be made again. Untick it to start fresh and leave the old files where they are. **Use the Default Location** puts it back.
+
 ## Keep it quick {#speed}
 
 - Add the folders that hold photos, rather than a whole drive. Scanning a drive can take many minutes.
