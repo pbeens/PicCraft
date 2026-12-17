@@ -51,6 +51,7 @@ Open **Help → Tutorials** to watch how to add your photo folders, and how to r
 - **Export at 100% (full size).** With nothing to apply, the copy is the original file, unchanged; with a rotation, it is saved again at its own size.
 - **Compare Photos** (File menu or right-click, two to six photos): side by side, drawn at their size compared with the largest, with details and a Delete button under each.
 - **Delete** is in the right-click menu (thumbnails and Photo Viewer) and the **File** menu. **Tools → Confirm Before Delete** turns the question off. Deleted photos still go to the Recycle Bin or Trash.
+- **The Mac version is signed and notarized by Apple**, so macOS no longer blocks the first launch.
 - **Marks is now called Ratings & Flags.**
 - **Copy** button in the Alt Text window.
 - The green "library preparation complete" bar counts down before it hides.

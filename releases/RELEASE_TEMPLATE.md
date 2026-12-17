@@ -10,7 +10,7 @@
 - **Installer filename:** `[filename].exe`
 - **macOS disk image:** [download URL]
 - **Disk image filename:** `PicCraft-[version]-macos.dmg`
-- **macOS signing:** [ad-hoc / Developer ID + notarized]. Include first-launch instructions if not notarized.
+- **macOS signing:** Developer ID + notarized (since beta 7). Check the DMG with `spctl --assess --type open --context context:primary-signature -v` before uploading. Only if a build is ad-hoc signed, say so and include the "Open Anyway" first-launch steps.
 
 This release uses a setup installer rather than a portable build. The default per-user installation location is:
 

@@ -14,6 +14,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Changed
 
+- **The Mac version is signed and notarized by Apple.** The DMG is signed with a Developer ID and notarized, so macOS no longer blocks the first launch and the **Open Anyway** steps aren't needed. `scripts/package-macos.sh` does the signing and notarizing, and only replaces the DMG in the release folder if all of it succeeds. The README and the website's install page keep the old steps as a fallback for an unsigned copy.
 - **Exports go into one folder.** Copies are now always saved in an `exports` folder inside the photo's own folder, with the size at the end of the name (`Beach_1200 px.jpg`, `Beach_full size.jpg`), instead of beside the originals or in a folder for each size. The **Export into a subfolder for each size** checkbox is gone. You can use another folder name, such as `Lightroom`, and keep several names to choose from: use **Export folder** in the export menu or the **Tools** menu to pick, add or remove names. A name already in the folder is never replaced: the copy is numbered (`Beach_1200 px (1).jpg`). A photo already inside the export folder is saved beside itself.
 
 ### Added

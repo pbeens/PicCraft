@@ -94,7 +94,7 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [x] Create a root `releases/` area for tester-facing release pages, download links, change summaries, focused test scenarios, known limitations, checksums, and reusable email copy.
 - [x] Document the initial Windows distribution policy: setup installer, not portable; default per-user location `%LocalAppData%\\Programs\\PicCraft`; installer must keep cache and library data outside the executable directory.
 - [x] Publish a macOS universal DMG alongside the Windows build for `0.1.0-beta.1` (`scripts/package-macos.sh`, ad-hoc signed, not notarized).
-- [ ] Enroll in the Apple Developer Program (or decide against it), sign with a Developer ID, notarize and staple the macOS DMG so Gatekeeper opens it without the manual "Open Anyway" step; automate `notarytool` in `scripts/package-macos.sh`.
+- [x] Enroll in the Apple Developer Program, sign with a Developer ID, notarize and staple the macOS DMG so Gatekeeper opens it without the manual "Open Anyway" step; `notarytool` is automated in `scripts/package-macos.sh` (done for beta 7). The "Open Anyway" steps stay in the README and on the website's install page as a fallback for an unsigned DMG.
 - [ ] Test on Windows before releasing beta 3: Move to Recycle Bin (batched PowerShell, background progress), Check for Updates, and the Search Options pop-up layout.
 - [x] macOS DMG for `0.1.0-beta.3` built (`releases/0.1.0-beta.3/`), README download links and version updated.
 - [x] Build the Windows setup installer for `0.1.0-beta.3` on the PC from `releases/0.1.0-beta.3/PicCraft-0.1.0-beta.3.iss` (built 2026-12-12; checksum in the release notes). Upload both installers to the GitHub Release `v0.1.0-beta.3`.

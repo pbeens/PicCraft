@@ -214,7 +214,7 @@
     "href": "index.html#install",
     "title": "PicCraft home page",
     "section": "Install",
-    "text": "Install\n\nDownload PicCraft for Windows or Mac.\nOpen the file and follow the steps.\nYour computer will warn you the first time, because PicCraft isn’t yet signed with Microsoft or Apple.\n\nSee the steps for Windows and Mac, with pictures, including how to get past the warning and how to update from an earlier beta."
+    "text": "Install\n\nDownload PicCraft for Windows or Mac.\nOpen the file and follow the steps.\nWindows will warn you the first time, because PicCraft isn’t yet signed with Microsoft. The Mac version is signed and notarized by Apple.\n\nSee the steps for Windows and Mac, with pictures, including how to get past the Windows warning and how to update from an earlier beta."
   },
   {
     "objectID": "index.html#plans",
@@ -802,7 +802,7 @@
     "href": "install.html#download",
     "title": "Install or update PicCraft",
     "section": "Download the latest version",
-    "text": "Download the latest version\n\nGo to PicCraft’s releases page. The newest version is at the top.\nUnder Assets, click the file for your computer:\n\nWindows: the file ending in -setup.exe\nMac: the file ending in -macos.dmg\n\n\nThe other files in the list are for programmers. You don’t need them.\nBoth Windows and macOS will warn you the first time, because PicCraft isn’t yet signed with Microsoft or Apple. Signing tells your computer who made a program. The steps below show what you’ll see. Only continue with a file that came from the releases page or this website."
+    "text": "Download the latest version\n\nGo to PicCraft’s releases page. The newest version is at the top.\nUnder Assets, click the file for your computer:\n\nWindows: the file ending in -setup.exe\nMac: the file ending in -macos.dmg\n\n\nThe other files in the list are for programmers. You don’t need them.\nWindows will warn you the first time, because PicCraft isn’t yet signed with Microsoft. Signing tells your computer who made a program. The Mac version is signed and notarized by Apple, so a Mac only asks you to confirm. The steps below show what you’ll see. Only continue with a file that came from the releases page or this website."
   },
   {
     "objectID": "install.html#windows",
@@ -816,7 +816,7 @@
     "href": "install.html#mac",
     "title": "Install or update PicCraft",
     "section": "Mac",
-    "text": "Mac\nYou need macOS 11 or later. PicCraft runs on both Apple Silicon and Intel Macs.\n\nOpen the file you downloaded and drag PicCraft onto Applications.\nOpen PicCraft from Applications. When macOS says “PicCraft.app” Not Opened, click Done, not Move to Trash.\nGo to System Settings → Privacy & Security and scroll down to Security. Beside the message about PicCraft, click Open Anyway.\nClick Open Anyway again, then enter your password or use Touch ID.\n\n\n\n\nThe message you’ll see on a Mac.\n\n\nOn macOS 14 or earlier, you can right-click PicCraft in Applications and choose Open instead.\n\nIf macOS says PicCraft is damaged, open Terminal, paste this line and press Return. Then open PicCraft as usual.\nxattr -dr com.apple.quarantine /Applications/PicCraft.app"
+    "text": "Mac\nYou need macOS 11 or later. PicCraft runs on both Apple Silicon and Intel Macs.\n\nOpen the file you downloaded and drag PicCraft onto Applications.\nOpen PicCraft from Applications. PicCraft is signed and notarized by Apple, so macOS only asks whether you want to open an app downloaded from the internet. Click Open.\n\n\nIf macOS says it can’t verify PicCraft, you have an older beta (before beta 7) or a copy that isn’t signed. The best fix is to download the newest version from the releases page. If you need to use that copy:\n\nWhen macOS says “PicCraft.app” Not Opened, click Done, not Move to Trash.\nGo to System Settings → Privacy & Security and scroll down to Security. Beside the message about PicCraft, click Open Anyway.\nClick Open Anyway again, then enter your password or use Touch ID.\n\nOn macOS 14 or earlier, you can right-click PicCraft in Applications and choose Open instead. If macOS says PicCraft is damaged, open Terminal, paste this line and press Return, then open PicCraft as usual: xattr -dr com.apple.quarantine /Applications/PicCraft.app\n\n\n\nThe message an unsigned copy shows on a Mac."
   },
   {
     "objectID": "install.html#update",

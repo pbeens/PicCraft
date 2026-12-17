@@ -42,6 +42,16 @@ Goal: Produce the 0.1.0-beta.7 Windows setup file.
 
 Prompt summary: Said the beta 7 software is ready and will be tested on the Mac, and asked for the beta 7 Windows setup file.
 
+## 2026-12-16T12:00:00-05:00 — Document the signed Mac version and start beta 8
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the documentation say the Mac version is signed, and create the beta 8 release folder.
+
+Prompt summary: Asked for a `0.1.0-beta.8` release folder now, and for all documentation to reflect that the Mac version is digitally signed. The old workarounds for an unsigned app could go, or stay as a backup in case an unsigned DMG is released by mistake.
+
+Technical context: Kept the "Open Anyway" steps as a fallback panel in the README and website install page; updated the release template, task list, changelog and beta 7 notes.
+
 ## 2026-12-16T11:00:00-05:00 — Keep a folder after deleting its last photo
 
 Environment: m4-mini | Agent: Claude Code

@@ -355,7 +355,7 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 </ol>
 <p>The other files in the list are for programmers. You don’t need them.</p>
-<p>Both Windows and macOS will warn you the first time, because PicCraft isn’t yet signed with Microsoft or Apple. Signing tells your computer who made a program. The steps below show what you’ll see. Only continue with a file that came from the releases page or this website.</p>
+<p>Windows will warn you the first time, because PicCraft isn’t yet signed with Microsoft. Signing tells your computer who made a program. The Mac version is signed and notarized by Apple, so a Mac only asks you to confirm. The steps below show what you’ll see. Only continue with a file that came from the releases page or this website.</p>
 </section>
 <section id="windows" class="level2">
 <h2 data-anchor-id="windows">Windows</h2>
@@ -379,20 +379,22 @@ ul.task-list li input[type="checkbox"] {
 <p>You need macOS 11 or later. PicCraft runs on both Apple Silicon and Intel Macs.</p>
 <ol type="1">
 <li>Open the file you downloaded and drag <strong>PicCraft</strong> onto <strong>Applications</strong>.</li>
-<li>Open PicCraft from <strong>Applications</strong>. When macOS says <strong>“PicCraft.app” Not Opened</strong>, click <strong>Done</strong>, not <strong>Move to Trash</strong>.</li>
+<li>Open PicCraft from <strong>Applications</strong>. PicCraft is signed and notarized by Apple, so macOS only asks whether you want to open an app downloaded from the internet. Click <strong>Open</strong>.</li>
+</ol>
+<div class="panel">
+<p><strong>If macOS says it can’t verify PicCraft,</strong> you have an older beta (before beta 7) or a copy that isn’t signed. The best fix is to download the newest version from the <a href="https://github.com/pbeens/PicCraft/releases">releases page</a>. If you need to use that copy:</p>
+<ol type="1">
+<li>When macOS says <strong>“PicCraft.app” Not Opened</strong>, click <strong>Done</strong>, not <strong>Move to Trash</strong>.</li>
 <li>Go to <strong>System Settings → Privacy &amp; Security</strong> and scroll down to <strong>Security</strong>. Beside the message about PicCraft, click <strong>Open Anyway</strong>.</li>
 <li>Click <strong>Open Anyway</strong> again, then enter your password or use Touch ID.</li>
 </ol>
+<p>On macOS 14 or earlier, you can right-click PicCraft in <strong>Applications</strong> and choose <strong>Open</strong> instead. If macOS says PicCraft is damaged, open <strong>Terminal</strong>, paste this line and press Return, then open PicCraft as usual: <code>xattr -dr com.apple.quarantine /Applications/PicCraft.app</code></p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <p><img src="assets/images/install/mac-not-opened.webp" class="img-fluid figure-img" alt="A Mac message titled PicCraft.app Not Opened, saying Apple could not verify it is free of malware, with Move to Trash and Done buttons. A callout pointing to Done reads: Click Done, not Move to Trash."></p>
-<figcaption>The message you’ll see on a Mac.</figcaption>
+<figcaption>The message an unsigned copy shows on a Mac.</figcaption>
 </figure>
 </div>
-<p>On macOS 14 or earlier, you can right-click PicCraft in <strong>Applications</strong> and choose <strong>Open</strong> instead.</p>
-<div class="panel">
-<p><strong>If macOS says PicCraft is damaged,</strong> open <strong>Terminal</strong>, paste this line and press Return. Then open PicCraft as usual.</p>
-<p><code>xattr -dr com.apple.quarantine /Applications/PicCraft.app</code></p>
 </div>
 </section>
 <section id="update" class="level2">

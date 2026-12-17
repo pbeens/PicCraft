@@ -109,9 +109,9 @@ PicCraft only moves, renames or deletes files when you ask it to. [More about yo
 
 1. Download PicCraft for [Windows or Mac](https://github.com/pbeens/PicCraft/releases).
 2. Open the file and follow the steps.
-3. Your computer will warn you the first time, because PicCraft isn't yet signed with Microsoft or Apple.
+3. Windows will warn you the first time, because PicCraft isn't yet signed with Microsoft. The Mac version is signed and notarized by Apple.
 
-[See the steps for Windows and Mac, with pictures](install.qmd), including how to get past the warning and how to [update from an earlier beta](install.qmd#update).
+[See the steps for Windows and Mac, with pictures](install.qmd), including how to get past the Windows warning and how to [update from an earlier beta](install.qmd#update).
 
 ## What's planned {#plans}
 
