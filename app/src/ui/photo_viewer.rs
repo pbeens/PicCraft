@@ -178,6 +178,8 @@ pub enum ViewerAction {
     /// Rotate the current photo by this many 90-degree clockwise steps (saved with the photo).
     RotateBy(u8),
     AutoAdvanceChanged(bool),
+    /// Start the fullscreen slideshow from this photo.
+    StartSlideshow,
     /// Add the current photo to an album.
     AddToAlbum(String),
     /// Ask for a name, create an album, and put the current photo in it.
@@ -409,6 +411,17 @@ pub fn show_photo_viewer(
                     .clicked()
                 {
                     action = Some(ViewerAction::Next);
+                }
+
+                if ui
+                    .add(
+                        egui::Button::new(egui::RichText::new("Slideshow").color(Color32::WHITE).size(12.0))
+                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
+                    )
+                    .on_hover_text("Play the photos fullscreen, starting here")
+                    .clicked()
+                {
+                    action = Some(ViewerAction::StartSlideshow);
                 }
 
                 ui.add_space(10.0);

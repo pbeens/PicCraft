@@ -1,6 +1,6 @@
 ---
 pagetitle: "PicCraft and Picasa"
-description: "How close the PicCraft beta is to Picasa 3.9: about 48% of the desktop features, 80% of everyday organizing."
+description: "How close the PicCraft beta is to Picasa 3.9: about 49% of the desktop features, 83% of everyday organizing."
 ---
 
 ::: {.page-head}
@@ -21,23 +21,23 @@ Picasa's old online albums, Google+ buttons and similar cloud tools are left out
 
 ::::: {.scores}
 ::: {.score}
-<p class="score-n">48%</p>
+<p class="score-n">49%</p>
 
 ### Feature breadth
 
-64 shipped and 8 partial of 142 Picasa desktop features. A partial feature counts as half.
+66 shipped and 8 partial of 142 Picasa desktop features. A partial feature counts as half.
 
-<div class="bar" aria-hidden="true"><span style="width: 48%"></span></div>
+<div class="bar" aria-hidden="true"><span style="width: 49%"></span></div>
 :::
 
 ::: {.score}
-<p class="score-n">80%</p>
+<p class="score-n">83%</p>
 
 ### Everyday organizing
 
-27 shipped and 2 partial of 35 weekly Picasa jobs: folders, search, tags, albums, export.
+28 shipped and 2 partial of 35 weekly Picasa jobs: folders, search, tags, albums, export.
 
-<div class="bar" aria-hidden="true"><span style="width: 80%"></span></div>
+<div class="bar" aria-hidden="true"><span style="width: 83%"></span></div>
 :::
 
 ::: {.score}
@@ -71,7 +71,7 @@ If you mainly browsed folders, tagged and searched in Picasa, you can already do
 |---|---|---|
 | Folders, tags, albums, search and export | ≈ 68% | Slideshow, camera import, writing tags into files, smart albums |
 | That, plus people, light edits and slideshow | ≈ 45% | Naming new faces, crop / straighten / red-eye, slideshow |
-| The full Picasa 3.9 desktop app | ≈ 45% (48% breadth) | Editing, People detection, creative projects, map, RAW, video, print |
+| The full Picasa 3.9 desktop app | ≈ 45% (49% breadth) | Editing, People detection, creative projects, map, RAW, video, print |
 
 :::
 
@@ -117,7 +117,7 @@ On the [home page](index.qmd#plans), P0 is **Next**, P1 is **After that**, and P
 
 **Feature breadth** is (shipped + ½ × partial) ÷ 142.
 
-**Everyday organizing** uses the same arithmetic on [35 weekly jobs](#must-haves). Face detection, editing tools and slideshow sit on that list because they were daily Picasa habits, which is why the number is 80% rather than the mid-90s.
+**Everyday organizing** uses the same arithmetic on [35 weekly jobs](#must-haves). Face detection, editing tools and slideshow sit on that list because they were daily Picasa habits, which is why the number is 83% rather than the mid-90s.
 
 **Ready to replace Picasa** is a judgement, weighted by how people used Picasa. Breadth asks whether a feature exists. Ready asks whether a Picasa user can switch for real work in that area. Editing at 3% breadth is closer to 5% ready; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.
 
@@ -134,18 +134,18 @@ Jump to an area, or read the tables in order.
 | Area | Breadth | Ready | Shipped | Partial | Missing |
 |---|---|---|---|---|---|
 | [Library and folders](#folders) | 66% | ≈ 75% | 14 | 1 | 7 |
-| [Viewing](#viewing) | 78% | ≈ 70% | 11 | 3 | 2 |
+| [Viewing](#viewing) | 84% | ≈ 75% | 12 | 3 | 1 |
 | [Search and filters](#search) | 63% | ≈ 70% | 9 | 1 | 5 |
 | [Tags, albums, captions, stars](#tags) | 58% | ≈ 70% | 7 | 0 | 5 |
 | [People and faces](#people) | 30% | ≈ 25% | 3 | 0 | 7 |
 | [Editing](#editing) | 3% | ≈ 5% | 0 | 1 | 19 |
 | [Export, print, share](#export) | 27% | ≈ 35% | 3 | 1 | 9 |
-| [Creative projects](#creative) | 0% | 0% | 0 | 0 | 6 |
+| [Creative projects](#creative) | 17% | ≈ 15% | 1 | 0 | 5 |
 | [File formats](#formats) | 70% | ≈ 55% | 7 | 0 | 3 |
 | [Geotagging](#map) | 0% | 0% | 0 | 0 | 4 |
 | [Photo information](#info) | 50% | — | 3 | 0 | 3 |
 | [Platform and reliability](#platform) | 94% | — | 7 | 1 | 0 |
-| **All in-scope features** | **48%** | **≈ 45%** | **64** | **8** | **70** |
+| **All in-scope features** | **49%** | **≈ 45%** | **66** | **8** | **68** |
 
 :::
 
@@ -184,7 +184,7 @@ Jump to an area, or read the tables in order.
 
 ## Thumbnail grid and viewing {#viewing}
 
-**78% breadth, about 70% ready.** The viewer is a Picasa-class browsing surface. Fullscreen slideshow is the missing daily habit.
+**84% breadth, about 75% ready.** The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow.
 
 ::: {.compare}
 
@@ -198,7 +198,7 @@ Jump to an area, or read the tables in order.
 | Photo Viewer, previous / next | Shipped | yes | — |
 | Fit, 1:1, zoom, pan | Shipped | yes, including Picasa's zoom curve | — |
 | Bottom filmstrip | Shipped | yes, resizable | — |
-| Fullscreen slideshow | Missing | — | P0 |
+| Fullscreen slideshow | Shipped | 3/5/8/10 s, loop, keys; no transitions or music | — |
 | Properties / Inspector | Shipped | yes, dockable | — |
 | Auto orientation | Shipped | EXIF and Picasa rotate | — |
 | 90° rotate saved for other programs | Partial | remembered in `.piccraft.json` only | with file-writing |
@@ -344,13 +344,13 @@ See [Export](features/export.qmd).
 
 ## Creative projects {#creative}
 
-**0%.** Slideshow is the one that would move typical-user readiness. Collage and movie were Picasa extras.
+**17%.** Slideshow is shipped. Collage and movie were Picasa extras.
 
 ::: {.compare}
 
 | Feature | Status | In PicCraft | When |
 |---|---|---|---|
-| Fullscreen slideshow | Missing | — | P0 |
+| Fullscreen slideshow | Shipped | 3/5/8/10 s, loop, keys; no transitions or music | — |
 | Photo collage | Missing | — | P3 |
 | Movie Maker | Missing | — | later |
 | Screensaver | Missing | — | later |
@@ -431,12 +431,12 @@ See [Large libraries](features/large-libraries.qmd) and [Install](install.qmd).
 
 ## Everyday organizing jobs {#must-haves}
 
-These are the jobs a Picasa user does every week. **27 shipped and 2 partial of 35 → 80%.**
+These are the jobs a Picasa user does every week. **28 shipped and 2 partial of 35 → 83%.**
 
 :::: {.must-haves}
 
 ::: {}
-### Shipped (27)
+### Shipped (28)
 
 - Watch folders and the folder tree
 - Thumbnail grid and size slider
@@ -444,6 +444,7 @@ These are the jobs a Picasa user does every week. **27 shipped and 2 partial of 
 - Filmstrip
 - Search (name, tags, people)
 - Tags, albums, captions, stars
+- Fullscreen slideshow
 - Move and rename photos
 - Create folders
 - Export resized copies
@@ -469,10 +470,9 @@ These are the jobs a Picasa user does every week. **27 shipped and 2 partial of 
 :::
 
 ::: {}
-### Missing (6)
+### Missing (5)
 
 - Detect and name new faces
-- Fullscreen slideshow
 - Crop
 - Straighten
 - Red-eye

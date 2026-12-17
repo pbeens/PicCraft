@@ -14,8 +14,8 @@ PicCraft is an independent project. It is not affiliated with Google or Picasa.
 
 | | Value | Kind |
 |---|---|---|
-| **Feature breadth** vs Picasa desktop | **≈ 48%** | measured: 64 shipped + 8 partial of 142 (partial counts as half) |
-| **Must-have organizing features** | **≈ 80%** | measured: 27 shipped + 2 partial of 35 |
+| **Feature breadth** vs Picasa desktop | **≈ 49%** | measured: 66 shipped + 8 partial of 142 (partial counts as half) |
+| **Must-have organizing features** | **≈ 83%** | measured: 28 shipped + 2 partial of 35 |
 | **Ready to replace Picasa**, typical user | **≈ 45%** | estimated (weighted by how a family Picasa library was used) |
 | **Ready to replace Picasa**, organizer-only | **≈ 68%** | estimated (browse, tag, album, search, export; no editing or new faces) |
 | **Stage** | public beta | product stage; Picasa replacement is still incomplete |
@@ -29,7 +29,7 @@ The gap is concentrated: browsing, folders, tags, albums, search, and export cop
 |---|---|---|
 | Organizer-only (folders, tags, albums, search, export) | ≈ 68% | Slideshow, camera import, Photo Tray, writing tags into files, smart albums |
 | Typical Picasa family library (organizing **and** people, light edits, slideshow) | ≈ 45% | New face naming, crop/straighten/red-eye/auto-fix, slideshow |
-| Full Picasa 3.9 desktop | ≈ 45% breadth 48% | Editing, People detection, creative projects, geotag, RAW, video, print |
+| Full Picasa 3.9 desktop | ≈ 45% breadth 49% | Editing, People detection, creative projects, geotag, RAW, video, print |
 
 ## Legend
 
@@ -128,7 +128,7 @@ Sources for the Picasa side: Picasa's public help, the 3.9 changelog (side-by-si
 
 ## B. Thumbnail grid and viewing
 
-**Breadth: 11 shipped + 3 partial of 16 → 78%.** Ready ≈ 70%. The viewer is a Picasa-class browsing surface. Fullscreen slideshow is the missing daily habit.
+**Breadth: 12 shipped + 3 partial of 16 → 84%.** Ready ≈ 75%. The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow.
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
@@ -140,7 +140,7 @@ Sources for the Picasa side: Picasa's public help, the 3.9 changelog (side-by-si
 | Photo Viewer, previous / next | yes | yes | Shipped | — |
 | Fit, 1:1, zoom, pan | yes | yes, including the Picasa zoom curve | Shipped | — |
 | Bottom filmstrip | yes | yes, resizable | Shipped | — |
-| Fullscreen slideshow (interval, loop, keys) | yes | — | Missing | P0 in `app/tasks.md` |
+| Fullscreen slideshow (interval, loop, keys) | yes | yes: 3/5/8/10 s, loop, Space, arrows, Esc; no transitions or music | Shipped | — |
 | Properties / Inspector | yes | yes, dockable | Shipped | — |
 | Auto orientation (EXIF / Picasa rotate) | yes | yes, including `.picasa.ini` rotate | Shipped | — |
 | 90° rotate saved for other programs | lossless JPEG / tag | remembered in `.piccraft.json` only | Partial | write EXIF when file-writing starts |
@@ -258,11 +258,11 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 
 ## H. Creative projects
 
-**Breadth: 0 of 6 → 0%.** Ready 0%. Slideshow is the one that would move typical-user readiness; collage and movie are Picasa signature extras.
+**Breadth: 1 of 6 → 17%.** Ready ≈ 15%. Slideshow shipped; collage and movie are Picasa signature extras.
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
-| Fullscreen slideshow | yes | — | Missing | P0 |
+| Fullscreen slideshow | yes | yes | Shipped | — |
 | Photo collage (grid, pile, contact sheet, …) | yes | — | Missing | P3 |
 | Movie Maker | yes | — | Missing | later |
 | Screensaver | yes | — | Missing | later |
@@ -329,7 +329,7 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 
 ## Must-have organizing checklist (35)
 
-These are the jobs a Picasa user does every week. **27 shipped + 2 partial → 80%.**
+These are the jobs a Picasa user does every week. **28 shipped + 2 partial → 83%.**
 
 | # | Feature | Status |
 |---|---|---|
@@ -350,7 +350,7 @@ These are the jobs a Picasa user does every week. **27 shipped + 2 partial → 8
 | 15 | Export resized copies | Shipped |
 | 16 | Read existing Picasa people names | Shipped |
 | 17 | Detect and name new faces | Missing |
-| 18 | Fullscreen slideshow | Missing |
+| 18 | Fullscreen slideshow | Shipped |
 | 19 | Crop | Missing |
 | 20 | Straighten | Missing |
 | 21 | Red-eye | Missing |
@@ -456,23 +456,23 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 | Area | Rows | Shipped | Partial | Missing | Breadth |
 |---|---|---|---|---|---|
 | A Library and folders | 22 | 14 | 1 | 7 | 66% |
-| B Viewing | 16 | 11 | 3 | 2 | 78% |
+| B Viewing | 16 | 12 | 3 | 1 | 84% |
 | C Search and filters | 15 | 9 | 1 | 5 | 63% |
 | D Tags, albums, captions, stars | 12 | 7 | 0 | 5 | 58% |
 | E People and faces | 10 | 3 | 0 | 7 | 30% |
 | F Editing | 20 | 0 | 1 | 19 | 3% |
 | G Export, print, share | 13 | 3 | 1 | 9 | 27% |
-| H Creative projects | 6 | 0 | 0 | 6 | 0% |
+| H Creative projects | 6 | 1 | 0 | 5 | 17% |
 | I File formats | 10 | 7 | 0 | 3 | 70% |
 | J Geotagging | 4 | 0 | 0 | 4 | 0% |
 | K Photo information | 6 | 3 | 0 | 3 | 50% |
 | L Platform and reliability | 8 | 7 | 1 | 0 | 94% |
-| **In-scope total** | **142** | **64** | **8** | **70** | **48%** |
-| Must-have organizing | 35 | 27 | 2 | 6 | 80% |
+| **In-scope total** | **142** | **66** | **8** | **68** | **49%** |
+| Must-have organizing | 35 | 28 | 2 | 5 | 83% |
 | Beyond Picasa | 24 | — | — | — | not in the % |
 | Cloud n/a | 8 | — | — | — | not in the % |
 
-Arithmetic: `(64 + 8 × 0.5) / 142 = 68 / 142 ≈ 47.9%`, reported as **48%**.
+Arithmetic: `(66 + 8 × 0.5) / 142 = 70 / 142 ≈ 49.3%`, reported as **49%**.
 
 ---
 
@@ -495,5 +495,6 @@ Do not raise a row to Shipped unless a Picasa user can finish that job in the ru
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | Fullscreen slideshow shipped (unreleased beta 8): Viewing 84%, Creative projects 17%, breadth 49%, must-have 83%. Readiness estimates left as they were. |
 | 2026-12-17 | Added the Legend for status values and P0–P3 roadmap labels. |
 | 2026-12-17 | First version. 142 in-scope Picasa desktop features against PicCraft 0.1.0-beta.7 (with unreleased beta 8 Compare). Breadth ≈ 48%, must-have organizing ≈ 80%, typical-user readiness ≈ 45%. |

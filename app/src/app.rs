@@ -438,6 +438,10 @@ pub struct PicCraftApp {
     startup_update_check_done: bool,
 
     viewer: ViewerState,
+    /// The fullscreen slideshow, while it is playing, and the choices for the next one.
+    slideshow: Option<crate::ui::slideshow::SlideshowState>,
+    slideshow_seconds: u32,
+    slideshow_loop: bool,
     folder_manager: FolderManagerDialog,
     tag_store: TagStore,
     tag_editor_ui: TagEditorUiState,
@@ -838,6 +842,9 @@ impl PicCraftApp {
                 auto_advance: initial_auto_advance,
                 ..ViewerState::default()
             },
+            slideshow: None,
+            slideshow_seconds: crate::ui::slideshow::DEFAULT_SECONDS,
+            slideshow_loop: true,
             folder_manager: FolderManagerDialog::default(),
             tag_store,
             tag_editor_ui: TagEditorUiState::default(),
@@ -3745,6 +3752,71 @@ impl PicCraftApp {
         }
     }
 
+    /// Starts the fullscreen slideshow: from the photo in the viewer, or from the selected
+    /// photos (two or more), or from the selected photo or the first one in the library.
+    fn start_slideshow(&mut self, ctx: &egui::Context) {
+        let visible: Vec<&PhotoItem> = self
+            .cached_filtered_indices
+            .iter()
+            .filter_map(|&i| self.photos.get(i))
+            .collect();
+        let chosen: Vec<&PhotoItem> = if self.view_mode == ViewMode::Library {
+            let picked: Vec<&PhotoItem> =
+                visible.iter().copied().filter(|p| self.selected_photo_keys.contains(&p.key)).collect();
+            if picked.len() >= 2 { picked } else { visible.clone() }
+        } else {
+            visible.clone()
+        };
+        if chosen.is_empty() {
+            self.status_message = "There are no photos to show in a slideshow.".to_string();
+            return;
+        }
+        let list: Vec<(String, bool)> = chosen
+            .iter()
+            .map(|p| (p.key.clone(), self.tag_store.rating_and_flag(p).1 == PhotoFlag::Rejected))
+            .collect();
+        let (keys, index) = crate::ui::slideshow::plan(&list, self.selected_photo_key.as_deref());
+        self.slideshow = Some(crate::ui::slideshow::SlideshowState::new(
+            keys,
+            index,
+            self.slideshow_seconds,
+            self.slideshow_loop,
+        ));
+        if self.screenshot.is_none() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+        }
+    }
+
+    /// Draws the slideshow instead of the library for this frame, and ends it when asked.
+    fn run_slideshow(&mut self, ctx: &egui::Context) {
+        let Some(state) = self.slideshow.as_mut() else {
+            return;
+        };
+        let lookup = |key: Option<&str>| -> Option<(&PhotoItem, u8)> {
+            let photo = key
+                .and_then(|k| self.photo_index_by_key.get(k))
+                .and_then(|&i| self.photos.get(i))?;
+            Some((photo, self.tag_store.rotation_for_photo(photo)))
+        };
+        let current = lookup(state.current_key());
+        let next = lookup(state.next_key());
+        let outcome = crate::ui::slideshow::show(ctx, state, current, next, &mut self.image_cache);
+        // Remember the choices made in the controls for the next slideshow.
+        self.slideshow_seconds = state.seconds;
+        self.slideshow_loop = state.looping;
+        let shown = state.current_key().map(str::to_string);
+        if outcome == crate::ui::slideshow::Outcome::Close {
+            self.slideshow = None;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+            // Leave the library or viewer on the photo that was showing.
+            if let Some(key) = shown {
+                if self.view_mode == ViewMode::Viewer {
+                    self.selected_photo_key = Some(key);
+                }
+            }
+        }
+    }
+
     /// Restores the built-in Sample Gallery to how PicCraft ships it. Real photos are untouched.
     /// Puts the Sample Gallery folder back the way it shipped and shows it again.
     fn restore_sample_gallery(&mut self) {
@@ -4459,6 +4531,13 @@ impl eframe::App for PicCraftApp {
             }
         }
 
+        // The slideshow fills the window, so while it plays nothing else is drawn or reacts to keys.
+        if self.slideshow.is_some() {
+            self.run_slideshow(ctx);
+            self.process_screenshot_lifecycle(ctx);
+            return;
+        }
+
         // 4. Top Menu Bar (File, View, Folder, Tools, Help — mirroring Picasa 3 menu structure)
         egui::TopBottomPanel::top("menu_bar")
             .exact_height(26.0)
@@ -4566,6 +4645,15 @@ impl eframe::App for PicCraftApp {
                         {
                             self.view_mode = ViewMode::Viewer;
                             ui.close_menu();
+                        }
+                        if ui
+                            .add_enabled(!self.cached_filtered_indices.is_empty(), egui::Button::new("Slideshow"))
+                            .on_hover_text("Plays the photos fullscreen. Space pauses, Esc ends it.")
+                            .on_disabled_hover_text("There are no photos to show.")
+                            .clicked()
+                        {
+                            ui.close_menu();
+                            self.start_slideshow(ctx);
                         }
                         ui.separator();
                         ui.label(egui::RichText::new("Folder View").size(11.0).color(palette::TEXT_MUTED));
@@ -7093,6 +7181,7 @@ impl eframe::App for PicCraftApp {
                 ViewerAction::BackToLibrary => {
                     self.view_mode = ViewMode::Library;
                 }
+                ViewerAction::StartSlideshow => self.start_slideshow(ctx),
                 ViewerAction::AddToAlbum(id) => {
                     if let Some(k) = self.selected_photo_key.clone() {
                         self.add_photos_to_album(&id, &[k]);

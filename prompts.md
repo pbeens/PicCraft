@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T13:00:00-05:00 — Fullscreen slideshow
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Build the first Picasa-roadmap item, a fullscreen slideshow.
+
+Prompt summary: Chose the fullscreen slideshow as the single roadmap item to do now and approved a 5-second default interval.
+
+Technical context: New `ui/slideshow.rs` overlay; View menu and viewer button; interval/loop kept in memory only.
+
 ## 2026-12-17T08:35:00-05:00 — Put the Picasa comparison on the website
 
 Environment: m4-mini | Agent: Grok

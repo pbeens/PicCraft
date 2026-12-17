@@ -51,9 +51,15 @@ To open quickly, the viewer shows a prepared copy of each photo. Click **Inspect
 - Drag the top edge of the filmstrip to make it taller.
 - Press Delete to move a photo to the Recycle Bin or Trash. PicCraft asks first.
 
+## Play a slideshow {#slideshow}
+
+Choose **View → Slideshow**, or click **Slideshow** in the viewer's top bar. With two or more photos selected it plays those; otherwise it plays every photo in the folder you are looking at. Rejected photos are skipped.
+
+The photos fill the screen and change every 5 seconds. Press **Space** to pause or resume, **Left** and **Right** to step, and **Esc** to leave. Move the mouse to show the controls bar, where you can choose 3, 5, 8 or 10 seconds and turn **Loop** on or off. PicCraft remembers your choices until you close it.
+
 ## Compare similar photos {#compare}
 
-Select two to six photos, then choose **Compare Photos...** from the right-click menu or the **File** menu. Each is drawn at its size compared with the largest, so a half-size copy looks half as wide and half as tall. Under each are its size in pixels, format, file size, dates and folder, and a **Delete** button. Deleted photos go to the Recycle Bin or Trash.
+Select two to five photos, then click **Compare** in the bar above the thumbnails, or choose **Compare Photos...** from the right-click menu or the **File** menu. They sit side by side in one row, each drawn at its size compared with the largest, so a half-size copy looks half as wide and half as tall. Under each are its size in pixels, format, file size, dates and folder, and a **Delete** button. Deleted photos go to the Recycle Bin or Trash.
 
 To try it, use the **Compare** folder in the [Sample Gallery](sample-gallery.qmd).
 

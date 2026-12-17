@@ -83,6 +83,16 @@ impl PicCraftApp {
                     self.viewer.reset_view();
                 }
             }
+            "slideshow" => {
+                if let Some(key) = keys(&["Alpine_Sunrise"], &self.photos).first() {
+                    let folder = gallery.join("Landscapes");
+                    self.update_selected_folder(Some(normalize_folder_key(&folder)));
+                    self.selected_photo_key = Some(key.clone());
+                    self.view_mode = ViewMode::Viewer;
+                    self.ensure_filtered_cache();
+                    self.start_slideshow(ctx);
+                }
+            }
             "filtered" => {
                 self.search_query = "tag:night".into();
                 self.marks_filter.min_rating = 4;
