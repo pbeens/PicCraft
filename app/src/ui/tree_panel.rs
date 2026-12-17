@@ -73,6 +73,15 @@ pub fn request_scroll_to_selected_folder() {
     SCROLL_TO_SELECTED_FOLDER.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+static SCROLL_TO_SELECTED_TAG: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Asks the tag list to scroll the selected tag into view the next time its row is drawn (used
+/// when a tag is clicked in the photo list).
+pub fn request_scroll_to_selected_tag() {
+    SCROLL_TO_SELECTED_TAG.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 static FOCUS_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static SCROLL_TO_FOCUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -945,6 +954,9 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                         );
                         if !is_selected && typing.current.as_deref() == Some(tag.canonical_key.as_str()) {
                             paint_row_outline(resp.rect, ui);
+                        }
+                        if is_selected && SCROLL_TO_SELECTED_TAG.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                            scroll_row_into_view(&resp, ui);
                         }
                         if jump_to.as_deref() == Some(tag.canonical_key.as_str()) {
                             resp.scroll_to_me(Some(egui::Align::TOP));

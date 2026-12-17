@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T23:00:00-05:00 — Scroll the sidebar to a tag clicked in the list
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Bring the clicked tag into view in the sidebar's tag list.
+
+Prompt summary: Clicking a tag in the list view works and selects it in the sidebar, but the tag list does not scroll to it the way the folder list does when a photo is clicked.
+
 ## 2026-12-17T22:30:00-05:00 — List view: resizable columns, clickable tags, tag sorting
 
 Environment: m4-mini | Agent: Claude Code

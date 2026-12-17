@@ -117,7 +117,7 @@ impl PicCraftApp {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
             }
-            "list-view" | "list-click" | "list-resize" | "list-tag" => {
+            "list-view" | "list-click" | "list-resize" | "list-tag" | "list-tag-far" => {
                 self.list_view = true;
                 self.sort_field = SortField::Rating;
                 let folder = gallery.join("Landscapes");
@@ -143,13 +143,16 @@ impl PicCraftApp {
 
     /// Opens the Ratings & Flags menu by clicking it.
     pub(super) fn screenshot_demo_input(&self, input: &mut egui::RawInput) {
-        if matches!(self.demo_shot.as_deref(), Some("list-resize" | "list-tag")) {
+        if matches!(self.demo_shot.as_deref(), Some("list-resize" | "list-tag" | "list-tag-far")) {
             let resize = self.demo_shot.as_deref() == Some("list-resize");
             // Resize: drag the line between Name and Tags to the left. Tag: click the first tag.
             let (from, to) = if resize {
                 (egui::Pos2::new(631.0, 146.0), egui::Pos2::new(500.0, 146.0))
             } else {
-                (egui::Pos2::new(672.0, 185.0), egui::Pos2::new(672.0, 185.0))
+                {
+                let p = if self.demo_shot.as_deref() == Some("list-tag-far") { egui::Pos2::new(745.0, 416.0) } else { egui::Pos2::new(672.0, 185.0) };
+                (p, p)
+            }
             };
             let button = |pos, pressed| egui::Event::PointerButton {
                 pos,

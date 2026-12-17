@@ -7333,6 +7333,7 @@ impl eframe::App for PicCraftApp {
                 LibraryAction::FilterByTag(name) => {
                     if let Some(key) = canonical_tag_key(&name) {
                         self.select_sidebar_tag(Some(key));
+                        crate::ui::tree_panel::request_scroll_to_selected_tag();
                     }
                 }
                 LibraryAction::CopyPhotoImage(key) => self.copy_photo_image(&key),
