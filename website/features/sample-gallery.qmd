@@ -1,6 +1,6 @@
 ---
 pagetitle: "The PicCraft Sample Gallery"
-description: "Practise on 37 pictures made for PicCraft before you add your own."
+description: "Practise on 46 pictures made for PicCraft before you add your own."
 ---
 
 ::: {.page-head}
@@ -8,7 +8,7 @@ description: "Practise on 37 pictures made for PicCraft before you add your own.
 
 # Sample Gallery
 
-[Try things out on 37 pictures drawn for PicCraft, before you add your own.]{.lead-line}
+[Try things out on 46 pictures drawn for PicCraft, before you add your own.]{.lead-line}
 
 [Click a picture to enlarge it.]{.revision-date}
 :::

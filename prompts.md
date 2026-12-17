@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T21:00:00-05:00 — Update star-search documentation for the new filters
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make the tutorials and website match the new exact-star and unrated filters.
+
+Prompt summary: Asked that any tutorials and website pages about searching by star ratings be updated for the new options. The tutorials do not show the star filter, so only the website changed: a retaken Ratings & Flags menu picture, text on the Ratings and Filters pages, and the Sample Gallery picture count (46).
+
 ## 2026-12-17T20:00:00-05:00 — Copy a photo to the clipboard
 
 Environment: m4-mini | Agent: Claude Code

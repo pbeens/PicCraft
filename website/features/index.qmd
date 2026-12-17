@@ -165,6 +165,6 @@ Thumbnails are saved, so folders you've already viewed open quickly.
 
 ### [Sample Gallery](sample-gallery.qmd)
 
-Practise on 37 pictures made for PicCraft before you add your own.
+Practise on 46 pictures made for PicCraft before you add your own.
 :::
 :::::

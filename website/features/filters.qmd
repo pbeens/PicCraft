@@ -17,14 +17,14 @@ description: "Show only your best photos, or one tag, and see how many are in ea
 
 | To see | Do this |
 | --- | --- |
-| Photos with enough stars, or your picks | Click **Ratings & Flags** at the top and choose |
+| Photos with enough stars, exactly one rating, unrated photos, or your picks | Click **Ratings & Flags** at the top and choose |
 | Photos with one tag or person | Click it in the sidebar |
 | Photos from a range of dates | Click **Dates** at the top, see [Date range](dates.qmd) |
 | Photos that match some words | [Search](search.qmd) |
 
 You can use them together. Search for `tag:night` with **4+ stars** on, and you get your best night photos.
 
-![The Ratings & Flags menu.](../assets/images/features/ratings-menu.webp){fig-alt="The Ratings & Flags menu, with a minimum rating from any to 5 stars, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, and Only your picks."}
+![The Ratings & Flags menu.](../assets/images/features/ratings-menu.webp){fig-alt="The Ratings & Flags menu, with a minimum rating from any to 5 stars, Unrated (no stars), an Only this rating, not higher box, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, or Unrated; New: tick for just that rating, such as 1 star only; and Only your picks."}
 
 ## See how many, and where {#counts}
 

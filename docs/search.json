@@ -508,7 +508,7 @@
     "href": "features/index.html#behind",
     "title": "PicCraft features",
     "section": "Behind the scenes",
-    "text": "Behind the scenes\n\n\n\n\n\nYour photos stay as they are\nPicCraft never changes your pictures. Your tags and ratings go in one small file in each folder.\n\n\n\n\n\n\nLarge libraries\nThumbnails are saved, so folders you’ve already viewed open quickly.\n\n\n\n\n\n\nSample Gallery\nPractise on 37 pictures made for PicCraft before you add your own."
+    "text": "Behind the scenes\n\n\n\n\n\nYour photos stay as they are\nPicCraft never changes your pictures. Your tags and ratings go in one small file in each folder.\n\n\n\n\n\n\nLarge libraries\nThumbnails are saved, so folders you’ve already viewed open quickly.\n\n\n\n\n\n\nSample Gallery\nPractise on 46 pictures made for PicCraft before you add your own."
   },
   {
     "objectID": "features/dates.html#choose",
@@ -697,7 +697,7 @@
     "href": "features/ratings.html#find",
     "title": "Rate and flag photos in PicCraft",
     "section": "Find your best photos",
-    "text": "Find your best photos\nClick Ratings & Flags at the top, then choose the fewest stars you want to see, a flag, or both.\n\n\n\nThe Ratings & Flags menu.\n\n\n\n\n\n\n\n\n\nTo see\nChoose\n\n\n\n\nYour best photos\n4+ stars\n\n\nOnly the keepers\nPicked\n\n\nPhotos you haven’t rated yet\nUnrated (no stars)\n\n\nJust the 1-star photos (or 2, 3 or 4)\nChoose the stars, then tick Only this rating, not higher\n\n\nWhat’s left to go through\nUnflagged\n\n\nEverything except the rejects\nHide rejected\n\n\n\nWhile the filter is on, the folders and albums in the sidebar show how many of their photos match.\n\n\n\nShowing photos with four stars or more.\n\n\nTo see everything again, click the amber FILTERED label above the thumbnails.\n\nSearch at the same time. Type tag:night in the search box with 4+ stars on, and you get your best night photos.\nSort by stars. Choose Rating in the Sort menu to put the highest first."
+    "text": "Find your best photos\nClick Ratings & Flags at the top, then choose the fewest stars you want to see (or just one rating, or unrated photos), a flag, or both.\n\n\n\nThe Ratings & Flags menu.\n\n\n\n\n\n\n\n\n\nTo see\nChoose\n\n\n\n\nYour best photos\n4+ stars\n\n\nOnly the keepers\nPicked\n\n\nPhotos you haven’t rated yet\nUnrated (no stars)\n\n\nJust the 1-star photos (or 2, 3 or 4)\nChoose the stars, then tick Only this rating, not higher\n\n\nWhat’s left to go through\nUnflagged\n\n\nEverything except the rejects\nHide rejected\n\n\n\nWhile the filter is on, the folders and albums in the sidebar show how many of their photos match.\n\n\n\nShowing photos with four stars or more.\n\n\nTo see everything again, click the amber FILTERED label above the thumbnails.\n\nSearch at the same time. Type tag:night in the search box with 4+ stars on, and you get your best night photos.\nSort by stars. Choose Rating in the Sort menu to put the highest first."
   },
   {
     "objectID": "features/ratings.html#rejects",
@@ -774,7 +774,7 @@
     "href": "features/filters.html#ways",
     "title": "Filters and counts in PicCraft",
     "section": "Three ways to narrow the view",
-    "text": "Three ways to narrow the view\n\n\n\nTo see\nDo this\n\n\n\n\nPhotos with enough stars, or your picks\nClick Ratings & Flags at the top and choose\n\n\nPhotos with one tag or person\nClick it in the sidebar\n\n\nPhotos from a range of dates\nClick Dates at the top, see Date range\n\n\nPhotos that match some words\nSearch\n\n\n\nYou can use them together. Search for tag:night with 4+ stars on, and you get your best night photos.\n\n\n\nThe Ratings & Flags menu."
+    "text": "Three ways to narrow the view\n\n\n\nTo see\nDo this\n\n\n\n\nPhotos with enough stars, exactly one rating, unrated photos, or your picks\nClick Ratings & Flags at the top and choose\n\n\nPhotos with one tag or person\nClick it in the sidebar\n\n\nPhotos from a range of dates\nClick Dates at the top, see Date range\n\n\nPhotos that match some words\nSearch\n\n\n\nYou can use them together. Search for tag:night with 4+ stars on, and you get your best night photos.\n\n\n\nThe Ratings & Flags menu."
   },
   {
     "objectID": "features/filters.html#counts",
