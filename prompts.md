@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T08:07:57-05:00 — Picasa comparison and percent-capability document
+
+Environment: m4-mini | Agent: Grok
+
+Goal: Publish a root-level Picasa vs PicCraft capability scoreboard that also works as a roadmap.
+
+Prompt summary: Asked for a document in the repository root that compares every Picasa feature with PicCraft, includes features PicCraft has that Picasa did not, and reports percent-capability the way ArtCraft does (for example PdfCraft vs Acrobat). The document should double as a roadmap.
+
 ## 2026-12-16T20:28:00-05:00 — Sign and notarize the macOS DMG
 
 Environment: m4-mini | Agent: Claude

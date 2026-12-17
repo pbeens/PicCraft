@@ -369,9 +369,11 @@ pub fn show_library_view(
     }
 
     // Header right-aligned action buttons overlaid neatly
+    let can_compare = (crate::ui::compare::MIN_PHOTOS..=crate::ui::compare::MAX_PHOTOS)
+        .contains(&params.selected_photo_keys.len());
     let btn_area = Rect::from_min_max(
         Pos2::new(
-            (header_rect.right() - 460.0).max(header_rect.left() + 140.0),
+            (header_rect.right() - if can_compare { 620.0 } else { 460.0 }).max(header_rect.left() + 140.0),
             header_rect.top() + 12.0,
         ),
         Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
@@ -420,6 +422,23 @@ pub fn show_library_view(
             }
             if ui.button("Refresh").clicked() {
                 action = Some(LibraryAction::Refresh);
+            }
+            // One click to compare while two to five photos are selected.
+            if can_compare
+                && ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(format!("Compare {} Photos", sel_n))
+                                .color(Color32::WHITE)
+                                .strong(),
+                        )
+                        .fill(palette::ALIST_SELECTED),
+                    )
+                    .on_hover_text("Shows the selected photos side by side, sized by resolution.")
+                    .clicked()
+            {
+                let keys: Vec<String> = params.selected_photo_keys.iter().cloned().collect();
+                action = Some(LibraryAction::ComparePhotos(keys));
             }
             if let Some(mut include) = params.include_subfolders {
                 ui.add_space(6.0);

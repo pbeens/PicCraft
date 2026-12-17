@@ -5032,29 +5032,6 @@ impl eframe::App for PicCraftApp {
                         }
                     });
 
-                    // One click to compare: shown while two to five photos are selected.
-                    let compare_keys = self.current_photo_keys();
-                    if (crate::ui::compare::MIN_PHOTOS..=crate::ui::compare::MAX_PHOTOS)
-                        .contains(&compare_keys.len())
-                        && self.compare.is_none()
-                        && self.view_mode == ViewMode::Library
-                    {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(format!("Compare {} Photos", compare_keys.len()))
-                                        .color(Color32::WHITE)
-                                        .strong(),
-                                )
-                                .fill(palette::ALIST_SELECTED),
-                            )
-                            .on_hover_text("Shows the selected photos side by side, sized by resolution.")
-                            .clicked()
-                        {
-                            self.open_compare(&compare_keys);
-                        }
-                    }
-
                     // Support link, always visible at the right end of the menu bar.
                     let update_tag = match &self.update_status {
                         Some(updates::UpdateStatus::Available(info)) => {

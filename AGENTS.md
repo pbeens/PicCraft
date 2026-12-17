@@ -14,6 +14,7 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa.
 - Website design standard: `DESIGN.md`
 - Prompt traceability: `prompts.md`
 - User-visible and architectural history: `CHANGELOG.md`
+- Picasa feature comparison and percent-capability scoreboard: `PICASA_PARITY.md`
 
 ## Agent rules
 
@@ -41,6 +42,7 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa.
 
 - Update `tasks.md` for PicCraft-level priorities and decisions; update `app/tasks.md` for Craft Anything implementation priorities and open questions.
 - Update `CHANGELOG.md` for user-visible behavior and durable architectural decisions.
+- Update `PICASA_PARITY.md` when a Picasa-comparable feature ships or its status changes, and recalculate the headline percentages.
 - Update `prompts.md` for each program-related user request.
 - When adding a document or changing the project structure, update the nearest relevant index or guide in the same change.
 

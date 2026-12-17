@@ -8,7 +8,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added
 
-- **A Compare button** appears beside the Help menu when two to five photos are selected.
+- **A Picasa comparison scoreboard** (`PICASA_PARITY.md`) lists Picasa 3.9 desktop features against PicCraft, with percent-capability figures and a roadmap of the gaps.
+- **A Compare button** appears in the bar above the thumbnails (beside Refresh and Open Viewer) when two to five photos are selected.
 - **The version number** shows at the top right, and the green **Update available** button now opens that release's page on GitHub.
 
 ### Changed
