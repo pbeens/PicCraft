@@ -48,7 +48,7 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.7) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
-How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md): about 48% of Picasa's desktop features, about 80% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
+How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://peter.beens.ca/PicCraft/picasa.html): about 48% of Picasa's desktop features, about 80% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
 
 ### What makes PicCraft distinctive
 

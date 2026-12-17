@@ -295,7 +295,7 @@ fn export_tutorials_for_the_website() {
 fn export_menu_picture_for_the_website() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../releases/0.1.0-beta.7/screenshots");
     std::fs::create_dir_all(&folder).unwrap();
-    let folders = crate::export::ExportFolders { current: String::new(), extra: vec!["Lightroom".into()] };
+    let folders = crate::export::ExportFolders { current: String::new(), extra: vec!["Lightroom".into()], beside: false };
 
     let ctx = egui::Context::default();
     crate::theme::apply_piccraft_style(&ctx);

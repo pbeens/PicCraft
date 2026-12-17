@@ -1658,7 +1658,7 @@ impl PicCraftApp {
         self.export_run = Some(ExportRun { rx, edge, total, copies: Vec::new() });
         self.export_summary = None;
         self.status_message = format!("Exporting photos: 0 of {total}...");
-        let folder_name = self.config.export_folders.current().to_string();
+        let folder_name = self.config.export_folders.target().to_string();
         let repaint = ctx.clone();
         thread::spawn(move || {
             let report = crate::export::export_photos(&jobs, edge, &folder_name, |done, copy| {

@@ -2,6 +2,22 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T08:35:00-05:00 — Put the Picasa comparison on the website
+
+Environment: m4-mini | Agent: Grok
+
+Goal: Publish the Picasa percent-capability comparison as a public website page.
+
+Prompt summary: Asked to put the Picasa comparison document on the website, organized appropriately for a web page.
+
+## 2026-12-17T08:20:00-05:00 — Include the P0–P3 legend in the Picasa comparison
+
+Environment: m4-mini | Agent: Grok
+
+Goal: Define roadmap labels in `PICASA_PARITY.md`.
+
+Prompt summary: After asking what P3 means, asked that the legend be included in the comparison document.
+
 ## 2026-12-17T08:07:57-05:00 — Picasa comparison and percent-capability document
 
 Environment: m4-mini | Agent: Grok
@@ -49,6 +65,16 @@ Environment: XPS-8950 | Agent: Claude Code
 Goal: Produce the 0.1.0-beta.7 Windows setup file.
 
 Prompt summary: Said the beta 7 software is ready and will be tested on the Mac, and asked for the beta 7 Windows setup file.
+
+## 2026-12-17T11:00:00-05:00 — Export beside the original; plan the tutorials and a Picasa roadmap
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Build the same-folder export option and start the three tutorials.
+
+Prompt summary: Asked to do the export option next, with the choice in the Export folder list, and to start the three tutorials. Said a Picasa comparison document (`PICASA_PARITY.md`) should become a roadmap, but to pick just one realistic item and propose it for approval rather than build several. Commit only; no pushing.
+
+Technical context: `ExportFolders.beside`, `FolderChange::Beside`, and an empty folder name meaning "beside the original" in `export::export_photos`.
 
 ## 2026-12-17T10:00:00-05:00 — Rename Unsorted and add an empty Sample Gallery folder
 

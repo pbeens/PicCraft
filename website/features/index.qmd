@@ -6,7 +6,7 @@ description: "What PicCraft can do: organize, tag, rate, find, view and export y
 ::: {.page-head}
 # Features
 
-[What PicCraft can do, and how to do it. Follow a link for the details, or [watch the tutorials](../tutorials/index.qmd).]{.lead-line}
+[What PicCraft can do, and how to do it. Follow a link for the details, [watch the tutorials](../tutorials/index.qmd), or see [how this compares with Picasa](../picasa.qmd).]{.lead-line}
 
 ::: {.jump}
 [Organize](#organize) [Describe](#describe) [Find](#find) [View and share](#view) [Behind the scenes](#behind)

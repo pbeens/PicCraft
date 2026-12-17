@@ -8,7 +8,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added
 
-- **A Picasa comparison scoreboard** (`PICASA_PARITY.md`) lists Picasa 3.9 desktop features against PicCraft, with percent-capability figures and a roadmap of the gaps.
+- **Export beside the original.** **Export folder** has a new choice, **Same folder as the photo**, that saves copies in the photo's own folder instead of a subfolder. Names are numbered, as before, when one is already taken (`Beach_1200 px (1).jpg`).
+- **A Picasa comparison scoreboard** (`PICASA_PARITY.md`, and on the website as [PicCraft and Picasa](https://peter.beens.ca/PicCraft/picasa.html)) lists Picasa 3.9 desktop features against PicCraft, with percent-capability figures and a roadmap of the gaps.
 - **A Compare button** appears in the bar above the thumbnails (beside Refresh and Open Viewer) when two to five photos are selected.
 - **The version number** shows at the top right, and the green **Update available** button now opens that release's page on GitHub.
 

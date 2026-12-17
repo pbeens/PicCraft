@@ -51,7 +51,7 @@ These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to
 
 ## Features {#features}
 
-Here is the short version. The [Features pages](features/index.qmd) show how things work.
+Here is the short version. The [Features pages](features/index.qmd) show how things work. [How this compares with Picasa](picasa.qmd).
 
 ::::: {.features}
 
@@ -144,5 +144,7 @@ These are plans, not promises. The order may change as people use the beta and r
 :::
 
 ::::
+
+[How this compares with Picasa 3.9](picasa.qmd), with percentages and a feature-by-feature list.
 
 Have a suggestion, or found a problem? [Tell us on GitHub](https://github.com/pbeens/PicCraft/issues).

@@ -22,6 +22,7 @@ quarto render    # build the site and update ../docs
 | `index.qmd` | The home page's text |
 | `tutorials/` | The Tutorials front page and a page for each tutorial. They and `assets/tutorials/` are made by the app: in `app/`, run `cargo test --release export_tutorials_for_the_website -- --ignored` (needs ffmpeg). Run it whenever a tutorial changes, and don't edit the pages by hand |
 | `install.qmd` | The Install page: installing, updating and removing on Windows and Mac. Check it when an installer, a warning or the update window changes |
+| `picasa.qmd` | PicCraft vs Picasa 3.9: scores, legend, feature tables and extras. Keep it in line with the root `PICASA_PARITY.md` |
 | `revisions/index.qmd` | The Revisions page: every release, newest first, with a short summary |
 | `revisions/beta-N.qmd` | One page per release: the full changes, with screenshots |
 | `features/index.qmd` | The Features page: every main feature, in five groups. A feature gets a link once it has its own page |
@@ -42,7 +43,7 @@ quarto render    # build the site and update ../docs
    - Make those pictures with `scripts/annotate_screenshot.py` from the clean captures in `releases/<version>/screenshots/`, and copy the finished `.webp` files to `assets/images/revisions/beta-N/`. Give each one a caption and `fig-alt` text. Pages show them 720 pixels wide and enlarge them on a click, so crop each one (`"crop"` in its `.json` file) close enough that its callouts are readable at that size.
    - Write for people who use PicCraft, not developers, and keep the claims in line with the release notes.
 3. Update the Features pages. They describe what PicCraft does now, while the revisions pages describe what changed. Change the page of any feature that works differently, and add new main features to `features/index.qmd`. Use `features/rename.qmd` as the model, and fold small features into the page they belong to.
-4. In `index.qmd`, update **New in...**, the file sizes, the features and limitations, and **What's planned**. Keep them in line with the root `README.md` and `CHANGELOG.md`.
+4. In `index.qmd`, update **New in...**, the file sizes, the features and limitations, and **What's planned**. Keep them in line with the root `README.md` and `CHANGELOG.md`. If a Picasa-comparable feature shipped, update `picasa.qmd` to match `PICASA_PARITY.md`.
 5. Replace any screenshots that are out of date. Use only the Sample Gallery, and check that no personal folders, albums or file paths are showing. (`--screenshot` runs still list your real albums.) To retake the general pictures (library, tagging, viewer, search, menus) without any of your own data, run `scripts/take_website_screenshots.sh <folder>` on a Mac. It uses a throwaway home folder with the Sample Gallery and made-up albums.
 6. Run `quarto render`. The site is live and is served from `docs/` on `main`, so pushing `main` publishes it. The download buttons need the GitHub Release: push `main` only when both installers are ready, then publish the release straight away.
 

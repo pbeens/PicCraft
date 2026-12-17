@@ -45,3 +45,6 @@ releases/**/*.rpm
 
 # Private notes repo, cloned here locally and synced separately
 PicCraft-notes/
+
+/.quarto/
+**/*.quarto_ipynb

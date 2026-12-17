@@ -200,14 +200,28 @@ pub enum ExportChoice {
 pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -> Option<crate::export::FolderChange> {
     use crate::export::{FolderChange, DEFAULT_EXPORT_FOLDER};
     let mut change = None;
-    ui.menu_button(format!("Export folder: {}", folders.current()), |ui| {
+    let shown = if folders.beside { "same as the photo" } else { folders.current() };
+    ui.menu_button(format!("Export folder: {shown}"), |ui| {
         ui.label(
-            egui::RichText::new("Copies are saved in this folder, inside the photo's own folder")
+            egui::RichText::new("Where copies are saved")
+                .size(11.0)
+                .color(palette::TEXT_MUTED),
+        );
+        if ui
+            .selectable_label(folders.beside, "Same folder as the photo")
+            .on_hover_text("Copies sit beside the originals, with the size at the end of the name. Nothing is ever replaced.")
+            .clicked()
+        {
+            change = Some(FolderChange::Beside);
+            ui.close_menu();
+        }
+        ui.label(
+            egui::RichText::new("Or a folder inside the photo's own folder:")
                 .size(11.0)
                 .color(palette::TEXT_MUTED),
         );
         for name in folders.names() {
-            let selected = name.eq_ignore_ascii_case(folders.current());
+            let selected = !folders.beside && name.eq_ignore_ascii_case(folders.current());
             if ui.selectable_label(selected, &name).clicked() {
                 change = Some(FolderChange::Use(name));
                 ui.close_menu();
@@ -230,7 +244,8 @@ pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -
         });
         ui.data_mut(|d| d.insert_temp(id, text));
         let current = folders.current();
-        if !current.eq_ignore_ascii_case(DEFAULT_EXPORT_FOLDER)
+        if !folders.beside
+            && !current.eq_ignore_ascii_case(DEFAULT_EXPORT_FOLDER)
             && ui.button(format!("Remove \"{current}\" from the list")).clicked()
         {
             change = Some(FolderChange::Remove(current.to_string()));

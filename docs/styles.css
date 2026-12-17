@@ -441,6 +441,108 @@ figcaption {
   margin-top: 0;
 }
 
+/* Picasa comparison */
+
+.scores {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px 0 0;
+}
+
+.score {
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.score > :last-child {
+  margin-bottom: 0;
+}
+
+.score h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.score p.score-n {
+  margin: 0 0 8px;
+  color: var(--color-text);
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.score p {
+  max-width: none;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.95rem;
+}
+
+.bar {
+  height: 6px;
+  margin-top: 16px;
+  border-radius: 6px;
+  background: var(--color-surface-soft);
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--color-accent);
+}
+
+.compare {
+  overflow-x: auto;
+  margin: 16px 0 0;
+}
+
+.compare table {
+  width: 100%;
+}
+
+.compare th,
+.compare td {
+  padding: 8px 12px;
+  vertical-align: top;
+}
+
+.compare th:first-child,
+.compare td:first-child {
+  padding-right: 12px;
+}
+
+.compare td:nth-child(2) {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.must-haves {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 24px 0 0;
+}
+
+.must-haves > * {
+  margin-top: 0;
+}
+
+.must-haves ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.must-haves li + li {
+  margin-top: 8px;
+}
+
 @media (max-width: 767px) {
   section.level2 {
     margin-top: 56px;
@@ -457,8 +559,16 @@ figcaption {
   .shots,
   .features,
   .plans,
-  .install {
+  .install,
+  .scores,
+  .must-haves {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1099px) {
+  .scores {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

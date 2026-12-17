@@ -4,7 +4,9 @@
 > **PicCraft:** 0.1.0-beta.7 (plus unreleased beta 8 Compare and title-bar items in this tree)
 > **Target:** Google Picasa 3.9 desktop, last Google build (3.9.141), Windows and Mac
 
-How close PicCraft is to the Picasa desktop app that inspired it. Use the headline numbers as a capability snapshot, and the tables as a roadmap. Recalculate the percentages when a row changes status.
+How close PicCraft is to the Picasa desktop app that inspired it. Use the headline numbers as a capability snapshot, and the tables as a roadmap. Status and roadmap labels are defined in [Legend](#legend). Recalculate the percentages when a row changes status.
+
+The public version of this page is [PicCraft and Picasa](https://peter.beens.ca/PicCraft/picasa.html) (`website/picasa.qmd`). When a compared feature ships, update this file first, then the website page.
 
 PicCraft is an independent project. It is not affiliated with Google or Picasa.
 
@@ -29,7 +31,9 @@ The gap is concentrated: browsing, folders, tags, albums, search, and export cop
 | Typical Picasa family library (organizing **and** people, light edits, slideshow) | ≈ 45% | New face naming, crop/straighten/red-eye/auto-fix, slideshow |
 | Full Picasa 3.9 desktop | ≈ 45% breadth 48% | Editing, People detection, creative projects, geotag, RAW, video, print |
 
-## How this is scored
+## Legend
+
+### Status (score)
 
 Each in-scope Picasa desktop feature is one row:
 
@@ -40,6 +44,24 @@ Each in-scope Picasa desktop feature is one row:
 | **Missing** | 0 | Not in the current beta |
 | **Beyond** | — | PicCraft has it; Picasa did not. Listed separately, excluded from the Picasa % |
 | **n/a** | — | Picasa cloud services that no longer function. Excluded from every percentage |
+
+### Roadmap column
+
+Priority bands match `app/tasks.md`. They say when PicCraft intends to build a missing or partial row, not how important that feature was in Picasa.
+
+| Label | Meaning |
+|---|---|
+| **P0** | Next essential library and viewing work: slideshow, keyboard grid navigation, cache location, and similar browsing upgrades |
+| **P1** | Core organization and the first non-destructive edits: crop, straighten, auto-fix, export options, writing tags into files |
+| **P2** | Power features: effects, RAW and video, camera import, Photo Tray, duplicates, timeline |
+| **P3** | Later extras, after P0–P2 are solid: collage, print, map/Places, on-device face tagging, batch timestamps, dark mode |
+| **later** | Wanted, but not yet assigned to a band |
+| **not planned** | Intentionally left out (for example Gift CD) |
+| **—** | Already shipped, or no further PicCraft work is tracked for that row |
+
+A Picasa signature feature can still be **P3**. Face detection is an example: it mattered a great deal in Picasa, and the current plan is still to finish browsing, metadata, and Basic Fixes first.
+
+## How this is scored
 
 **Feature breadth** is `(shipped + ½ × partial) / 142`.
 
@@ -473,4 +495,5 @@ Do not raise a row to Shipped unless a Picasa user can finish that job in the ru
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | Added the Legend for status values and P0–P3 roadmap labels. |
 | 2026-12-17 | First version. 142 in-scope Picasa desktop features against PicCraft 0.1.0-beta.7 (with unreleased beta 8 Compare). Breadth ≈ 48%, must-have organizing ≈ 80%, typical-user readiness ≈ 45%. |

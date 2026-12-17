@@ -36,4 +36,4 @@ It only reads these. Your photos and your Picasa files are never changed.
 - If you copy your photos to another computer, copy whole folders so the `.picasa.ini` files come along. Some names depend on Picasa's contacts list, which stays on the old computer.
 - Renaming a photo can separate it from what Picasa saved about it. PicCraft [warns you first](rename.qmd#notes).
 
-See also: [Search](search.qmd) and [Tags and suggestions](tags.qmd).
+See also: [Search](search.qmd), [Tags and suggestions](tags.qmd), and [PicCraft and Picasa](../picasa.qmd) for the full comparison.

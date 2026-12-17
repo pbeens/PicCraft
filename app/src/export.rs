@@ -31,19 +31,33 @@ pub struct ExportFolders {
     pub current: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra: Vec<String>,
+    /// Save copies in the photo's own folder, beside the original, instead of in a subfolder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beside: bool,
 }
 
 /// A change to the export folder list, made from a menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FolderChange {
     Use(String),
+    /// Save copies beside the original, in the photo's own folder.
+    Beside,
     Add(String),
     Remove(String),
 }
 
 impl ExportFolders {
     pub fn is_default(&self) -> bool {
-        self.current.is_empty() && self.extra.is_empty()
+        self.current.is_empty() && self.extra.is_empty() && !self.beside
+    }
+
+    /// The folder name to give `export_photos`: empty when copies go beside the original.
+    pub fn target(&self) -> &str {
+        if self.beside {
+            ""
+        } else {
+            self.current()
+        }
     }
 
     /// The folder name exports go into now.
@@ -69,7 +83,9 @@ impl ExportFolders {
     /// Applies a change. A name that isn't a valid folder name is refused with a message.
     pub fn apply(&mut self, change: FolderChange) -> Result<(), String> {
         match change {
+            FolderChange::Beside => self.beside = true,
             FolderChange::Use(name) => {
+                self.beside = false;
                 if let Some(i) = self.position(&name) {
                     let known = self.names().swap_remove(i);
                     self.current = if i == 0 { String::new() } else { known };
@@ -77,6 +93,7 @@ impl ExportFolders {
             }
             FolderChange::Add(raw) => {
                 let name = crate::file_ops::validate_folder_name(&raw)?;
+                self.beside = false;
                 match self.position(&name) {
                     Some(0) => self.current.clear(),
                     Some(i) => self.current = self.names().swap_remove(i),
@@ -157,7 +174,7 @@ impl ExportReport {
 }
 
 /// Exports every job in order, calling `progress` with the number finished so far and, unless it
-/// failed, the copy just saved.
+/// failed, the copy just saved. An empty `folder_name` saves each copy beside its original.
 pub fn export_photos(
     jobs: &[ExportJob],
     edge: u32,
@@ -205,7 +222,11 @@ fn export_one(
     let in_export_folder = folder
         .file_name()
         .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(folder_name));
-    let dest = if in_export_folder { folder.to_path_buf() } else { folder.join(folder_name) };
+    let dest = if in_export_folder || folder_name.is_empty() {
+        folder.to_path_buf()
+    } else {
+        folder.join(folder_name)
+    };
     let label = size_label(edge);
 
     // Full size with nothing to bake in (no rotation, no edits): the copy is the original file,
@@ -635,6 +656,32 @@ mod tests {
         assert!(f.is_default(), "removing the one in use goes back to exports");
         let json = serde_json::to_string(&f).unwrap();
         assert_eq!(json, "{}");
+    }
+
+    #[test]
+    fn export_beside_the_original_numbers_repeats_and_keeps_the_choice() {
+        let mut f = ExportFolders::default();
+        f.apply(FolderChange::Beside).unwrap();
+        assert!(f.beside && !f.is_default());
+        assert_eq!(f.target(), "");
+        let json = serde_json::to_string(&f).unwrap();
+        assert_eq!(serde_json::from_str::<ExportFolders>(&json).unwrap(), f);
+        // Picking a folder name again goes back to a subfolder.
+        f.apply(FolderChange::Use("exports".into())).unwrap();
+        assert!(!f.beside && f.is_default());
+        assert_eq!(f.target(), "exports");
+
+        let dir = TempDir::new("beside");
+        let src = dir.0.join("a.jpg");
+        write_photo(&src, 900, 600, 1, b"RGB ");
+        let first = export_photos(&[job(&src, 0)], 640, "", |_, _| {});
+        assert_eq!(first.saved, [dir.0.join("a_640 px.jpg")]);
+        let again = export_photos(&[job(&src, 0)], 640, "", |_, _| {});
+        assert_eq!(again.saved, [dir.0.join("a_640 px (1).jpg")]);
+        let full = export_photos(&[job(&src, 0)], FULL_SIZE, "", |_, _| {});
+        assert_eq!(full.saved, [dir.0.join("a_full size.jpg")]);
+        assert!(src.is_file(), "the original stays");
+        assert!(!dir.0.join("exports").exists());
     }
 
     #[test]

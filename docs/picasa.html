@@ -1,0 +1,2345 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.18">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="How close the PicCraft beta is to Picasa 3.9: about 48% of the desktop features, 80% of everyday organizing.">
+
+<title>PicCraft and Picasa – PicCraft</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/quarto-nav/headroom.min.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./assets/images/piccraft-icon.png" rel="icon" type="image/png">
+<script src="site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-dark-b85bc7c33db8c58e0ec93c3465666fed.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap-a4501d7d881325fe7c0ee6564480f5e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-dark-f492208b10e25cbb3a96ecc245fbb691.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="site_libs/bootstrap/bootstrap-a4501d7d881325fe7c0ee6564480f5e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+
+<link rel="stylesheet" href="styles.css">
+<meta property="og:title" content="PicCraft and Picasa">
+<meta property="og:description" content="How close the PicCraft beta is to Picasa 3.9: about 48% of the desktop features, 80% of everyday organizing.">
+<meta property="og:image" content="https://peter.beens.ca/PicCraft/assets/images/social-card.png">
+<meta property="og:site_name" content="PicCraft">
+<meta property="og:image:alt" content="The PicCraft library view with folders, tags and photo thumbnails">
+<meta property="og:image:height" content="628">
+<meta property="og:image:width" content="1200">
+<meta name="twitter:title" content="PicCraft and Picasa">
+<meta name="twitter:description" content="How close the PicCraft beta is to Picasa 3.9: about 48% of the desktop features, 80% of everyday organizing.">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-fixed fullcontent quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="./index.html" class="navbar-brand navbar-brand-logo">
+    <img src="./assets/images/piccraft-icon.png" alt="PicCraft icon" class="navbar-logo light-content">
+    <img src="./assets/images/piccraft-icon.png" alt="PicCraft icon" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="./index.html">
+    <span class="navbar-title">PicCraft</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="./index.html#screenshots"> 
+<span class="menu-text">Screenshots</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./features/index.html"> 
+<span class="menu-text">Features</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link active" href="./picasa.html" aria-current="page"> 
+<span class="menu-text">Picasa</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./tutorials/index.html"> 
+<span class="menu-text">Tutorials</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./install.html"> 
+<span class="menu-text">Install</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./index.html#plans"> 
+<span class="menu-text">Plans</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="./revisions/index.html"> 
+<span class="menu-text">Revisions</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://github.com/pbeens/PicCraft"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text">GitHub</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://buymeacoffee.com/pbeens"> <i class="bi bi-cup-hot" role="img">
+</i> 
+<span class="menu-text">Buy Me a Coffee</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-layout-custom page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+<!-- main -->
+
+
+
+
+
+<section id="piccraft-and-picasa" class="level1 page-head">
+<h1>PicCraft and Picasa</h1>
+<p><span class="lead-line">The current beta covers about half of Picasa 3.9 on the desktop, and most of the everyday organizing work.</span></p>
+<div class="jump">
+<p><a href="#scores">Scores</a> <a href="#legend">Legend</a> <a href="#areas">By area</a> <a href="#must-haves">Everyday jobs</a> <a href="#next">What would raise the numbers</a> <a href="#extras">PicCraft extras</a></p>
+</div>
+</section>
+<p>This page compares PicCraft <strong>Beta 7</strong> with Google Picasa 3.9, the last desktop build (3.9.141). It is a snapshot and a roadmap. PicCraft is an independent project, not affiliated with Google or Picasa.</p>
+<p>Picasa’s old online albums, Google+ buttons and similar cloud tools are left out, because those services are gone.</p>
+<section id="scores" class="level2">
+<h2 data-anchor-id="scores">Scores</h2>
+<div class="scores">
+<div class="score">
+<p class="score-n">
+48%
+</p>
+<section id="feature-breadth" class="level3">
+<h3 data-anchor-id="feature-breadth">Feature breadth</h3>
+<p>64 shipped and 8 partial of 142 Picasa desktop features. A partial feature counts as half.</p>
+<div class="bar" aria-hidden="true">
+<span style="width: 48%"></span>
+</div>
+</section>
+</div>
+<div class="score">
+<p class="score-n">
+80%
+</p>
+<section id="everyday-organizing" class="level3">
+<h3 data-anchor-id="everyday-organizing">Everyday organizing</h3>
+<p>27 shipped and 2 partial of 35 weekly Picasa jobs: folders, search, tags, albums, export.</p>
+<div class="bar" aria-hidden="true">
+<span style="width: 80%"></span>
+</div>
+</section>
+</div>
+<div class="score">
+<p class="score-n">
+45%
+</p>
+<section id="typical-picasa-user" class="level3">
+<h3 data-anchor-id="typical-picasa-user">Typical Picasa user</h3>
+<p>Estimated. Includes people, light edits and slideshow, which still have large gaps.</p>
+<div class="bar" aria-hidden="true">
+<span style="width: 45%"></span>
+</div>
+</section>
+</div>
+<div class="score">
+<p class="score-n">
+68%
+</p>
+<section id="organizer-only-user" class="level3">
+<h3 data-anchor-id="organizer-only-user">Organizer-only user</h3>
+<p>Estimated. Browse, tag, album, search and export, without editing or naming new faces.</p>
+<div class="bar" aria-hidden="true">
+<span style="width: 68%"></span>
+</div>
+</section>
+</div>
+</div>
+<p>Browsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, slideshows, collages, movies, maps, RAW and video are the large missing blocks.</p>
+<p>If you mainly browsed folders, tagged and searched in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags, Basic Fixes, or Create → Collage / Movie / Slideshow, you cannot switch yet.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>If you used Picasa for…</th>
+<th>Ready</th>
+<th>Main gaps</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Folders, tags, albums, search and export</td>
+<td>≈ 68%</td>
+<td>Slideshow, camera import, writing tags into files, smart albums</td>
+</tr>
+<tr class="even">
+<td>That, plus people, light edits and slideshow</td>
+<td>≈ 45%</td>
+<td>Naming new faces, crop / straighten / red-eye, slideshow</td>
+</tr>
+<tr class="odd">
+<td>The full Picasa 3.9 desktop app</td>
+<td>≈ 45% (48% breadth)</td>
+<td>Editing, People detection, creative projects, map, RAW, video, print</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="legend" class="level2">
+<h2 data-anchor-id="legend">Legend</h2>
+<section id="status" class="level3">
+<h3 data-anchor-id="status">Status</h3>
+<p>Each Picasa desktop feature is one row.</p>
+<div class="compare">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Status</th>
+<th>Score</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Shipped</strong></td>
+<td>1</td>
+<td>You can finish that Picasa job in the current PicCraft beta</td>
+</tr>
+<tr class="even">
+<td><strong>Partial</strong></td>
+<td>½</td>
+<td>Part of the job works; a Picasa user would still miss the rest</td>
+</tr>
+<tr class="odd">
+<td><strong>Missing</strong></td>
+<td>0</td>
+<td>Not in the current beta</td>
+</tr>
+<tr class="even">
+<td><strong>Beyond</strong></td>
+<td>—</td>
+<td>PicCraft has it; Picasa did not. Listed under <a href="#extras">PicCraft extras</a>, and not counted in the Picasa percentages</td>
+</tr>
+<tr class="odd">
+<td><strong>n/a</strong></td>
+<td>—</td>
+<td>Picasa cloud services that no longer work. <a href="#cloud">Listed at the end</a>, and not counted</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="when-roadmap" class="level3">
+<h3 data-anchor-id="when-roadmap">When (roadmap)</h3>
+<p>These labels say when PicCraft intends to build a missing or partial row. They are PicCraft’s build order, not how important the feature was in Picasa. A Picasa signature feature can still be <strong>P3</strong>. Face detection is an example: it mattered a great deal in Picasa, and the current plan is still to finish browsing, metadata and Basic Fixes first.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Label</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>P0</strong></td>
+<td>Next essential library and viewing work: slideshow, keyboard grid navigation, cache location</td>
+</tr>
+<tr class="even">
+<td><strong>P1</strong></td>
+<td>Core organization and the first non-destructive edits: crop, straighten, auto-fix, export options, writing tags into files</td>
+</tr>
+<tr class="odd">
+<td><strong>P2</strong></td>
+<td>Power features: effects, RAW and video, camera import, Photo Tray, duplicates, timeline</td>
+</tr>
+<tr class="even">
+<td><strong>P3</strong></td>
+<td>Later extras, after P0–P2 are solid: collage, print, map/Places, on-device face tagging</td>
+</tr>
+<tr class="odd">
+<td><strong>later</strong></td>
+<td>Wanted, but not yet assigned to a band</td>
+</tr>
+<tr class="even">
+<td><strong>not planned</strong></td>
+<td>Intentionally left out (for example Gift CD)</td>
+</tr>
+<tr class="odd">
+<td><strong>—</strong></td>
+<td>Already shipped, or no further work is tracked for that row</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>On the <a href="./index.html#plans">home page</a>, P0 is <strong>Next</strong>, P1 is <strong>After that</strong>, and P2–P3 are <strong>Later</strong>.</p>
+</section>
+<section id="how" class="level3">
+<h3 data-anchor-id="how">How the percentages are counted</h3>
+<p><strong>Feature breadth</strong> is (shipped + ½ × partial) ÷ 142.</p>
+<p><strong>Everyday organizing</strong> uses the same arithmetic on <a href="#must-haves">35 weekly jobs</a>. Face detection, editing tools and slideshow sit on that list because they were daily Picasa habits, which is why the number is 80% rather than the mid-90s.</p>
+<p><strong>Ready to replace Picasa</strong> is a judgement, weighted by how people used Picasa. Breadth asks whether a feature exists. Ready asks whether a Picasa user can switch for real work in that area. Editing at 3% breadth is closer to 5% ready; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.</p>
+</section>
+</section>
+<section id="areas" class="level2">
+<h2 data-anchor-id="areas">By area</h2>
+<p>Jump to an area, or read the tables in order.</p>
+<div class="jump">
+<p><a href="#folders">Folders</a> <a href="#viewing">Viewing</a> <a href="#search">Search</a> <a href="#tags">Tags</a> <a href="#people">People</a> <a href="#editing">Editing</a> <a href="#export">Export</a> <a href="#creative">Creative</a> <a href="#formats">Formats</a> <a href="#map">Map</a> <a href="#info">Photo info</a> <a href="#platform">Platform</a></p>
+</div>
+<div class="compare">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Area</th>
+<th>Breadth</th>
+<th>Ready</th>
+<th>Shipped</th>
+<th>Partial</th>
+<th>Missing</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="#folders">Library and folders</a></td>
+<td>66%</td>
+<td>≈ 75%</td>
+<td>14</td>
+<td>1</td>
+<td>7</td>
+</tr>
+<tr class="even">
+<td><a href="#viewing">Viewing</a></td>
+<td>78%</td>
+<td>≈ 70%</td>
+<td>11</td>
+<td>3</td>
+<td>2</td>
+</tr>
+<tr class="odd">
+<td><a href="#search">Search and filters</a></td>
+<td>63%</td>
+<td>≈ 70%</td>
+<td>9</td>
+<td>1</td>
+<td>5</td>
+</tr>
+<tr class="even">
+<td><a href="#tags">Tags, albums, captions, stars</a></td>
+<td>58%</td>
+<td>≈ 70%</td>
+<td>7</td>
+<td>0</td>
+<td>5</td>
+</tr>
+<tr class="odd">
+<td><a href="#people">People and faces</a></td>
+<td>30%</td>
+<td>≈ 25%</td>
+<td>3</td>
+<td>0</td>
+<td>7</td>
+</tr>
+<tr class="even">
+<td><a href="#editing">Editing</a></td>
+<td>3%</td>
+<td>≈ 5%</td>
+<td>0</td>
+<td>1</td>
+<td>19</td>
+</tr>
+<tr class="odd">
+<td><a href="#export">Export, print, share</a></td>
+<td>27%</td>
+<td>≈ 35%</td>
+<td>3</td>
+<td>1</td>
+<td>9</td>
+</tr>
+<tr class="even">
+<td><a href="#creative">Creative projects</a></td>
+<td>0%</td>
+<td>0%</td>
+<td>0</td>
+<td>0</td>
+<td>6</td>
+</tr>
+<tr class="odd">
+<td><a href="#formats">File formats</a></td>
+<td>70%</td>
+<td>≈ 55%</td>
+<td>7</td>
+<td>0</td>
+<td>3</td>
+</tr>
+<tr class="even">
+<td><a href="#map">Geotagging</a></td>
+<td>0%</td>
+<td>0%</td>
+<td>0</td>
+<td>0</td>
+<td>4</td>
+</tr>
+<tr class="odd">
+<td><a href="#info">Photo information</a></td>
+<td>50%</td>
+<td>—</td>
+<td>3</td>
+<td>0</td>
+<td>3</td>
+</tr>
+<tr class="even">
+<td><a href="#platform">Platform and reliability</a></td>
+<td>94%</td>
+<td>—</td>
+<td>7</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td><strong>All in-scope features</strong></td>
+<td><strong>48%</strong></td>
+<td><strong>≈ 45%</strong></td>
+<td><strong>64</strong></td>
+<td><strong>8</strong></td>
+<td><strong>70</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="folders" class="level2">
+<h2 data-anchor-id="folders">Library and folders</h2>
+<p><strong>66% breadth, about 75% ready.</strong> Watch, tree, move, hide and counts are in place. Camera import, Photo Tray and scanning the whole disk are the gaps you hit on a first switch.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Watch folders / Folder Manager</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Scan Always / Scan Once</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Exclude a subfolder from the watch list</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Hide folders</td>
+<td>Shipped</td>
+<td>yes, and they keep caching</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Password for hidden folders</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="even">
+<td>Tree / Flat / Simplified folder views</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Folder photo counts</td>
+<td>Shipped</td>
+<td>yes, including match/total while filtered</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Create folders and subfolders</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Rename folders</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Move photos on disk</td>
+<td>Shipped</td>
+<td>yes, with conflict handling</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Drag photos onto folders</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Undo last move</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Copy photos (leave the original)</td>
+<td>Missing</td>
+<td>move only</td>
+<td>later</td>
+</tr>
+<tr class="even">
+<td>Auto-scan the whole disk on first run</td>
+<td>Missing</td>
+<td>you add folders yourself</td>
+<td>later</td>
+</tr>
+<tr class="odd">
+<td>Folder captions</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="even">
+<td>Photo Tray / holding basket</td>
+<td>Missing</td>
+<td>—</td>
+<td>P2</td>
+</tr>
+<tr class="odd">
+<td>Import from camera or SD card</td>
+<td>Missing</td>
+<td>—</td>
+<td>P2</td>
+</tr>
+<tr class="even">
+<td>Hide or exclude individual photos</td>
+<td>Shipped</td>
+<td>Exclude from PicCraft</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Sidebar collections: Folders, Albums, People, Projects, Other Stuff</td>
+<td>Partial</td>
+<td>Folders, Albums, Tags, Watch List</td>
+<td>with People</td>
+</tr>
+<tr class="even">
+<td>Recently used folders / albums</td>
+<td>Missing</td>
+<td>last folder is restored</td>
+<td>later</td>
+</tr>
+<tr class="odd">
+<td>Collapse / expand all subfolders</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Delete to Recycle Bin / Trash</td>
+<td>Shipped</td>
+<td>yes, with confirm</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="viewing" class="level2">
+<h2 data-anchor-id="viewing">Thumbnail grid and viewing</h2>
+<p><strong>78% breadth, about 70% ready.</strong> The viewer is a Picasa-class browsing surface. Fullscreen slideshow is the missing daily habit.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Thumbnail grid</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Thumbnail size slider</td>
+<td>Shipped</td>
+<td>72–576 px (Picasa was about 72–288)</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Filename under thumbnails</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Sort by name, date, size</td>
+<td>Shipped</td>
+<td>yes, plus rating</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Multi-select</td>
+<td>Shipped</td>
+<td>click, Shift, Ctrl/Cmd, Select All</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Photo Viewer, previous / next</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Fit, 1:1, zoom, pan</td>
+<td>Shipped</td>
+<td>yes, including Picasa’s zoom curve</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Bottom filmstrip</td>
+<td>Shipped</td>
+<td>yes, resizable</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Fullscreen slideshow</td>
+<td>Missing</td>
+<td>—</td>
+<td>P0</td>
+</tr>
+<tr class="even">
+<td>Properties / Inspector</td>
+<td>Shipped</td>
+<td>yes, dockable</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Auto orientation</td>
+<td>Shipped</td>
+<td>EXIF and Picasa rotate</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>90° rotate saved for other programs</td>
+<td>Partial</td>
+<td>remembered in <code>.piccraft.json</code> only</td>
+<td>with file-writing</td>
+</tr>
+<tr class="odd">
+<td>Compare two photos, or two edits</td>
+<td>Partial</td>
+<td>2–5 photos; no before/after edits</td>
+<td>with the editor</td>
+</tr>
+<tr class="even">
+<td>List view</td>
+<td>Missing</td>
+<td>grid only</td>
+<td>later</td>
+</tr>
+<tr class="odd">
+<td>Arrow keys across the thumbnail grid</td>
+<td>Partial</td>
+<td>keys work in the viewer</td>
+<td>P0</td>
+</tr>
+<tr class="even">
+<td>View original / reveal in Explorer or Finder</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>See <a href="./features/viewer.html">Thumbnails and Photo Viewer</a>.</p>
+</section>
+<section id="search" class="level2">
+<h2 data-anchor-id="search">Search and filters</h2>
+<p><strong>63% breadth, about 70% ready.</strong> Text search is stronger than Picasa’s. Filters that depend on video, faces, GPS or color are missing.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Search box</td>
+<td>Shipped</td>
+<td>yes, even on large libraries</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Filename, folder, path</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Tags / keywords</td>
+<td>Shipped</td>
+<td>yes, whole-word matching</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Captions</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>People names</td>
+<td>Shipped</td>
+<td>yes (<code>people:</code>)</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>File type</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Date range</td>
+<td>Shipped</td>
+<td>Dates panel</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Starred / rating filter</td>
+<td>Shipped</td>
+<td>1–5 stars and Pick/Reject</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Timeline slider in the toolbar</td>
+<td>Partial</td>
+<td>Dates panel is a different control</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Movies only</td>
+<td>Missing</td>
+<td>no video library</td>
+<td>P2</td>
+</tr>
+<tr class="odd">
+<td>Faces only</td>
+<td>Missing</td>
+<td>—</td>
+<td>with face detection</td>
+</tr>
+<tr class="even">
+<td>Geotagged only</td>
+<td>Missing</td>
+<td>—</td>
+<td>with Places</td>
+</tr>
+<tr class="odd">
+<td>Search by color</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="even">
+<td>Duplicate finder</td>
+<td>Missing</td>
+<td>—</td>
+<td>P2</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>See <a href="./features/search.html">Search</a>, <a href="./features/filters.html">Filters</a> and <a href="./features/dates.html">Date range</a>.</p>
+</section>
+<section id="tags" class="level2">
+<h2 data-anchor-id="tags">Tags, albums, captions, stars</h2>
+<p><strong>58% breadth, about 70% ready.</strong> Manual albums, tags, captions and stars work. Writing that data into the photo files, and smart albums, are still ahead.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Virtual albums</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Add / remove / drag onto albums</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Tags / keywords</td>
+<td>Shipped</td>
+<td>saved in <code>.piccraft.json</code></td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Tag many photos at once</td>
+<td>Shipped</td>
+<td>including <strong>+All</strong></td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Tag list in the sidebar</td>
+<td>Shipped</td>
+<td>click to filter</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Captions</td>
+<td>Shipped</td>
+<td>yes, plus a viewer overlay</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Star photos</td>
+<td>Shipped</td>
+<td>1–5 stars (Picasa had one star)</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Write tags into the JPEG / XMP</td>
+<td>Missing</td>
+<td>sidecar only</td>
+<td>P1</td>
+</tr>
+<tr class="odd">
+<td>Write captions into the file</td>
+<td>Missing</td>
+<td>sidecar only</td>
+<td>P1</td>
+</tr>
+<tr class="even">
+<td>Smart albums / saved searches</td>
+<td>Missing</td>
+<td>manual albums only</td>
+<td>after albums settle</td>
+</tr>
+<tr class="odd">
+<td>Custom order inside an album</td>
+<td>Missing</td>
+<td>membership only</td>
+<td>later</td>
+</tr>
+<tr class="even">
+<td>Export captions to a text file</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>See <a href="./features/tags.html">Tags</a>, <a href="./features/albums.html">Albums</a>, <a href="./features/captions.html">Captions</a> and <a href="./features/ratings.html">Ratings</a>.</p>
+</section>
+<section id="people" class="level2">
+<h2 data-anchor-id="people">People and faces</h2>
+<p><strong>30% breadth, about 25% ready.</strong> PicCraft <em>reads</em> the names Picasa already wrote. It does not find or name new faces. For a library that is already tagged, search-by-person works. For new photos, add an ordinary <a href="./features/tags.html">tag</a> with the person’s name.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Read names from <code>.picasa.ini</code> / <code>contacts.xml</code></td>
+<td>Shipped</td>
+<td>yes, read-only</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Read names from XMP face regions</td>
+<td>Shipped</td>
+<td>yes, read-only</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Search and filter by a person’s name</td>
+<td>Shipped</td>
+<td>names appear with tags</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>People collection of named albums</td>
+<td>Missing</td>
+<td>names live in the tag list</td>
+<td>with local face tagging</td>
+</tr>
+<tr class="odd">
+<td>Detect faces on new photos</td>
+<td>Missing</td>
+<td>—</td>
+<td>P3, on-device only</td>
+</tr>
+<tr class="even">
+<td>Group unnamed similar faces</td>
+<td>Missing</td>
+<td>—</td>
+<td>P3</td>
+</tr>
+<tr class="odd">
+<td>Draw boxes on faces in the viewer</td>
+<td>Missing</td>
+<td>coordinates are discarded</td>
+<td>P3</td>
+</tr>
+<tr class="even">
+<td>Name a face / confirm suggestions</td>
+<td>Missing</td>
+<td>—</td>
+<td>P3</td>
+</tr>
+<tr class="odd">
+<td>Merge or split people</td>
+<td>Missing</td>
+<td>—</td>
+<td>P3</td>
+</tr>
+<tr class="even">
+<td>Store new name tags in the JPEG</td>
+<td>Missing</td>
+<td>—</td>
+<td>with file-writing</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Picasa’s proprietary <code>.pmp</code> databases are not imported. See <a href="./features/people.html">People from Picasa</a>.</p>
+</section>
+<section id="editing" class="level2">
+<h2 data-anchor-id="editing">Editing</h2>
+<p><strong>3% breadth, about 5% ready.</strong> This is Picasa’s largest remaining block. PicCraft can rotate in the viewer. Crop, straighten, red-eye, retouch, auto-fix, tuning and effects are planned. Originals stay untouched until that work lands.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Crop</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="even">
+<td>Straighten</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="odd">
+<td>Red-eye</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="even">
+<td>Retouch</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="odd">
+<td>Auto Contrast / Auto Color</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="even">
+<td>I’m Feeling Lucky / Auto Enhance</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="odd">
+<td>Fill Light</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="even">
+<td>Highlights / Shadows</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="odd">
+<td>Color temperature</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="even">
+<td>Neutral color picker</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="odd">
+<td>Saturation</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="even">
+<td>Text overlay on the photo</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="odd">
+<td>Core effects (Sharpen, Sepia, B&amp;W, Glow, …)</td>
+<td>Missing</td>
+<td>—</td>
+<td>P2</td>
+</tr>
+<tr class="even">
+<td>Extra 3.9 effects (Lomo, HDR-ish, Vignette, …)</td>
+<td>Missing</td>
+<td>—</td>
+<td>P2</td>
+</tr>
+<tr class="odd">
+<td>Non-destructive edits with hidden originals</td>
+<td>Missing</td>
+<td>sidecar exists; no edit recipes yet</td>
+<td>after file-writing</td>
+</tr>
+<tr class="even">
+<td>Undo saved edits</td>
+<td>Missing</td>
+<td>—</td>
+<td>with the editor</td>
+</tr>
+<tr class="odd">
+<td>Apply the same edit to many photos</td>
+<td>Missing</td>
+<td>—</td>
+<td>with the editor</td>
+</tr>
+<tr class="even">
+<td>Compare two edits of one photo</td>
+<td>Missing</td>
+<td>—</td>
+<td>with the editor</td>
+</tr>
+<tr class="odd">
+<td>Rotation written into the file</td>
+<td>Partial</td>
+<td>JSON only</td>
+<td>when saving edits exists</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="export" class="level2">
+<h2 data-anchor-id="export">Export, print and sharing</h2>
+<p><strong>27% breadth, about 35% ready.</strong> Resized copies work. Print, email, watermark and a JPEG quality slider do not.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Export resized copies</td>
+<td>Shipped</td>
+<td>640–3840 px or 100%</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Choose longest-side size</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>JPEG quality slider</td>
+<td>Missing</td>
+<td>quality 95 when re-encoding</td>
+<td>P1</td>
+</tr>
+<tr class="even">
+<td>Text watermark</td>
+<td>Missing</td>
+<td>—</td>
+<td>P1</td>
+</tr>
+<tr class="odd">
+<td>Export a whole folder or album</td>
+<td>Partial</td>
+<td>export the selection (Select All works)</td>
+<td>P1</td>
+</tr>
+<tr class="even">
+<td>Choose any destination folder</td>
+<td>Missing</td>
+<td>an <code>exports</code> folder beside the photos</td>
+<td>later</td>
+</tr>
+<tr class="odd">
+<td>Print layouts (4×6, 5×7, …)</td>
+<td>Missing</td>
+<td>—</td>
+<td>P3</td>
+</tr>
+<tr class="even">
+<td>Contact sheets</td>
+<td>Missing</td>
+<td>—</td>
+<td>P3</td>
+</tr>
+<tr class="odd">
+<td>Email selected photos</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="even">
+<td>Set as desktop wallpaper</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="odd">
+<td>Gift CD</td>
+<td>Missing</td>
+<td>—</td>
+<td>not planned</td>
+</tr>
+<tr class="even">
+<td>Backup tool</td>
+<td>Missing</td>
+<td>cache backup only</td>
+<td>later</td>
+</tr>
+<tr class="odd">
+<td>Reveal copies / open with the default app</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>See <a href="./features/export.html">Export</a>.</p>
+</section>
+<section id="creative" class="level2">
+<h2 data-anchor-id="creative">Creative projects</h2>
+<p><strong>0%.</strong> Slideshow is the one that would move typical-user readiness. Collage and movie were Picasa extras.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Fullscreen slideshow</td>
+<td>Missing</td>
+<td>—</td>
+<td>P0</td>
+</tr>
+<tr class="even">
+<td>Photo collage</td>
+<td>Missing</td>
+<td>—</td>
+<td>P3</td>
+</tr>
+<tr class="odd">
+<td>Movie Maker</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="even">
+<td>Screensaver</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="odd">
+<td>Wallpaper from a collage</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="even">
+<td>Projects collection in the library</td>
+<td>Missing</td>
+<td>export folders appear as normal folders</td>
+<td>with collage / movie</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="formats" class="level2">
+<h2 data-anchor-id="formats">File formats</h2>
+<p><strong>70% breadth, about 55% ready.</strong> Common still-image types are there. Camera RAW and holiday video are not.</p>
+<div class="compare">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>JPEG, PNG, BMP, GIF, TIFF, TGA, WebP</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Photoshop PSD</td>
+<td>Missing</td>
+<td>—</td>
+<td>later</td>
+</tr>
+<tr class="odd">
+<td>Camera RAW (CR2, NEF, ARW, DNG, …)</td>
+<td>Missing</td>
+<td>—</td>
+<td>P2</td>
+</tr>
+<tr class="even">
+<td>Video files with thumbnails and playback</td>
+<td>Missing</td>
+<td>—</td>
+<td>P2</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>PicCraft also opens Snagit <code>.snagx</code> captures, which Picasa did not. See <a href="./features/snagit.html">Snagit captures</a>.</p>
+</section>
+<section id="map" class="level2">
+<h2 data-anchor-id="map">Geotagging</h2>
+<p><strong>0%.</strong></p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Places panel / map</td>
+<td>Missing</td>
+<td>—</td>
+<td>P3, local map</td>
+</tr>
+<tr class="even">
+<td>Write GPS into EXIF</td>
+<td>Missing</td>
+<td>—</td>
+<td>with file-writing</td>
+</tr>
+<tr class="odd">
+<td>Filter geotagged photos</td>
+<td>Missing</td>
+<td>—</td>
+<td>with Places</td>
+</tr>
+<tr class="even">
+<td>Show existing GPS in Photo Info</td>
+<td>Missing</td>
+<td>camera make/model only</td>
+<td>remaining EXIF</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="info" class="level2">
+<h2 data-anchor-id="info">Photo information</h2>
+<p><strong>50% breadth.</strong></p>
+<div class="compare">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Filename, path, size, dimensions, modified date</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Date taken</td>
+<td>Shipped</td>
+<td>yes, and used by the Dates panel</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Camera make and model</td>
+<td>Shipped</td>
+<td>yes</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Lens, exposure, ISO, focal length</td>
+<td>Missing</td>
+<td>—</td>
+<td>remaining EXIF</td>
+</tr>
+<tr class="odd">
+<td>GPS coordinates</td>
+<td>Missing</td>
+<td>—</td>
+<td>with Places</td>
+</tr>
+<tr class="even">
+<td>Histogram in the edit view</td>
+<td>Missing</td>
+<td>—</td>
+<td>with the editor</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="platform" class="level2">
+<h2 data-anchor-id="platform">Platform and reliability</h2>
+<p><strong>94% breadth.</strong> PicCraft is a current 64-bit app with a regenerable cache. Picasa 3.9 is a retired 32-bit program.</p>
+<div class="compare">
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Status</th>
+<th>In PicCraft</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Windows desktop app</td>
+<td>Shipped</td>
+<td>per-user installer</td>
+<td>code signing still open</td>
+</tr>
+<tr class="even">
+<td>macOS desktop app</td>
+<td>Shipped</td>
+<td>signed and notarized universal DMG</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Runs on a current 64-bit OS</td>
+<td>Shipped</td>
+<td>native 64-bit</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Large-library browsing</td>
+<td>Shipped</td>
+<td>browsing-first disk cache</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Persistent thumbnail cache</td>
+<td>Shipped</td>
+<td>yes, regenerable</td>
+<td>—</td>
+</tr>
+<tr class="even">
+<td>Unreadable-file handling</td>
+<td>Shipped</td>
+<td>Failed Files, retry</td>
+<td>—</td>
+</tr>
+<tr class="odd">
+<td>Linux</td>
+<td>Partial</td>
+<td>build from source, no installer</td>
+<td>later</td>
+</tr>
+<tr class="even">
+<td>Check for updates</td>
+<td>Shipped</td>
+<td>GitHub Releases</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>See <a href="./features/large-libraries.html">Large libraries</a> and <a href="./install.html">Install</a>.</p>
+</section>
+<section id="must-haves" class="level2">
+<h2 data-anchor-id="must-haves">Everyday organizing jobs</h2>
+<p>These are the jobs a Picasa user does every week. <strong>27 shipped and 2 partial of 35 → 80%.</strong></p>
+<div class="must-haves">
+<section id="shipped-27" class="level3">
+<h3 data-anchor-id="shipped-27">Shipped (27)</h3>
+<ul>
+<li>Watch folders and the folder tree</li>
+<li>Thumbnail grid and size slider</li>
+<li>Photo Viewer with zoom and pan</li>
+<li>Filmstrip</li>
+<li>Search (name, tags, people)</li>
+<li>Tags, albums, captions, stars</li>
+<li>Move and rename photos</li>
+<li>Create folders</li>
+<li>Export resized copies</li>
+<li>Read existing Picasa people names</li>
+<li>Multi-select</li>
+<li>Date taken in Photo Info</li>
+<li>Sort by date</li>
+<li>Hide folders</li>
+<li>Windows and Mac apps</li>
+<li>JPEG and PNG</li>
+<li>Delete to Trash / Recycle Bin</li>
+<li>EXIF orientation</li>
+<li>Inspector</li>
+<li>Tag many photos at once</li>
+<li>Non-destructive organization storage</li>
+</ul>
+</section>
+<section id="partial-2" class="level3">
+<h3 data-anchor-id="partial-2">Partial (2)</h3>
+<ul>
+<li>Rotate (remembered in PicCraft, not yet written into the file)</li>
+<li>Undo (moves and renames; not edits)</li>
+</ul>
+</section>
+<section id="missing-6" class="level3">
+<h3 data-anchor-id="missing-6">Missing (6)</h3>
+<ul>
+<li>Detect and name new faces</li>
+<li>Fullscreen slideshow</li>
+<li>Crop</li>
+<li>Straighten</li>
+<li>Red-eye</li>
+<li>Auto enhance</li>
+</ul>
+</section>
+</div>
+</section>
+<section id="next" class="level2">
+<h2 data-anchor-id="next">What would raise the numbers</h2>
+<p>Approximate effect on <strong>typical-user readiness</strong> if that area reached a solid shipped state. These are planning figures, not promises.</p>
+<div class="compare">
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Work</th>
+<th>When</th>
+<th>If that area were ~80% ready</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Slideshow</td>
+<td>P0</td>
+<td>+4 to +6 points</td>
+</tr>
+<tr class="even">
+<td>Basic Fixes (crop, straighten, red-eye, auto)</td>
+<td>P1</td>
+<td>+8 to +12</td>
+</tr>
+<tr class="odd">
+<td>Write tags and ratings into files</td>
+<td>P1</td>
+<td>+2</td>
+</tr>
+<tr class="even">
+<td>On-device People</td>
+<td>P3</td>
+<td>+8 to +10</td>
+</tr>
+<tr class="odd">
+<td>Tuning and Effects</td>
+<td>P2</td>
+<td>+3 to +5</td>
+</tr>
+<tr class="even">
+<td>RAW and video</td>
+<td>P2</td>
+<td>+1 to +2</td>
+</tr>
+<tr class="odd">
+<td>Import wizard and Photo Tray</td>
+<td>P2</td>
+<td>+2</td>
+</tr>
+<tr class="even">
+<td>Collage and print</td>
+<td>P3</td>
+<td>+1 to +2</td>
+</tr>
+<tr class="odd">
+<td>Places / GPS</td>
+<td>P3</td>
+<td>+2</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A plausible path:</p>
+<ol type="1">
+<li>Slideshow and grid keyboard navigation → organizer-only into the low 70s, typical user around 50%.</li>
+<li>Basic Fixes and write metadata → typical user around 55–60%.</li>
+<li>Local face tagging → typical user around 65–70%, which is most Picasa organizing and people work.</li>
+<li>RAW, video, Places, collage and print → toward 80% or more of the full desktop app.</li>
+</ol>
+<p>Editing plus People is more than half of the remaining typical-user gap. The shorter <a href="./index.html#plans">What’s planned</a> list on the home page is the public version of the same order.</p>
+</section>
+<section id="extras" class="level2">
+<h2 data-anchor-id="extras">Features PicCraft has that Picasa did not</h2>
+<p>These do not change the Picasa percentages. They are why someone might prefer PicCraft even before editing and new faces exist.</p>
+<ul>
+<li><strong>1–5 star ratings</strong>, plus <strong>Pick</strong> and <strong>Reject</strong> with Auto-advance</li>
+<li><strong>Alt text</strong> for people who can’t see the photo</li>
+<li><strong>Recommended tags</strong> from your own tagging, on your computer</li>
+<li><strong>+All</strong> on tags that only some of a selection have</li>
+<li>Power search prefixes (<code>tag:</code>, <code>people:</code>, <code>caption:</code>, <code>date:</code>)</li>
+<li>A search-aware folder tree, and <strong>Include subfolders</strong> / <strong>Group by folder</strong></li>
+<li>A <strong>Dates</strong> panel (year → month → day)</li>
+<li>Compare <strong>2–5 photos</strong> at relative size, with Delete</li>
+<li><strong>Snagit <code>.snagx</code></strong> viewing (the annotated picture only)</li>
+<li>A <strong>Sample Gallery</strong> of real files, with Reset, and animated tutorials</li>
+<li>A library preparation banner with rate, ETA and Pause</li>
+<li>Cache maintenance, Failed Files, and performance diagnostics</li>
+<li>Hidden watched folders that still prepare thumbnails</li>
+<li>Versioned JSON notes (<code>.piccraft.json</code>) that stay with the folder</li>
+<li>Current 64-bit Windows and signed Mac builds; Linux from source</li>
+<li>Thumbnails up to 576 px</li>
+<li>Completely non-destructive at this stage of the beta</li>
+<li>Free and <a href="https://github.com/pbeens/PicCraft">open source</a> (MIT)</li>
+</ul>
+</section>
+<section id="cloud" class="level2">
+<h2 data-anchor-id="cloud">Picasa cloud features, not counted</h2>
+<p>These were in Picasa 3.9 and are <strong>n/a</strong> here. They do not affect the percentages.</p>
+<ul>
+<li>Picasa Web Albums upload and sync</li>
+<li>Google+ upload and social name tags</li>
+<li>Blogger, YouTube movie upload, Gmail send</li>
+<li>Creative Kit and photo-gift shop buttons</li>
+<li>The “Uploaded” library filter</li>
+</ul>
+<p>PicCraft stays on your computer. Sharing later means export, print and files you copy yourself.</p>
+<div class="panel">
+<p>Compared with Picasa 3.9 desktop, 17 December 2026, against PicCraft Beta 7. The working copy of this scoreboard in the repository is <a href="https://github.com/pbeens/PicCraft/blob/main/PICASA_PARITY.md"><code>PICASA_PARITY.md</code></a>.</p>
+</div>
+
+
+</section>
+
+
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/peter\.beens\.ca\/PicCraft\/");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>PicCraft is free and open source under the <a href="https://github.com/pbeens/PicCraft/blob/main/LICENSE">MIT License</a>.</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+<p>An independent project, not affiliated with Google, Picasa, ArtCraft or Craft Anything.</p>
+</div>
+  </div>
+</footer>
+<script src="./assets/js/theme.js"></script>
+<script src="./assets/js/screenshots.js"></script>
+<script src="./assets/js/tutorials.js"></script>
+
+
+
+
+</body></html>

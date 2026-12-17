@@ -26,6 +26,8 @@ website:
         href: index.qmd#screenshots
       - text: "Features"
         href: features/index.qmd
+      - text: "Picasa"
+        href: picasa.qmd
       - text: "Tutorials"
         href: tutorials/index.qmd
       - text: "Install"

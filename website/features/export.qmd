@@ -31,6 +31,7 @@ Your library shows the `exports` folder like any other subfolder.
 
 Want a different name? Open the **Export** menu and choose **Export folder** (it's also in the **Tools** menu).
 
+- Choose **Same folder as the photo** to save copies right beside the originals, with no subfolder. The size still ends the name (`Beach_1200 px.jpg`, `Beach_full size.jpg`), so a copy never has the original's name, and nothing is ever replaced: exporting the same size again makes `Beach_1200 px (1).jpg`.
 - Pick a name from the list. `exports` is always there.
 - Type another name and choose **Add**, such as `Lightroom`, if you already keep your exports in a folder of that name. It joins the list, and the next export goes into it.
 - Choose **Remove** to take a name you added off the list.
