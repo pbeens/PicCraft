@@ -1,0 +1,48 @@
+---
+pagetitle: "Add captions and alt text: PicCraft tutorial"
+description: "Write a caption, describe the photo for people who can't see it, and search captions."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Add captions and alt text
+
+[A caption and alt text are two different descriptions of a photo. A caption says what the photo means to you. Alt text says what is in it, for people who cannot see it.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/captions.jpg" aria-label="Animation: Add captions and alt text">
+<source src="../assets/tutorials/captions.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Captions and alt text: what each one is for
+
+- **Caption:** Select a photo and type in the Caption box in the Inspector, then click somewhere else. It is saved for you. A caption is for people looking at the photo: who, where, when, or the story behind it.
+- **Where it shows:** In the Photo Viewer, the caption appears over the bottom of the photo.
+- **Search captions:** The search box looks in captions as well. To look only in captions, type caption: first, such as caption:ridge.
+- **Alt text:** Alt text is a written description of what is in the picture. A screen reader, which reads the screen aloud for people who are blind or have low vision, reads it out. Facebook, Bluesky, Mastodon and many websites have a place for it.
+- **Pop Out:** Opens the alt text in a bigger window for longer descriptions. You can resize it, and it counts your characters, which helps when a website has a limit.
+- **Copy:** Puts the alt text on the clipboard, so you can paste it into a website or a post.
+- **Good alt text:** Start with what matters most. A sentence or two is usually enough. Leave out the words photo of, because the screen reader already says it is an image. Do not repeat the caption.
+- **Where it is kept:** PicCraft saves captions and alt text in one small file in each folder, not inside your photos, so a website will not see them by itself. They go along when you move, rename or export the photo in PicCraft.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. Click a photo to select it.
+2. Type a caption: what the photo means to you.
+3. Click anywhere else, and the caption is saved for you.
+4. Alt text describes what is in the picture, for people who cannot see it.
+5. Pop Out opens a bigger window for longer descriptions.
+6. Copy puts the alt text on the clipboard, ready to paste into a post.
+7. Done keeps your words.
+8. Type caption: in the search box to look only in captions.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+
+Next: [Rate photos and use Auto advance](rate.qmd)

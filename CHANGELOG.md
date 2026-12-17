@@ -8,6 +8,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- **Three more tutorials** under **Help → Tutorials**, also on the website: **Tags, albums and folders** (tag a photo, copy the tag with +All, add photos to an album, make a subfolder and drag photos into it), **Add captions and alt text**, and **Find photos by date, and compare them**. The menu now has a **Finding and comparing** group.
 - **Export beside the original.** **Export folder** has a new choice, **Same folder as the photo**, that saves copies in the photo's own folder instead of a subfolder. Names are numbered, as before, when one is already taken (`Beach_1200 px (1).jpg`).
 - **A Picasa comparison scoreboard** (`PICASA_PARITY.md`, and on the website as [PicCraft and Picasa](https://peter.beens.ca/PicCraft/picasa.html)) lists Picasa 3.9 desktop features against PicCraft, with percent-capability figures and a roadmap of the gaps.
 - **A Compare button** appears in the bar above the thumbnails (beside Refresh and Open Viewer) when two to five photos are selected.

@@ -42,3 +42,4 @@ description: "Make a short list, export it, and clear it when you're done."
 
 The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
 
+Next: [Find photos by date, and compare them](dates-compare.qmd)

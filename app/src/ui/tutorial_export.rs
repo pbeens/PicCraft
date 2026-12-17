@@ -174,6 +174,9 @@ fn ffmpeg(size: (usize, usize), args: &[&str], output: &Path) -> std::process::C
 fn slug(tutorial: Tutorial) -> &'static str {
     match tutorial {
         Tutorial::WatchFolders => "add-folders",
+        Tutorial::OrganizePhotos => "tags-albums-folders",
+        Tutorial::CaptionsAndAltText => "captions",
+        Tutorial::CompareAndDates => "dates-compare",
         Tutorial::RatePhotos => "rate",
         Tutorial::RejectPhotos => "reject",
         Tutorial::PickPhotos => "pick",
@@ -216,6 +219,9 @@ fn write_video(tutorial: Tutorial, folder: &Path) -> Vec<&'static str> {
 fn summary(tutorial: Tutorial) -> &'static str {
     match tutorial {
         Tutorial::WatchFolders => "Choose your folders, watch PicCraft get them ready, and rescan.",
+        Tutorial::OrganizePhotos => "Tag photos, put them in an album, and move them into a new folder.",
+        Tutorial::CaptionsAndAltText => "Write a caption, describe the photo for people who can't see it, and search captions.",
+        Tutorial::CompareAndDates => "Show photos from a range of years, then compare two similar photos side by side.",
         Tutorial::RatePhotos => "Give photos stars, and move on to the next one automatically.",
         Tutorial::RejectPhotos => "Flag the ones you don't want, check them, then delete them together.",
         Tutorial::PickPhotos => "Make a short list, export it, and clear it when you're done.",
@@ -239,7 +245,7 @@ fn export_tutorials_for_the_website() {
     const BY: &str = "<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->";
 
     let mut index = format!(
-        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, and how to rate, reject and pick photos.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n:::\n"
+        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, organize your photos, add captions and alt text, and find and compare photos.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n:::\n"
     );
     let mut group = "";
     for (number, tutorial) in Tutorial::ALL.into_iter().enumerate() {

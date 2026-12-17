@@ -1,0 +1,46 @@
+---
+pagetitle: "Find photos by date, and compare them: PicCraft tutorial"
+description: "Show photos from a range of years, then compare two similar photos side by side."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Find photos by date, and compare them
+
+[Two tools for finding the right photo: Dates narrows the library to the years or days you want, and Compare puts similar photos side by side so you can decide which to keep.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/dates-compare.jpg" aria-label="Animation: Find photos by date, and compare them">
+<source src="../assets/tutorials/dates-compare.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Dates and Compare: find a photo, then pick the best
+
+- **Dates:** Click Dates in the toolbar to show only the photos taken in certain years, months or days. A photo's date comes from the camera when the file has one.
+- **A year or a range:** Click a year to show that year. Shift-click another year to take in all the years between them. You can also type dates in the From and To boxes.
+- **Clear it:** When a date range or another filter is on, an amber FILTERED label shows above the photos. Click it to clear every filter at once.
+- **Compare:** Select two to five photos, then click Compare above the photos. You can also right-click and choose Compare Photos, or use the File menu.
+- **Same scale:** The photos sit side by side in one row. Each is drawn at its size compared with the largest, so a half-size copy looks half the size, and a crooked horizon is easy to see.
+- **Details:** Under each photo are its size in pixels, its file size and its date, to help you decide which one to keep.
+- **Delete:** The Delete button under a photo moves just that photo to the Trash or Recycle Bin. PicCraft asks first, unless you have turned off Confirm Before Delete in the Tools menu.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. Click Dates to show only the photos from certain years.
+2. Click a year. Only that year's photos are shown.
+3. Shift-click another year to take in every year between.
+4. The FILTERED label shows that only some photos are in view.
+5. Click the label to clear the filter and see them all.
+6. Select two similar photos: click one, then Ctrl-click the other.
+7. Click Compare to see them side by side.
+8. Close the window when you have decided.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+

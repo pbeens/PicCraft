@@ -56,3 +56,42 @@ pub(super) const PICK: Intro = (
         ("A job at a time", "Pick for one purpose, such as a printing order, finish it, unpick, and then start the next. That way two jobs do not get mixed together."),
     ],
 );
+
+pub(super) const ORGANIZE: Intro = (
+    "There are three ways to organize photos in PicCraft, and they work together. Tags say what is in a photo, albums gather photos for a purpose, and folders are where the files live on your drive.",
+    &[
+        ("Tag", "Select a photo, type a word in the Add tag box in the Inspector and press Enter. PicCraft suggests tags you have used before. Tags are what you search for later, for example tag:beach."),
+        ("Tag many at once", "Click one photo, then Shift-click another to select every photo between them. The Inspector shows how many have each tag, such as Beach (1/3). Click +All to give the tag to all of them."),
+        ("Album", "Right-click the photos and choose Add to Album. An album gathers photos from any folder, such as everything for one trip or one printing order. Nothing moves, and a photo can be in many albums."),
+        ("New subfolder", "Right-click a folder and choose New Subfolder, then type its name. It is a real folder on your drive, inside the folder you clicked. The folder you clicked stays selected."),
+        ("Move", "Drag the selected photos onto a folder in the sidebar. The files really move there, and they keep their tags, ratings, captions and albums. Empty folders stay in the list so you can drag photos into them."),
+        ("Which to use?", "Use tags for what is in the photo, albums for a project that cuts across folders, and folders for where the files are kept. You can use all three on the same photo."),
+    ],
+);
+
+pub(super) const CAPTIONS: Intro = (
+    "A caption and alt text are two different descriptions of a photo. A caption says what the photo means to you. Alt text says what is in it, for people who cannot see it.",
+    &[
+        ("Caption", "Select a photo and type in the Caption box in the Inspector, then click somewhere else. It is saved for you. A caption is for people looking at the photo: who, where, when, or the story behind it."),
+        ("Where it shows", "In the Photo Viewer, the caption appears over the bottom of the photo."),
+        ("Search captions", "The search box looks in captions as well. To look only in captions, type caption: first, such as caption:ridge."),
+        ("Alt text", "Alt text is a written description of what is in the picture. A screen reader, which reads the screen aloud for people who are blind or have low vision, reads it out. Facebook, Bluesky, Mastodon and many websites have a place for it."),
+        ("Pop Out", "Opens the alt text in a bigger window for longer descriptions. You can resize it, and it counts your characters, which helps when a website has a limit."),
+        ("Copy", "Puts the alt text on the clipboard, so you can paste it into a website or a post."),
+        ("Good alt text", "Start with what matters most. A sentence or two is usually enough. Leave out the words photo of, because the screen reader already says it is an image. Do not repeat the caption."),
+        ("Where it is kept", "PicCraft saves captions and alt text in one small file in each folder, not inside your photos, so a website will not see them by itself. They go along when you move, rename or export the photo in PicCraft."),
+    ],
+);
+
+pub(super) const COMPARE: Intro = (
+    "Two tools for finding the right photo: Dates narrows the library to the years or days you want, and Compare puts similar photos side by side so you can decide which to keep.",
+    &[
+        ("Dates", "Click Dates in the toolbar to show only the photos taken in certain years, months or days. A photo's date comes from the camera when the file has one."),
+        ("A year or a range", "Click a year to show that year. Shift-click another year to take in all the years between them. You can also type dates in the From and To boxes."),
+        ("Clear it", "When a date range or another filter is on, an amber FILTERED label shows above the photos. Click it to clear every filter at once."),
+        ("Compare", "Select two to five photos, then click Compare above the photos. You can also right-click and choose Compare Photos, or use the File menu."),
+        ("Same scale", "The photos sit side by side in one row. Each is drawn at its size compared with the largest, so a half-size copy looks half the size, and a crooked horizon is easy to see."),
+        ("Details", "Under each photo are its size in pixels, its file size and its date, to help you decide which one to keep."),
+        ("Delete", "The Delete button under a photo moves just that photo to the Trash or Recycle Bin. PicCraft asks first, unless you have turned off Confirm Before Delete in the Tools menu."),
+    ],
+);

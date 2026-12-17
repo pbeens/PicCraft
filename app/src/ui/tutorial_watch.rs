@@ -170,12 +170,12 @@ pub(super) fn draw(painter: &egui::Painter, rect: Rect, t: f32) -> (&'static str
     (CAPTIONS[step].1, (step + 1, CAPTIONS.len()))
 }
 
-fn text(painter: &egui::Painter, at: Pos2, align: Align2, s: &str, size: f32, colour: Color32) {
+pub(super) fn text(painter: &egui::Painter, at: Pos2, align: Align2, s: &str, size: f32, colour: Color32) {
     painter.text(at, align, s, FontId::proportional(size), colour);
 }
 
 /// A button centred on a point.
-fn button(painter: &egui::Painter, centre: Pos2, label: &str, fill: Color32, size: f32) {
+pub(super) fn button(painter: &egui::Painter, centre: Pos2, label: &str, fill: Color32, size: f32) {
     let width = painter
         .layout_no_wrap(label.to_string(), FontId::proportional(size), Color32::WHITE)
         .size()
@@ -185,7 +185,7 @@ fn button(painter: &egui::Painter, centre: Pos2, label: &str, fill: Color32, siz
 }
 
 /// A light pop-up window with a blue title bar.
-fn window(painter: &egui::Painter, area: Rect, title: &str) {
+pub(super) fn window(painter: &egui::Painter, area: Rect, title: &str) {
     painter.rect(
         area,
         Rounding::same(6.0),

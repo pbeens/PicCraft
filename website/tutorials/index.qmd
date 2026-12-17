@@ -1,6 +1,6 @@
 ---
 pagetitle: "PicCraft tutorials"
-description: "Short animations showing how to add your photo folders, and how to rate, reject and pick photos."
+description: "Short animations showing how to add your photo folders, organize your photos, add captions and alt text, and find and compare photos."
 ---
 
 <!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
@@ -28,6 +28,22 @@ Choose your folders, watch PicCraft get them ready, and rescan.
 
 ::::: {.cards}
 ::: {.card}
+![](../assets/tutorials/tags-albums-folders.jpg)\
+
+### [Tags, albums and folders](tags-albums-folders.qmd)
+
+Tag photos, put them in an album, and move them into a new folder.
+:::
+
+::: {.card}
+![](../assets/tutorials/captions.jpg)\
+
+### [Add captions and alt text](captions.qmd)
+
+Write a caption, describe the photo for people who can't see it, and search captions.
+:::
+
+::: {.card}
 ![](../assets/tutorials/rate.jpg)\
 
 ### [Rate photos and use Auto advance](rate.qmd)
@@ -49,6 +65,19 @@ Flag the ones you don't want, check them, then delete them together.
 ### [Pick photos, use them, then unpick](pick.qmd)
 
 Make a short list, export it, and clear it when you're done.
+:::
+
+:::::
+
+## Finding and comparing
+
+::::: {.cards}
+::: {.card}
+![](../assets/tutorials/dates-compare.jpg)\
+
+### [Find photos by date, and compare them](dates-compare.qmd)
+
+Show photos from a range of years, then compare two similar photos side by side.
 :::
 
 :::::

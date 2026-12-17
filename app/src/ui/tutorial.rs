@@ -9,10 +9,18 @@
 use crate::theme::palette;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
 
+#[path = "tutorial_captions.rs"]
+mod captions;
+#[path = "tutorial_compare.rs"]
+mod compare;
 #[path = "tutorial_flags.rs"]
 mod flags;
 #[path = "tutorial_intro.rs"]
 mod intro;
+#[path = "tutorial_library.rs"]
+mod library;
+#[path = "tutorial_organize.rs"]
+mod organize;
 #[path = "tutorial_watch.rs"]
 mod watch;
 #[cfg(test)]
@@ -26,27 +34,44 @@ const STAGE: Vec2 = Vec2::new(760.0, 450.0);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tutorial {
     WatchFolders,
+    OrganizePhotos,
+    CaptionsAndAltText,
     RatePhotos,
     RejectPhotos,
     PickPhotos,
+    CompareAndDates,
 }
 
 impl Tutorial {
-    pub const ALL: [Tutorial; 4] = [Tutorial::WatchFolders, Tutorial::RatePhotos, Tutorial::RejectPhotos, Tutorial::PickPhotos];
+    pub const ALL: [Tutorial; 7] = [
+        Tutorial::WatchFolders,
+        Tutorial::OrganizePhotos,
+        Tutorial::CaptionsAndAltText,
+        Tutorial::RatePhotos,
+        Tutorial::RejectPhotos,
+        Tutorial::PickPhotos,
+        Tutorial::CompareAndDates,
+    ];
 
     /// The heading it sits under in the menu. `ALL` keeps each group together.
     pub fn group(self) -> &'static str {
         match self {
             Tutorial::WatchFolders => "Getting started",
-            Tutorial::RatePhotos | Tutorial::RejectPhotos | Tutorial::PickPhotos => {
-                "Organizing your photos"
-            }
+            Tutorial::OrganizePhotos
+            | Tutorial::CaptionsAndAltText
+            | Tutorial::RatePhotos
+            | Tutorial::RejectPhotos
+            | Tutorial::PickPhotos => "Organizing your photos",
+            Tutorial::CompareAndDates => "Finding and comparing",
         }
     }
 
     pub fn title(self) -> &'static str {
         match self {
             Tutorial::WatchFolders => "Add your photo folders",
+            Tutorial::OrganizePhotos => "Tags, albums and folders",
+            Tutorial::CaptionsAndAltText => "Add captions and alt text",
+            Tutorial::CompareAndDates => "Find photos by date, and compare them",
             Tutorial::RatePhotos => "Rate photos and use Auto advance",
             Tutorial::RejectPhotos => "Reject photos, then delete them",
             Tutorial::PickPhotos => "Pick photos, use them, then unpick",
@@ -57,6 +82,9 @@ impl Tutorial {
     pub fn tips(self) -> (&'static str, &'static [(&'static str, &'static str)]) {
         match self {
             Tutorial::WatchFolders => (watch::HEADING, watch::TIPS),
+            Tutorial::OrganizePhotos => (organize::HEADING, organize::TIPS),
+            Tutorial::CaptionsAndAltText => (captions::HEADING, captions::TIPS),
+            Tutorial::CompareAndDates => (compare::HEADING, compare::TIPS),
             Tutorial::RejectPhotos => (flags::REJECT_HEADING, flags::REJECT_TIPS),
             Tutorial::PickPhotos => (flags::PICK_HEADING, flags::PICK_TIPS),
             Tutorial::RatePhotos => (
@@ -81,6 +109,9 @@ impl Tutorial {
     fn intro(self) -> intro::Intro {
         match self {
             Tutorial::WatchFolders => intro::WATCH,
+            Tutorial::OrganizePhotos => intro::ORGANIZE,
+            Tutorial::CaptionsAndAltText => intro::CAPTIONS,
+            Tutorial::CompareAndDates => intro::COMPARE,
             Tutorial::RatePhotos => intro::RATE,
             Tutorial::RejectPhotos => intro::REJECT,
             Tutorial::PickPhotos => intro::PICK,
@@ -90,6 +121,9 @@ impl Tutorial {
     fn duration(self) -> f32 {
         match self {
             Tutorial::WatchFolders => watch::DURATION,
+            Tutorial::OrganizePhotos => organize::DURATION,
+            Tutorial::CaptionsAndAltText => captions::DURATION,
+            Tutorial::CompareAndDates => compare::DURATION,
             Tutorial::RatePhotos => RATE_DURATION,
             Tutorial::RejectPhotos => flags::REJECT_DURATION,
             Tutorial::PickPhotos => flags::PICK_DURATION,
@@ -365,6 +399,9 @@ fn draw_stage(
             (scene.caption, scene.step)
         }
         Tutorial::WatchFolders => watch::draw(painter, rect, t),
+        Tutorial::OrganizePhotos => organize::draw(painter, rect, t),
+        Tutorial::CaptionsAndAltText => captions::draw(painter, rect, t),
+        Tutorial::CompareAndDates => compare::draw(painter, rect, t),
         kind => flags::draw(painter, rect, kind, t),
     }
 }
