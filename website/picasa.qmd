@@ -45,7 +45,7 @@ Picasa's old online albums, Google+ buttons and similar cloud tools are left out
 
 ### Typical Picasa user
 
-Estimated. Includes people, light edits and slideshow, which still have large gaps.
+Estimated. Includes people and light edits, which still have large gaps.
 
 <div class="bar" aria-hidden="true"><span style="width: 45%"></span></div>
 :::
@@ -61,16 +61,16 @@ Estimated. Browse, tag, album, search and export, without editing or naming new 
 :::
 :::::
 
-Browsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, slideshows, collages, movies, maps, RAW and video are the large missing blocks.
+Browsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, collages, movies, maps, RAW and video are the large missing blocks.
 
-If you mainly browsed folders, tagged and searched in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags, Basic Fixes, or Create → Collage / Movie / Slideshow, you cannot switch yet.
+If you mainly browsed folders, tagged and searched in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags, Basic Fixes, or Create → Collage or Movie, you cannot switch yet.
 
 ::: {.compare}
 
 | If you used Picasa for… | Ready | Main gaps |
 |---|---|---|
-| Folders, tags, albums, search and export | ≈ 68% | Slideshow, camera import, writing tags into files, smart albums |
-| That, plus people, light edits and slideshow | ≈ 45% | Naming new faces, crop / straighten / red-eye, slideshow |
+| Folders, tags, albums, search and export | ≈ 68% | Camera import, writing tags into files, smart albums |
+| That, plus people and light edits | ≈ 45% | Naming new faces, crop / straighten / red-eye |
 | The full Picasa 3.9 desktop app | ≈ 45% (50% breadth) | Editing, People detection, creative projects, map, RAW, video, print |
 
 :::
@@ -117,7 +117,7 @@ On the [home page](index.qmd#plans), P0 is **Next**, P1 is **After that**, and P
 
 **Feature breadth** is (shipped + ½ × partial) ÷ 142.
 
-**Everyday organizing** uses the same arithmetic on [35 weekly jobs](#must-haves). Face detection, editing tools and slideshow sit on that list because they were daily Picasa habits, which is why the number is 83% rather than the mid-90s.
+**Everyday organizing** uses the same arithmetic on [35 weekly jobs](#must-haves). Face detection and editing tools sit on that list because they were daily Picasa habits, which is why the number is 83% rather than the mid-90s.
 
 **Ready to replace Picasa** is a judgement, weighted by how people used Picasa. Breadth asks whether a feature exists. Ready asks whether a Picasa user can switch for real work in that area. Editing at 3% breadth is closer to 5% ready; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.
 
@@ -489,7 +489,6 @@ Approximate effect on **typical-user readiness** if that area reached a solid sh
 
 | Work | When | If that area were ~80% ready |
 |---|---|---|
-| Slideshow | P0 | +4 to +6 points |
 | Basic Fixes (crop, straighten, red-eye, auto) | P1 | +8 to +12 |
 | Write tags and ratings into files | P1 | +2 |
 | On-device People | P3 | +8 to +10 |
@@ -503,10 +502,9 @@ Approximate effect on **typical-user readiness** if that area reached a solid sh
 
 A plausible path:
 
-1. Slideshow and grid keyboard navigation → organizer-only into the low 70s, typical user around 50%.
-2. Basic Fixes and write metadata → typical user around 55–60%.
-3. Local face tagging → typical user around 65–70%, which is most Picasa organizing and people work.
-4. RAW, video, Places, collage and print → toward 80% or more of the full desktop app.
+1. Basic Fixes and write metadata → typical user around 55–60%.
+2. Local face tagging → typical user around 65–70%, which is most Picasa organizing and people work.
+3. RAW, video, Places, collage and print → toward 80% or more of the full desktop app.
 
 Editing plus People is more than half of the remaining typical-user gap. The shorter [What's planned](index.qmd#plans) list on the home page is the public version of the same order.
 

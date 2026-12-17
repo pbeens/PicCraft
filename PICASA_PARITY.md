@@ -21,14 +21,14 @@ PicCraft is an independent project. It is not affiliated with Google or Picasa.
 | **Stage** | public beta | product stage; Picasa replacement is still incomplete |
 | Beyond Picasa | 24 features | PicCraft has these; they do not raise the Picasa percentages |
 
-The gap is concentrated: browsing, folders, tags, albums, search, and export copies are largely in place. Face detection, photo editing, slideshows, collages, movies, maps, RAW, and video are the large missing blocks. A Picasa user who mainly browsed folders, tagged, and searched can already do most of that work in PicCraft. A user who relied on Name Tags, Basic Fixes, or Create → Collage / Movie / Slideshow cannot switch yet.
+The gap is concentrated: browsing, folders, tags, albums, search, and export copies are largely in place. Face detection, photo editing, collages, movies, maps, RAW, and video are the large missing blocks. A Picasa user who mainly browsed folders, tagged, and searched can already do most of that work in PicCraft. A user who relied on Name Tags, Basic Fixes, or Create → Collage / Movie / Slideshow cannot switch yet.
 
 ### Readiness by audience
 
 | Audience | Ready | What still dominates the gap |
 |---|---|---|
-| Organizer-only (folders, tags, albums, search, export) | ≈ 68% | Slideshow, camera import, Photo Tray, writing tags into files, smart albums |
-| Typical Picasa family library (organizing **and** people, light edits, slideshow) | ≈ 45% | New face naming, crop/straighten/red-eye/auto-fix, slideshow |
+| Organizer-only (folders, tags, albums, search, export) | ≈ 68% | Camera import, Photo Tray, writing tags into files, smart albums |
+| Typical Picasa family library (organizing **and** people and light edits) | ≈ 45% | New face naming, crop/straighten/red-eye/auto-fix |
 | Full Picasa 3.9 desktop | ≈ 45% breadth 50% | Editing, People detection, creative projects, geotag, RAW, video, print |
 
 ## Legend
@@ -65,7 +65,7 @@ A Picasa signature feature can still be **P3**. Face detection is an example: it
 
 **Feature breadth** is `(shipped + ½ × partial) / 142`.
 
-**Must-have organizing** is the same arithmetic on 35 everyday rows (watch folders, grid, viewer, search, tags, albums, captions, stars, move/rename, export, read Picasa people names, Windows and Mac). Face *detection*, editing tools, and slideshow sit on this list because they were daily Picasa habits; they are why this number is 80% rather than the mid-90s.
+**Must-have organizing** is the same arithmetic on 35 everyday rows (watch folders, grid, viewer, search, tags, albums, captions, stars, move/rename, export, read Picasa people names, Windows and Mac). Face *detection* and editing tools sit on this list because they were daily Picasa habits; they are why this number is 83% rather than the mid-90s.
 
 **Ready to replace Picasa** is a judgement, weighted by how people used Picasa, not a second count of the same rows. Breadth asks “does a button exist?”. Ready asks “can a Picasa user switch for real work in this area?”. Editing at 3% breadth is closer to 5% ready; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.
 
@@ -377,7 +377,6 @@ Approximate effect on **typical-user readiness** if the area reached a solid shi
 
 | Work | Area | Typical-user % if that area were ~80% ready | Notes |
 |---|---|---|---|
-| P0 slideshow | Creative + Viewing | +4 to +6 | Daily Picasa habit; small build |
 | P1 Basic Fixes (crop, straighten, red-eye, auto) | Editing | +8 to +12 | Largest single jump after faces |
 | P1 write tags/ratings into files | Tags | +2 | Interop with other programs |
 | P2/P3 on-device People | People | +8 to +10 | Picasa's signature feature |
@@ -389,10 +388,9 @@ Approximate effect on **typical-user readiness** if the area reached a solid shi
 
 A plausible path:
 
-1. Slideshow + grid keyboard nav → organizer-only into the low 70s, typical user around 50%.
-2. Basic Fixes + write metadata → typical user around 55–60%.
-3. Local face tagging → typical user around 65–70%, which is “most Picasa organizing and people work.”
-4. RAW, video, Places, collage, print → approach 80%+ full desktop replacement.
+1. Basic Fixes + write metadata → typical user around 55–60%.
+2. Local face tagging → typical user around 65–70%, which is “most Picasa organizing and people work.”
+3. RAW, video, Places, collage, print → approach 80%+ full desktop replacement.
 
 Editing plus People is more than half of the remaining typical-user gap.
 
