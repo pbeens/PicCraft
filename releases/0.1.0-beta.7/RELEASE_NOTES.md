@@ -7,7 +7,7 @@
 > **Build status**
 >
 > - **Windows:** `PicCraft-0.1.0-beta.7-setup.exe`, 7.9 MB (7,905,991 bytes), SHA-256 `113545d7ac2ca846c5e4571c52a7da3ca693a466a04fdebab5e29a8432e0892d`. Built on 2026-12-16 from `PicCraft-0.1.0-beta.7.iss` with Inno Setup 6 (222 tests passing, no compiler warnings).
-> - **macOS:** `PicCraft-0.1.0-beta.7-macos.dmg`, 18.7 MB (18,743,388 bytes), SHA-256 `31cdf7d30bf4ea64c91bbe21ddc79677a8b1609dce1ba343e49d96ea4d55095e`. Built on 2026-12-15 with `scripts/package-macos.sh` (universal, ad-hoc signed, not notarized; 222 tests passing, no compiler warnings).
+> - **macOS:** `PicCraft-0.1.0-beta.7-macos.dmg`, 18.8 MB (18,761,392 bytes), SHA-256 `e046c125b3c8e1bbb7b496d7d9252b2d2e242bd4e90709587758733bf1eacb20`. Built on 2026-12-16 with `scripts/package-macos.sh` (universal, signed with a Developer ID, notarized by Apple). Replaces the ad-hoc signed DMG built on 2026-12-15.
 >
 > Installers are not committed to Git; upload them to the GitHub Release by hand.
 
@@ -73,16 +73,9 @@ If you have an earlier beta, this one replaces it and keeps your tags, albums, c
 ### Installing on macOS
 
 1. Open `PicCraft-0.1.0-beta.7-macos.dmg` and drag **PicCraft** onto the **Applications** shortcut.
-2. This beta is **not yet notarized by Apple**, so macOS blocks it the first time. Open PicCraft; when macOS says **"PicCraft.app" Not Opened**, click **Done** (not **Move to Trash**).
-3. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the PicCraft message. Confirm with **Open Anyway**, then enter your password or use Touch ID. On macOS 14 (Sonoma) or earlier, you can instead right-click (or Control-click) PicCraft in Applications, choose **Open**, then click **Open** again.
+2. Open PicCraft from Applications. It is signed and notarized by Apple, so macOS only asks you to confirm that you want to open an app downloaded from the internet. Click **Open**.
 
-**Or, if you're comfortable with Terminal**, paste this, press Return, then open PicCraft as usual. It also fixes a message saying the app is "damaged".
-
-```
-xattr -dr com.apple.quarantine /Applications/PicCraft.app
-```
-
-Only do either of these for a copy downloaded from this page. You may need to do it again after installing a new version.
+If macOS says it can't verify PicCraft, you have the earlier, unsigned copy of this beta. Download it again from this page.
 
 ### Known limitations
 
@@ -93,7 +86,6 @@ Only do either of these for a copy downloaded from this page. You may need to do
 - The Ratings & Flags filter is not remembered between sessions.
 - Scanning a whole drive or home folder can still take many minutes.
 - A few old GIF files may be reported as failed. Very large images (over about 120 megapixels) are skipped by design.
-- The macOS build is not notarized.
 
 ### Feedback
 

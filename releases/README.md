@@ -28,7 +28,15 @@ PicCraft is distributed on macOS as a universal (Apple Silicon + Intel) `PicCraf
 scripts/package-macos.sh
 ```
 
-The script builds both architectures, merges them with `lipo`, generates the `.icns` icon from `app/assets/icons/piccraft-icon.png`, writes `Info.plist`, signs the app, and creates the DMG in the release folder. Without an Apple Developer ID the app is ad-hoc signed and not notarized, so release notes must include the first-launch "Open Anyway" instructions. To produce a Developer ID signed build, set `SIGN_IDENTITY` to the identity name before running the script; notarization (`xcrun notarytool submit … --wait`, then `xcrun stapler staple`) is a separate manual step not yet automated.
+The script builds both architectures, merges them with `lipo`, generates the `.icns` icon from `app/assets/icons/piccraft-icon.png`, writes `Info.plist`, signs the app, and creates the DMG in the release folder. If the keychain has a **Developer ID Application** certificate, the script also signs with it, has Apple notarize the DMG, staples the approval to it and checks the result. The DMG in the release folder is replaced only if all of that succeeds.
+
+Set up each Mac once with the certificate and its private key, then save the notarization login (it asks for an app-specific password from account.apple.com):
+
+```bash
+xcrun notarytool store-credentials "notary" --apple-id "<Apple Account email>" --team-id "<Team ID>"
+```
+
+Without a certificate, or with `SIGN_IDENTITY=-`, the app is ad-hoc signed and not notarized, so release notes must include the first-launch "Open Anyway" instructions. To make a test build without touching the release folder, set `OUT_DIR` to another folder. `scripts/macos-entitlements.plist` lets the signed app ask Finder to show Get Info.
 
 Application data stays outside the app bundle (`~/Library/Application Support/com.PicCraft.PicCraft` and `~/Library/Caches/com.PicCraft.PicCraft`), so deleting the app never removes user data or photos.
 

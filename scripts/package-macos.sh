@@ -8,9 +8,11 @@
 # Requirements: macOS, Python 3, Rust with targets aarch64-apple-darwin and x86_64-apple-darwin
 #   (rustup target add aarch64-apple-darwin x86_64-apple-darwin).
 #
-# Signing: if the environment variable SIGN_IDENTITY is set (a "Developer ID Application: ..."
-# identity) the app is signed with it and the hardened runtime; otherwise it is ad-hoc signed.
-# Ad-hoc signed builds are NOT notarized and need the one-time "Open Anyway" step on first launch.
+# Signing: uses the "Developer ID Application" certificate in the keychain (or the identity in
+# SIGN_IDENTITY), then notarizes and staples the DMG with the notarytool keychain profile in
+# NOTARY_PROFILE (default "notary"; create it with `xcrun notarytool store-credentials notary`).
+# With no certificate, or with SIGN_IDENTITY=-, the build is ad-hoc signed and NOT notarized, and
+# needs the one-time "Open Anyway" step on first launch.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,6 +23,22 @@ WORK="$ROOT/app/target/macos-package"
 APP="$WORK/PicCraft.app"
 DMG_NAME="PicCraft-$VERSION-macos.dmg"
 VOLNAME="PicCraft $VERSION"
+ENTITLEMENTS="$ROOT/scripts/macos-entitlements.plist"
+NOTARY_PROFILE="${NOTARY_PROFILE:-notary}"
+
+if [[ -z "${SIGN_IDENTITY:-}" ]]; then
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning \
+    | awk -F'"' '/Developer ID Application:/ && !found { print $2; found = 1 }')"
+fi
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  echo "==> WARNING: no Developer ID in use; this build will be ad-hoc signed and not notarized"
+else
+  echo "==> Signing identity: $SIGN_IDENTITY"
+  echo "==> Checking notarization login ($NOTARY_PROFILE)"
+  xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null
+fi
 
 echo "==> Checking third-party notices"
 python3 "$ROOT/scripts/third_party_notices.py" --check
@@ -64,6 +82,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>PicCraft asks Finder to show the Get Info window for a photo.</string>
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
 </dict>
 </plist>
@@ -76,10 +95,11 @@ cp "$ROOT/THIRD-PARTY-NOTICES.txt" \
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
 
 echo "==> Signing"
-if [[ -n "${SIGN_IDENTITY:-}" ]]; then
-  codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  codesign --force --sign - "$APP"
 else
-  codesign --force --deep --sign - "$APP"
+  codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" \
+    --sign "$SIGN_IDENTITY" "$APP"
 fi
 codesign --verify --deep --strict "$APP"
 
@@ -88,8 +108,32 @@ STAGE="$WORK/dmg"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
+DMG="$WORK/$DMG_NAME"
+hdiutil create -volname "$VOLNAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+
+if [[ "$SIGN_IDENTITY" != "-" ]]; then
+  echo "==> Signing DMG"
+  codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
+
+  echo "==> Notarizing (usually a few minutes)"
+  NOTARY_LOG="$WORK/notary.txt"
+  xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait | tee "$NOTARY_LOG"
+  if ! grep -q "status: Accepted" "$NOTARY_LOG"; then
+    SUBMISSION_ID="$(awk '$1 == "id:" && !found { print $2; found = 1 }' "$NOTARY_LOG")"
+    echo "==> ERROR: Apple did not accept the DMG. Its report:" >&2
+    xcrun notarytool log "$SUBMISSION_ID" --keychain-profile "$NOTARY_PROFILE" >&2
+    exit 1
+  fi
+
+  echo "==> Stapling and verifying"
+  xcrun stapler staple "$DMG"
+  xcrun stapler validate "$DMG"
+  spctl -a -t open --context context:primary-signature -v "$DMG"
+fi
+
+# Only a finished DMG replaces the one in the release folder. The checksum must come after
+# stapling, which changes the file.
 mkdir -p "$OUT_DIR"
-rm -f "$OUT_DIR/$DMG_NAME"
-hdiutil create -volname "$VOLNAME" -srcfolder "$STAGE" -ov -format UDZO "$OUT_DIR/$DMG_NAME" >/dev/null
+mv -f "$DMG" "$OUT_DIR/$DMG_NAME"
 ( cd "$OUT_DIR" && shasum -a 256 "$DMG_NAME" | tee "$DMG_NAME.sha256" )
 echo "==> Done: $OUT_DIR/$DMG_NAME"

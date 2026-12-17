@@ -4,6 +4,12 @@ This changelog records user-visible behavior, architectural decisions, and signi
 
 This changelog follows the principles of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **A folder no longer vanishes from the sidebar when you delete its last photo.** Deleting (or excluding) the only photo in a folder, such as `exports`, used to remove the empty folder from the folder list until the next rescan. It now stays, as a drop target.
+
 ## [0.1.0-beta.7] - 2026-12-16
 
 ### Changed

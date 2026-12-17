@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-16T20:28:00-05:00 — Sign and notarize the macOS DMG
+
+Environment: m4-mini | Agent: Claude
+
+Goal: Release Mac DMGs that open without the "Open Anyway" step.
+
+Prompt summary: Now has a paid Apple Developer account; asked to be walked through creating the certificate and using it for the DMG files shared on GitHub, starting with PicCraft.
+
 ## 2026-12-16T00:25:00-05:00 — Plan a Compare button and more tutorials for beta 8
 
 Environment: XPS-8950 | Agent: Claude Code
@@ -33,6 +41,16 @@ Environment: XPS-8950 | Agent: Claude Code
 Goal: Produce the 0.1.0-beta.7 Windows setup file.
 
 Prompt summary: Said the beta 7 software is ready and will be tested on the Mac, and asked for the beta 7 Windows setup file.
+
+## 2026-12-16T11:00:00-05:00 — Keep a folder after deleting its last photo
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Stop emptied folders from disappearing from the sidebar.
+
+Prompt summary: After deleting a photo from an `exports` folder, the folder vanished from the folder tree even though no search or filter was active. It should keep showing every folder.
+
+Technical context: Removing photos rebuilt the tree from the remaining photos without re-checking the disk for empty subfolders; it now does.
 
 ## 2026-12-15T23:59:00-05:00 — Replace website screenshots that still say "Marks"
 

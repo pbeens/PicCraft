@@ -1494,6 +1494,8 @@ impl PicCraftApp {
         self.drop_stale_filtered_indices();
         self.refresh_photo_canon_cache();
         self.photos_generation = self.photos_generation.wrapping_add(1);
+        // A folder that just lost its last photo is still on disk, so it stays in the tree.
+        self.refresh_selected_disk_subfolders();
         self.rebuild_tree_structures();
         self.refresh_tag_summaries_if_needed(true);
         self.ensure_filtered_cache();
