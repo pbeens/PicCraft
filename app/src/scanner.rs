@@ -307,7 +307,7 @@ fn is_ignorable_watch_file_name(name: &str) -> bool {
 /// folder the user excluded. Relevant: supported image files being created, removed,
 /// renamed, or rewritten, and folders (paths without an extension) being created, removed,
 /// or renamed.
-pub fn is_relevant_watch_event(event: &Event, excluded_keys: &[String]) -> bool {
+pub fn is_relevant_watch_event(event: &Event, scopes: &[WatchScope]) -> bool {
     use notify::event::ModifyKind;
     use notify::EventKind;
 
@@ -333,12 +333,9 @@ pub fn is_relevant_watch_event(event: &Event, excluded_keys: &[String]) -> bool 
         if is_inside_tool_cache_dir(path) || (path.is_dir() && is_tool_cache_dir(path)) {
             return false;
         }
-        if !excluded_keys.is_empty() {
+        if !scopes.is_empty() {
             let key = normalize_folder_key(path);
-            if excluded_keys
-                .iter()
-                .any(|ex| crate::model::folder_key_is_within(&key, ex))
-            {
+            if path_is_excluded_in_every_scope(&key, scopes) {
                 return false;
             }
         }
@@ -363,11 +360,31 @@ pub fn is_relevant_watch_event(event: &Event, excluded_keys: &[String]) -> bool 
     })
 }
 
+/// One live-watched folder (its key) with the sub-folders excluded from it.
+pub type WatchScope = (String, Vec<String>);
+
+/// A path is excluded only when every watched folder that contains it excludes it. Another
+/// watched folder's exclusions (for example a home folder skipping `Library`) must not hide
+/// photos that live inside a different watched folder nested under that excluded path.
+fn path_is_excluded_in_every_scope(key: &str, scopes: &[WatchScope]) -> bool {
+    let mut contained = false;
+    for (root, excluded) in scopes {
+        if !crate::model::folder_key_is_within(key, root) {
+            continue;
+        }
+        contained = true;
+        if !excluded.iter().any(|ex| crate::model::folder_key_is_within(key, ex)) {
+            return false;
+        }
+    }
+    contained
+}
+
 /// Manages a `notify` filesystem watcher over all `WatchMode::ScanAlways` folders.
 pub struct FolderWatchService {
     watcher: Option<RecommendedWatcher>,
     watched_paths: Vec<PathBuf>,
-    excluded_keys: Arc<RwLock<Vec<String>>>,
+    excluded_keys: Arc<RwLock<Vec<WatchScope>>>,
     pub event_rx: Receiver<()>,
     event_tx: Sender<()>,
 }
@@ -376,7 +393,7 @@ impl FolderWatchService {
     pub fn new() -> Self {
         let (event_tx, event_rx) = mpsc::channel();
         let tx_clone = event_tx.clone();
-        let excluded_keys: Arc<RwLock<Vec<String>>> = Arc::new(RwLock::new(Vec::new()));
+        let excluded_keys: Arc<RwLock<Vec<WatchScope>>> = Arc::new(RwLock::new(Vec::new()));
         let excluded_for_cb = Arc::clone(&excluded_keys);
         let watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
             if let Ok(event) = res {
@@ -415,7 +432,13 @@ impl FolderWatchService {
         if let Ok(mut ex) = self.excluded_keys.write() {
             *ex = folders
                 .iter()
-                .flat_map(|wf| wf.excluded.iter().map(|p| normalize_folder_key(p)))
+                .filter(|wf| wf.mode == WatchMode::ScanAlways)
+                .map(|wf| {
+                    (
+                        normalize_folder_key(&wf.path),
+                        wf.excluded.iter().map(|p| normalize_folder_key(p)).collect(),
+                    )
+                })
                 .collect();
         }
 
@@ -533,6 +556,23 @@ mod tests {
         assert!(is_relevant_watch_event(&photo, &[]));
     }
 
+    #[test]
+    fn one_watched_folders_exclusions_do_not_hide_photos_in_another() {
+        use notify::event::{CreateKind, Event, EventKind};
+        let scopes: Vec<WatchScope> = vec![
+            ("/Users/me".to_string(), vec!["/Users/me/Library".to_string()]),
+            ("/Users/me/Library/CloudStorage/OneDrive/Show".to_string(), Vec::new()),
+            ("/Volumes/Disk".to_string(), vec!["/Volumes/Disk/Skip".to_string()]),
+        ];
+        let ev = |p: &str| Event::new(EventKind::Create(CreateKind::File)).add_path(PathBuf::from(p));
+        // Inside its own watched folder, nested under another folder's excluded Library.
+        assert!(is_relevant_watch_event(&ev("/Users/me/Library/CloudStorage/OneDrive/Show/ep/a.jpg"), &scopes));
+        // Excluded by the only watched folder that contains it.
+        assert!(!is_relevant_watch_event(&ev("/Users/me/Library/Other/b.jpg"), &scopes));
+        assert!(!is_relevant_watch_event(&ev("/Volumes/Disk/Skip/c.jpg"), &scopes));
+        assert!(is_relevant_watch_event(&ev("/Volumes/Disk/Keep/c.jpg"), &scopes));
+    }
+
     use super::*;
     use std::fs;
 
@@ -590,7 +630,7 @@ mod tests {
         use notify::event::{AccessKind, CreateKind, DataChange, MetadataKind, ModifyKind, RemoveKind, RenameMode};
         use notify::EventKind;
         let ev = |kind: EventKind, p: &str| Event::new(kind).add_path(PathBuf::from(p));
-        let none: Vec<String> = Vec::new();
+        let none: Vec<WatchScope> = Vec::new();
 
         // Real library changes
         assert!(is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/a.jpg"), &none));
@@ -615,7 +655,7 @@ mod tests {
         assert!(!is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Any), "/p/SubFolder"), &none));
 
         // Excluded folders never trigger rescans
-        let excluded = vec![normalize_folder_key(Path::new("/p/bad"))];
+        let excluded: Vec<WatchScope> = vec![(normalize_folder_key(Path::new("/p")), vec![normalize_folder_key(Path::new("/p/bad"))])];
         assert!(!is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/bad/x.jpg"), &excluded));
         assert!(is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/good/x.jpg"), &excluded));
     }

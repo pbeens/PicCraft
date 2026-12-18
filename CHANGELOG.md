@@ -10,6 +10,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- New photos added to a watched folder now appear on their own even when that folder sits inside a folder another watched entry excludes. A home folder that skips `Library` had been hiding live updates for OneDrive folders under `Library/CloudStorage`; each watched folder now applies only its own exclusions.
 - When a stars, flag or date filter hides every photo in the folder you chose, the view now says "No photos match the current filters" with a **Clear Filters** button, instead of asking you to add a folder to the Watch List.
 
 ### Added

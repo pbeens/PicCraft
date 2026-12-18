@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T23:30:00-05:00 — New photos in a watched OneDrive folder do not appear on their own
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Find and fix why a watched folder did not pick up newly added pictures automatically.
+
+Prompt summary: Asked how automatic refresh works, then reported that a folder inside OneDrive, where another agent was adding pictures, did not update by itself, only after Refresh. Wanted file-system events to avoid rescanning the whole folder structure, and ran with tracing for diagnosis.
+
+Technical context: The watcher received the events but dropped them. Exclusions from every watched folder were pooled, so the home folder's `Library` exclusion hid `Library/CloudStorage`. Exclusions are now applied per watched folder. A test covers it.
+
 ## 2026-12-17T23:00:00-05:00 — Scroll the sidebar to a tag clicked in the list
 
 Environment: m4-mini | Agent: Claude Code
