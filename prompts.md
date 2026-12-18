@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-17T23:50:00-05:00 — Bring zoom in Compare over from the Windows branch
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Add zooming to the Compare window, using the new Beta 8 Windows branch as a guide.
+
+Prompt summary: A Beta 8 Windows branch had been pushed. Review it and add its Compare zoom here, probably by writing it again and not merging. Also asked whether Compare shows the originals or the thumbnails, and said that with zoom it should be the originals.
+
+Technical context: Compare now draws every photo at one shared scale. Scrolling, +/-, double-click and drag zoom and pan all boxes together; Fit, 0 and Esc work. Once zoomed it draws from the original file. The rest of the branch (Compare button, five-photo limit, rendered docs) is not taken because Beta8 already does that better.
+
 ## 2026-12-17T23:30:00-05:00 — New photos in a watched OneDrive folder do not appear on their own
 
 Environment: m4-mini | Agent: Claude Code

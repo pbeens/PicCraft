@@ -93,7 +93,7 @@ impl PicCraftApp {
                     self.start_slideshow(ctx);
                 }
             }
-            "compare-button" | "compare" => {
+            "compare-button" | "compare" | "compare-zoom" => {
                 let folder = gallery.join("Compare");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
                 self.ensure_filtered_cache();
@@ -104,8 +104,13 @@ impl PicCraftApp {
                     .take(4)
                     .map(|p| p.key.clone())
                     .collect();
-                if shot == "compare" {
+                if shot == "compare" || shot == "compare-zoom" {
                     self.open_compare(ctx, &chosen);
+                    if shot == "compare-zoom" {
+                        if let Some(c) = self.compare.as_mut() {
+                            c.zoom_by(3.0, Some(egui::vec2(60.0, -40.0)), ctx.pixels_per_point());
+                        }
+                    }
                 } else {
                     let three: Vec<String> = chosen.into_iter().take(3).collect();
                     self.selected_photo_key = three.first().cloned();

@@ -40,6 +40,8 @@ The window is as wide as its photos and opens in the middle of the screen.
 
 ![The Compare button, above the thumbnails.](../assets/images/revisions/beta-8/compare-button.webp){fig-alt="The bar above the thumbnails with three photos selected and a callout pointing to the Compare button."}
 
+**Zoom in to look for differences.** Scroll over a photo, press `+` or `-`, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Zoomed in, Compare draws the original files and not the thumbnails, and every photo is drawn at the same scale, so a half-size copy really is half as wide. `0` or **Fit** brings back the whole photos.
+
 [More on comparing](../features/viewer.qmd#compare).
 
 ## See the photos as a list {#list}

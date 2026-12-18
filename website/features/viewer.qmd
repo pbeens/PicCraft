@@ -81,6 +81,8 @@ Select two or more photos, then click **Compare** in the bar above the thumbnail
 
 They sit side by side in one row, each drawn at its size compared with the largest, so a half-size copy looks half as wide and half as tall. Small labels on the corners of each picture show its size in pixels (top left), how it compares with the largest (top right), its file size (bottom left) and its format (bottom right). Under it are the name, date and folder, and a **Delete** button. Deleted photos go to the Recycle Bin or Trash.
 
+To look for differences, zoom in: scroll over a photo, press `+` or `-`, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Once you zoom, PicCraft draws the original files, not the thumbnails, so the detail you compare is real. The percentage at the top is how big the largest photo is shown, where 100% is one screen pixel for each photo pixel. Press `0` or click **Fit** to see the whole photos again, and `Esc` to close.
+
 To try it, use the **Compare** folder in the [Sample Gallery](sample-gallery.qmd).
 
 See also: [Export smaller copies](export.qmd) and [Captions and alt text](captions.qmd).

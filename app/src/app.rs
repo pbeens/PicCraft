@@ -1581,7 +1581,8 @@ impl PicCraftApp {
                 format!("Select {MIN_PHOTOS} to {max_photos} photos to compare on this screen.");
             return;
         }
-        self.compare = Some(CompareState::open(photos));
+        let known = &self.image_cache.discovered_dims;
+        self.compare = Some(CompareState::open(photos, |key| known.get(key).copied()));
     }
 
     /// Moves the confirmed photos to the system Trash / Recycle Bin on a background thread, then
@@ -4098,6 +4099,15 @@ impl PicCraftApp {
         // Don't hijack typing when a text field has focus or just handled Enter/Escape this frame
         if ctx.wants_keyboard_input() || suppress_keys_from_search {
             return false;
+        }
+
+        // While Compare is open its keys zoom the photos (Esc closes it) and nothing else reacts,
+        // so a number key can't rate a photo hidden behind the window.
+        if let Some(compare) = self.compare.as_mut() {
+            if compare.handle_keys(ctx) {
+                self.compare = None;
+            }
+            return true;
         }
 
         if ctx.input(|i| i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::Z)) {
@@ -7136,6 +7146,7 @@ impl eframe::App for PicCraftApp {
                     let zoom = ctx.input(|i| i.zoom_delta());
                     if (zoom - 1.0).abs() > f32::EPSILON
                         && !blocking_prep_mode
+                        && self.compare.is_none()
                         && ui.rect_contains_pointer(ui.max_rect())
                     {
                         // The slider is log2-based (size = base * 2^(2s)), so scaling the size
@@ -8954,7 +8965,7 @@ impl eframe::App for PicCraftApp {
             let act = if state.entries.len() < crate::ui::compare::MIN_PHOTOS {
                 Some(crate::ui::compare::CompareAction::Close)
             } else {
-                crate::ui::compare::show(ctx, &state, &mut self.image_cache, busy)
+                crate::ui::compare::show(ctx, &mut state, &mut self.image_cache, busy)
             };
             match act {
                 Some(crate::ui::compare::CompareAction::Close) => {}

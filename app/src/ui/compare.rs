@@ -1,12 +1,14 @@
-//! The Compare window: photos side by side (in rows only when one row would make them too small), each drawn at a size relative to the
-//! largest one, with the details that help decide which to keep and a Delete button under each.
+//! The Compare window: photos side by side (in rows only when one row would make them too small),
+//! all drawn at the same scale, so the largest fills its box and the others are smaller by their
+//! pixel size. Zooming and panning move every photo together, to look for differences. Each photo
+//! has the details that help decide which to keep and a Delete button.
 
 use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
 use crate::model::{format_bytes, PhotoItem, PhotoSource};
 use crate::platform;
 use crate::theme::palette;
-use egui::{Color32, Rounding, Vec2};
+use egui::{Color32, Rect, Rounding, Vec2};
 
 /// Fewest photos the window compares, and the most it ever offers however big the screen.
 pub const MIN_PHOTOS: usize = 2;
@@ -15,7 +17,7 @@ const ABSOLUTE_MAX_PHOTOS: usize = 12;
 /// Height taken under each photo: its name, two short lines of text and the Delete button. The
 /// size, format, file size and comparison sit on the picture's own corners.
 const CHROME_ROW: f32 = 125.0;
-const CHROME_FIXED: f32 = 90.0;
+const CHROME_FIXED: f32 = 110.0;
 /// Space between photos, and the room each cell adds around its square.
 const GAP: f32 = 8.0;
 /// The margin `window_body` puts around its contents.
@@ -26,6 +28,10 @@ const MIN_EDGE: f32 = 220.0;
 const MAX_EDGE: f32 = 900.0;
 /// Photos smaller than this are too small to compare, so more photos are not offered.
 const USABLE_EDGE: f32 = 250.0;
+/// How far one press of + or - zooms.
+const ZOOM_STEP: f32 = 1.25;
+/// The closest zoom: four screen pixels for each photo pixel.
+const MAX_SCREEN_PIXELS_PER_PHOTO_PIXEL: f32 = 4.0;
 
 /// How the photos are laid out: `cols` across, `rows` down, each in a square of `edge` points.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -99,24 +105,147 @@ pub enum CompareAction {
 
 pub struct CompareState {
     pub entries: Vec<CompareEntry>,
+    /// 1.0 shows the photos fitted in their boxes; 2.0 shows them twice as big.
+    pub zoom: f32,
+    /// How far the photos are moved from the centre of their boxes, in points. The same for
+    /// every box, so they all show the same part of their photo.
+    pub pan: Vec2,
+    /// Edge of the boxes on the last frame, for zooming from the keyboard.
+    edge: f32,
 }
 
 impl CompareState {
-    /// Reads the file headers of the photos; cheap, as no image is decoded.
-    pub fn open(photos: Vec<PhotoItem>) -> Self {
+    /// Reads the file headers of the photos; cheap, as no image is decoded. `known_dims` gives
+    /// sizes PicCraft already found, for files whose header can't be read here.
+    pub fn open(photos: Vec<PhotoItem>, known_dims: impl Fn(&str) -> Option<(u32, u32)>) -> Self {
         let entries = photos
             .into_iter()
             .map(|photo| {
                 let (dims, taken) = read_details(&photo);
+                let dims = dims.or_else(|| known_dims(&photo.key));
                 CompareEntry { photo, dims, taken }
             })
             .collect();
-        CompareState { entries }
+        CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, edge: MAX_EDGE }
     }
 
     /// Drops photos that are no longer in the library (for example after they were deleted).
     pub fn retain_existing(&mut self, exists: impl Fn(&str) -> bool) {
         self.entries.retain(|e| exists(&e.photo.key));
+    }
+
+    fn dims(&self) -> Vec<Option<(u32, u32)>> {
+        self.entries.iter().map(|e| e.dims).collect()
+    }
+
+    /// Back to the whole photos, fitted in their boxes.
+    pub fn fit(&mut self) {
+        self.zoom = 1.0;
+        self.pan = Vec2::ZERO;
+    }
+
+    /// Zooms in (`factor` above 1) or out, keeping the point under `around` (measured from the
+    /// centre of a box) where it is. `None` zooms around the centre.
+    pub fn zoom_by(&mut self, factor: f32, around: Option<Vec2>, pixels_per_point: f32) {
+        let dims = self.dims();
+        let next = (self.zoom * factor).clamp(1.0, max_zoom(&dims, self.edge, pixels_per_point));
+        let q = around.unwrap_or(Vec2::ZERO);
+        self.pan = q - (q - self.pan) * (next / self.zoom);
+        self.zoom = next;
+        self.pan = clamp_pan(self.pan, self.zoom, content_extent(&dims, self.edge), self.edge);
+    }
+
+    /// Moves every photo by `delta` points.
+    pub fn pan_by(&mut self, delta: Vec2) {
+        let extent = content_extent(&self.dims(), self.edge);
+        self.pan = clamp_pan(self.pan + delta, self.zoom, extent, self.edge);
+    }
+
+    /// Handles the Compare keys: + and - zoom, 0 or F fit the photos, Esc closes. Returns
+    /// whether the window should close.
+    pub fn handle_keys(&mut self, ctx: &egui::Context) -> bool {
+        let ppp = ctx.pixels_per_point();
+        let (close, zoom_in, zoom_out, fit) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::Escape),
+                i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals),
+                i.key_pressed(egui::Key::Minus),
+                i.key_pressed(egui::Key::Num0) || i.key_pressed(egui::Key::F),
+            )
+        });
+        if zoom_in {
+            self.zoom_by(ZOOM_STEP, None, ppp);
+        } else if zoom_out {
+            self.zoom_by(1.0 / ZOOM_STEP, None, ppp);
+        } else if fit {
+            self.fit();
+        }
+        close
+    }
+}
+
+/// Points for each photo pixel that make the largest photo fill its box. Every photo of known
+/// size is drawn at this same scale, so a photo with half the pixels across is half as wide.
+pub fn shared_scale(dims: &[Option<(u32, u32)>], edge: f32) -> Option<f32> {
+    let longest = dims.iter().flatten().map(|&(w, h)| w.max(h)).max()?;
+    (longest > 0).then(|| edge / longest as f32)
+}
+
+/// Width and height, in points at zoom 1, that the photos cover: the widest and the tallest.
+/// Photos of unknown size fill their box.
+fn content_extent(dims: &[Option<(u32, u32)>], edge: f32) -> Vec2 {
+    let scale = shared_scale(dims, edge);
+    dims.iter().fold(Vec2::ZERO, |acc, d| {
+        let size = match (d, scale) {
+            (Some((w, h)), Some(k)) => Vec2::new(*w as f32, *h as f32) * k,
+            _ => Vec2::splat(edge),
+        };
+        acc.max(size)
+    })
+}
+
+/// Keeps the photos from being dragged out of their boxes: they can move only as far as the
+/// zoomed photo is larger than the box.
+fn clamp_pan(pan: Vec2, zoom: f32, extent: Vec2, edge: f32) -> Vec2 {
+    let room = ((extent * zoom - Vec2::splat(edge)) * 0.5).max(Vec2::ZERO);
+    Vec2::new(pan.x.clamp(-room.x, room.x), pan.y.clamp(-room.y, room.y))
+}
+
+/// The closest zoom: the largest photo at four screen pixels for each of its pixels.
+fn max_zoom(dims: &[Option<(u32, u32)>], edge: f32, pixels_per_point: f32) -> f32 {
+    match shared_scale(dims, edge) {
+        Some(k) => (MAX_SCREEN_PIXELS_PER_PHOTO_PIXEL / (k * pixels_per_point)).max(1.0),
+        None => 8.0,
+    }
+}
+
+/// Size of a photo at zoom 1. With a known size it follows the shared scale; otherwise it fits
+/// the box. The size is turned to match the picture when PicCraft shows it rotated.
+pub fn base_size(dims: Option<(u32, u32)>, scale: Option<f32>, texture: Vec2, edge: f32) -> Vec2 {
+    match (dims, scale) {
+        (Some((w, h)), Some(k)) => {
+            let (w, h) = if (w > h) != (texture.x > texture.y) && w != h && texture.x != texture.y {
+                (h, w)
+            } else {
+                (w, h)
+            };
+            Vec2::new(w as f32, h as f32) * k
+        }
+        _ => {
+            let fit = (edge / texture.x.max(1.0)).min(edge / texture.y.max(1.0));
+            texture * fit
+        }
+    }
+}
+
+/// The copy to draw a photo from. Fitted in its box, the medium-size preview is enough unless the
+/// box is bigger than it. Zoomed in at all, the original file is used, so what you see is what
+/// is really in the photo.
+fn tier_for(long_side: f32, preview_edge: u32, zoom: f32) -> ImageTier {
+    if zoom > 1.001 || long_side > preview_edge as f32 * 1.1 {
+        ImageTier::Original
+    } else {
+        ImageTier::Preview
     }
 }
 
@@ -139,9 +268,8 @@ fn read_details(photo: &PhotoItem) -> (Option<(u32, u32)>, Option<String>) {
     (dims, taken)
 }
 
-/// How big each photo is drawn, as a fraction (0 to 1) of the largest one. The scale follows
-/// the square root of the pixel count, so a photo with half the width and half the height is
-/// drawn at half the size. Photos with an unknown size are drawn at full size.
+/// How big each photo is, as a fraction (0 to 1) of the largest one, by its width and height
+/// together (the square root of the pixel count). Shown on each photo's corner.
 pub fn relative_scales(dims: &[Option<(u32, u32)>]) -> Vec<f32> {
     let area = |d: &Option<(u32, u32)>| d.map(|(w, h)| w as f64 * h as f64).unwrap_or(0.0);
     let biggest = dims.iter().map(area).fold(0.0, f64::max);
@@ -165,17 +293,20 @@ fn megapixels(dims: (u32, u32)) -> String {
 /// Draws the window. `trash_busy` disables the Delete buttons while a move is running.
 pub fn show(
     ctx: &egui::Context,
-    state: &CompareState,
+    state: &mut CompareState,
     cache: &mut ImageCache,
     trash_busy: bool,
 ) -> Option<CompareAction> {
     let mut action = None;
-    let dims: Vec<Option<(u32, u32)>> = state.entries.iter().map(|e| e.dims).collect();
+    let dims = state.dims();
     let scales = relative_scales(&dims);
     let bin = platform::trash_name();
     let largest = scales.iter().cloned().fold(0.0_f32, f32::max);
     let layout = grid_layout(available_space(ctx), state.entries.len());
     let edge = layout.edge;
+    state.edge = edge;
+    let shared = shared_scale(&dims, edge);
+    let ppp = ctx.pixels_per_point();
     let cell_w = edge + CELL_PAD;
     let total_w = layout.cols as f32 * cell_w + (layout.cols as f32 - 1.0) * GAP;
 
@@ -192,33 +323,30 @@ pub fn show(
                 action = Some(CompareAction::Close);
             }
             crate::theme::window_body(ui, |ui| {
-                ui.label(
-                    egui::RichText::new(
-                        "Each photo is drawn at its size compared with the largest one.",
-                    )
-                    .size(12.0)
-                    .color(palette::TEXT_MUTED),
-                );
+                zoom_bar(ui, state, shared, ppp);
                 ui.add_space(6.0);
                 ui.spacing_mut().item_spacing = Vec2::new(0.0, GAP);
-                for (row, chunk) in state.entries.chunks(layout.cols).enumerate() {
+                let count = state.entries.len();
+                for row in 0..count.div_ceil(layout.cols) {
                     let first = row * layout.cols;
-                    let row_w = chunk.len() as f32 * cell_w + (chunk.len() as f32 - 1.0) * GAP;
+                    let in_row = (count - first).min(layout.cols);
+                    let row_w = in_row as f32 * cell_w + (in_row as f32 - 1.0) * GAP;
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         // A short last row sits in the middle.
                         ui.add_space(((total_w - row_w) / 2.0).max(0.0));
-                        for (i, entry) in chunk.iter().enumerate() {
+                        for i in 0..in_row {
                             let index = first + i;
                             let scale = scales.get(index).copied().unwrap_or(1.0);
-                            let is_largest = state.entries.len() > 1
+                            let is_largest = count > 1
                                 && (scale - largest).abs() < f32::EPSILON
                                 && scales.iter().filter(|s| (**s - largest).abs() < 1e-4).count() == 1;
                             ui.allocate_ui_with_layout(
                                 Vec2::new(cell_w, 0.0),
                                 egui::Layout::top_down(egui::Align::Center),
                                 |ui| {
-                                    draw_photo(ui, entry, scale, edge, is_largest, cache);
+                                    draw_photo(ui, state, index, shared, scale, edge, is_largest, cache);
+                                    let entry = &state.entries[index];
                                     ui.add_space(4.0);
                                     details(ui, entry);
                                     ui.add_space(4.0);
@@ -237,7 +365,7 @@ pub fn show(
                                     }
                                 },
                             );
-                            if i + 1 < chunk.len() {
+                            if i + 1 < in_row {
                                 ui.add_space(GAP);
                             }
                         }
@@ -248,17 +376,117 @@ pub fn show(
     action
 }
 
-/// The picture, centred in a fixed square so the details line up whatever the size.
-fn draw_photo(ui: &mut egui::Ui, entry: &CompareEntry, scale: f32, edge: f32, is_largest: bool, cache: &mut ImageCache) {
-    let (square, _) = ui.allocate_exact_size(Vec2::splat(edge), egui::Sense::hover());
-    ui.painter().rect_filled(square, Rounding::same(3.0), Color32::from_rgb(0xE8, 0xE8, 0xE8));
-    let tex = match cache.request_photo(&entry.photo, ImageTier::Thumbnail, 0, LoadPriority::Visible) {
+/// The note, the zoom buttons and how big the largest photo is shown.
+fn zoom_bar(ui: &mut egui::Ui, state: &mut CompareState, shared: Option<f32>, ppp: f32) {
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button("+").on_hover_text("Zoom in (+)").clicked() {
+                state.zoom_by(ZOOM_STEP, None, ppp);
+            }
+            if ui
+                .add_enabled(state.zoom > 1.0, egui::Button::new("Fit"))
+                .on_hover_text("Show the whole photos (0)")
+                .clicked()
+            {
+                state.fit();
+            }
+            if ui
+                .add_enabled(state.zoom > 1.0, egui::Button::new("\u{2212}"))
+                .on_hover_text("Zoom out (-)")
+                .clicked()
+            {
+                state.zoom_by(1.0 / ZOOM_STEP, None, ppp);
+            }
+            if let Some(k) = shared {
+                ui.label(
+                    egui::RichText::new(format!("{:.0}%", k * state.zoom * ppp * 100.0))
+                        .size(12.0)
+                        .color(palette::TEXT_PRIMARY),
+                )
+                .on_hover_text(
+                    "How big the largest photo is shown: 100% is one screen pixel for each photo pixel.",
+                );
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(
+                            "Every photo is at the same scale. Scroll or press + and - to zoom, and drag to look around: they all move together.",
+                        )
+                        .size(12.0)
+                        .color(palette::TEXT_MUTED),
+                    )
+                    .truncate(),
+                );
+            });
+        });
+    });
+}
+
+/// The picture in a fixed square, so the details line up whatever the size. Scrolling over it
+/// zooms, dragging moves the photos, and a double-click zooms in or back to fit.
+#[allow(clippy::too_many_arguments)]
+fn draw_photo(
+    ui: &mut egui::Ui,
+    state: &mut CompareState,
+    index: usize,
+    shared: Option<f32>,
+    scale: f32,
+    edge: f32,
+    is_largest: bool,
+    cache: &mut ImageCache,
+) {
+    let (square, resp) = ui.allocate_exact_size(Vec2::splat(edge), egui::Sense::click_and_drag());
+    let ppp = ui.ctx().pixels_per_point();
+    if resp.hovered() {
+        let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
+        let factor = (scroll / 250.0).exp() * pinch;
+        if (factor - 1.0).abs() > 1e-4 {
+            let around = resp.hover_pos().map(|p| p - square.center());
+            state.zoom_by(factor, around, ppp);
+        }
+    }
+    if resp.dragged() {
+        state.pan_by(resp.drag_delta());
+    }
+    if resp.double_clicked() {
+        if state.zoom > 1.0 {
+            state.fit();
+        } else {
+            let around = resp.interact_pointer_pos().map(|p| p - square.center());
+            state.zoom_by(2.5, around, ppp);
+        }
+    }
+    if state.zoom > 1.0 {
+        let icon = if resp.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab };
+        resp.on_hover_cursor(icon);
+    }
+
+    let painter = ui.painter().with_clip_rect(square);
+    painter.rect_filled(square, Rounding::same(3.0), Color32::from_rgb(0xE8, 0xE8, 0xE8));
+    let entry = &state.entries[index];
+    let long_side = match (entry.dims, shared) {
+        (Some((w, h)), Some(k)) => w.max(h) as f32 * k * state.zoom * ppp,
+        _ => edge * state.zoom * ppp,
+    };
+    let tier = tier_for(long_side, cache.preview_max_edge(), state.zoom);
+    let tex = match cache.request_photo(&entry.photo, tier, 0, LoadPriority::Visible) {
         TextureLookup::Ready(t) => Some((t.id(), t.size_vec2())),
-        TextureLookup::Loading => None,
-        TextureLookup::Failed(_) => None,
+        _ => {
+            // Show a less sharp copy while the sharper one loads.
+            let lower = [ImageTier::Preview, ImageTier::Thumbnail]
+                .into_iter()
+                .filter(|t| *t != tier)
+                .find_map(|t| cache.peek_cached_texture(&entry.photo, t, 0))
+                .map(|t| (t.id(), t.size_vec2()));
+            if lower.is_none() {
+                let _ = cache.request_photo(&entry.photo, ImageTier::Thumbnail, 0, LoadPriority::Visible);
+            }
+            lower
+        }
     };
     let Some((id, size)) = tex else {
-        ui.painter().text(
+        painter.text(
             square.center(),
             egui::Align2::CENTER_CENTER,
             "Loading...",
@@ -268,14 +496,12 @@ fn draw_photo(ui: &mut egui::Ui, entry: &CompareEntry, scale: f32, edge: f32, is
         corner_labels(ui, square, entry, is_largest, scale);
         return;
     };
-    // Fit the picture's shape into the square, then shrink it by this photo's relative size.
-    let fit = (edge / size.x).min(edge / size.y);
-    let shown = size * fit * scale.clamp(0.05, 1.0);
-    let rect = egui::Rect::from_center_size(square.center(), shown);
-    ui.painter().image(
+    let shown = base_size(entry.dims, shared, size, edge) * state.zoom;
+    let rect = Rect::from_center_size(square.center() + state.pan, shown);
+    painter.image(
         id,
         rect,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         Color32::WHITE,
     );
     corner_labels(ui, square, entry, is_largest, scale);
@@ -384,5 +610,93 @@ mod tests {
         assert_eq!(relative_scales(&[None, None]), vec![1.0, 1.0]);
         let s = relative_scales(&[Some((100, 100)), None]);
         assert_eq!(s, vec![1.0, 1.0]);
+    }
+
+    #[test]
+    fn every_photo_is_drawn_at_the_same_scale_so_the_largest_is_largest() {
+        let dims = [Some((1000, 750)), Some((4000, 3000)), Some((3000, 4000))];
+        let k = shared_scale(&dims, 800.0).unwrap();
+        let tex = |w: f32, h: f32| Vec2::new(w, h);
+        let small = base_size(dims[0], Some(k), tex(320.0, 240.0), 800.0);
+        let big = base_size(dims[1], Some(k), tex(320.0, 240.0), 800.0);
+        let tall = base_size(dims[2], Some(k), tex(240.0, 320.0), 800.0);
+        assert_eq!(big, Vec2::new(800.0, 600.0), "the largest fills its box");
+        assert_eq!(small, Vec2::new(200.0, 150.0), "a quarter of the width is a quarter as wide");
+        assert_eq!(tall, Vec2::new(600.0, 800.0));
+    }
+
+    #[test]
+    fn a_photo_turned_in_piccraft_keeps_its_size_but_follows_the_picture() {
+        let turned = base_size(Some((4000, 3000)), Some(0.2), Vec2::new(240.0, 320.0), 800.0);
+        assert_eq!(turned, Vec2::new(600.0, 800.0));
+    }
+
+    #[test]
+    fn photos_of_unknown_size_fit_their_box() {
+        let s = base_size(None, Some(0.2), Vec2::new(320.0, 160.0), 800.0);
+        assert_eq!(s, Vec2::new(800.0, 400.0));
+    }
+
+    fn zoom_state(dims: &[(u32, u32)]) -> CompareState {
+        let entries = dims
+            .iter()
+            .map(|&d| CompareEntry {
+                photo: PhotoItem {
+                    key: String::new(),
+                    source: PhotoSource::Disk(std::path::PathBuf::new()),
+                    filename: String::new(),
+                    folder_key: String::new(),
+                    folder_name: String::new(),
+                    file_size: 0,
+                    modified_secs: 0,
+                    format_label: String::new(),
+                    dimensions: Some(d),
+                },
+                dims: Some(d),
+                taken: None,
+            })
+            .collect();
+        CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, edge: 800.0 }
+    }
+
+    #[test]
+    fn zooming_keeps_the_point_under_the_pointer_still() {
+        let mut s = zoom_state(&[(4000, 3000), (2000, 1500)]);
+        let pointer = Vec2::new(200.0, 100.0);
+        let before = (pointer - s.pan) / s.zoom;
+        s.zoom_by(2.0, Some(pointer), 1.0);
+        let after = (pointer - s.pan) / s.zoom;
+        assert!((before - after).length() < 1e-3, "{before:?} vs {after:?}");
+        assert_eq!(s.zoom, 2.0);
+    }
+
+    #[test]
+    fn zoom_stays_between_fit_and_four_pixels_per_photo_pixel() {
+        let mut s = zoom_state(&[(4000, 3000), (2000, 1500)]);
+        s.zoom_by(0.5, None, 1.0);
+        assert_eq!(s.zoom, 1.0, "never smaller than fit");
+        s.zoom_by(1000.0, None, 1.0);
+        // 800 points for 4000 pixels is 0.2; four pixels per photo pixel is zoom 20.
+        assert!((s.zoom - 20.0).abs() < 1e-3, "got {}", s.zoom);
+        s.fit();
+        assert_eq!((s.zoom, s.pan), (1.0, Vec2::ZERO));
+    }
+
+    #[test]
+    fn photos_cannot_be_dragged_out_of_their_boxes() {
+        let mut s = zoom_state(&[(4000, 3000)]);
+        s.pan_by(Vec2::new(500.0, 500.0));
+        assert_eq!(s.pan, Vec2::ZERO, "at fit the photo doesn't move");
+        s.zoom_by(2.0, None, 1.0);
+        s.pan_by(Vec2::new(5000.0, -5000.0));
+        // Zoomed twice, the photo is 1600 x 1200 in an 800 box: 400 and 200 to spare each way.
+        assert_eq!(s.pan, Vec2::new(400.0, -200.0));
+    }
+
+    #[test]
+    fn the_original_is_used_once_zoomed_or_when_the_preview_is_too_small() {
+        assert_eq!(tier_for(900.0, 2048, 1.0), ImageTier::Preview);
+        assert_eq!(tier_for(4000.0, 2048, 1.0), ImageTier::Original);
+        assert_eq!(tier_for(900.0, 2048, 1.25), ImageTier::Original, "any zoom shows the original");
     }
 }

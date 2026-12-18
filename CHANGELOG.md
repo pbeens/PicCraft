@@ -30,6 +30,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **Three more tutorials** under **Help → Tutorials**, also on the website: **Tags, albums and folders** (tag a photo, copy the tag with +All, add photos to an album, make a subfolder and drag photos into it), **Add captions and alt text**, and **Find photos by date, and compare them**. The menu now has a **Finding and comparing** group.
 - **Export beside the original.** **Export folder** has a new choice, **Same folder as the photo**, that saves copies in the photo's own folder instead of a subfolder. Names are numbered, as before, when one is already taken (`Beach_1200 px (1).jpg`).
 - **A Picasa comparison scoreboard** (`PICASA_PARITY.md`, and on the website as [PicCraft and Picasa](https://peter.beens.ca/PicCraft/picasa.html)) lists Picasa 3.9 desktop features against PicCraft, with percent-capability figures and a roadmap of the gaps.
+- **Zoom in Compare.** Scroll over a photo, press `+` and `-`, or double-click to zoom, and drag to move around. Every photo zooms and moves together, so the same spot can be checked in each. `0` or **Fit** shows the whole photos again, and `Esc` closes the window. Zoomed in, Compare draws from the original files, not the thumbnails, so differences in sharpness and detail are real. A percentage shows how big the largest photo is (100% is one screen pixel for each photo pixel).
 - **A Compare button** appears in the bar above the thumbnails (beside Refresh and Open Viewer) when two to five photos are selected.
 - **The version number** shows at the top right, and the green **Update available** button now opens that release's page on GitHub.
 
@@ -37,6 +38,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 - **The Sample Gallery's "Unsorted" folder is now "To Organize"**, so it isn't mistaken for a sort order, and there is a new empty folder, **Drop photos here**, for practising dragging photos into a folder and the **Targets** checkbox. **Reset Sample Gallery** brings both back (an existing gallery gets the new names after a reset).
 - **The Compare window is as wide as its photos** and sits in the middle, instead of stretching across the screen with a gap on the right.
+- **Compare draws every photo at one scale**: the photo with the most pixels across fills its box and the others are smaller by their pixel size, so zooming reveals the same detail in each. Photos whose size can't be read from the file use the size PicCraft found when making the thumbnail.
 - **Compare Photos shows all the photos in one row**, so they can be compared side by side at the same scale. It now holds two to five photos instead of up to six in two or three rows.
 
 ### Fixed
