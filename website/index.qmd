@@ -18,7 +18,7 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 :::
 
 ::: {.note}
-{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 7 MB. macOS 11 or later, Apple Silicon and Intel, about 19 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
+{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 8 MB. macOS 11 or later, Apple Silicon and Intel, about 19 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
 :::
 
 ![The library view: folders, tags and albums on the left, with star ratings and picks shown on the thumbnails.](assets/images/library.webp){fig-alt="PicCraft's library view, with a folder tree, tag list and albums in the sidebar and a grid of photo thumbnails showing star ratings and tags."}

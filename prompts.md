@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-18T00:25:00-05:00 — Build the Beta 8 Windows installer
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Produce the Windows setup file for 0.1.0-beta.8 and finish the release notes.
+
+Prompt summary: Asked for the beta 8 Windows setup file to be created and all the release notes updated with it.
+
 ## 2026-12-18T00:10:00-05:00 — Build and notarize the Beta 8 Mac release, finish the release notes
 
 Environment: m4-mini | Agent: Claude Code
