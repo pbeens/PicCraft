@@ -10,6 +10,8 @@ Goal: Find and fix why a watched folder did not pick up newly added pictures aut
 
 Prompt summary: Asked how automatic refresh works, then reported that a folder inside OneDrive, where another agent was adding pictures, did not update by itself, only after Refresh. Wanted file-system events to avoid rescanning the whole folder structure, and ran with tracing for diagnosis.
 
+Follow-up: deleted test photos still showed until Refresh was clicked. The watcher thread did not wake the idle window, so changes were read only after the next input event; it now requests a repaint.
+
 Technical context: The watcher received the events but dropped them. Exclusions from every watched folder were pooled, so the home folder's `Library` exclusion hid `Library/CloudStorage`. Exclusions are now applied per watched folder. A test covers it.
 
 ## 2026-12-17T23:00:00-05:00 — Scroll the sidebar to a tag clicked in the list

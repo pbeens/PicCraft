@@ -390,7 +390,9 @@ pub struct FolderWatchService {
 }
 
 impl FolderWatchService {
-    pub fn new() -> Self {
+    /// `repaint` wakes the window when a relevant change arrives. An idle egui window draws no
+    /// frames, so without it the change would sit unread until the next mouse move.
+    pub fn new(repaint: Option<egui::Context>) -> Self {
         let (event_tx, event_rx) = mpsc::channel();
         let tx_clone = event_tx.clone();
         let excluded_keys: Arc<RwLock<Vec<WatchScope>>> = Arc::new(RwLock::new(Vec::new()));
@@ -410,6 +412,9 @@ impl FolderWatchService {
                         )
                     });
                     let _ = tx_clone.send(());
+                    if let Some(ctx) = &repaint {
+                        ctx.request_repaint();
+                    }
                 }
             }
         })

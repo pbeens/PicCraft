@@ -658,7 +658,7 @@ impl PicCraftApp {
             }
         }
 
-        let watch_service = FolderWatchService::new();
+        let watch_service = FolderWatchService::new(Some(cc.egui_ctx.clone()));
         // Watch-service directory registration is deferred until after Frame 0 paints so startup
         // never performs synchronous OS watcher I/O before the window is visible.
 
