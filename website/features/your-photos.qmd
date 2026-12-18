@@ -1,6 +1,6 @@
 ---
 pagetitle: "Your photos stay as they are with PicCraft"
-description: "PicCraft never changes your pictures. Your tags and ratings go in one small file in each folder."
+description: "For now, PicCraft doesn't change your pictures. Your tags and ratings go in one small file in each folder."
 ---
 
 ::: {.page-head}
@@ -35,6 +35,13 @@ PicCraft changes what's on your drive only when you ask:
 | [Export](export.qmd) a smaller copy | A new file is made. The original stays |
 
 Do your renaming and moving in PicCraft, so each photo's notes stay with it. PicCraft can't follow changes made in another program.
+
+## What's coming {#coming}
+
+This won't always be so. Both of these are plans, and neither is in PicCraft yet:
+
+- **Saving details in your photos.** PicCraft will write information such as captions and tags inside the photo files, so other programs can see it. That changes the file, and no separate copy of the original is kept just for that.
+- **Editing.** Before saving an edited photo, PicCraft will move your original to a safe place, just like Picasa did.
 
 ## Good to know {#notes}
 

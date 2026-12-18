@@ -1,0 +1,10 @@
+{
+  "source": "export-menu-raw.png",
+  "output": "export-menu.webp",
+  "size": 1.4,
+  "marks": [
+    {"type": "box", "rect": [494, 652, 200, 44]},
+    {"type": "label", "text": "New: type any size", "at": [960, 646]},
+    {"type": "arrow", "from": [950, 674], "to": [704, 674], "bend": 0.0}
+  ]
+}

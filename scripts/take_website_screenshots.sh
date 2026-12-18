@@ -5,7 +5,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(mkdir -p "${1:?output folder}" && cd "$1" && pwd)"
-cargo build --release --manifest-path "$ROOT/app/Cargo.toml"
+PICCRAFT_RELEASE=1 cargo build --release --manifest-path "$ROOT/app/Cargo.toml"
 DEMO="/Users/Shared/PicCraft-demo"
 mkdir -p "$DEMO"
 touch "$DEMO/.piccraft-demo"

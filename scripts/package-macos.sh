@@ -40,6 +40,13 @@ else
   xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null
 fi
 
+# A signed, notarized build is a release. Any other build shows its compile time in the app.
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  export PICCRAFT_BUILD_TIME="${PICCRAFT_BUILD_TIME:-$(date +%Y-%m-%dT%H:%M)}"
+else
+  export PICCRAFT_RELEASE=1
+fi
+
 echo "==> Checking third-party notices"
 python3 "$ROOT/scripts/third_party_notices.py" --check
 
@@ -82,6 +89,25 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- Lets Finder open photos with PicCraft. "Alternate" never takes over from the current app. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Photo</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.jpeg</string>
+        <string>public.png</string>
+        <string>com.compuserve.gif</string>
+        <string>com.microsoft.bmp</string>
+        <string>public.tiff</string>
+        <string>org.webmproject.webp</string>
+        <string>com.truevision.tga-image</string>
+      </array>
+    </dict>
+  </array>
   <key>NSAppleEventsUsageDescription</key><string>PicCraft asks Finder to show the Get Info window for a photo.</string>
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
 </dict>

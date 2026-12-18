@@ -65,6 +65,8 @@ pub enum LibraryAction {
     RenamePhotos(Vec<String>),
     /// Save copies of these photos with the longest side at most `edge` pixels.
     ExportPhotos { keys: Vec<String>, edge: u32 },
+    /// Ask for a size, then save copies of these photos at it.
+    ExportPhotosCustomSize(Vec<String>),
     /// Put exported photos in a subfolder named after the size, or beside the original.
     ChangeExportFolder(crate::export::FolderChange),
     /// Add these photos to an album.
@@ -218,6 +220,8 @@ pub fn album_pick_menu(ui: &mut Ui, albums: &[crate::albums::AlbumSummary]) -> O
 pub enum ExportChoice {
     /// Export now, with the longest side at most this many pixels.
     Size(u32),
+    /// Ask for a size to be typed in, then export at it.
+    CustomSize,
     /// The export folder list was changed; the menu stays open.
     Folder(crate::export::FolderChange),
 }
@@ -304,6 +308,14 @@ pub fn export_size_menu(
                 choice = Some(ExportChoice::Size(edge));
                 ui.close_menu();
             }
+        }
+        if ui
+            .button("Custom size...")
+            .on_hover_text("Type the length of the longest side, in pixels.")
+            .clicked()
+        {
+            choice = Some(ExportChoice::CustomSize);
+            ui.close_menu();
         }
         if ui
             .button("100% (full size)")
@@ -540,7 +552,7 @@ pub fn show_library_view(
                             )
                             .fill(palette::ALIST_SELECTED),
                         )
-                        .on_hover_text("Shows the selected photos side by side, sized by resolution.")
+                        .on_hover_text("Shows the selected photos side by side, sized by resolution. Shortcut: C.")
                         .clicked()
                     {
                         let keys: Vec<String> = params.selected_photo_keys.iter().cloned().collect();
@@ -1393,6 +1405,9 @@ fn photo_interaction(
                         edge,
                     });
                 }
+                Some(ExportChoice::CustomSize) => {
+                    *action = Some(LibraryAction::ExportPhotosCustomSize(marks_keys.clone()));
+                }
                 Some(ExportChoice::Folder(change)) => {
                     *action = Some(LibraryAction::ChangeExportFolder(change));
                 }
@@ -1446,7 +1461,7 @@ fn photo_interaction(
         if multi_selected {
             let ok = crate::ui::compare::can_compare(room, selected_count);
             if ui
-                .add_enabled(ok, egui::Button::new(format!("Compare {} Photos...", selected_count)))
+                .add_enabled(ok, egui::Button::new(format!("Compare {} Photos...", selected_count)).shortcut_text("C"))
                 .on_hover_text("Shows the photos side by side, sized by resolution.")
                 .on_disabled_hover_text(format!("This screen has room to compare up to {most_photos} photos. Select fewer."))
                 .clicked()

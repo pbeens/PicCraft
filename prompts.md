@@ -2,6 +2,106 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-18T18:15 — Put the folder offer in the way
+
+Goal: Make the offer to add an opened photo's folder hard to miss.
+Prompt: Reported that opening, exporting and tagging work; asked for the offer to move from the bottom left to somewhere like the top centre, so it is dealt with before looking at the photo.
+
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T18:00 — Show the opened photo's folder
+
+Goal: When a photo from a watched folder is opened from Finder, target its folder in the folder list.
+Prompt: Confirmed Open With works, and noted that for a photo already in a watched folder the sidebar did not move to that folder.
+
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T17:50 — Open With failed again
+
+Goal: Find out from the system logs why Open With does not show the photo.
+Prompt: Reported that "Open with PicCraft" still did not work and asked for the logs to be checked.
+
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T17:45 — Build time beside the version
+
+Goal: Tell test builds apart.
+Prompt: For builds that are not releases, show the compile date and time in ISO format after the version number in the top-right corner.
+
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T17:40 — Open With still did nothing
+
+Goal: Find out why "Open with PicCraft" neither started the app nor showed the photo.
+Prompt: Reported that right-clicking a JPEG and choosing PicCraft did not launch it, and opening PicCraft by hand did not show the file.
+
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T17:30 — Open With did nothing
+
+Goal: Make Finder's "Open with PicCraft" show the chosen photo.
+Prompt: Reported that right-clicking a JPEG and opening it with PicCraft, including the copy in Applications, left the previous photo on screen.
+
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T17:00:00-05:00 — Opening from Finder, and the version number
+Goal: Make double-click open photos on the Mac, and label new builds as Beta 9.
+Prompt: With PicCraft set as the default app for PNG files, macOS said it could not open the file. New builds also still report Beta 8.
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T16:00:00-05:00 — One running copy, wider folder offer, viewer buttons
+Goal: Protect settings from two copies and tidy the new feature.
+Prompt: Make a second launch use the copy already running, offer up to three folder levels above the photo, and fix the overlapping Photo Viewer buttons at the default window size with the Inspector open.
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T15:00:00-05:00 — Open a photo from the command line
+Goal: Let PicCraft start with one photo showing.
+Prompt: Accept an optional photo path and open it in the Photo Viewer. Save its metadata in the folder's .piccraft.json as usual, without adding the folder to the Watch List. If the folder is not watched, offer to add it, or a parent folder, and do not browse its other photos until it is added.
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T12:30:00-05:00 — Contents on the tutorials page
+Goal: Make the growing tutorials page easier to move around.
+Prompt: Add a table of contents at the top of the website's tutorials page, with clickable section names, like the one on the features page.
+Environment: m4-mini | Agent: Claude Code
+
+## 2026-12-18T12:00:00-05:00 — Website wording on photo files
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Do not promise that PicCraft will never change photo files.
+
+Prompt summary: Check the website and soften or clarify wording in light of plans to save details inside photos and, with editing, to keep the originals as Picasa did.
+
+## 2026-12-18T11:00:00-05:00 — Rate and flag inside Compare (Beta 9)
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Decide which photos to keep without leaving Compare.
+
+Prompt summary: Let one photo be selected in Compare and then rated, picked, rejected or unflagged, and add a short note about the keys to the text at the top of the window.
+
+Technical context: Click or arrow keys select; `0` now removes stars and `F` alone fits.
+
+## 2026-12-18T10:30:00-05:00 — C for Compare and a shortcuts window (Beta 9)
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Compare from the keyboard, and make the shortcuts easy to look up.
+
+Prompt summary: Let C compare the selected photos, following Picasa where practical, and add a categorized keyboard shortcuts window reachable from the menus.
+
+Technical context: `C` in the library; **Help → Keyboard Shortcuts...** (`ui/shortcuts.rs`).
+
+## 2026-12-18T09:11:02-05:00 — Export at a typed-in resolution (Beta 9)
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Let exports use a size that is not in the list.
+
+Prompt summary: Start a new Beta9 branch. Add an option to the right-click Export menu for typing in a resolution, and use that resolution as the file name suffix, as the preset sizes do.
+
+Technical context: **Custom size...** in the shared export menu opens a small window asking for the longest side in pixels.
+
 ## 2026-12-18T00:10:00-05:00 — Build and notarize the Beta 8 Mac release, finish the release notes
 
 Environment: m4-mini | Agent: Claude Code

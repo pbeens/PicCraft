@@ -11,6 +11,8 @@ mod export;
 mod file_ops;
 mod icon;
 mod image_loader;
+#[cfg(target_os = "macos")]
+mod mac_open;
 mod model;
 mod platform;
 mod sample_gallery;
@@ -18,6 +20,7 @@ mod scanner;
 mod search_query;
 mod snagit;
 mod search_engine;
+mod single_instance;
 mod tags;
 mod theme;
 mod ui;
@@ -26,11 +29,15 @@ mod updates;
 use app::{PicCraftApp, ScreenshotConfig};
 use std::path::PathBuf;
 
-fn parse_cli_args() -> (Option<(PathBuf, bool)>, bool) {
+/// The screenshot request, whether `--diagnostics` was given, and a photo to open.
+fn parse_cli_args() -> (Option<(PathBuf, bool)>, bool, Option<PathBuf>) {
     let mut screenshot = None;
+    let mut photo = None;
     let mut diagnostics = false;
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
+    let mut args = std::env::args_os().skip(1);
+    while let Some(raw) = args.next() {
+        // A photo's name need not be valid Unicode; options always are.
+        let arg = raw.to_str().unwrap_or_default();
         if arg == "--diagnostics" {
             diagnostics = true;
         } else if arg == "--screenshot" {
@@ -49,9 +56,11 @@ fn parse_cli_args() -> (Option<(PathBuf, bool)>, bool) {
             if !rest.is_empty() {
                 screenshot = Some((PathBuf::from(rest), true));
             }
+        } else if !arg.starts_with('-') {
+            photo = Some(PathBuf::from(raw));
         }
     }
-    (screenshot, diagnostics)
+    (screenshot, diagnostics, photo)
 }
 
 /// The window size for screenshot runs: `PICCRAFT_SHOT_SIZE` as `1240x720`, else 1240 by 800.
@@ -65,9 +74,40 @@ fn screenshot_size() -> [f32; 2] {
         .unwrap_or([1240.0, 800.0])
 }
 
+/// Becomes the one running PicCraft, or hands `photo` to the one that is and ends this process.
+fn claim(folder: &std::path::Path, photo: Option<&std::path::Path>) -> Option<single_instance::Instance> {
+    match single_instance::start(folder, photo) {
+        single_instance::Start::HandedOver => {
+            eprintln!("PicCraft is already running, so it was shown instead.");
+            std::process::exit(0);
+        }
+        single_instance::Start::NoAnswer => {
+            eprintln!("PicCraft is already running but didn't answer. Close it and try again.");
+            std::process::exit(1);
+        }
+        single_instance::Start::Run(instance) => instance,
+    }
+}
+
 fn main() -> eframe::Result<()> {
-    let (screenshot_opt, diagnostics_enabled) = parse_cli_args();
+    let (screenshot_opt, diagnostics_enabled, photo_to_open) = parse_cli_args();
     let is_screenshot_mode = screenshot_opt.is_some();
+
+    // Screenshot runs change no settings, so they may run beside an open PicCraft.
+    let folder = single_instance::default_folder().filter(|_| !is_screenshot_mode);
+    // Finder names its files only after a launch is under way. If this launch is just going to
+    // pass them to the running copy, wait for them first.
+    #[cfg(target_os = "macos")]
+    if let Some(folder) = folder.clone().filter(|f| photo_to_open.is_none() && single_instance::is_running(f)) {
+        mac_open::with_launch_files(move |files| {
+            // `claim` ends the process unless the other copy has just quit.
+            let photo = files.into_iter().next_back();
+            claim(&folder, photo.as_deref());
+            std::process::exit(0);
+        });
+    }
+
+    let instance = folder.and_then(|f| claim(&f, photo_to_open.as_deref()));
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("PicCraft — Photo Organizer & Viewer")
@@ -111,15 +151,25 @@ fn main() -> eframe::Result<()> {
         open_tags_demo,
     });
 
+    #[cfg(target_os = "macos")]
+    if !is_screenshot_mode {
+        mac_open::install();
+    }
+
     eframe::run_native(
         "PicCraft",
         native_options,
         Box::new(move |cc| {
-            Ok(Box::new(PicCraftApp::new(
-                cc,
-                screenshot_cfg,
-                diagnostics_enabled,
-            )))
+            let mut app = PicCraftApp::new(cc, screenshot_cfg, diagnostics_enabled);
+            #[cfg(target_os = "macos")]
+            mac_open::wake_with(cc.egui_ctx.clone());
+            if let Some(instance) = instance {
+                app.attach_instance(instance, cc.egui_ctx.clone());
+            }
+            if let Some(path) = photo_to_open {
+                app.open_from_command_line(&path);
+            }
+            Ok(Box::new(app))
         }),
     )
 }

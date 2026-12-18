@@ -9,9 +9,13 @@ description: "Short animations showing how to add your photo folders, organize y
 # Tutorials
 
 [Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{.lead-line}
+
+::: {.jump}
+[Getting started](#getting-started) [Organizing your photos](#organizing-your-photos) [Finding and comparing](#finding-and-comparing) [Viewing your photos](#viewing-your-photos)
+:::
 :::
 
-## Getting started
+## Getting started {#getting-started}
 
 ::::: {.cards}
 ::: {.card}
@@ -24,7 +28,7 @@ Choose your folders, watch PicCraft get them ready, and rescan.
 
 :::::
 
-## Organizing your photos
+## Organizing your photos {#organizing-your-photos}
 
 ::::: {.cards}
 ::: {.card}
@@ -69,7 +73,7 @@ Make a short list, export it, and clear it when you're done.
 
 :::::
 
-## Finding and comparing
+## Finding and comparing {#finding-and-comparing}
 
 ::::: {.cards}
 ::: {.card}
@@ -82,7 +86,7 @@ Show photos from a range of years, then compare two similar photos side by side.
 
 :::::
 
-## Viewing your photos
+## Viewing your photos {#viewing-your-photos}
 
 ::::: {.cards}
 ::: {.card}

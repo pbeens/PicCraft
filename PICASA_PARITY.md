@@ -242,7 +242,7 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
-| Export resized JPEG/PNG copies | yes | yes, 640–3840 px or 100% | Shipped | — |
+| Export resized JPEG/PNG copies | yes | yes, 640–3840 px, a typed size, or 100% | Shipped | — |
 | Choose longest-side size | yes | yes | Shipped | — |
 | JPEG quality slider | yes | quality 95 when re-encoding | Missing | P1 export options |
 | Text watermark | yes | — | Missing | P1 |

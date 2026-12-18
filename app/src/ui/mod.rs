@@ -7,6 +7,7 @@ pub mod licences;
 pub mod photo_viewer;
 pub mod rename_dialog;
 pub mod right_panel;
+pub mod shortcuts;
 pub mod slideshow;
 pub mod tag_editor;
 pub mod tree_panel;

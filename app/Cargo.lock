@@ -2578,15 +2578,19 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "piccraft"
-version = "0.1.0-beta.8"
+version = "0.1.0-beta.9"
 dependencies = [
  "arboard",
+ "block2 0.5.1",
  "chrono",
  "directories",
  "eframe",
  "egui",
  "image",
  "notify",
+ "objc2 0.5.3",
+ "objc2-app-kit 0.2.2",
+ "objc2-foundation 0.2.2",
  "rfd",
  "serde",
  "serde_json",

@@ -15,6 +15,17 @@ pub const EXPORT_EDGES: &[u32] = &[640, 800, 1024, 1200, 1600, 1920, 2048, 2560,
 /// Stands in for the size when a photo is exported at 100%: its own size, never shrunk.
 pub const FULL_SIZE: u32 = 0;
 
+/// The largest size that can be typed in. No photo is enlarged, so anything bigger than a
+/// photo's own size only changes the file name.
+pub const MAX_CUSTOM_EDGE: u32 = 30_000;
+
+/// Reads a typed export size: a whole number of pixels, with or without `px` after it.
+pub fn parse_edge(text: &str) -> Option<u32> {
+    let text = text.trim().to_ascii_lowercase();
+    let digits = text.strip_suffix("px").unwrap_or(&text).trim_end();
+    digits.parse().ok().filter(|edge| (1..=MAX_CUSTOM_EDGE).contains(edge))
+}
+
 /// The folder exported copies go into, inside the photo's own folder, until the user picks another.
 pub const DEFAULT_EXPORT_FOLDER: &str = "exports";
 
@@ -556,6 +567,17 @@ mod tests {
     impl Drop for TempDir {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn reads_a_typed_size_and_refuses_anything_else() {
+        assert_eq!(parse_edge("1500"), Some(1500));
+        assert_eq!(parse_edge(" 1500 PX "), Some(1500));
+        assert_eq!(parse_edge("30000"), Some(MAX_CUSTOM_EDGE));
+        // 0 stands for full size inside PicCraft, so it must never be accepted as typed.
+        for bad in ["", "0", "-5", "12.5", "30001", "1500x1000", "px", "big"] {
+            assert_eq!(parse_edge(bad), None, "{bad}");
         }
     }
 

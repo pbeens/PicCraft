@@ -288,7 +288,7 @@ Picasa's proprietary `.pmp` databases are not imported. See [People from Picasa]
 
 ## Editing {#editing}
 
-**3% breadth, about 5% ready.** This is Picasa's largest remaining block. PicCraft can rotate in the viewer. Crop, straighten, red-eye, retouch, auto-fix, tuning and effects are planned. Originals stay untouched until that work lands.
+**3% breadth, about 5% ready.** This is Picasa's largest remaining block. PicCraft can rotate in the viewer. Crop, straighten, red-eye, retouch, auto-fix, tuning and effects are planned. PicCraft doesn't change photo files yet. Saving details such as tags inside them is planned, and editing will keep your originals, as Picasa did.
 
 ::: {.compare}
 
@@ -324,7 +324,7 @@ Picasa's proprietary `.pmp` databases are not imported. See [People from Picasa]
 
 | Feature | Status | In PicCraft | When |
 |---|---|---|---|
-| Export resized copies | Shipped | 640–3840 px or 100% | — |
+| Export resized copies | Shipped | 640–3840 px, a typed size, or 100% | — |
 | Choose longest-side size | Shipped | yes | — |
 | JPEG quality slider | Missing | quality 95 when re-encoding | P1 |
 | Text watermark | Missing | — | P1 |

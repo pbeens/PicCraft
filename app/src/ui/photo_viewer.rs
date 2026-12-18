@@ -171,6 +171,8 @@ pub enum ViewerAction {
     TrashPhoto(String),
     /// Save a copy of this photo with the longest side at most `edge` pixels.
     ExportPhoto { key: String, edge: u32 },
+    /// Ask for a size, then save a copy of this photo at it.
+    ExportPhotoCustomSize(String),
     /// Put exported photos in a subfolder named after the size, or beside the original.
     ChangeExportFolder(crate::export::FolderChange),
     RefreshThumbnail(String),
@@ -335,6 +337,10 @@ fn show_mark_bar(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Room the top bar's left and right groups need, not counting the filename.
+const NAVIGATION_WIDTH: f32 = 390.0;
+const VIEW_CONTROLS_WIDTH: f32 = 640.0;
+
 pub fn show_photo_viewer(
     ui: &mut Ui,
     photos: &[&PhotoItem],
@@ -368,7 +374,16 @@ pub fn show_photo_viewer(
         .fill(palette::VIEWER_BAR_BG)
         .inner_margin(egui::Margin::symmetric(12.0, 7.0))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            // One row when everything fits; otherwise the view controls move to their own row
+            // (and wrap again if they must), so buttons never sit on top of each other.
+            let name_width = ui.fonts(|f| {
+                f.layout_no_wrap(photo.filename.clone(), egui::FontId::proportional(13.0), Color32::WHITE)
+                    .size()
+                    .x
+            });
+            let one_row = ui.available_width() >= NAVIGATION_WIDTH + name_width + VIEW_CONTROLS_WIDTH;
+
+            let navigation = |ui: &mut Ui, action: &mut Option<ViewerAction>| {
                 let back_btn = egui::Button::new(
                     egui::RichText::new("< Back to Library")
                         .size(12.5)
@@ -377,7 +392,7 @@ pub fn show_photo_viewer(
                 .fill(palette::ALIST_SELECTED)
                 .rounding(Rounding::same(4.0));
                 if ui.add(back_btn).clicked() {
-                    action = Some(ViewerAction::BackToLibrary);
+                    *action = Some(ViewerAction::BackToLibrary);
                 }
 
                 ui.add_space(10.0);
@@ -393,7 +408,7 @@ pub fn show_photo_viewer(
                     .on_hover_text("Previous photo (Left Arrow)")
                     .clicked()
                 {
-                    action = Some(ViewerAction::Prev);
+                    *action = Some(ViewerAction::Prev);
                 }
 
                 ui.label(
@@ -412,7 +427,7 @@ pub fn show_photo_viewer(
                     .on_hover_text("Next photo (Right Arrow)")
                     .clicked()
                 {
-                    action = Some(ViewerAction::Next);
+                    *action = Some(ViewerAction::Next);
                 }
 
                 if ui
@@ -423,18 +438,17 @@ pub fn show_photo_viewer(
                     .on_hover_text("Play the photos fullscreen, starting here")
                     .clicked()
                 {
-                    action = Some(ViewerAction::StartSlideshow);
+                    *action = Some(ViewerAction::StartSlideshow);
                 }
 
                 ui.add_space(10.0);
-                ui.label(
-                    egui::RichText::new(&photo.filename)
-                        .size(13.0)
-                        .strong()
-                        .color(Color32::WHITE),
+                ui.add(
+                    egui::Label::new(egui::RichText::new(&photo.filename).size(13.0).strong().color(Color32::WHITE))
+                        .truncate(),
                 );
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            };
+            let view_controls = |ui: &mut Ui, viewer: &mut ViewerState, action: &mut Option<ViewerAction>| {
                     // Explicit Full-Resolution Original toggle (never enabled during ordinary browsing)
                     let orig_lbl = if viewer.inspect_original {
                         "Original (Full)"
@@ -477,7 +491,7 @@ pub fn show_photo_viewer(
                         .on_hover_text("Toggle collapsible Right Inspector panel (Photo Info & Tags)")
                         .clicked()
                     {
-                        action = Some(ViewerAction::ToggleRightPanel);
+                        *action = Some(ViewerAction::ToggleRightPanel);
                     }
 
                     // Filmstrip toggle
@@ -508,7 +522,7 @@ pub fn show_photo_viewer(
                         .on_hover_text("Rotate 90° clockwise (saved for this photo)")
                         .clicked()
                     {
-                        action = Some(ViewerAction::RotateBy(1));
+                        *action = Some(ViewerAction::RotateBy(1));
                     }
                     if ui
                         .add(
@@ -520,7 +534,7 @@ pub fn show_photo_viewer(
                         .on_hover_text("Rotate 90° counterclockwise (saved for this photo)")
                         .clicked()
                     {
-                        action = Some(ViewerAction::RotateBy(3));
+                        *action = Some(ViewerAction::RotateBy(3));
                     }
 
                     ui.add_space(8.0);
@@ -589,8 +603,23 @@ pub fn show_photo_viewer(
                             viewer.set_fit();
                         }
                     }
+            };
+
+            if one_row {
+                ui.horizontal(|ui| {
+                    navigation(ui, &mut action);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        view_controls(ui, viewer, &mut action);
+                    });
                 });
-            });
+            } else {
+                ui.horizontal_wrapped(|ui| navigation(ui, &mut action));
+                ui.allocate_ui_with_layout(
+                    Vec2::new(ui.available_width(), 22.0),
+                    egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
+                    |ui| view_controls(ui, viewer, &mut action),
+                );
+            }
         });
 
     let full_rect = ui.available_rect_before_wrap();
@@ -690,6 +719,9 @@ pub fn show_photo_viewer(
                 match export_size_menu(ui, "Export".to_string(), export_folders) {
                     Some(ExportChoice::Size(edge)) => {
                         action = Some(ViewerAction::ExportPhoto { key: cur_key.clone(), edge });
+                    }
+                    Some(ExportChoice::CustomSize) => {
+                        action = Some(ViewerAction::ExportPhotoCustomSize(cur_key.clone()));
                     }
                     Some(ExportChoice::Folder(change)) => {
                         action = Some(ViewerAction::ChangeExportFolder(change));

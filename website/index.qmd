@@ -96,7 +96,7 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 
 ## Your photos stay as they are {#your-photos}
 
-At this stage of the beta, PicCraft never changes the pictures themselves. Tags, ratings, captions and rotation are saved beside your photos in a small text file.
+At this stage of the beta, PicCraft never changes the pictures themselves. Tags, ratings, captions and rotation are saved beside your photos in a small text file. Later, PicCraft will save some of these details inside the photo files, and editing will keep your originals. [What's coming](features/your-photos.qmd#coming).
 
 **One small file per folder.** Many photo programs add an extra file for every photo. PicCraft keeps its notes for a whole folder in a single file called `.piccraft.json`. That means less clutter, and when you copy or back up a folder, its tags and captions go too.
 

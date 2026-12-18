@@ -6,7 +6,7 @@ PicCraft is a cross-platform Rust photo organizer and viewer for Windows and mac
 
 ## Your photos are not changed
 
-At this stage of the beta, PicCraft is completely non-destructive: it never changes your photo files. Not the picture, not the date or camera details, and not the tags stored inside the file.
+For now, at this stage of the beta, PicCraft is completely non-destructive: it doesn't change your photo files. Not the picture, not the date or camera details, and not the tags stored inside the file.
 
 Everything you do to organize photos is saved beside them in a small, readable text file instead:
 
@@ -16,7 +16,7 @@ Everything you do to organize photos is saved beside them in a small, readable t
 
 The only time PicCraft touches files on disk is when you ask it to: moving photos to another folder, creating or renaming a folder, or **Move to Trash / Recycle Bin**, which asks first and can be undone from the bin. Those change where a file is, never what's in it.
 
-**What's planned.** Once PicCraft has proven itself in use, it will start writing changes into files, in two steps. First, it will save tags, keywords and ratings into the photos themselves, so other programs can see them. Later, it will add photo editing, and before changing any photo it will keep the original in a hidden folder beside it, as Picasa did, so you can always go back.
+**What's planned.** Once PicCraft has proven itself in use, it will start writing changes into files, in two steps. First, it will save details such as captions, tags, keywords and ratings into the photos themselves, so other programs can see them. That changes the file, and no separate copy of the original is kept just for that. Later, it will add photo editing, and before changing any photo it will keep the original in a hidden folder beside it, as Picasa did, so you can always go back.
 
 ## Download PicCraft (free)
 
@@ -36,7 +36,7 @@ If macOS instead says **"PicCraft.app" Not Opened**, you have an older or unsign
 xattr -dr com.apple.quarantine /Applications/PicCraft.app
 ```
 
-PicCraft doesn't change your original photos ([how](#your-photos-are-not-changed)). Older versions and release notes are on the [Releases page](https://github.com/pbeens/PicCraft/releases).
+For now, PicCraft doesn't change your original photos ([how](#your-photos-are-not-changed)). Older versions and release notes are on the [Releases page](https://github.com/pbeens/PicCraft/releases).
 
 It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
 
@@ -52,7 +52,7 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 
 ### What makes PicCraft distinctive
 
-- **Tag many photos in seconds with "+All":** Ctrl-click (Cmd-click on macOS) or Shift-click several photos, and the Inspector shows every tag in the selection. Tags that only some of the photos have appear with a count such as `Family (2/5)` and a **+All** button; one click applies that tag to every selected photo. Combined with the Recommended Tags beside it, similar photos can be tagged in a few clicks instead of one by one. Tags are stored non-destructively, so original files are never modified.
+- **Tag many photos in seconds with "+All":** Ctrl-click (Cmd-click on macOS) or Shift-click several photos, and the Inspector shows every tag in the selection. Tags that only some of the photos have appear with a count such as `Family (2/5)` and a **+All** button; one click applies that tag to every selected photo. Combined with the Recommended Tags beside it, similar photos can be tagged in a few clicks instead of one by one. Tags are stored beside your photos, so original files are not modified yet ([what's planned](#your-photos-are-not-changed)).
 - **Transparent library preparation:** a prominent preparation banner reports scanning, thumbnail caching, metadata backfill, queued and in-flight work, rate, ETA, and pause/resume state instead of hiding background work.
 - **Search-aware folder navigation:** the folder tree can show only folders containing matches, the complete folder tree, or the selected folder and its descendants. Empty folders and valid drag targets remain available during search.
 - **Large-library, browsing-first design:** thumbnails and viewer previews are generated through a persistent, prioritized cache so visible photos receive priority while background preparation yields to interaction.
@@ -185,7 +185,7 @@ The following is the current feature inventory. Items described as planned or in
 - Use Fit, 100%, zoom in, zoom out, mouse-wheel zoom, and click-drag panning.
 - View Snagit `.snagx` captures, with their annotations (view only). Snagit is a trademark of TechSmith Corporation; PicCraft isn't affiliated with TechSmith.
 - Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
-- Rate photos 1–5 stars and flag them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each rating or flag. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails; original files are never modified.
+- Rate photos 1–5 stars and flag them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each rating or flag. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails; original files are not modified yet.
 - Photo Info shows the camera make and model when the photo has EXIF camera data.
 - Use Fit (F) and 1:1 (Z) keys in the viewer, in addition to the toolbar buttons.
 - Use a virtualized bottom filmstrip with resizable thumbnail height and left/right navigation controls.
@@ -286,6 +286,8 @@ The application also supports a headless screenshot check:
 ```bash
 cargo run --manifest-path app/Cargo.toml -- --screenshot path/to/output.png
 ```
+
+To open one photo, give its path: `piccraft path/to/photo.jpg`. Only one PicCraft runs at a time, so if it is already open (including an installed copy, when you are developing) the photo opens there. From an installed copy on a Mac, use `open -n -a PicCraft --args /full/path/photo.jpg`.
 
 ### Packaging the macOS disk image
 

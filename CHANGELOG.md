@@ -6,6 +6,21 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Build time on test builds:** builds that are not releases show when they were compiled beside the version number.
+- **Open a photo from the command line.** `piccraft path/to/photo.jpg` shows that photo in the Photo Viewer. If its folder is in the Watch List you can step through the folder as usual, and the folder is selected and shown in the sidebar. A folder that is in the Watch List but hidden or excluded counts as not watched. The offer appears at the top centre with the window dimmed, and is answered before anything else (Esc for **Not now**). If not, the photo opens on its own and PicCraft offers to add its folder, or one of up to three above it; nothing is added unless you choose it. Tags, ratings and captions are saved in the folder's `.piccraft.json` as for any other photo.
+- **Open photos from Finder (Mac).** PicCraft now accepts a photo opened by double-click, **Open With** or dropping it on the Dock icon, when PicCraft is set as the app for it. It never makes itself the default. Before this, macOS reported that PicCraft could not open files in that format.
+- **One copy of PicCraft at a time.** Starting it again shows the window that is already open, and opens the photo there if one was named. Two copies could have overwritten each other's settings. A locked file in the settings folder marks the running copy, and later launches talk to it only on this computer, using a key that only you can read.
+- **C compares.** With two or more photos selected in the thumbnails or list, press `C` to open Compare, and `C` or `Esc` to close it.
+- **Rate and flag in Compare.** Click a photo (or use `Left` and `Right`), then press `1` to `5` for stars, `0` to remove them, `P`, `X` or `U`; or right-click it. The stars and flag show on the photo. `F` now fits the photos, as `0` removes stars.
+- **A list of keyboard shortcuts.** **Help → Keyboard Shortcuts...** opens a window with the keys and mouse gestures, grouped by where they work.
+- **Export at a custom size.** The export menu has a new **Custom size...** choice. Type the length of the longest side in pixels (1 to 30000, not saved between sessions) and the copies end in that size, for example `Beach_1500 px.jpg`. As with the other sizes, smaller photos are not enlarged.
+
+### Fixed
+
+- **The Photo Viewer's top buttons no longer overlap.** In a narrow window, such as the default size with the Inspector open, the zoom, rotate and panel buttons move to a second row.
+
 ## [0.1.0-beta.8] - 2026-12-17
 
 ### Added

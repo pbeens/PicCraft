@@ -1,6 +1,6 @@
 [package]
 name = "piccraft"
-version = "0.1.0-beta.8"
+version = "0.1.0-beta.9"
 edition = "2021"
 description = "A fast, native Rust photo library and viewer inspired by classic desktop photo organizers."
 
@@ -18,6 +18,13 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 directories = "5.0"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+# Finder's "open these files" message (see `mac_open.rs`). winit already depends on these.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.5"
+block2 = "0.5"
+objc2-foundation = { version = "0.2", features = ["block2", "NSArray", "NSNotification", "NSOperation", "NSString", "NSThread", "NSURL"] }
+objc2-app-kit = { version = "0.2", features = ["NSApplication", "NSResponder"] }
 
 # Compile image codec & resizing dependencies with optimizations even in dev builds so
 # thumbnail caching and cached JPEG decoding stay fast while keeping PicCraft rebuilds quick.
@@ -49,3 +56,6 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.weezl]
 opt-level = 3
+
+[build-dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

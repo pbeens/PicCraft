@@ -149,7 +149,7 @@ Make copies that are easy to share. Your originals stay as they are.
 
 ### [Your photos stay as they are](your-photos.qmd)
 
-PicCraft never changes your pictures. Your tags and ratings go in one small file in each folder.
+For now, PicCraft doesn't change your pictures. Your tags and ratings go in one small file in each folder.
 :::
 
 ::: {.card}

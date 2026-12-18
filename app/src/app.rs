@@ -56,6 +56,8 @@ pub struct ScreenshotConfig {
 
 #[path = "screenshot_demo.rs"]
 mod demo;
+#[path = "open_file.rs"]
+mod open_file;
 
 #[derive(Clone, PartialEq, Eq)]
 struct FilterCacheKey {
@@ -209,6 +211,74 @@ struct AlbumDialog {
     name_buf: String,
     error: Option<String>,
     focus_requested: bool,
+}
+
+/// Asks for an export size that is not in the menu.
+struct CustomExportDialog {
+    keys: Vec<String>,
+    size_buf: String,
+    focus_requested: bool,
+}
+
+/// Draws the custom size window. `Some(Some(edge))` exports at that size, `Some(None)` cancels.
+fn custom_export_window_ui(ctx: &egui::Context, dlg: &mut CustomExportDialog) -> Option<Option<u32>> {
+    let mut decision = None;
+    egui::Window::new("Export at a Custom Size")
+        .title_bar(false)
+        .frame(crate::theme::window_frame(&ctx.style()))
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            if crate::theme::window_title_bar(ui, "Export at a Custom Size") {
+                decision = Some(None);
+            }
+            crate::theme::window_body(ui, |ui| {
+                ui.set_min_width(340.0);
+                ui.label("Longest side, in pixels:");
+                let mut field = egui::TextEdit::singleline(&mut dlg.size_buf)
+                    .desired_width(120.0)
+                    .char_limit(12)
+                    .show(ui);
+                if dlg.focus_requested {
+                    field.response.request_focus();
+                    // The last size used is selected, so typing replaces it.
+                    let all = egui::text::CCursorRange::two(
+                        egui::text::CCursor::new(0),
+                        egui::text::CCursor::new(dlg.size_buf.chars().count()),
+                    );
+                    field.state.cursor.set_char_range(Some(all));
+                    field.state.store(ui.ctx(), field.response.id);
+                    dlg.focus_requested = false;
+                }
+                let edge = crate::export::parse_edge(&dlg.size_buf);
+                match edge {
+                    Some(edge) => ui.label(format!(
+                        "File names will end in _{}. Smaller photos are not enlarged.",
+                        crate::export::size_label(edge)
+                    )),
+                    None => ui.label(format!(
+                        "Type a whole number from 1 to {}.",
+                        crate::export::MAX_CUSTOM_EDGE
+                    )),
+                };
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let enter = field.response.lost_focus()
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let count = dlg.keys.len();
+                    let label = if count == 1 { "Export".to_string() } else { format!("Export {count} Photos") };
+                    let clicked = ui.add_enabled(edge.is_some(), egui::Button::new(label)).clicked();
+                    if let Some(edge) = edge.filter(|_| clicked || enter) {
+                        decision = Some(Some(edge));
+                    }
+                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        decision = Some(None);
+                    }
+                });
+            });
+        });
+    decision
 }
 
 /// The larger alt text window. It stays with its photo while others are browsed.
@@ -408,6 +478,8 @@ pub struct PicCraftApp {
     show_about: bool,
     /// The Licences window, opened from the About box.
     show_licences: bool,
+    /// Whether the Keyboard Shortcuts window is open.
+    show_shortcuts: bool,
     /// Prototype: the date range panel and its one-time scan banner.
     date_range: crate::ui::date_range::DateRangeState,
     /// Help → Check for Updates: window visibility, last result, and the in-flight check.
@@ -423,6 +495,9 @@ pub struct PicCraftApp {
     sample_only_since: i64,
     selected_album_id: Option<String>,
     album_dialog: Option<AlbumDialog>,
+    custom_export_dialog: Option<CustomExportDialog>,
+    /// The size last typed in, offered again until PicCraft is closed.
+    last_custom_edge: Option<u32>,
     pending_album_delete: Option<String>,
     /// Ignore file-watcher events until this time (PicCraft's own Trash moves would otherwise trigger a full rescan).
     watch_suppress_until: Option<Instant>,
@@ -431,6 +506,10 @@ pub struct PicCraftApp {
     /// Photos waiting for the user to confirm "Move to Trash" (photo keys).
     pending_trash: Option<Vec<String>>,
     /// The open Compare window, if any.
+    /// Hears from later launches, which hand over to this one.
+    instance: Option<crate::single_instance::Instance>,
+    /// A photo opened from the command line that the library doesn't (yet) list.
+    opened_photo: Option<open_file::OpenedPhoto>,
     compare: Option<crate::ui::compare::CompareState>,
     /// The open animated tutorial, if any.
     tutorial: Option<crate::ui::tutorial::TutorialPlayer>,
@@ -819,6 +898,7 @@ impl PicCraftApp {
             cache_backup_dialog: None,
             show_about: false,
             show_licences: false,
+            show_shortcuts: false,
             date_range: Default::default(),
             show_update_window: false,
             update_status: None,
@@ -832,10 +912,14 @@ impl PicCraftApp {
             sample_only_since: chrono::Utc::now().timestamp(),
             selected_album_id: None,
             album_dialog: None,
+            custom_export_dialog: None,
+            last_custom_edge: None,
             pending_album_delete: None,
             watch_suppress_until: None,
             update_check_silent: false,
             pending_trash: None,
+            instance: None,
+            opened_photo: None,
             compare: None,
             tutorial: None,
             last_input_at: Instant::now(),
@@ -1682,6 +1766,28 @@ impl PicCraftApp {
             let _ = tx.send(ExportMsg::Done(report));
             repaint.request_repaint();
         });
+    }
+
+    fn open_custom_export_dialog(&mut self, keys: Vec<String>) {
+        self.custom_export_dialog = Some(CustomExportDialog {
+            keys,
+            size_buf: self.last_custom_edge.map(|e| e.to_string()).unwrap_or_default(),
+            focus_requested: true,
+        });
+    }
+
+    fn show_custom_export_dialog(&mut self, ctx: &egui::Context) {
+        let Some(dlg) = self.custom_export_dialog.as_mut() else {
+            return;
+        };
+        let Some(decision) = custom_export_window_ui(ctx, dlg) else {
+            return;
+        };
+        let dlg = self.custom_export_dialog.take();
+        if let (Some(dlg), Some(edge)) = (dlg, decision) {
+            self.last_custom_edge = Some(edge);
+            self.export_photos(&dlg.keys, edge, ctx);
+        }
     }
 
     /// Ends the export, storing tags and other PicCraft data for every copy saved so far.
@@ -3120,6 +3226,11 @@ impl PicCraftApp {
     }
 
     fn ensure_filtered_cache(&mut self) {
+        self.rebuild_filtered_cache();
+        self.show_only_opened_photo();
+    }
+
+    fn rebuild_filtered_cache(&mut self) {
         // Only invalidate the filtered/sorted list on tag changes when a tag filter or search
         // query is actually active — prevents re-sorting 50,000+ photos during background caching!
         let search_active = !self.search_query.trim().is_empty();
@@ -4104,9 +4215,55 @@ impl PicCraftApp {
         // While Compare is open its keys zoom the photos (Esc closes it) and nothing else reacts,
         // so a number key can't rate a photo hidden behind the window.
         if let Some(compare) = self.compare.as_mut() {
-            if compare.handle_keys(ctx) {
-                self.compare = None;
+            crate::ui::tree_panel::stop_tag_list_typing(ctx);
+            match compare.handle_keys(ctx) {
+                Some(crate::ui::compare::CompareAction::Close) => self.compare = None,
+                Some(crate::ui::compare::CompareAction::Mark { key, rating, flag })
+                    if self.pending_trash.is_none() =>
+                {
+                    self.mark_photos(&[key], rating, flag);
+                }
+                _ => {}
             }
+            return true;
+        }
+
+        // The offer to add an opened photo's folder is answered before anything else.
+        if self.opened_photo_offer_pending() {
+            crate::ui::tree_panel::stop_tag_list_typing(ctx);
+            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.dismiss_opened_photo_offer();
+            }
+            return true;
+        }
+
+        // Likewise the shortcuts list: Esc closes it, and reading it changes nothing behind it.
+        if self.show_shortcuts {
+            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.show_shortcuts = false;
+            }
+            return true;
+        }
+
+        // C compares the selected photos, when no other window is waiting for an answer.
+        if self.view_mode == ViewMode::Library
+            && !self.selected_photo_keys.is_empty()
+            && self.pending_trash.is_none()
+            && self.rename_dialog.is_none()
+            && self.custom_export_dialog.is_none()
+            && self.cache_location.is_none()
+            && self.tutorial.is_none()
+            && compare_shortcut(ctx)
+        {
+            // In the order they are shown.
+            let keys: Vec<String> = self
+                .cached_filtered_indices
+                .iter()
+                .map(|&idx| &self.photos[idx].key)
+                .filter(|k| self.selected_photo_keys.contains(*k))
+                .cloned()
+                .collect();
+            self.open_compare(ctx, &keys);
             return true;
         }
 
@@ -4340,6 +4497,7 @@ impl eframe::App for PicCraftApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let frame_start = Instant::now();
         self.run_screenshot_demo(ctx);
+        self.poll_other_launches(ctx);
         let pass_idx = ctx.output(|o| o.num_completed_passes);
         self.diagnostics.mark_frame_started(pass_idx, frame_start);
         let mut frame_sample = FrameTimingSample::default();
@@ -4724,7 +4882,7 @@ impl eframe::App for PicCraftApp {
                             let most = crate::ui::compare::max_photos(crate::ui::compare::available_space(ctx));
                             let ok = crate::ui::compare::can_compare(crate::ui::compare::available_space(ctx), n);
                             if ui
-                                .add_enabled(ok, egui::Button::new("Compare Photos..."))
+                                .add_enabled(ok, egui::Button::new("Compare Photos...").shortcut_text("C"))
                                 .on_hover_text("Shows the selected photos side by side, sized by resolution.")
                                 .on_disabled_hover_text(format!("Select two to {most} photos first. The screen has room for {most}."))
                                 .clicked()
@@ -4768,6 +4926,9 @@ impl eframe::App for PicCraftApp {
                             match export_size_menu(ui, label, &self.config.export_folders) {
                                 Some(ExportChoice::Size(edge)) => {
                                     self.export_photos(&export_keys, edge, ctx);
+                                }
+                                Some(ExportChoice::CustomSize) => {
+                                    self.open_custom_export_dialog(export_keys.clone());
                                 }
                                 Some(ExportChoice::Folder(change)) => {
                                     self.change_export_folder(change);
@@ -5284,6 +5445,10 @@ impl eframe::App for PicCraftApp {
                                 }
                             }
                         });
+                        if ui.button("Keyboard Shortcuts...").clicked() {
+                            self.show_shortcuts = true;
+                            ui.close_menu();
+                        }
                         ui.separator();
                         if ui.button("Check for Updates...").clicked() {
                             ui.close_menu();
@@ -5319,7 +5484,7 @@ impl eframe::App for PicCraftApp {
                         }
                         // The version number sits left of the coffee button, so it is always visible.
                         ui.label(
-                            egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
+                            egui::RichText::new(version_label())
                                 .size(12.0)
                                 .color(palette::TEXT_MUTED),
                         );
@@ -5399,6 +5564,8 @@ impl eframe::App for PicCraftApp {
             self.is_scanning || startup_initializing,
             &prep_prog,
         );
+
+        self.sync_opened_photo();
 
         // 5. Primary Toolbar (View switcher, Add Folder, Sort, Live Search + Search Options Pop-up)
         let mut suppress_keys_from_search = false;
@@ -6344,7 +6511,8 @@ impl eframe::App for PicCraftApp {
                             )
                         })
                         .unwrap_or(true);
-                    if in_folder { Some(p) } else { None }
+                    // A photo opened from the command line needn't be in the selected folder.
+                    if in_folder || self.opened_photo.is_some() { Some(p) } else { None }
                 });
 
                 let status_text = if self.view_mode == ViewMode::Library
@@ -7194,7 +7362,7 @@ impl eframe::App for PicCraftApp {
                             list_view: self.list_view,
                             sort_field: self.sort_field,
                             sort_reverse: self.sort_reverse,
-                            keyboard_nav: self.compare.is_none()
+                            keyboard_nav: self.compare.is_none() && !self.show_shortcuts
                                 && self.pending_trash.is_none()
                                 && self.rename_dialog.is_none()
                                 && self.move_photos_dialog.is_none()
@@ -7393,6 +7561,7 @@ impl eframe::App for PicCraftApp {
                 LibraryAction::ComparePhotos(keys) => self.open_compare(ctx, &keys),
                 LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),
                 LibraryAction::ExportPhotos { keys, edge } => self.export_photos(&keys, edge, ctx),
+                LibraryAction::ExportPhotosCustomSize(keys) => self.open_custom_export_dialog(keys),
                 LibraryAction::ChangeExportFolder(change) => self.change_export_folder(change),
                 LibraryAction::AddToAlbum { keys, album_id } => {
                     self.add_photos_to_album(&album_id, &keys);
@@ -7520,6 +7689,7 @@ impl eframe::App for PicCraftApp {
                     }
                 }
                 ViewerAction::ExportPhoto { key, edge } => self.export_photos(&[key], edge, ctx),
+                ViewerAction::ExportPhotoCustomSize(key) => self.open_custom_export_dialog(vec![key]),
                 ViewerAction::ChangeExportFolder(change) => self.change_export_folder(change),
                 ViewerAction::CopyImage(key) => self.copy_photo_image(&key),
                 ViewerAction::CopyFilePath(key) => {
@@ -8950,6 +9120,8 @@ impl eframe::App for PicCraftApp {
             }
         }
 
+        self.show_opened_photo_offer(ctx);
+
         // Animated tutorial
         if let Some(player) = self.tutorial.as_mut() {
             if crate::ui::tutorial::show(ctx, player) {
@@ -8965,7 +9137,12 @@ impl eframe::App for PicCraftApp {
             let act = if state.entries.len() < crate::ui::compare::MIN_PHOTOS {
                 Some(crate::ui::compare::CompareAction::Close)
             } else {
-                crate::ui::compare::show(ctx, &mut state, &mut self.image_cache, busy)
+                let marks: Vec<(u8, PhotoFlag)> = state
+                    .entries
+                    .iter()
+                    .map(|e| self.tag_store.rating_and_flag(&e.photo))
+                    .collect();
+                crate::ui::compare::show(ctx, &mut state, &mut self.image_cache, busy, &marks)
             };
             match act {
                 Some(crate::ui::compare::CompareAction::Close) => {}
@@ -8973,11 +9150,17 @@ impl eframe::App for PicCraftApp {
                     self.request_trash(vec![key], ctx);
                     self.compare = Some(state);
                 }
+                Some(crate::ui::compare::CompareAction::Mark { key, rating, flag }) => {
+                    self.mark_photos(&[key], rating, flag);
+                    self.compare = Some(state);
+                    ctx.request_repaint();
+                }
                 None => self.compare = Some(state),
             }
         }
 
         self.show_alt_text_window(ctx);
+        self.show_custom_export_dialog(ctx);
 
         // 9y. Album name dialog and delete confirmation
         if self.album_dialog.is_some() {
@@ -9276,6 +9459,7 @@ impl eframe::App for PicCraftApp {
             self.show_about = open;
         }
         crate::ui::licences::show_licences(ctx, &mut self.show_licences);
+        crate::ui::shortcuts::show_shortcuts(ctx, &mut self.show_shortcuts);
 
         // 10a. Immediately apply & present any UI state mutations (thumbnail clicks, Inspector
         //      dock/collapse toggles, folder switches, viewer nav, tag edits) in the SAME frame
@@ -9550,6 +9734,15 @@ impl eframe::App for PicCraftApp {
     }
 }
 
+/// The version shown in the toolbar. Builds that are not releases add when they were compiled.
+fn version_label() -> String {
+    let version = concat!("v", env!("CARGO_PKG_VERSION"));
+    match option_env!("PICCRAFT_BUILD_TIME") {
+        Some(time) => format!("{version}  {time}"),
+        None => version.to_string(),
+    }
+}
+
 /// Writes how long each step of closing PicCraft took to `shutdown.log` in PicCraft's settings
 /// folder (overwritten each time), so a slow or stuck exit can be diagnosed afterwards.
 fn write_shutdown_log(total: Duration, steps: &[(&'static str, Duration)]) {
@@ -9628,6 +9821,11 @@ fn find_empty_disk_subfolders(
 /// Rating (`0`-`5`) and flag (`P`, `X`, `U`) shortcuts for the Library grid, as
 /// `(rating, flag)`. Ignored while Ctrl/Cmd or Alt is held, and while the sidebar tag list has the
 /// keyboard.
+fn compare_shortcut(ctx: &egui::Context) -> bool {
+    !crate::ui::tree_panel::tag_list_takes_typing(ctx)
+        && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::C))
+}
+
 fn library_mark_shortcut(ctx: &egui::Context) -> Option<(Option<u8>, Option<PhotoFlag>)> {
     if crate::ui::tree_panel::tag_list_takes_typing(ctx) {
         return None;
@@ -14183,6 +14381,49 @@ mod tests {
         let text = filter_summary(" beach ", &stars, Some("Travel")).unwrap();
         assert!(text.contains("\u{201C}beach\u{201D}") && text.contains(&stars.summary()));
         assert!(text.ends_with("Tag: Travel"));
+    }
+}
+
+#[cfg(test)]
+mod custom_export_window_tests {
+    use super::*;
+
+    fn run(ctx: &egui::Context, dlg: &mut CustomExportDialog, events: Vec<egui::Event>) -> Option<Option<u32>> {
+        let mut decision = None;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 600.0))),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| decision = custom_export_window_ui(ctx, dlg));
+        decision
+    }
+
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }
+    }
+
+    fn open(size: &str) -> (egui::Context, CustomExportDialog) {
+        let ctx = egui::Context::default();
+        let mut dlg = CustomExportDialog { keys: vec!["a".into()], size_buf: size.into(), focus_requested: true };
+        run(&ctx, &mut dlg, vec![]);
+        run(&ctx, &mut dlg, vec![]);
+        (ctx, dlg)
+    }
+
+    #[test]
+    fn typing_replaces_the_last_size_and_enter_exports() {
+        let (ctx, mut dlg) = open("900");
+        run(&ctx, &mut dlg, vec![egui::Event::Text("1500".into())]);
+        assert_eq!(dlg.size_buf, "1500");
+        assert_eq!(run(&ctx, &mut dlg, vec![key(egui::Key::Enter)]), Some(Some(1500)));
+    }
+
+    #[test]
+    fn enter_does_nothing_without_a_size_and_escape_cancels() {
+        let (ctx, mut dlg) = open("0");
+        assert_eq!(run(&ctx, &mut dlg, vec![key(egui::Key::Enter)]), None);
+        assert_eq!(run(&ctx, &mut dlg, vec![key(egui::Key::Escape)]), Some(None));
     }
 }
 

@@ -235,6 +235,18 @@ fn markdown(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
+/// The id of a group's heading on the front page.
+fn anchor(group: &str) -> String {
+    group.to_lowercase().replace(' ', "-")
+}
+
+/// The links to each group at the top of the front page, like the features page has.
+fn jump_links() -> String {
+    let mut groups: Vec<&str> = Tutorial::ALL.iter().map(|t| t.group()).collect();
+    groups.dedup();
+    groups.iter().map(|g| format!("[{g}](#{})", anchor(g))).collect::<Vec<_>>().join(" ")
+}
+
 #[test]
 #[ignore = "writes the website's tutorial videos and page; needs ffmpeg"]
 fn export_tutorials_for_the_website() {
@@ -247,7 +259,8 @@ fn export_tutorials_for_the_website() {
     const BY: &str = "<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->";
 
     let mut index = format!(
-        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, and play a slideshow.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n:::\n"
+        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, and play a slideshow.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n\n::: {{.jump}}\n{}\n:::\n:::\n",
+        jump_links(),
     );
     let mut group = "";
     for (number, tutorial) in Tutorial::ALL.into_iter().enumerate() {
@@ -262,7 +275,7 @@ fn export_tutorials_for_the_website() {
                 index += ":::::\n";
             }
             group = tutorial.group();
-            index += &format!("\n## {group}\n\n::::: {{.cards}}\n");
+            index += &format!("\n## {group} {{#{}}}\n\n::::: {{.cards}}\n", anchor(group));
         }
         index += &format!(
             "::: {{.card}}\n![](../assets/tutorials/{name}.jpg)\\\n\n### [{title}]({name}.qmd)\n\n{}\n:::\n\n",
@@ -301,7 +314,7 @@ fn export_tutorials_for_the_website() {
 #[test]
 #[ignore = "writes the export menu picture for the website"]
 fn export_menu_picture_for_the_website() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../releases/0.1.0-beta.8/screenshots");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../releases/0.1.0-beta.9/screenshots");
     std::fs::create_dir_all(&folder).unwrap();
     let folders = crate::export::ExportFolders { current: String::new(), extra: vec!["Lightroom".into()], beside: true };
 
@@ -382,7 +395,7 @@ fn export_menu_picture_for_the_website() {
     step(vec![egui::Event::PointerMoved(choose)]);
     step(vec![]);
     let open = step(vec![]);
-    for label in ["exports", "Lightroom", "100%", "1200"] {
+    for label in ["exports", "Lightroom", "Custom size", "100%", "1200"] {
         println!("{label}: {:?}", at(&open, label));
     }
 }

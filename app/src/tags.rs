@@ -2106,7 +2106,7 @@ impl TagStore {
         self.bump_user_generation();
     }
 
-    fn ensure_photo_sidecar_loaded(&mut self, photo: &PhotoItem) {
+    pub(crate) fn ensure_photo_sidecar_loaded(&mut self, photo: &PhotoItem) {
         let PhotoSource::Disk(path) = &photo.source;
         if let Some(parent) = path.parent() {
             let canon = canonical_folder_key(&normalize_folder_key(parent));

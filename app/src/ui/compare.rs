@@ -1,12 +1,14 @@
 //! The Compare window: photos side by side (in rows only when one row would make them too small),
 //! all drawn at the same scale, so the largest fills its box and the others are smaller by their
 //! pixel size. Zooming and panning move every photo together, to look for differences. Each photo
-//! has the details that help decide which to keep and a Delete button.
+//! has the details that help decide which to keep and a Delete button. Click a photo to select
+//! it, then rate or flag it with the keys or the right-click menu.
 
 use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
 use crate::model::{format_bytes, PhotoItem, PhotoSource};
 use crate::platform;
+use crate::tags::PhotoFlag;
 use crate::theme::palette;
 use egui::{Color32, Rect, Rounding, Vec2};
 
@@ -17,7 +19,7 @@ const ABSOLUTE_MAX_PHOTOS: usize = 12;
 /// Height taken under each photo: its name, two short lines of text and the Delete button. The
 /// size, format, file size and comparison sit on the picture's own corners.
 const CHROME_ROW: f32 = 125.0;
-const CHROME_FIXED: f32 = 110.0;
+const CHROME_FIXED: f32 = 128.0;
 /// Space between photos, and the room each cell adds around its square.
 const GAP: f32 = 8.0;
 /// The margin `window_body` puts around its contents.
@@ -100,6 +102,12 @@ pub struct CompareEntry {
 /// What the user chose in the window.
 pub enum CompareAction {
     Delete(String),
+    /// Give the photo with this key a star rating (0 removes it) or a flag.
+    Mark {
+        key: String,
+        rating: Option<u8>,
+        flag: Option<PhotoFlag>,
+    },
     Close,
 }
 
@@ -110,6 +118,8 @@ pub struct CompareState {
     /// How far the photos are moved from the centre of their boxes, in points. The same for
     /// every box, so they all show the same part of their photo.
     pub pan: Vec2,
+    /// Key of the photo the rating and flag keys act on, once one is clicked.
+    pub selected: Option<String>,
     /// Edge of the boxes on the last frame, for zooming from the keyboard.
     edge: f32,
 }
@@ -126,7 +136,7 @@ impl CompareState {
                 CompareEntry { photo, dims, taken }
             })
             .collect();
-        CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, edge: MAX_EDGE }
+        CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, selected: None, edge: MAX_EDGE }
     }
 
     /// Drops photos that are no longer in the library (for example after they were deleted).
@@ -161,16 +171,49 @@ impl CompareState {
         self.pan = clamp_pan(self.pan + delta, self.zoom, extent, self.edge);
     }
 
-    /// Handles the Compare keys: + and - zoom, 0 or F fit the photos, Esc closes. Returns
-    /// whether the window should close.
-    pub fn handle_keys(&mut self, ctx: &egui::Context) -> bool {
+    /// Moves the selection `step` photos along, stopping at the ends. With nothing selected it
+    /// starts at the first photo, or at the last when stepping back.
+    fn step_selection(&mut self, step: isize) {
+        let last = self.entries.len().saturating_sub(1);
+        let current = self
+            .entries
+            .iter()
+            .position(|e| Some(&e.photo.key) == self.selected.as_ref());
+        let next = match current {
+            Some(i) => i.saturating_add_signed(step).min(last),
+            None if step < 0 => last,
+            None => 0,
+        };
+        self.selected = self.entries.get(next).map(|e| e.photo.key.clone());
+    }
+
+    /// Handles the Compare keys: + and - zoom, F fits the photos, Left and Right move the
+    /// selection, 0 to 5, P, X and U rate or flag the selected photo, and Esc or C closes.
+    pub fn handle_keys(&mut self, ctx: &egui::Context) -> Option<CompareAction> {
+        use egui::Key;
         let ppp = ctx.pixels_per_point();
-        let (close, zoom_in, zoom_out, fit) = ctx.input(|i| {
+        let (close, zoom_in, zoom_out, fit, step, mark) = ctx.input(|i| {
+            let plain = !i.modifiers.command && !i.modifiers.alt;
+            let pressed = |k: Key| plain && i.key_pressed(k);
+            let rating = [Key::Num0, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
+                .into_iter()
+                .position(pressed)
+                .map(|stars| (Some(stars as u8), None));
+            let flag = [
+                (Key::P, PhotoFlag::Picked),
+                (Key::X, PhotoFlag::Rejected),
+                (Key::U, PhotoFlag::None),
+            ]
+            .into_iter()
+            .find(|&(k, _)| pressed(k))
+            .map(|(_, f)| (None, Some(f)));
             (
-                i.key_pressed(egui::Key::Escape),
-                i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals),
-                i.key_pressed(egui::Key::Minus),
-                i.key_pressed(egui::Key::Num0) || i.key_pressed(egui::Key::F),
+                i.key_pressed(Key::Escape) || (i.modifiers.is_none() && i.key_pressed(Key::C)),
+                i.key_pressed(Key::Plus) || i.key_pressed(Key::Equals),
+                i.key_pressed(Key::Minus),
+                pressed(Key::F),
+                i32::from(pressed(Key::ArrowRight)) - i32::from(pressed(Key::ArrowLeft)),
+                rating.or(flag),
             )
         });
         if zoom_in {
@@ -180,7 +223,19 @@ impl CompareState {
         } else if fit {
             self.fit();
         }
-        close
+        if step != 0 {
+            self.step_selection(step as isize);
+        }
+        if close {
+            return Some(CompareAction::Close);
+        }
+        let (rating, flag) = mark?;
+        let key = self.selected.clone()?;
+        // A photo that has been deleted can no longer be marked.
+        self.entries
+            .iter()
+            .any(|e| e.photo.key == key)
+            .then_some(CompareAction::Mark { key, rating, flag })
     }
 }
 
@@ -296,6 +351,7 @@ pub fn show(
     state: &mut CompareState,
     cache: &mut ImageCache,
     trash_busy: bool,
+    marks: &[(u8, PhotoFlag)],
 ) -> Option<CompareAction> {
     let mut action = None;
     let dims = state.dims();
@@ -345,7 +401,12 @@ pub fn show(
                                 Vec2::new(cell_w, 0.0),
                                 egui::Layout::top_down(egui::Align::Center),
                                 |ui| {
-                                    draw_photo(ui, state, index, shared, scale, edge, is_largest, cache);
+                                    let mark = marks.get(index).copied().unwrap_or((0, PhotoFlag::None));
+                                    if let Some(chosen) = draw_photo(
+                                        ui, state, index, shared, scale, edge, is_largest, mark, cache,
+                                    ) {
+                                        action = Some(chosen);
+                                    }
                                     let entry = &state.entries[index];
                                     ui.add_space(4.0);
                                     details(ui, entry);
@@ -379,13 +440,13 @@ pub fn show(
 /// The note, the zoom buttons and how big the largest photo is shown.
 fn zoom_bar(ui: &mut egui::Ui, state: &mut CompareState, shared: Option<f32>, ppp: f32) {
     ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
             if ui.button("+").on_hover_text("Zoom in (+)").clicked() {
                 state.zoom_by(ZOOM_STEP, None, ppp);
             }
             if ui
                 .add_enabled(state.zoom > 1.0, egui::Button::new("Fit"))
-                .on_hover_text("Show the whole photos (0)")
+                .on_hover_text("Show the whole photos (F)")
                 .clicked()
             {
                 state.fit();
@@ -407,21 +468,18 @@ fn zoom_bar(ui: &mut egui::Ui, state: &mut CompareState, shared: Option<f32>, pp
                     "How big the largest photo is shown: 100% is one screen pixel for each photo pixel.",
                 );
             }
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(
-                            "Every photo is at the same scale. Scroll or press + and - to zoom, and drag to look around: they all move together.",
-                        )
-                        .size(12.0)
-                        .color(palette::TEXT_MUTED),
-                    )
-                    .truncate(),
-                );
+            // The note takes the room left of the buttons, wrapping only if it needs to.
+            let room = Vec2::new(ui.available_width(), 0.0);
+            ui.allocate_ui_with_layout(room, egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(NOTE).size(12.0).color(palette::TEXT_MUTED)).wrap());
             });
         });
     });
 }
+
+/// The explanation at the top of the window.
+const NOTE: &str = "Every photo is at the same scale. Scroll or press + and - to zoom, and drag to look around: \
+they all move together. Click a photo, then press 1 to 5 for stars (0 removes them), P to pick, X to reject or U to unflag.";
 
 /// The picture in a fixed square, so the details line up whatever the size. Scrolling over it
 /// zooms, dragging moves the photos, and a double-click zooms in or back to fit.
@@ -434,8 +492,9 @@ fn draw_photo(
     scale: f32,
     edge: f32,
     is_largest: bool,
+    mark: (u8, PhotoFlag),
     cache: &mut ImageCache,
-) {
+) -> Option<CompareAction> {
     let (square, resp) = ui.allocate_exact_size(Vec2::splat(edge), egui::Sense::click_and_drag());
     let ppp = ui.ctx().pixels_per_point();
     if resp.hovered() {
@@ -449,6 +508,31 @@ fn draw_photo(
     if resp.dragged() {
         state.pan_by(resp.drag_delta());
     }
+    let key = state.entries[index].photo.key.clone();
+    if resp.clicked() || resp.secondary_clicked() {
+        state.selected = Some(key.clone());
+    }
+    let mut action = None;
+    resp.context_menu(|ui| {
+        let mut choose = |ui: &mut egui::Ui, label: String, rating, flag| {
+            if ui.button(label).clicked() {
+                action = Some(CompareAction::Mark { key: key.clone(), rating, flag });
+                ui.close_menu();
+            }
+        };
+        for r in 1..=5u8 {
+            choose(ui, format!("{} {r}", "★".repeat(r as usize)), Some(r), None);
+        }
+        choose(ui, "Clear rating (0)".to_string(), Some(0), None);
+        ui.separator();
+        for (label, flag) in [
+            ("Pick (P)", PhotoFlag::Picked),
+            ("Reject (X)", PhotoFlag::Rejected),
+            ("Unflag (U)", PhotoFlag::None),
+        ] {
+            choose(ui, label.to_string(), None, Some(flag));
+        }
+    });
     if resp.double_clicked() {
         if state.zoom > 1.0 {
             state.fit();
@@ -493,8 +577,8 @@ fn draw_photo(
             egui::FontId::proportional(12.0),
             palette::TEXT_MUTED,
         );
-        corner_labels(ui, square, entry, is_largest, scale);
-        return;
+        decorate(ui, square, entry, is_largest, scale, mark, state.selected.as_ref());
+        return action;
     };
     let shown = base_size(entry.dims, shared, size, edge) * state.zoom;
     let rect = Rect::from_center_size(square.center() + state.pan, shown);
@@ -504,7 +588,44 @@ fn draw_photo(
         Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         Color32::WHITE,
     );
+    decorate(ui, square, entry, is_largest, scale, mark, state.selected.as_ref());
+    action
+}
+
+/// Everything drawn over the picture: the corner labels, the rating and flag, and the outline
+/// of the selected photo.
+fn decorate(
+    ui: &egui::Ui,
+    square: Rect,
+    entry: &CompareEntry,
+    is_largest: bool,
+    scale: f32,
+    (stars, flag): (u8, PhotoFlag),
+    selected: Option<&String>,
+) {
     corner_labels(ui, square, entry, is_largest, scale);
+    if stars > 0 || flag != PhotoFlag::None {
+        let (word, fill) = match flag {
+            PhotoFlag::Picked => ("Picked", Color32::from_rgb(0x2E, 0x8B, 0x57)),
+            PhotoFlag::Rejected => ("Rejected", Color32::from_rgb(0xB0, 0x3A, 0x33)),
+            PhotoFlag::None => ("", Color32::from_black_alpha(200)),
+        };
+        let text = format!("{word} {}", "★".repeat(stars as usize)).trim().to_string();
+        let galley = ui.painter().layout_no_wrap(text, egui::FontId::proportional(11.5), Color32::WHITE);
+        let size = galley.size() + Vec2::new(10.0, 4.0);
+        // At the bottom, between the file size and the format.
+        let min = egui::pos2(square.center().x - size.x / 2.0, square.bottom() - 5.0 - size.y);
+        let chip = Rect::from_min_size(min, size);
+        ui.painter().rect_filled(chip, Rounding::same(4.0), fill);
+        ui.painter().galley(chip.min + Vec2::new(5.0, 2.0), galley, Color32::WHITE);
+    }
+    if selected == Some(&entry.photo.key) {
+        ui.painter().rect_stroke(
+            square,
+            Rounding::same(3.0),
+            egui::Stroke::new(4.0_f32, palette::THUMB_SEL_OUTER),
+        );
+    }
 }
 
 /// Small labels on the four corners of the picture's square: pixel size top left, how it
@@ -561,6 +682,97 @@ fn details(ui: &mut egui::Ui, entry: &CompareEntry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn c_and_esc_close_the_window() {
+        for key in [egui::Key::C, egui::Key::Escape] {
+            let ctx = egui::Context::default();
+            let mut state = CompareState::open(Vec::new(), |_| None);
+            let input = egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Default::default(),
+                }],
+                ..Default::default()
+            };
+            let mut close = false;
+            let _ = ctx.run(input, |ctx| {
+                close = matches!(state.handle_keys(ctx), Some(CompareAction::Close));
+            });
+            assert!(close, "{key:?} should close Compare");
+        }
+    }
+
+    #[test]
+    fn the_note_is_one_line_on_a_wide_window_and_wraps_on_a_narrow_one() {
+        let height = |width: f32| {
+            let ctx = egui::Context::default();
+            let mut state = zoom_state(&[(400, 300)]);
+            let mut used = Vec2::ZERO;
+            let _ = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let top = egui::Rect::from_min_size(ui.cursor().min, Vec2::new(width, 400.0));
+                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(top));
+                    zoom_bar(&mut child, &mut state, Some(1.0), 1.0);
+                    used = child.min_rect().size();
+                });
+            });
+            assert!(used.x <= width + 1.0, "no wider than the window: {used:?}");
+            used.y
+        };
+        let (wide, narrow) = (height(1500.0), height(600.0));
+        assert!(wide < 26.0, "one line, got {wide}");
+        assert!(narrow > wide + 10.0, "wraps, got {narrow} and {wide}");
+    }
+
+    fn press(state: &mut CompareState, key: egui::Key) -> Option<CompareAction> {
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+            ..Default::default()
+        };
+        let mut action = None;
+        let _ = ctx.run(input, |ctx| action = state.handle_keys(ctx));
+        action
+    }
+
+    #[test]
+    fn rating_and_flag_keys_act_on_the_selected_photo_only() {
+        use egui::Key;
+        let mut s = zoom_state(&[(400, 300), (400, 300)]);
+        s.entries[0].photo.key = "a".into();
+        s.entries[1].photo.key = "b".into();
+        assert!(press(&mut s, Key::Num3).is_none(), "nothing is selected yet");
+        press(&mut s, Key::ArrowRight);
+        press(&mut s, Key::ArrowRight);
+        press(&mut s, Key::ArrowRight);
+        assert_eq!(s.selected.as_deref(), Some("b"), "stops at the last photo");
+        for (key, want) in [
+            (Key::Num0, (Some(0), None)),
+            (Key::Num5, (Some(5), None)),
+            (Key::P, (None, Some(PhotoFlag::Picked))),
+            (Key::X, (None, Some(PhotoFlag::Rejected))),
+            (Key::U, (None, Some(PhotoFlag::None))),
+        ] {
+            match press(&mut s, key) {
+                Some(CompareAction::Mark { key: k, rating, flag }) => {
+                    assert_eq!((k.as_str(), rating, flag), ("b", want.0, want.1));
+                }
+                _ => panic!("{key:?} should mark the photo"),
+            }
+        }
+        s.entries.pop();
+        assert!(press(&mut s, Key::P).is_none(), "the selected photo is gone");
+    }
 
     #[test]
     fn the_limit_grows_with_the_screen_and_stays_reasonable() {
@@ -656,7 +868,7 @@ mod tests {
                 taken: None,
             })
             .collect();
-        CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, edge: 800.0 }
+        CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, selected: None, edge: 800.0 }
     }
 
     #[test]

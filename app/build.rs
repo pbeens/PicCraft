@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
+    stamp_build_time();
+
     println!("cargo:rerun-if-changed=assets/icons/piccraft-icon.png");
     println!("cargo:rerun-if-changed=assets/icons/piccraft-icon.ico");
 
@@ -49,6 +51,23 @@ fn main() {
         // Link only into binary targets so unit-test harnesses remain unaffected.
         println!("cargo:rustc-link-arg-bins={}", res_file.display());
     }
+}
+
+/// Gives non-release builds the time they were compiled, shown beside the version number.
+/// Release packaging sets `PICCRAFT_RELEASE=1` to leave it out.
+fn stamp_build_time() {
+    println!("cargo:rerun-if-changed=src");
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    println!("cargo:rerun-if-env-changed=PICCRAFT_RELEASE");
+    println!("cargo:rerun-if-env-changed=PICCRAFT_BUILD_TIME");
+
+    if env::var("PICCRAFT_RELEASE").as_deref() == Ok("1") {
+        return;
+    }
+    // Set by the macOS packaging script so both halves of the universal app match.
+    let time = env::var("PICCRAFT_BUILD_TIME")
+        .unwrap_or_else(|_| chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string());
+    println!("cargo:rustc-env=PICCRAFT_BUILD_TIME={time}");
 }
 
 fn find_windows_rc_exe() -> Option<PathBuf> {
