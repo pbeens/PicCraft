@@ -168,7 +168,7 @@ The following is the current feature inventory. Items described as planned or in
 - Report cache and performance information through Performance Diagnostics.
 - Practise on the built-in **Sample Gallery**: 46 original pictures drawn by PicCraft itself, in nested folders, with tags, star ratings, picks, rejects, captions and dates already set, plus untagged photos to organise and one photo stored sideways to rotate. From 0.1.0-beta.5 they are real files in a **PicCraft Sample Gallery** folder in your home folder, so you can delete, move and rename them like your own. **Tools → Sample Gallery** can show only the samples (for demonstrations), hide them, or reset them to how they started.
 - Show photos from a range of dates with the **Dates** button.
-- Compare photos side by side (as many as your screen has room for, up to twelve), and delete from there.
+- Compare photos side by side (as many as your screen has room for, up to twelve), zoom in on all of them together to look for differences, and delete from there.
 - Learn the basics from animated tutorials under **Help → Tutorials** ([also on the website](https://peter.beens.ca/PicCraft/tutorials/)).
 - Export copies into an `exports` folder (or a name of your own), at a chosen size or 100%.
 - See when a view is narrowed: an amber **FILTERED** pill names the search, Ratings & Flags or tag filter and clears them all when clicked.

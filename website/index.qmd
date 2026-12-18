@@ -29,7 +29,7 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 
 - **Play a slideshow**, fullscreen, with the time per photo and Loop.
 - **See photos as a list**, and click a column to sort by it.
-- **Compare up to twelve photos**, as many as your screen holds, with the details on the photos.
+- **Compare up to twelve photos**, as many as your screen holds, with the details on the photos, and zoom in on all of them together.
 - **Drag a box to select** photos, and **move with the keyboard**.
 - **Copy a photo** to the clipboard from the right-click menu or the File menu.
 - **Choose where the cache lives**, and move an existing one.
@@ -89,7 +89,7 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 - Zoom, pan and rotate in the [Photo Viewer](features/viewer.qmd).
 - See your [Snagit captures](features/snagit.qmd).
 - [Export copies](features/export.qmd) to share.
-- [Compare similar photos](features/viewer.qmd#compare) side by side.
+- [Compare similar photos](features/viewer.qmd#compare) side by side, and zoom in on them together.
 :::
 
 :::::

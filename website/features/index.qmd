@@ -121,7 +121,7 @@ Show only your best photos, and see how many are in each folder and album.
 
 ### [Thumbnails and Photo Viewer](viewer.qmd)
 
-Make thumbnails any size, zoom, pan and rotate, and compare similar photos side by side.
+Make thumbnails any size, zoom, pan and rotate, and compare similar photos side by side, zooming in on all of them together.
 :::
 
 ::: {.card}
