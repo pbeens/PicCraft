@@ -8,12 +8,6 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [0.1.0-beta.8] - 2026-12-17
 
-### Fixed
-
-- New photos added to a watched folder now appear on their own even when that folder sits inside a folder another watched entry excludes. A home folder that skips `Library` had been hiding live updates for OneDrive folders under `Library/CloudStorage`; each watched folder now applies only its own exclusions.
-- Added and deleted photos in a watched folder now show up even while PicCraft sits idle. The window used to notice a change only after the next mouse move or key press.
-- When a stars, flag or date filter hides every photo in the folder you chose, the view now says "No photos match the current filters" with a **Clear Filters** button, instead of asking you to add a folder to the Watch List.
-
 ### Added
 
 - **List view.** Click **List** above the thumbnails (or **View → Show as List**) to see the photos as rows with a small picture, name, tags, date, size and stars. Click a column heading to sort by it, and again to reverse the order. The Sort box, the A-Z button and the Sort items in the menu follow the headings. The Tags heading sorts A to Z, then most-used first, within the photos in view (the Sort box lists them as Tags (A-Z) and Tags (most used)). Drag the line between headings to resize columns, double-click one to reset, and click a tag in the list to show only photos with that tag. Not saved between sessions yet.
@@ -39,10 +33,12 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **The Sample Gallery's "Unsorted" folder is now "To Organize"**, so it isn't mistaken for a sort order, and there is a new empty folder, **Drop photos here**, for practising dragging photos into a folder and the **Targets** checkbox. **Reset Sample Gallery** brings both back (an existing gallery gets the new names after a reset).
 - **The Compare window is as wide as its photos** and sits in the middle, instead of stretching across the screen with a gap on the right.
 - **Compare draws every photo at one scale**: the photo with the most pixels across fills its box and the others are smaller by their pixel size, so zooming reveals the same detail in each. Photos whose size can't be read from the file use the size PicCraft found when making the thumbnail.
-- **Compare Photos shows all the photos in one row**, so they can be compared side by side at the same scale. It now holds two to five photos instead of up to six in two or three rows.
 
 ### Fixed
 
+- New photos added to a watched folder now appear on their own even when that folder sits inside a folder another watched entry excludes. A home folder that skips `Library` had been hiding live updates for OneDrive folders under `Library/CloudStorage`; each watched folder now applies only its own exclusions.
+- Added and deleted photos in a watched folder now show up even while PicCraft sits idle. The window used to notice a change only after the next mouse move or key press.
+- When a stars, flag or date filter hides every photo in the folder you chose, the view now says "No photos match the current filters" with a **Clear Filters** button, instead of asking you to add a folder to the Watch List.
 - **A folder no longer vanishes from the sidebar when you delete its last photo.** Deleting (or excluding) the only photo in a folder, such as `exports`, used to remove the empty folder from the folder list until the next rescan. It now stays, as a drop target.
 
 ## [0.1.0-beta.7] - 2026-12-16

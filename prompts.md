@@ -2,6 +2,16 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-18T00:10:00-05:00 — Build and notarize the Beta 8 Mac release, finish the release notes
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Prepare Beta 8 for release on the Mac.
+
+Prompt summary: Build the Beta 8 DMG here, finish all the release notes, and have the DMG signed and notarized. Then the owner will pull main on the Windows PC and build the setup installer there.
+
+Technical context: Ran `scripts/package-macos.sh` (universal, Developer ID signed, notarized and stapled). Wrote the full Beta 8 release notes in the beta 7 layout, added `PicCraft-0.1.0-beta.8.iss`, and corrected the README's download links and version.
+
 ## 2026-12-17T23:50:00-05:00 — Bring zoom in Compare over from the Windows branch
 
 Environment: m4-mini | Agent: Claude Code

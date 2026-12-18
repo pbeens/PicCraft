@@ -20,11 +20,11 @@ The only time PicCraft touches files on disk is when you ask it to: moving photo
 
 ## Download PicCraft (free)
 
-PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.7**.
+PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.8**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.1.0-beta.8-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.7-setup.exe)
-- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.8-macos.dmg, about 19 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.7-macos.dmg)
+- **Windows:** [Download the installer (PicCraft-0.1.0-beta.8-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.8-setup.exe)
+- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.8-macos.dmg, about 19 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.8-macos.dmg)
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
@@ -46,7 +46,7 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 ## Project status and scope
 
-PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.7) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.8) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
 How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://peter.beens.ca/PicCraft/picasa.html): about 48% of Picasa's desktop features, about 80% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
 
