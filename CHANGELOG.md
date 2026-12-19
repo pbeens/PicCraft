@@ -20,6 +20,12 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 ### Fixed
 
 - **The Photo Viewer's top buttons no longer overlap.** In a narrow window, such as the default size with the Inspector open, the zoom, rotate and panel buttons move to a second row.
+- On Linux, **Check for Updates** now says to build the new version from source and opens the Linux instructions, instead of telling you to download it.
+- The Check for Updates window no longer says it only runs when you ask: it also checks when PicCraft starts, unless you turn that off.
+
+### Documentation
+
+- The website has a page on building and installing PicCraft on Linux, linked from the home and Install pages.
 
 ## [0.1.0-beta.8] - 2026-12-17
 

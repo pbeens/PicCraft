@@ -1,0 +1,129 @@
+---
+pagetitle: "Install PicCraft on Linux"
+description: "How to build and install PicCraft on Linux from its source code, on Ubuntu, Debian, Linux Mint, Fedora and Arch."
+---
+
+::: {.page-head}
+# Install PicCraft on Linux
+
+[There's no Linux download yet, so you build it yourself. Copy and paste a few commands.]{.lead-line}
+
+::: {.jump}
+[Packages](#packages) [Rust](#rust) [Build](#build) [App menu](#menu) [Update](#update) [Remove](#remove) [Problems](#problems)
+:::
+:::
+
+You need a 64-bit desktop version of Linux, an internet connection and a few gigabytes of free space. The first build can take several minutes or more.
+
+::: {.panel}
+**Linux has had little testing.** PicCraft is made and checked on Windows and Mac. One user has built it on Fedora 45 without trouble, using Fedora's own Rust packages. The other steps follow what PicCraft's code and libraries need, but haven't been confirmed. If something goes wrong, or everything works, please [say so on GitHub](https://github.com/pbeens/PicCraft/issues).
+:::
+
+## 1. Install the packages {#packages}
+
+Open a terminal and run the line for your kind of Linux.
+
+**Ubuntu, Debian and Linux Mint:**
+
+```bash
+sudo apt update
+sudo apt install build-essential git curl pkg-config libxkbcommon-dev libxkbcommon-x11-0 libglib2.0-bin
+```
+
+**Fedora:**
+
+```bash
+sudo dnf install gcc git curl pkgconf-pkg-config libxkbcommon-devel libxkbcommon-x11 glib2
+```
+
+**Arch and Manjaro:**
+
+```bash
+sudo pacman -S --needed base-devel git curl libxkbcommon libxkbcommon-x11 glib2
+```
+
+## 2. Install Rust {#rust}
+
+PicCraft is written in Rust, and needs version 1.89 or newer.
+
+**Fedora:** you can use Fedora's own packages. They worked on Fedora 45.
+
+```bash
+sudo dnf install rust cargo
+```
+
+**Other kinds of Linux, or if you'd rather have the newest Rust:** install it with [rustup](https://rustup.rs/). The Rust that comes with your Linux may be too old. This command downloads rustup's installer script and runs it.
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+Accept the default choice, then close the terminal and open a new one. If you already have rustup, run `rustup update` instead.
+
+You only need one of the two. To check which version you have, run `rustc --version`.
+
+## 3. Build and install PicCraft {#build}
+
+```bash
+git clone --depth 1 --branch v{{< var version >}} https://github.com/pbeens/PicCraft.git
+cd PicCraft
+cargo install --path app --locked
+```
+
+When it finishes, start PicCraft by typing:
+
+```bash
+piccraft
+```
+
+If the terminal says the command isn't found, type `~/.cargo/bin/piccraft` instead.
+
+## 4. Add PicCraft to your app menu {#menu}
+
+This step is optional. From the same `PicCraft` folder, paste all of this:
+
+```bash
+mkdir -p ~/.local/share/applications ~/.local/share/icons
+cp app/assets/icons/piccraft-icon.png ~/.local/share/icons/piccraft.png
+cat > ~/.local/share/applications/piccraft.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=PicCraft
+Comment=Organize and view photos
+Exec=$HOME/.cargo/bin/piccraft
+Icon=$HOME/.local/share/icons/piccraft.png
+Categories=Graphics;Photography;
+Terminal=false
+EOF
+```
+
+PicCraft should then appear with your other apps. If it doesn't, sign out and back in.
+
+## Update to a newer version {#update}
+
+The newest version is {{< var version >}}. From your `PicCraft` folder:
+
+```bash
+git fetch --depth 1 origin tag v{{< var version >}}
+git checkout v{{< var version >}}
+cargo install --path app --locked
+```
+
+Your tags, ratings, albums and settings are kept.
+
+## Remove PicCraft {#remove}
+
+```bash
+cargo uninstall piccraft
+rm -f ~/.local/share/applications/piccraft.desktop ~/.local/share/icons/piccraft.png
+```
+
+You can then delete the `PicCraft` folder. Your photos aren't touched.
+
+## If something goes wrong {#problems}
+
+- **`cargo: command not found`:** open a new terminal. If you used rustup and that doesn't help, run `source "$HOME/.cargo/env"`.
+- **`piccraft: command not found`:** run `~/.cargo/bin/piccraft`. This is where `cargo install` puts it.
+- **The build stops with a message about the Rust version:** update Rust, then build again. With rustup, run `rustup update`. With Fedora's packages, run `sudo dnf upgrade rust cargo`.
+- **Buttons that choose a folder or file do nothing:** install your desktop's "portal" package, `xdg-desktop-portal-gnome`, `xdg-desktop-portal-kde` or `xdg-desktop-portal-gtk`, then sign out and back in.
+- **Anything else:** [open an issue](https://github.com/pbeens/PicCraft/issues) with the name and version of your Linux and the last lines the terminal showed.

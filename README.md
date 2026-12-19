@@ -23,7 +23,7 @@ The only time PicCraft touches files on disk is when you ask it to: moving photo
 PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.8**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.1.0-beta.8-setup.exe, about 7 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.8-setup.exe)
+- **Windows:** [Download the installer (PicCraft-0.1.0-beta.8-setup.exe, about 8 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.8-setup.exe)
 - **Mac:** [Download the disk image (PicCraft-0.1.0-beta.8-macos.dmg, about 19 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.8-macos.dmg)
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
@@ -64,7 +64,7 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 - The application is still beta software.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
 - Photo editing, smart albums, timeline/GPS views, video support, and advanced face analysis are incomplete or planned.
-- There is no Linux installer yet. Linux users need to build PicCraft from the source code.
+- There is no Linux installer yet. Linux users need to build PicCraft from the source code; see [Install PicCraft on Linux](https://peter.beens.ca/PicCraft/install-linux.html).
 
 ### Windows SmartScreen warning
 

@@ -6,14 +6,14 @@
 
 > **Build status**
 >
-> - **Windows:** `PicCraft-0.1.0-beta.8-setup.exe`, size and SHA-256 to be recorded when it is built on the Windows PC from `PicCraft-0.1.0-beta.8.iss` with Inno Setup 6. Not code-signed.
+> - **Windows:** `PicCraft-0.1.0-beta.8-setup.exe`, 8.0 MB (8,000,624 bytes), SHA-256 `39e3c6158d9ce17f528d5a40690746d92d8bbcea2ea140cd2de237f7c8d3b201`. Built on 2026-12-17 from `PicCraft-0.1.0-beta.8.iss` with Inno Setup 6 (264 tests passing, third-party notices up to date: 250 crates). Not code-signed.
 > - **macOS:** `PicCraft-0.1.0-beta.8-macos.dmg`, 19.0 MB (19,023,222 bytes), SHA-256 `bc5d52b547d27de0fcd649ec7068d999389209631b74fb4b7d44344b3532c164`. Built on 2026-12-17 with `scripts/package-macos.sh` (universal, signed with a Developer ID, notarized by Apple and stapled; `spctl` reports "Notarized Developer ID"; 264 tests passing).
 >
 > Installers are not committed to Git; upload them to the GitHub Release by hand.
 
 ## Before publishing
 
-1. On the Windows PC: `git pull` on `main`, build the release executable, run `python scripts\third_party_notices.py --check`, compile `PicCraft-0.1.0-beta.8.iss` with Inno Setup 6, and record the setup's size and SHA-256 in the build status above (and in `PicCraft-0.1.0-beta.8-setup.exe.sha256`).
+1. ~~On the Windows PC: build the release executable, check the third-party notices, compile the installer and record its size and SHA-256.~~ Done 2026-12-17 (see the build status above and `PicCraft-0.1.0-beta.8-setup.exe.sha256`).
 2. `main` is already pushed, so the website already says Beta 8 and its download links need the release. Publish the release straight away.
 3. Create the release with the values below.
 

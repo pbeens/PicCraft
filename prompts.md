@@ -2,6 +2,38 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-19T09:53:17-05:00 — Fix the update window's wording for Linux
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Give Linux users correct update steps.
+
+Prompt summary: Asked how Check for Updates works on Linux, then asked for a Linux-specific message and button and a correction to the line saying the check only runs on request.
+
+## 2026-12-19T09:49:05-05:00 — Make the Linux page easier to find
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Link to the Linux instructions prominently from the Install page.
+
+Prompt summary: Asked for a link to the Linux installation page to be added to the Install page.
+
+## 2026-12-19T09:44:10-05:00 — Update the Linux instructions from user feedback
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Let Fedora users build PicCraft with their distro's Rust packages.
+
+Prompt summary: Shared feedback from a user who built PicCraft on Fedora 45 using Fedora's Rust packages instead of the rustup script, asked about updating the Linux instructions, then asked for the edits and a site re-render without committing.
+
+## 2026-12-18T19:20:00-05:00 — Add Linux installation instructions to the website
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Help someone who asked to install PicCraft on Linux.
+
+Prompt summary: On the main branch, add a dedicated Linux installation page to the website, linked from the installation section and not added to the top menu.
+
 ## 2026-12-18T18:15 — Put the folder offer in the way
 
 Goal: Make the offer to add an opened photo's folder hard to miss.
@@ -101,6 +133,14 @@ Goal: Let exports use a size that is not in the list.
 Prompt summary: Start a new Beta9 branch. Add an option to the right-click Export menu for typing in a resolution, and use that resolution as the file name suffix, as the preset sizes do.
 
 Technical context: **Custom size...** in the shared export menu opens a small window asking for the longest side in pixels.
+
+## 2026-12-18T00:25:00-05:00 — Build the Beta 8 Windows installer
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Produce the Windows setup file for 0.1.0-beta.8 and finish the release notes.
+
+Prompt summary: Asked for the beta 8 Windows setup file to be created and all the release notes updated with it.
 
 ## 2026-12-18T00:10:00-05:00 — Build and notarize the Beta 8 Mac release, finish the release notes
 

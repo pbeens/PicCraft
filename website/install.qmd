@@ -9,7 +9,7 @@ description: "How to download, install and update PicCraft on Windows and Mac, w
 [It takes a couple of minutes, and it's free.]{.lead-line}
 
 ::: {.jump}
-[Download](#download) [Windows](#windows) [Mac](#mac) [Update](#update) [Remove](#remove)
+[Download](#download) [Windows](#windows) [Mac](#mac) [Linux](install-linux.qmd) [Update](#update) [Remove](#remove)
 :::
 :::
 
@@ -21,6 +21,8 @@ description: "How to download, install and update PicCraft on Windows and Mac, w
     - **Mac:** the file ending in `-macos.dmg`
 
 The other files in the list are for programmers. You don't need them.
+
+**Linux:** there's no download yet, but you can build PicCraft yourself. [See the Linux instructions](install-linux.qmd).
 
 Windows will warn you the first time, because PicCraft isn't yet signed with Microsoft. Signing tells your computer who made a program. The Mac version is signed and notarized by Apple, so a Mac only asks you to confirm. The steps below show what you'll see. Only continue with a file that came from the releases page or this website.
 
@@ -86,4 +88,3 @@ PicCraft looks for a new version when it starts, but never downloads or installs
 
 Your photos aren't touched. The small `.piccraft.json` files in your photo folders stay too, so your tags and ratings are there if you come back.
 
-There's no Linux installer yet, but you can [build PicCraft from source](https://github.com/pbeens/PicCraft#build-and-run).
