@@ -26,6 +26,13 @@ Goal: Let Fedora users build PicCraft with their distro's Rust packages.
 
 Prompt summary: Shared feedback from a user who built PicCraft on Fedora 45 using Fedora's Rust packages instead of the rustup script, asked about updating the Linux instructions, then asked for the edits and a site re-render without committing.
 
+## 2026-12-18T19:30 — Wording for who alt text helps
+
+Goal: Describe the readers of alt text better than "people who can't see the photo".
+Prompt: Asked to change the line about alt text to refer to vision impairment, and whether it is specifically about screen readers.
+
+Environment: m4-mini | Agent: Claude Code
+
 ## 2026-12-18T19:20:00-05:00 — Add Linux installation instructions to the website
 
 Environment: m4-mini | Agent: Claude Code
@@ -33,6 +40,13 @@ Environment: m4-mini | Agent: Claude Code
 Goal: Help someone who asked to install PicCraft on Linux.
 
 Prompt summary: On the main branch, add a dedicated Linux installation page to the website, linked from the installation section and not added to the top menu.
+
+## 2026-12-18T19:00 — Sort the tags within each photo
+
+Goal: Make the list view's tag order match the Tags heading.
+Prompt: Reported that with the list sorted by tags A to Z, the tags on many rows were not in alphabetical order.
+
+Environment: m4-mini | Agent: Claude Code
 
 ## 2026-12-18T18:15 — Put the folder offer in the way
 

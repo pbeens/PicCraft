@@ -514,7 +514,7 @@ Editing plus People is more than half of the remaining typical-user gap. The sho
 These do not change the Picasa percentages. They are why someone might prefer PicCraft even before editing and new faces exist.
 
 - **1–5 star ratings**, plus **Pick** and **Reject** with Auto-advance
-- **Alt text** for people who can't see the photo
+- **Alt text**, which screen readers read aloud to people who are blind or have low vision
 - **Recommended tags** from your own tagging, on your computer
 - **+All** on tags that only some of a selection have
 - Power search prefixes (`tag:`, `people:`, `caption:`, `date:`)

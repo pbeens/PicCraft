@@ -31,7 +31,7 @@ use crate::tags::{
 use crate::theme::{apply_piccraft_style, metrics, palette};
 use crate::ui::folder_manager::{FolderManagerAction, FolderManagerDialog};
 use crate::ui::library_view::{
-    show_library_view, EmptyViewReason, LibraryAction, LibraryViewParams,
+    show_library_view, tag_rank, EmptyViewReason, LibraryAction, LibraryViewParams, TagRank,
 };
 use crate::ui::photo_viewer::{show_photo_viewer, ViewerAction, ViewerState};
 use crate::ui::right_panel::{show_right_panel, RightPanelState, SinglePhotoInfo};
@@ -392,6 +392,8 @@ pub struct PicCraftApp {
     cached_filtered_indices: Vec<usize>,
     /// Folder headings for `cached_filtered_indices`; empty when the view is not grouped by folder.
     cached_folder_sections: Vec<FolderSection>,
+    /// How many photos in view carry each tag, for listing tags most used first. Empty otherwise.
+    list_tag_counts: HashMap<String, usize>,
     /// Cached per-folder search result counts (computed once per search change, never per UI frame).
     search_counts_cache_key: Option<SearchCountsCacheKey>,
     cached_search_counts: Option<FolderSearchCounts>,
@@ -818,6 +820,7 @@ impl PicCraftApp {
             cached_marks_mask: None,
             cached_filtered_indices: Vec::new(),
             cached_folder_sections: Vec::new(),
+            list_tag_counts: HashMap::new(),
             search_counts_cache_key: None,
             cached_search_counts: None,
             cached_album_matches: None,
@@ -3166,7 +3169,7 @@ impl PicCraftApp {
         if matches!(self.sort_field, SortField::TagsAlpha | SortField::TagsPopular) {
             let (photos, store) = (&self.photos, &self.tag_store);
             let popular = self.sort_field == SortField::TagsPopular;
-            self.cached_filtered_indices = sort_by_tags(
+            (self.cached_filtered_indices, self.list_tag_counts) = sort_by_tags(
                 std::mem::take(&mut self.cached_filtered_indices),
                 photos,
                 store,
@@ -7362,6 +7365,11 @@ impl eframe::App for PicCraftApp {
                             list_view: self.list_view,
                             sort_field: self.sort_field,
                             sort_reverse: self.sort_reverse,
+                            tag_order: matches!(self.sort_field, SortField::TagsAlpha | SortField::TagsPopular)
+                                .then(|| match self.sort_field {
+                                    SortField::TagsPopular => Some(&self.list_tag_counts),
+                                    _ => None,
+                                }),
                             keyboard_nav: self.compare.is_none() && !self.show_shortcuts
                                 && self.pending_trash.is_none()
                                 && self.rename_dialog.is_none()
@@ -10532,49 +10540,43 @@ fn filter_and_sort_indices_fast(
     indices
 }
 
-/// Orders photos by their tags, keeping the existing (name) order between equals. `popular` puts
-/// the photos whose most-used tag is shared by the most photos in view first; otherwise the first tag, A
-/// to Z. `reverse` flips that. Untagged photos always come last.
+/// Orders photos by their tags, keeping the existing (name) order between equals. Each photo's
+/// tags are first put in the order the list shows them (see `order_tags`), then compared one after
+/// another: A to Z, or most used first when `popular`. `reverse` flips that. Untagged photos always
+/// come last. Also returns how many photos in view carry each tag, empty unless `popular`.
 fn sort_by_tags(
     mut indices: Vec<usize>,
     photos: &[PhotoItem],
     store: &TagStore,
     popular: bool,
     reverse: bool,
-) -> Vec<usize> {
-    let tags_of = |idx: usize| -> Vec<String> {
-        store.all_effective_tags_for_photo(&photos[idx]).iter().filter_map(|t| canonical_tag_key(t)).collect()
-    };
-    let counts: HashMap<String, usize> = if popular {
-        let mut counts = HashMap::new();
+) -> (Vec<usize>, HashMap<String, usize>) {
+    let tags_of = |idx: usize| store.all_effective_tags_for_photo(&photos[idx]);
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    if popular {
         // Counted among the photos in view, so "most used" means most common here.
         for &i in &indices {
-            for key in tags_of(i) {
+            for key in tags_of(i).iter().filter_map(|t| canonical_tag_key(t)) {
                 *counts.entry(key).or_insert(0) += 1;
             }
         }
-        counts
-    } else {
-        HashMap::new()
-    };
-    // (has no tags, first tag A to Z, how many photos share the most-used tag)
-    let keyed = |idx: usize| -> (bool, String, usize) {
-        let tags = tags_of(idx);
-        let first = tags.iter().min().cloned().unwrap_or_default();
-        let most = tags.iter().filter_map(|t| counts.get(t)).copied().max().unwrap_or(0);
-        (tags.is_empty(), first, most)
-    };
-    let mut keys: HashMap<usize, (bool, String, usize)> = indices.iter().map(|&i| (i, keyed(i))).collect();
+    }
+    let keys: HashMap<usize, Vec<TagRank>> = indices
+        .iter()
+        .map(|&i| {
+            let mut ranks: Vec<TagRank> = tags_of(i).iter().map(|t| tag_rank(t, &counts)).collect();
+            ranks.sort();
+            (i, ranks)
+        })
+        .collect();
     indices.sort_by(|a, b| {
         let (ka, kb) = (&keys[a], &keys[b]);
-        if ka.0 != kb.0 {
-            return ka.0.cmp(&kb.0);
+        if ka.is_empty() || kb.is_empty() {
+            return ka.is_empty().cmp(&kb.is_empty());
         }
-        let ord = if popular { kb.2.cmp(&ka.2) } else { ka.1.cmp(&kb.1) };
-        if reverse { ord.reverse() } else { ord }
+        if reverse { kb.cmp(ka) } else { ka.cmp(kb) }
     });
-    keys.clear();
-    indices
+    (indices, counts)
 }
 
 /// Formats an estimated time remaining in seconds into a compact human-readable string.

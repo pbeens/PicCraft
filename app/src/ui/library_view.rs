@@ -125,7 +125,24 @@ fn one_line(
     painter.layout_job(job)
 }
 
+/// Where a tag goes among a photo's tags: most used first when there are counts, then by name.
+pub type TagRank = (std::cmp::Reverse<usize>, String);
+
+pub fn tag_rank(tag: &str, counts: &std::collections::HashMap<String, usize>) -> TagRank {
+    let key = crate::tags::canonical_tag_key(tag).unwrap_or_default();
+    (std::cmp::Reverse(counts.get(&key).copied().unwrap_or(0)), key)
+}
+
+/// Puts a photo's tags in the order the list view shows them while sorting by tags.
+pub fn order_tags(tags: &mut [String], counts: Option<&std::collections::HashMap<String, usize>>) {
+    let none = std::collections::HashMap::new();
+    tags.sort_by_cached_key(|tag| tag_rank(tag, counts.unwrap_or(&none)));
+}
+
 pub struct LibraryViewParams<'a> {
+    /// `Some` while sorting by tags, so each row lists its tags in that order: `Some(None)` is A to
+    /// Z, and `Some(Some(counts))` most used first. `None` keeps the order they were added in.
+    pub tag_order: Option<Option<&'a std::collections::HashMap<String, usize>>>,
     pub folder_title: &'a str,
     pub folder_subtitle: &'a str,
     pub photos: &'a [&'a PhotoItem],
@@ -1933,7 +1950,11 @@ fn show_list_view(
                             Vec2::new(cols.w[1] - 8.0, LIST_ROW_H),
                         );
                         let mut at = cell.left() + 4.0;
-                        for tag in params.tag_store.all_effective_tags_for_photo(photo) {
+                        let mut tags = params.tag_store.all_effective_tags_for_photo(photo);
+                        if let Some(counts) = params.tag_order {
+                            order_tags(&mut tags, counts);
+                        }
+                        for tag in tags {
                             if at >= cell.right() {
                                 break;
                             }
@@ -2537,6 +2558,22 @@ mod list_tests {
         // The same column flips.
         assert_eq!(sort_after_click((SortField::Date, false), SortField::Date), (SortField::Date, true));
         assert_eq!(sort_after_click((SortField::Date, true), SortField::Date), (SortField::Date, false));
+    }
+
+    #[test]
+    fn a_photos_tags_are_listed_a_to_z_or_most_used_first() {
+        let tags = || ["Landscape", "mountains", "Water", "Aurora"].map(String::from).to_vec();
+        let mut listed = tags();
+        order_tags(&mut listed, None);
+        assert_eq!(listed, ["Aurora", "Landscape", "mountains", "Water"]);
+
+        let counts = [("landscape", 8), ("water", 4), ("mountains", 4), ("aurora", 1)]
+            .map(|(tag, count)| (tag.to_string(), count))
+            .into_iter()
+            .collect();
+        let mut listed = tags();
+        order_tags(&mut listed, Some(&counts));
+        assert_eq!(listed, ["Landscape", "mountains", "Water", "Aurora"]);
     }
 
     #[test]

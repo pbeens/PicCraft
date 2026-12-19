@@ -19,6 +19,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **Sorting by tags now sorts each photo's tags too.** In the list view, the tags on every row are listed A to Z, or most used first, to match the Tags column heading. Before, the rows moved but each kept its tags in the order they were added.
 - **The Photo Viewer's top buttons no longer overlap.** In a narrow window, such as the default size with the Inspector open, the zoom, rotate and panel buttons move to a second row.
 - On Linux, **Check for Updates** now says to build the new version from source and opens the Linux instructions, instead of telling you to download it.
 - The Check for Updates window no longer says it only runs when you ask: it also checks when PicCraft starts, unless you turn that off.
