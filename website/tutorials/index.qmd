@@ -1,6 +1,6 @@
 ---
 pagetitle: "PicCraft tutorials"
-description: "Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, and play a slideshow."
+description: "Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, open and export them, and play a slideshow."
 ---
 
 <!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
@@ -11,7 +11,7 @@ description: "Short animations showing how to add your photo folders, organize y
 [Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{.lead-line}
 
 ::: {.jump}
-[Getting started](#getting-started) [Organizing your photos](#organizing-your-photos) [Finding and comparing](#finding-and-comparing) [Viewing your photos](#viewing-your-photos)
+[Getting started](#getting-started) [Organizing your photos](#organizing-your-photos) [Finding and comparing](#finding-and-comparing) [Sharing your photos](#sharing-your-photos) [Viewing your photos](#viewing-your-photos)
 :::
 :::
 
@@ -24,6 +24,14 @@ description: "Short animations showing how to add your photo folders, organize y
 ### [Add your photo folders](add-folders.qmd)
 
 Choose your folders, watch PicCraft get them ready, and rescan.
+:::
+
+::: {.card}
+![](../assets/tutorials/open-a-photo.jpg)\
+
+### [Open a photo from your files](open-a-photo.qmd)
+
+Open one photo from Finder or File Explorer, and add its folder if you like.
 :::
 
 :::::
@@ -44,7 +52,7 @@ Tag photos, put them in an album, and move them into a new folder.
 
 ### [Add captions and alt text](captions.qmd)
 
-Write a caption, describe the photo for people who can't see it, and search captions.
+Write a caption, add alt text for screen readers, and search captions.
 :::
 
 ::: {.card}
@@ -82,6 +90,27 @@ Make a short list, export it, and clear it when you're done.
 ### [Find photos by date, and compare them](dates-compare.qmd)
 
 Show photos from a range of years, then compare two similar photos side by side.
+:::
+
+::: {.card}
+![](../assets/tutorials/compare-keepers.jpg)\
+
+### [Choose the keepers in Compare](compare-keepers.qmd)
+
+Zoom in on similar photos, then rate the best and reject the worst.
+:::
+
+:::::
+
+## Sharing your photos {#sharing-your-photos}
+
+::::: {.cards}
+::: {.card}
+![](../assets/tutorials/export-copies.jpg)\
+
+### [Export copies to share](export-copies.qmd)
+
+Make smaller copies at any size, without changing your originals.
 :::
 
 :::::

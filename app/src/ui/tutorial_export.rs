@@ -178,6 +178,9 @@ fn slug(tutorial: Tutorial) -> &'static str {
         Tutorial::CaptionsAndAltText => "captions",
         Tutorial::CompareAndDates => "dates-compare",
         Tutorial::Slideshow => "slideshow",
+        Tutorial::OpenPhoto => "open-a-photo",
+        Tutorial::ChooseKeepers => "compare-keepers",
+        Tutorial::ExportCopies => "export-copies",
         Tutorial::RatePhotos => "rate",
         Tutorial::RejectPhotos => "reject",
         Tutorial::PickPhotos => "pick",
@@ -221,9 +224,12 @@ fn summary(tutorial: Tutorial) -> &'static str {
     match tutorial {
         Tutorial::WatchFolders => "Choose your folders, watch PicCraft get them ready, and rescan.",
         Tutorial::OrganizePhotos => "Tag photos, put them in an album, and move them into a new folder.",
-        Tutorial::CaptionsAndAltText => "Write a caption, describe the photo for people who can't see it, and search captions.",
+        Tutorial::CaptionsAndAltText => "Write a caption, add alt text for screen readers, and search captions.",
         Tutorial::CompareAndDates => "Show photos from a range of years, then compare two similar photos side by side.",
         Tutorial::Slideshow => "Play selected photos fullscreen, pause, step and change the speed.",
+        Tutorial::OpenPhoto => "Open one photo from Finder or File Explorer, and add its folder if you like.",
+        Tutorial::ChooseKeepers => "Zoom in on similar photos, then rate the best and reject the worst.",
+        Tutorial::ExportCopies => "Make smaller copies at any size, without changing your originals.",
         Tutorial::RatePhotos => "Give photos stars, and move on to the next one automatically.",
         Tutorial::RejectPhotos => "Flag the ones you don't want, check them, then delete them together.",
         Tutorial::PickPhotos => "Make a short list, export it, and clear it when you're done.",
@@ -259,7 +265,7 @@ fn export_tutorials_for_the_website() {
     const BY: &str = "<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->";
 
     let mut index = format!(
-        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, and play a slideshow.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n\n::: {{.jump}}\n{}\n:::\n:::\n",
+        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, open and export them, and play a slideshow.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n\n::: {{.jump}}\n{}\n:::\n:::\n",
         jump_links(),
     );
     let mut group = "";

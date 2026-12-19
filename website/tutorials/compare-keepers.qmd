@@ -1,0 +1,44 @@
+---
+pagetitle: "Choose the keepers in Compare: PicCraft tutorial"
+description: "Zoom in on similar photos, then rate the best and reject the worst."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Choose the keepers in Compare
+
+[When you have several tries at the same shot, Compare shows them side by side so you can keep the best and mark the rest, all in one place.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/compare-keepers.jpg" aria-label="Animation: Choose the keepers in Compare">
+<source src="../assets/tutorials/compare-keepers.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Choose the keepers without leaving Compare
+
+- **Open it:** Select two or more similar photos, then press C or click Compare above the photos. A bigger screen has room for more.
+- **Zoom:** Scroll over a photo, double-click it, or press + and - to zoom. Drag to move around. Every photo moves together, so you compare the same spot.
+- **Pick a photo:** Click a photo to select it, or move between them with the Left and Right arrows. A blue outline shows which one the keys will change.
+- **Judge it:** Press 1 to 5 to give stars and 0 to remove them. P picks, X rejects and U removes the flag. You can also right-click a photo. F fits the whole photos again.
+- **Close:** Press C or Esc to close. Stars and flags are saved as you go, and rejected photos are not deleted.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. Select similar photos: click one, then Ctrl-click the others.
+2. Press C to compare them.
+3. Double-click to zoom in. Every photo moves together.
+4. Press F to see the whole photos again.
+5. Click the best one and press 5 for five stars.
+6. Click the worst one and press X to reject it.
+7. Press C to close. Your choices are saved.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+
+Next: [Export copies to share](export-copies.qmd)

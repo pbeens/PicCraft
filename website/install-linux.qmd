@@ -90,7 +90,8 @@ cat > ~/.local/share/applications/piccraft.desktop <<EOF
 Type=Application
 Name=PicCraft
 Comment=Organize and view photos
-Exec=$HOME/.cargo/bin/piccraft
+Exec=$HOME/.cargo/bin/piccraft %f
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/bmp;image/tiff;image/x-tga;
 Icon=$HOME/.local/share/icons/piccraft.png
 Categories=Graphics;Photography;
 Terminal=false
@@ -98,6 +99,8 @@ EOF
 ```
 
 PicCraft should then appear with your other apps. If it doesn't, sign out and back in.
+
+The entry also lets you right-click a photo in your file manager and choose **Open With → PicCraft**, from Beta 9 on. If you added PicCraft to the menu before, paste the lines above again.
 
 ## Update to a newer version {#update}
 

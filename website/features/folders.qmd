@@ -24,6 +24,8 @@ The first scan can take a while if you have a lot of photos, but you can start b
 
 [Watch the tutorial on adding folders](../tutorials/add-folders.qmd).
 
+You can also [open a single photo from your files](viewer.qmd#open). If its folder is new to PicCraft, it offers to add it.
+
 ## Choose when PicCraft looks for new photos {#when}
 
 | Setting | What it does | Good for |

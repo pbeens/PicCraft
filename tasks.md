@@ -157,6 +157,13 @@ Reviewed [kbarni/AlbumCraft](https://github.com/kbarni/AlbumCraft/tree/main) sou
 - [x] Keep PicCraft's UI and versioned-JSON storage boundaries. No `egui` migration or cache replacement follows from this review alone.
 - [ ] Compare AlbumCraft catalogue invalidation rules with `app/src/model.rs`, `scanner.rs`, `disk_cache.rs`, and `embedded_keywords.rs`; decide whether a catalogue layer reduces startup work without duplicating `library-index.json`.
 
+## Beta 9: testing and tutorials
+
+- [ ] Test Open With on Windows with the Beta 9 setup program (compile `releases/0.1.0-beta.9/PicCraft-0.1.0-beta.9.iss`; not yet compiled or run), and uninstall it to check the entries are removed.
+- [ ] Test on Linux: Open With from the menu entry, and whether Copy Photo stays on the clipboard after copying (suspected problem, not reproduced).
+- [ ] Keep `TESTING.md` filled in for each release.
+- [ ] Owner to review the three new tutorials. Next ideas: search and filters; subfolders and grouping; albums on their own.
+
 ## Immediate next step
 
 - [ ] Finish the catalogue/metadata comparison and turn only the smallest justified improvement into an implementation task in `app/tasks.md`.

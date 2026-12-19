@@ -148,3 +148,30 @@ pub(super) fn text_box(painter: &egui::Painter, rect: Rect, boxed: Rect, typed: 
 pub(super) fn typed(word: &str, count: usize) -> String {
     word.chars().take(count).collect()
 }
+
+/// Draws what goes over a scene (the note, the pointer and its clicks) and returns the caption
+/// and step for `t` seconds.
+pub(super) fn finish(
+    painter: &egui::Painter,
+    rect: Rect,
+    t: f32,
+    duration: f32,
+    notes: Vec<super::Callout>,
+    clicks: &[(f32, Pos2)],
+    captions: &[(f32, &'static str)],
+) -> (&'static str, (usize, usize)) {
+    if let Some((note, alpha)) = super::note_at(notes, t, duration) {
+        super::draw_callout(painter, rect, &note, alpha);
+    }
+    let age = clicks.iter().map(|(when, _)| t - when).find(|age| (0.0..super::RIPPLE_SECS).contains(age));
+    super::draw_cursor(painter, rect, super::travel(clicks, t), age);
+    let step = captions.iter().rposition(|(from, _)| t >= *from).unwrap_or(0);
+    (captions[step].1, (step + 1, captions.len()))
+}
+
+/// A key being pressed, shown low in the middle of the stage.
+pub(super) fn key_cap(painter: &egui::Painter, rect: Rect, key: &str) {
+    let cap = Rect::from_center_size(at(rect, Pos2::new(STAGE.x / 2.0, STAGE.y - 52.0)), Vec2::new(46.0, 40.0));
+    painter.rect(cap, Rounding::same(7.0), Color32::from_rgb(0x2B, 0x2F, 0x36), Stroke::new(2.0_f32, Color32::from_rgb(0xFF, 0xB0, 0x20)));
+    text(painter, cap.center(), Align2::CENTER_CENTER, key, 19.0, Color32::WHITE);
+}

@@ -65,6 +65,7 @@ python3 scripts/third_party_notices.py
 - [ ] Check that the installed app has the three licence files on both platforms.
 - [ ] Build and test the Windows setup installer and the macOS DMG (`scripts/package-macos.sh`).
 - [ ] Record the exact installer/DMG filenames (checksums are optional; GitHub shows one for each uploaded file).
+- [ ] Test by hand on Mac, Windows and Linux and record it in [`TESTING.md`](../TESTING.md); list in the release notes what was not tested.
 - [ ] Add the GitHub Release/download URL.
 - [ ] Summarize improvements and known limitations.
 - [ ] List focused tester scenarios and what feedback to report.

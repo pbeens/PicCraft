@@ -108,3 +108,36 @@ pub(super) const SLIDESHOW: Intro = (
         ("Leave", "Press Esc, click Exit, or double-click the photo. The controls and the hint line hide themselves when the mouse is still."),
     ],
 );
+
+pub(super) const OPEN: Intro = (
+    "You do not have to start in PicCraft. Open a photo from your computer's files and it appears in the Photo Viewer, whether or not PicCraft knows its folder.",
+    &[
+        ("Open With", "Right-click a photo in Finder or File Explorer, choose Open With, then PicCraft. On Windows this needs PicCraft installed with its setup program. On Linux it needs the app menu entry from the website's instructions."),
+        ("Every time", "To open photos by double-clicking, set PicCraft as the app for that kind of file in your computer's settings. PicCraft never makes itself the default."),
+        ("The offer", "If the folder is not in your Watch List, PicCraft offers to add it, or one of up to three folders above it. Once added, you can browse the photos around the one you opened."),
+        ("Not now", "Choose Not now, or press Esc, to look at the photo on its own. You can still rate it, tag it and caption it, and nothing is added to the Watch List."),
+        ("Already open", "Only one copy of PicCraft runs at a time. Opening another photo shows it in the window you already have."),
+    ],
+);
+
+pub(super) const KEEPERS: Intro = (
+    "When you have several tries at the same shot, Compare shows them side by side so you can keep the best and mark the rest, all in one place.",
+    &[
+        ("Open it", "Select two or more similar photos, then press C or click Compare above the photos. A bigger screen has room for more."),
+        ("Zoom", "Scroll over a photo, double-click it, or press + and - to zoom. Drag to move around. Every photo moves together, so you compare the same spot."),
+        ("Pick a photo", "Click a photo to select it, or move between them with the Left and Right arrows. A blue outline shows which one the keys will change."),
+        ("Judge it", "Press 1 to 5 to give stars and 0 to remove them. P picks, X rejects and U removes the flag. You can also right-click a photo. F fits the whole photos again."),
+        ("Close", "Press C or Esc to close. Stars and flags are saved as you go, and rejected photos are not deleted."),
+    ],
+);
+
+pub(super) const SHARE: Intro = (
+    "Export makes copies of your photos at a size that is easy to email or post. The originals stay exactly as they were.",
+    &[
+        ("Select", "Select one photo or many, then right-click and choose Export. It is also in the File menu and the Photo Viewer."),
+        ("Size", "Pick the length of the longest side, from 640 to 3840 pixels, or 100% for full size. Smaller photos are not enlarged."),
+        ("Custom size", "Choose Custom size and type any number of pixels. This helps when a website or a printer asks for a certain size."),
+        ("Where", "Copies go into an exports folder inside the photo's folder, with the size at the end of each name. Use Export folder to choose another name, or the same folder as the photo."),
+        ("Originals", "Your photos are not changed. If a name is taken, the new copy is numbered, so nothing is replaced."),
+    ],
+);

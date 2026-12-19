@@ -1,0 +1,42 @@
+---
+pagetitle: "Open a photo from your files: PicCraft tutorial"
+description: "Open one photo from Finder or File Explorer, and add its folder if you like."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Open a photo from your files
+
+[You do not have to start in PicCraft. Open a photo from your computer's files and it appears in the Photo Viewer, whether or not PicCraft knows its folder.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/open-a-photo.jpg" aria-label="Animation: Open a photo from your files">
+<source src="../assets/tutorials/open-a-photo.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Open one photo straight from your files
+
+- **Open With:** Right-click a photo in Finder or File Explorer, choose Open With, then PicCraft. On Windows this needs PicCraft installed with its setup program. On Linux it needs the app menu entry from the website's instructions.
+- **Every time:** To open photos by double-clicking, set PicCraft as the app for that kind of file in your computer's settings. PicCraft never makes itself the default.
+- **The offer:** If the folder is not in your Watch List, PicCraft offers to add it, or one of up to three folders above it. Once added, you can browse the photos around the one you opened.
+- **Not now:** Choose Not now, or press Esc, to look at the photo on its own. You can still rate it, tag it and caption it, and nothing is added to the Watch List.
+- **Already open:** Only one copy of PicCraft runs at a time. Opening another photo shows it in the window you already have.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. In Finder or File Explorer, right-click a photo.
+2. Choose Open With, then PicCraft.
+3. The photo opens. PicCraft asks whether to add its folder.
+4. Added. Now you can browse the other photos in the folder.
+5. Click Next, or press the arrow keys.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+
+Next: [Tags, albums and folders](tags-albums-folders.qmd)

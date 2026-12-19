@@ -1,6 +1,6 @@
 ---
 pagetitle: "Captions and alt text in PicCraft"
-description: "Write captions for your photos, and alt text that describes them for people who can't see them."
+description: "Write captions for your photos, and alt text that screen readers read aloud."
 ---
 
 ::: {.page-head}
@@ -8,7 +8,7 @@ description: "Write captions for your photos, and alt text that describes them f
 
 # Captions and alt text
 
-[Say what a photo means to you, and describe it for people who can't see it.]{.lead-line}
+[Say what a photo means to you, and describe it for people who are blind or have low vision.]{.lead-line}
 
 [Alt text is new in [beta 6](../revisions/beta-6.qmd#alt-text). Click a picture to enlarge it.]{.revision-date}
 :::
@@ -17,7 +17,7 @@ Both are in the **Inspector**, under **Photo Info**. Select one photo to see the
 
 | | Caption | Alt text |
 | -- | ------ | -------- |
-| **For** | People looking at the photo | People who can't see the photo |
+| **For** | People looking at the photo | People who are blind or have low vision |
 | **Says** | What it means: who, where, when, the story | What's in the picture |
 | **Example** | First light on the ridge | A pale sun rising behind layered blue mountains, with the sky fading from orange near the ridge to deep blue above. |
 

@@ -17,10 +17,16 @@ mod compare;
 mod flags;
 #[path = "tutorial_intro.rs"]
 mod intro;
+#[path = "tutorial_keepers.rs"]
+mod keepers;
 #[path = "tutorial_library.rs"]
 mod library;
+#[path = "tutorial_open.rs"]
+mod open;
 #[path = "tutorial_organize.rs"]
 mod organize;
+#[path = "tutorial_share.rs"]
+mod share;
 #[path = "tutorial_slideshow.rs"]
 mod slideshow;
 #[path = "tutorial_watch.rs"]
@@ -36,37 +42,44 @@ const STAGE: Vec2 = Vec2::new(760.0, 450.0);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tutorial {
     WatchFolders,
+    OpenPhoto,
     OrganizePhotos,
     CaptionsAndAltText,
     RatePhotos,
     RejectPhotos,
     PickPhotos,
     CompareAndDates,
+    ChooseKeepers,
+    ExportCopies,
     Slideshow,
 }
 
 impl Tutorial {
-    pub const ALL: [Tutorial; 8] = [
+    pub const ALL: [Tutorial; 11] = [
         Tutorial::WatchFolders,
+        Tutorial::OpenPhoto,
         Tutorial::OrganizePhotos,
         Tutorial::CaptionsAndAltText,
         Tutorial::RatePhotos,
         Tutorial::RejectPhotos,
         Tutorial::PickPhotos,
         Tutorial::CompareAndDates,
+        Tutorial::ChooseKeepers,
+        Tutorial::ExportCopies,
         Tutorial::Slideshow,
     ];
 
     /// The heading it sits under in the menu. `ALL` keeps each group together.
     pub fn group(self) -> &'static str {
         match self {
-            Tutorial::WatchFolders => "Getting started",
+            Tutorial::WatchFolders | Tutorial::OpenPhoto => "Getting started",
             Tutorial::OrganizePhotos
             | Tutorial::CaptionsAndAltText
             | Tutorial::RatePhotos
             | Tutorial::RejectPhotos
             | Tutorial::PickPhotos => "Organizing your photos",
-            Tutorial::CompareAndDates => "Finding and comparing",
+            Tutorial::CompareAndDates | Tutorial::ChooseKeepers => "Finding and comparing",
+            Tutorial::ExportCopies => "Sharing your photos",
             Tutorial::Slideshow => "Viewing your photos",
         }
     }
@@ -74,6 +87,9 @@ impl Tutorial {
     pub fn title(self) -> &'static str {
         match self {
             Tutorial::WatchFolders => "Add your photo folders",
+            Tutorial::OpenPhoto => "Open a photo from your files",
+            Tutorial::ChooseKeepers => "Choose the keepers in Compare",
+            Tutorial::ExportCopies => "Export copies to share",
             Tutorial::OrganizePhotos => "Tags, albums and folders",
             Tutorial::CaptionsAndAltText => "Add captions and alt text",
             Tutorial::CompareAndDates => "Find photos by date, and compare them",
@@ -92,6 +108,9 @@ impl Tutorial {
             Tutorial::CaptionsAndAltText => (captions::HEADING, captions::TIPS),
             Tutorial::CompareAndDates => (compare::HEADING, compare::TIPS),
             Tutorial::Slideshow => (slideshow::HEADING, slideshow::TIPS),
+            Tutorial::ExportCopies => (share::HEADING, share::TIPS),
+            Tutorial::ChooseKeepers => (keepers::HEADING, keepers::TIPS),
+            Tutorial::OpenPhoto => (open::HEADING, open::TIPS),
             Tutorial::RejectPhotos => (flags::REJECT_HEADING, flags::REJECT_TIPS),
             Tutorial::PickPhotos => (flags::PICK_HEADING, flags::PICK_TIPS),
             Tutorial::RatePhotos => (
@@ -120,6 +139,9 @@ impl Tutorial {
             Tutorial::CaptionsAndAltText => intro::CAPTIONS,
             Tutorial::CompareAndDates => intro::COMPARE,
             Tutorial::Slideshow => intro::SLIDESHOW,
+            Tutorial::ExportCopies => intro::SHARE,
+            Tutorial::ChooseKeepers => intro::KEEPERS,
+            Tutorial::OpenPhoto => intro::OPEN,
             Tutorial::RatePhotos => intro::RATE,
             Tutorial::RejectPhotos => intro::REJECT,
             Tutorial::PickPhotos => intro::PICK,
@@ -133,6 +155,9 @@ impl Tutorial {
             Tutorial::CaptionsAndAltText => captions::DURATION,
             Tutorial::CompareAndDates => compare::DURATION,
             Tutorial::Slideshow => slideshow::DURATION,
+            Tutorial::ExportCopies => share::DURATION,
+            Tutorial::ChooseKeepers => keepers::DURATION,
+            Tutorial::OpenPhoto => open::DURATION,
             Tutorial::RatePhotos => RATE_DURATION,
             Tutorial::RejectPhotos => flags::REJECT_DURATION,
             Tutorial::PickPhotos => flags::PICK_DURATION,
@@ -412,6 +437,9 @@ fn draw_stage(
         Tutorial::CaptionsAndAltText => captions::draw(painter, rect, t),
         Tutorial::CompareAndDates => compare::draw(painter, rect, t),
         Tutorial::Slideshow => slideshow::draw(painter, rect, t),
+        Tutorial::ExportCopies => share::draw(painter, rect, t),
+        Tutorial::ChooseKeepers => keepers::draw(painter, rect, t),
+        Tutorial::OpenPhoto => open::draw(painter, rect, t),
         kind => flags::draw(painter, rect, kind, t),
     }
 }
@@ -953,6 +981,27 @@ mod tests {
             }
         }
         assert!(callout_at(RATE_DURATION).is_some(), "the last note stays on the finished scene");
+    }
+
+    #[test]
+    fn newer_scenes_keep_their_notes_apart_and_their_pointer_on_the_stage() {
+        for (tutorial, steps) in [(Tutorial::OpenPhoto, 5), (Tutorial::ChooseKeepers, 7), (Tutorial::ExportCopies, 5)] {
+            let ctx = egui::Context::default();
+            let rect = Rect::from_min_size(Pos2::ZERO, STAGE);
+            // Fonts are only ready from the second frame, and every moment must draw.
+            let mut seen = 0;
+            for i in 0..=(tutorial.duration() * 4.0) as usize + 1 {
+                let input = egui::RawInput { screen_rect: Some(rect), ..Default::default() };
+                let _ = ctx.run(input, |ctx| {
+                    if i > 0 {
+                        let painter = ctx.layer_painter(egui::LayerId::background());
+                        let (_, step) = draw_stage(&painter, rect, tutorial, (i - 1) as f32 / 4.0);
+                        seen = seen.max(step.0);
+                    }
+                });
+            }
+            assert_eq!(seen, steps, "{tutorial:?}");
+        }
     }
 
     #[test]

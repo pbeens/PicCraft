@@ -73,7 +73,7 @@ Give photos 1 to 5 stars, and flag them Picked or Rejected, with one key.
 
 ### [Captions and alt text](captions.qmd)
 
-Write a caption, and describe a photo for people who can't see it.
+Write a caption, and add alt text for screen readers.
 :::
 
 ::: {.card}
@@ -121,7 +121,7 @@ Show only your best photos, and see how many are in each folder and album.
 
 ### [Thumbnails and Photo Viewer](viewer.qmd)
 
-Make thumbnails any size, zoom, pan and rotate, and compare similar photos side by side, zooming in on all of them together.
+Open a photo straight from your files, zoom and rotate, and compare similar photos side by side, rating them as you go.
 :::
 
 ::: {.card}
@@ -137,7 +137,7 @@ See `.snagx` files beside your photos, with their arrows and text.
 
 ### [Export smaller copies](export.qmd)
 
-Make copies that are easy to share. Your originals stay as they are.
+Make copies at any size that are easy to share. Your originals stay as they are.
 :::
 :::::
 

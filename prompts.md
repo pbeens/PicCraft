@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-19T10:40:00-05:00 — Open With everywhere, platform testing, features pages and tutorials
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Close platform gaps, track testing on all three systems, and bring the website and tutorials up to date for Beta 9.
+
+Prompt summary: Asked for the Windows and Linux Open With support, a way to confirm that every feature is tested on Mac, Windows and Linux, features pages updated with the latest changes, and new tutorials chosen and built.
+
 ## 2026-12-19T09:53:17-05:00 — Fix the update window's wording for Linux
 
 Environment: m4-mini | Agent: Claude Code

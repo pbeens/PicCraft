@@ -1,0 +1,42 @@
+---
+pagetitle: "Export copies to share: PicCraft tutorial"
+description: "Make smaller copies at any size, without changing your originals."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Export copies to share
+
+[Export makes copies of your photos at a size that is easy to email or post. The originals stay exactly as they were.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/export-copies.jpg" aria-label="Animation: Export copies to share">
+<source src="../assets/tutorials/export-copies.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Export: share copies, keep your originals
+
+- **Select:** Select one photo or many, then right-click and choose Export. It is also in the File menu and the Photo Viewer.
+- **Size:** Pick the length of the longest side, from 640 to 3840 pixels, or 100% for full size. Smaller photos are not enlarged.
+- **Custom size:** Choose Custom size and type any number of pixels. This helps when a website or a printer asks for a certain size.
+- **Where:** Copies go into an exports folder inside the photo's folder, with the size at the end of each name. Use Export folder to choose another name, or the same folder as the photo.
+- **Originals:** Your photos are not changed. If a name is taken, the new copy is numbered, so nothing is replaced.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. Select the photos: click one, then Ctrl-click another.
+2. Right-click, then choose Export.
+3. Pick a size, or choose Custom size.
+4. Type the longest side in pixels, then click Export.
+5. The copies are in the exports folder, ready to share.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+
+Next: [Play a fullscreen slideshow](slideshow.qmd)

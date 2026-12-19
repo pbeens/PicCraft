@@ -17,6 +17,9 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **A list of keyboard shortcuts.** **Help → Keyboard Shortcuts...** opens a window with the keys and mouse gestures, grouped by where they work.
 - **Export at a custom size.** The export menu has a new **Custom size...** choice. Type the length of the longest side in pixels (1 to 30000, not saved between sessions) and the copies end in that size, for example `Beach_1500 px.jpg`. As with the other sizes, smaller photos are not enlarged.
 
+- **Open With on Windows and Linux.** The Windows setup program lists PicCraft under **Open with** for photos, without making it the default, and the Linux menu entry on the website now passes the chosen photo to PicCraft.
+- **Three new tutorials:** Open a photo from your files, Choose the keepers in Compare, and Export copies to share.
+
 ### Fixed
 
 - **Sorting by tags now sorts each photo's tags too.** In the list view, the tags on every row are listed A to Z, or most used first, to match the Tags column heading. Before, the rows moved but each kept its tags in the order they were added.

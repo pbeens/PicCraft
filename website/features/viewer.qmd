@@ -13,6 +13,23 @@ description: "Make thumbnails any size, then zoom, pan and rotate photos in the 
 [Click a picture to enlarge it.]{.revision-date}
 :::
 
+## Open a photo from your files {#open}
+
+You can open a single photo without starting in PicCraft. New in Beta 9.
+
+| On | Do this |
+| --- | --- |
+| Mac | Right-click the photo in Finder and choose **Open With → PicCraft**, or drop it on PicCraft's Dock icon |
+| Windows | Right-click the photo in File Explorer and choose **Open with → PicCraft** (needs PicCraft installed with its setup program) |
+| Linux | Right-click the photo and choose **Open With → PicCraft** (needs the [app menu entry](../install-linux.qmd#menu)) |
+| Any | In a terminal, run `piccraft` followed by the photo's path |
+
+To open photos by double-clicking, set PicCraft as the app for that kind of file in your computer's settings. PicCraft never makes itself the default.
+
+If the photo's folder is in your Watch List, you can step through the folder as usual. If it isn't, PicCraft asks whether to add that folder, or one above it. Choose **Not now** to see the photo on its own; you can still rate, tag and caption it.
+
+Only one copy of PicCraft runs at a time, so another photo opens in the window you already have. [Watch the tutorial](../tutorials/open-a-photo.qmd).
+
 ## Set the thumbnail size {#size}
 
 - Drag the **Thumbnails** slider at the bottom right.
@@ -29,7 +46,7 @@ Click **List** in the bar above the thumbnails, or choose **View → Show as Lis
 
 ![The library as a list, sorted by stars.](../assets/images/revisions/beta-8/list-view.webp){fig-alt="The library shown as a list with columns for name, tags, date, size and stars, sorted by stars with a down arrow beside the Stars heading. Numbered marks show 1, the List button, and 2, the Stars heading."}
 
-Click a column heading to sort by it: **Name**, **Date**, **Size** or **Stars**. Click the same heading again to reverse the order. The arrow beside the heading shows the direction. The **Tags** heading goes A to Z on the first click and puts the most-used tags first on the next, among the photos in view. Sorting only changes the order you see here.
+Click a column heading to sort by it: **Name**, **Date**, **Size** or **Stars**. Click the same heading again to reverse the order. The arrow beside the heading shows the direction. The **Tags** heading goes A to Z on the first click and puts the most-used tags first on the next, among the photos in view. The tags in each row are listed in the same order. Sorting only changes the order you see here.
 
 Drag the line between two headings to make a column wider and its neighbour narrower. Double-click a line to put the columns back. Click a tag in the **Tags** column to show only the photos with that tag, just as clicking it in the sidebar does; click the amber **FILTERED** label to see everything again. The **Sort** box and the **A-Z** button at the top change with it, and changing them changes the headings, because they are the same setting. The list works like the thumbnails: click, `Ctrl`/`Shift`-click, drag photos to a folder, double-click to open, right-click for the menu, and the arrow keys, Home, End and Page Up and Down to move.
 
@@ -40,6 +57,8 @@ Right-click a photo and choose **Copy Photo**, or choose **Copy Photo** from the
 ## Move with the keyboard {#keys}
 
 In the thumbnails, the arrow keys move the selection one photo at a time, and Up and Down keep to the same column. Hold **Shift** to select a run of photos as you go. **Home** and **End** jump to the first and last photo, **Page Up** and **Page Down** move a screenful, and **Enter** opens the photo in the Photo Viewer. The grid scrolls to keep the selected photo in view. The keys wait while you are typing in a box, such as Search.
+
+For every shortcut and mouse gesture in one window, choose **Help → Keyboard Shortcuts...** (new in Beta 9).
 
 ## Look at one photo {#viewer}
 
@@ -77,14 +96,14 @@ The photos fill the screen and change every 5 seconds. Press **Space** to pause 
 
 ## Compare similar photos {#compare}
 
-Select two or more photos, then click **Compare** in the bar above the thumbnails, or choose **Compare Photos...** from the right-click menu or the **File** menu. They sit side by side in one row. How many fit depends on your screen: about four on a small laptop, six on a 1080p monitor, ten or more on a large high-resolution one, and never more than twelve. When one row would make the photos too small, they wrap into two or three rows instead. The Compare button is greyed out, with a note, if you select more than your screen has room for.
+Select two or more photos, then press `C`, click **Compare** in the bar above the thumbnails, or choose **Compare Photos...** from the right-click menu or the **File** menu. How many fit depends on your screen: about four on a small laptop, six on a 1080p monitor, ten or more on a large high-resolution one, and never more than twelve. When one row would make the photos too small, they wrap into two or three rows instead. The Compare button is greyed out, with a note, if you select more than your screen has room for.
 
 They sit side by side in one row, each drawn at its size compared with the largest, so a half-size copy looks half as wide and half as tall. Small labels on the corners of each picture show its size in pixels (top left), how it compares with the largest (top right), its file size (bottom left) and its format (bottom right). Under it are the name, date and folder, and a **Delete** button. Deleted photos go to the Recycle Bin or Trash.
 
-To look for differences, zoom in: scroll over a photo, press `+` or `-`, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Once you zoom, PicCraft draws the original files, not the thumbnails, so the detail you compare is real. The percentage at the top is how big the largest photo is shown, where 100% is one screen pixel for each photo pixel. Press `F` or click **Fit** to see the whole photos again, and `Esc` to close.
+To look for differences, zoom in: scroll over a photo, press `+` or `-`, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Once you zoom, PicCraft draws the original files, not the thumbnails, so the detail you compare is real. The percentage at the top is how big the largest photo is shown, where 100% is one screen pixel for each photo pixel. Press `F` or click **Fit** to see the whole photos again, and `C` or `Esc` to close.
 
 You can sort out the keepers without leaving Compare. Click a photo, or move between them with the `Left` and `Right` arrows, then press `1` to `5` for stars, `0` to remove them, `P` to pick, `X` to reject or `U` to unflag. Right-clicking a photo offers the same choices.
 
-To try it, use the **Compare** folder in the [Sample Gallery](sample-gallery.qmd).
+[Watch the tutorial on choosing keepers](../tutorials/compare-keepers.qmd). To try it, use the **Compare** folder in the [Sample Gallery](sample-gallery.qmd).
 
 See also: [Export smaller copies](export.qmd) and [Captions and alt text](captions.qmd).

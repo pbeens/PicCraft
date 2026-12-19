@@ -1,6 +1,6 @@
 ---
 pagetitle: "Add captions and alt text: PicCraft tutorial"
-description: "Write a caption, describe the photo for people who can't see it, and search captions."
+description: "Write a caption, add alt text for screen readers, and search captions."
 ---
 
 <!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
