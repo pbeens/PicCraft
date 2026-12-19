@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-19T09:44:10-05:00 — Update the Linux instructions from user feedback
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Let Fedora users build PicCraft with their distro's Rust packages.
+
+Prompt summary: Shared feedback from a user who built PicCraft on Fedora 45 using Fedora's Rust packages instead of the rustup script, asked about updating the Linux instructions, then asked for the edits and a site re-render without committing.
+
 ## 2026-12-18T19:20:00-05:00 — Add Linux installation instructions to the website
 
 Environment: m4-mini | Agent: Claude Code

@@ -1040,14 +1040,14 @@
     "href": "install-linux.html#rust",
     "title": "Install PicCraft on Linux",
     "section": "2. Install Rust",
-    "text": "2. Install Rust\nPicCraft is written in Rust. Install it with rustup, which gets you the newest version. The Rust that comes with your Linux may be too old.\ncurl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh\nAccept the default choice, then close the terminal and open a new one. If you already have rustup, run rustup update instead."
+    "text": "2. Install Rust\nPicCraft is written in Rust, and needs version 1.89 or newer.\nFedora: you can use Fedora’s own packages. They worked on Fedora 45.\nsudo dnf install rust cargo\nOther kinds of Linux, or if you’d rather have the newest Rust: install it with rustup. The Rust that comes with your Linux may be too old. This command downloads rustup’s installer script and runs it.\ncurl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh\nAccept the default choice, then close the terminal and open a new one. If you already have rustup, run rustup update instead.\nYou only need one of the two. To check which version you have, run rustc --version."
   },
   {
     "objectID": "install-linux.html#build",
     "href": "install-linux.html#build",
     "title": "Install PicCraft on Linux",
     "section": "3. Build and install PicCraft",
-    "text": "3. Build and install PicCraft\ngit clone --depth 1 --branch v0.1.0-beta.8 https://github.com/pbeens/PicCraft.git\ncd PicCraft\ncargo install --path app --locked\nWhen it finishes, start PicCraft by typing:\npiccraft"
+    "text": "3. Build and install PicCraft\ngit clone --depth 1 --branch v0.1.0-beta.8 https://github.com/pbeens/PicCraft.git\ncd PicCraft\ncargo install --path app --locked\nWhen it finishes, start PicCraft by typing:\npiccraft\nIf the terminal says the command isn’t found, type ~/.cargo/bin/piccraft instead."
   },
   {
     "objectID": "install-linux.html#menu",
@@ -1075,7 +1075,7 @@
     "href": "install-linux.html#problems",
     "title": "Install PicCraft on Linux",
     "section": "If something goes wrong",
-    "text": "If something goes wrong\n\ncargo: command not found or piccraft: command not found: open a new terminal. If that doesn’t help, run source \"$HOME/.cargo/env\".\nThe build stops with a message about the Rust version: run rustup update, then build again.\nButtons that choose a folder or file do nothing: install your desktop’s “portal” package, xdg-desktop-portal-gnome, xdg-desktop-portal-kde or xdg-desktop-portal-gtk, then sign out and back in.\nAnything else: open an issue with the name and version of your Linux and the last lines the terminal showed."
+    "text": "If something goes wrong\n\ncargo: command not found: open a new terminal. If you used rustup and that doesn’t help, run source \"$HOME/.cargo/env\".\npiccraft: command not found: run ~/.cargo/bin/piccraft. This is where cargo install puts it.\nThe build stops with a message about the Rust version: update Rust, then build again. With rustup, run rustup update. With Fedora’s packages, run sudo dnf upgrade rust cargo.\nButtons that choose a folder or file do nothing: install your desktop’s “portal” package, xdg-desktop-portal-gnome, xdg-desktop-portal-kde or xdg-desktop-portal-gtk, then sign out and back in.\nAnything else: open an issue with the name and version of your Linux and the last lines the terminal showed."
   },
   {
     "objectID": "tutorials/tags-albums-folders.html#tags-albums-and-folders-three-ways-to-organize",

@@ -385,7 +385,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <p>You need a 64-bit desktop version of Linux, an internet connection and a few gigabytes of free space. The first build can take several minutes or more.</p>
 <div class="panel">
-<p><strong>Linux isn’t tested yet.</strong> PicCraft is made and checked on Windows and Mac. These steps follow what its code and libraries need, but they haven’t been tried on a Linux computer. If something goes wrong, or everything works, please <a href="https://github.com/pbeens/PicCraft/issues">say so on GitHub</a>.</p>
+<p><strong>Linux has had little testing.</strong> PicCraft is made and checked on Windows and Mac. One user has built it on Fedora 45 without trouble, using Fedora’s own Rust packages. The other steps follow what PicCraft’s code and libraries need, but haven’t been confirmed. If something goes wrong, or everything works, please <a href="https://github.com/pbeens/PicCraft/issues">say so on GitHub</a>.</p>
 </div>
 <section id="packages" class="level2">
 <h2 data-anchor-id="packages">1. Install the packages</h2>
@@ -400,54 +400,60 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="rust" class="level2">
 <h2 data-anchor-id="rust">2. Install Rust</h2>
-<p>PicCraft is written in Rust. Install it with <a href="https://rustup.rs/">rustup</a>, which gets you the newest version. The Rust that comes with your Linux may be too old.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">--proto</span> <span class="st">'=https'</span> <span class="at">--tlsv1.2</span> <span class="at">-sSf</span> https://sh.rustup.rs <span class="kw">|</span> <span class="fu">sh</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>PicCraft is written in Rust, and needs version 1.89 or newer.</p>
+<p><strong>Fedora:</strong> you can use Fedora’s own packages. They worked on Fedora 45.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> dnf install rust cargo</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong>Other kinds of Linux, or if you’d rather have the newest Rust:</strong> install it with <a href="https://rustup.rs/">rustup</a>. The Rust that comes with your Linux may be too old. This command downloads rustup’s installer script and runs it.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">--proto</span> <span class="st">'=https'</span> <span class="at">--tlsv1.2</span> <span class="at">-sSf</span> https://sh.rustup.rs <span class="kw">|</span> <span class="fu">sh</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Accept the default choice, then close the terminal and open a new one. If you already have rustup, run <code>rustup update</code> instead.</p>
+<p>You only need one of the two. To check which version you have, run <code>rustc --version</code>.</p>
 </section>
 <section id="build" class="level2">
 <h2 data-anchor-id="build">3. Build and install PicCraft</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone <span class="at">--depth</span> 1 <span class="at">--branch</span> v0.1.0-beta.8 https://github.com/pbeens/PicCraft.git</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> PicCraft</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> install <span class="at">--path</span> app <span class="at">--locked</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone <span class="at">--depth</span> 1 <span class="at">--branch</span> v0.1.0-beta.8 https://github.com/pbeens/PicCraft.git</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> PicCraft</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> install <span class="at">--path</span> app <span class="at">--locked</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>When it finishes, start PicCraft by typing:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">piccraft</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">piccraft</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>If the terminal says the command isn’t found, type <code>~/.cargo/bin/piccraft</code> instead.</p>
 </section>
 <section id="menu" class="level2">
 <h2 data-anchor-id="menu">4. Add PicCraft to your app menu</h2>
 <p>This step is optional. From the same <code>PicCraft</code> folder, paste all of this:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> ~/.local/share/applications ~/.local/share/icons</span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> app/assets/icons/piccraft-icon.png ~/.local/share/icons/piccraft.png</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&gt;</span> ~/.local/share/applications/piccraft.desktop <span class="op">&lt;&lt;EOF</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="st">[Desktop Entry]</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="st">Type=Application</span></span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="st">Name=PicCraft</span></span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="st">Comment=Organize and view photos</span></span>
-<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="st">Exec=</span><span class="va">$HOME</span><span class="st">/.cargo/bin/piccraft</span></span>
-<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="st">Icon=</span><span class="va">$HOME</span><span class="st">/.local/share/icons/piccraft.png</span></span>
-<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="st">Categories=Graphics;Photography;</span></span>
-<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="st">Terminal=false</span></span>
-<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> <span class="at">-p</span> ~/.local/share/applications ~/.local/share/icons</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> app/assets/icons/piccraft-icon.png ~/.local/share/icons/piccraft.png</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span> <span class="op">&gt;</span> ~/.local/share/applications/piccraft.desktop <span class="op">&lt;&lt;EOF</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="st">[Desktop Entry]</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="st">Type=Application</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="st">Name=PicCraft</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="st">Comment=Organize and view photos</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="st">Exec=</span><span class="va">$HOME</span><span class="st">/.cargo/bin/piccraft</span></span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a><span class="st">Icon=</span><span class="va">$HOME</span><span class="st">/.local/share/icons/piccraft.png</span></span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a><span class="st">Categories=Graphics;Photography;</span></span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a><span class="st">Terminal=false</span></span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a><span class="op">EOF</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>PicCraft should then appear with your other apps. If it doesn’t, sign out and back in.</p>
 </section>
 <section id="update" class="level2">
 <h2 data-anchor-id="update">Update to a newer version</h2>
 <p>The newest version is 0.1.0-beta.8. From your <code>PicCraft</code> folder:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> fetch <span class="at">--depth</span> 1 origin tag v0.1.0-beta.8</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> checkout v0.1.0-beta.8</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> install <span class="at">--path</span> app <span class="at">--locked</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> fetch <span class="at">--depth</span> 1 origin tag v0.1.0-beta.8</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> checkout v0.1.0-beta.8</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> install <span class="at">--path</span> app <span class="at">--locked</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Your tags, ratings, albums and settings are kept.</p>
 </section>
 <section id="remove" class="level2">
 <h2 data-anchor-id="remove">Remove PicCraft</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> uninstall piccraft</span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-f</span> ~/.local/share/applications/piccraft.desktop ~/.local/share/icons/piccraft.png</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> uninstall piccraft</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-f</span> ~/.local/share/applications/piccraft.desktop ~/.local/share/icons/piccraft.png</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>You can then delete the <code>PicCraft</code> folder. Your photos aren’t touched.</p>
 </section>
 <section id="problems" class="level2">
 <h2 data-anchor-id="problems">If something goes wrong</h2>
 <ul>
-<li><strong><code>cargo: command not found</code> or <code>piccraft: command not found</code>:</strong> open a new terminal. If that doesn’t help, run <code>source "$HOME/.cargo/env"</code>.</li>
-<li><strong>The build stops with a message about the Rust version:</strong> run <code>rustup update</code>, then build again.</li>
+<li><strong><code>cargo: command not found</code>:</strong> open a new terminal. If you used rustup and that doesn’t help, run <code>source "$HOME/.cargo/env"</code>.</li>
+<li><strong><code>piccraft: command not found</code>:</strong> run <code>~/.cargo/bin/piccraft</code>. This is where <code>cargo install</code> puts it.</li>
+<li><strong>The build stops with a message about the Rust version:</strong> update Rust, then build again. With rustup, run <code>rustup update</code>. With Fedora’s packages, run <code>sudo dnf upgrade rust cargo</code>.</li>
 <li><strong>Buttons that choose a folder or file do nothing:</strong> install your desktop’s “portal” package, <code>xdg-desktop-portal-gnome</code>, <code>xdg-desktop-portal-kde</code> or <code>xdg-desktop-portal-gtk</code>, then sign out and back in.</li>
 <li><strong>Anything else:</strong> <a href="https://github.com/pbeens/PicCraft/issues">open an issue</a> with the name and version of your Linux and the last lines the terminal showed.</li>
 </ul>
