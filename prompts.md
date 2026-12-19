@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-19T09:49:05-05:00 — Make the Linux page easier to find
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Link to the Linux instructions prominently from the Install page.
+
+Prompt summary: Asked for a link to the Linux installation page to be added to the Install page.
+
 ## 2026-12-19T09:44:10-05:00 — Update the Linux instructions from user feedback
 
 Environment: m4-mini | Agent: Claude Code

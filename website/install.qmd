@@ -9,7 +9,7 @@ description: "How to download, install and update PicCraft on Windows and Mac, w
 [It takes a couple of minutes, and it's free.]{.lead-line}
 
 ::: {.jump}
-[Download](#download) [Windows](#windows) [Mac](#mac) [Update](#update) [Remove](#remove)
+[Download](#download) [Windows](#windows) [Mac](#mac) [Linux](install-linux.qmd) [Update](#update) [Remove](#remove)
 :::
 :::
 
