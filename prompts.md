@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-19T09:53:17-05:00 — Fix the update window's wording for Linux
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Give Linux users correct update steps.
+
+Prompt summary: Asked how Check for Updates works on Linux, then asked for a Linux-specific message and button and a correction to the line saying the check only runs on request.
+
 ## 2026-12-19T09:49:05-05:00 — Make the Linux page easier to find
 
 Environment: m4-mini | Agent: Claude Code

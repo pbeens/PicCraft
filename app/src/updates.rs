@@ -1,5 +1,6 @@
-//! Manual "Check for Updates": asks GitHub for the newest PicCraft release and compares its
-//! version with the running one. It is only ever started by the user (Help menu), sends no
+//! "Check for Updates": asks GitHub for the newest PicCraft release and compares its
+//! version with the running one. It runs from the Help menu, and at startup unless that is
+//! turned off. It sends no
 //! information about the user, their computer, or their photos, and never downloads or installs
 //! anything. The result is just a version number and a link to the release page.
 
@@ -7,6 +8,9 @@ use std::time::Duration;
 
 /// Public release list for the PicCraft repository (newest first, pre-releases included).
 const RELEASES_URL: &str = "https://api.github.com/repos/pbeens/PicCraft/releases?per_page=10";
+
+/// Linux has no download, so its update button opens the build-from-source steps instead.
+pub const LINUX_UPDATE_URL: &str = "https://peter.beens.ca/PicCraft/install-linux.html#update";
 
 /// What the newest published release looks like.
 #[derive(Debug, Clone, PartialEq, Eq)]

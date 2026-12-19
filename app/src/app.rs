@@ -9140,12 +9140,17 @@ impl eframe::App for PicCraftApp {
                             } else if cfg!(target_os = "macos") {
                                 "1. Click the button below to open the download page.\n2. Download the Mac disk image (.dmg) and close PicCraft.\n3. Open it and drag PicCraft into Applications, replacing the old copy. Your tags, ratings and settings are kept."
                             } else {
-                                "1. Click the button below to open the download page.\n2. Download the new version, close PicCraft, and replace the old copy. Your tags, ratings and settings are kept."
+                                "There's no Linux download, so you build the new version from its source code.\n1. Click the button below to open the Linux instructions.\n2. Close PicCraft.\n3. Run the update commands shown there. Your tags, ratings and settings are kept."
+                            };
+                            let (button, url) = if cfg!(any(target_os = "windows", target_os = "macos")) {
+                                ("Open the download page", info.url.as_str())
+                            } else {
+                                ("Open the Linux instructions", updates::LINUX_UPDATE_URL)
                             };
                             ui.label(egui::RichText::new(steps).size(12.0));
                             ui.add_space(4.0);
-                            if ui.button("Open the download page").clicked() {
-                                open_url = Some(info.url.clone());
+                            if ui.button(button).clicked() {
+                                open_url = Some(url.to_string());
                             }
                             ui.label(
                                 egui::RichText::new("PicCraft never downloads or installs anything by itself.")
@@ -9163,7 +9168,7 @@ impl eframe::App for PicCraftApp {
                     ui.add_space(8.0);
                     ui.label(
                         egui::RichText::new(
-                            "Only runs when you ask. It asks GitHub for the public release list and sends nothing about you or your photos.",
+                            "Runs when you ask, and when PicCraft starts unless you turn that off in the Help menu. It asks GitHub for the public release list and sends nothing about you or your photos.",
                         )
                         .size(11.0)
                         .color(palette::TEXT_MUTED),
