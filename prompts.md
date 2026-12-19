@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-19T14:55:00-05:00 — Add a task: folder names to ignore
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep folders such as `_thumbnails` out of the library; task only, no code change.
+
+Prompt summary: Asked for a task to add a setting that lists folders for PicCraft to ignore, for example `_thumbnails`. Decided that the list is application-wide, allows wildcards and also shows the names already skipped. Asked for a second task: stop skipping `originals` folders, and skip `.picasaoriginals`.
+
 ## 2026-12-19T11:58:00-05:00 — Check the documentation and draft Beta 9 release notes
 
 Environment: m4-mini | Agent: Claude Code
