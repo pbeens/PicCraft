@@ -48,7 +48,7 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.8) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
-How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://peter.beens.ca/PicCraft/picasa.html): about 48% of Picasa's desktop features, about 80% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
+How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://peter.beens.ca/PicCraft/picasa.html): about 50% of Picasa's desktop features, about 83% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
 
 ### What makes PicCraft distinctive
 
@@ -123,7 +123,7 @@ The following is the current feature inventory. Items described as planned or in
 - Skip the insides of macOS `.app` bundles when scanning (a Folder Manager checkbox can scan inside them).
 - Sort the sidebar folders by name, size, number of images, or last edited (Folder → Sort Folders By).
 - Thumbnail sizes run from 72 to 576 px, so large monitors can show big, sharp thumbnails (large tiles use the viewer preview). Double-click the thumbnail size slider to size thumbnails so every photo in the view fits without scrolling, or Ctrl+scroll (Cmd+scroll on a Mac) over the thumbnails to resize them. Ctrl/Cmd+A selects all; Ctrl/Cmd+D, or a click on an empty spot, deselects. Delete (Windows) or Cmd+Backspace (Mac) moves the selected photos, or the photo open in the viewer, to the Trash / Recycle Bin after a confirmation.
-- **Export resized copies** of one or many photos: right-click and choose **Export**, then a size from 640 to 3840 px, or **100% (full size)**. Copies go into an `exports` folder inside each photo's folder (you can choose another name, or keep several, in the export menu), with the size at the end of the name, and File Explorer or Finder opens to show them. Tags, ratings, captions and other details go with the copy. Originals are never changed.
+- **Export resized copies** of one or many photos: right-click and choose **Export**, then a size from 640 to 3840 px, **Custom size...** to type your own, or **100% (full size)**. Copies go into an `exports` folder inside each photo's folder (you can choose another name, or keep several, in the export menu), with the size at the end of the name, and File Explorer or Finder opens to show them. Tags, ratings, captions and other details go with the copy. Originals are never changed.
 - Rate and flag one or many photos straight from the thumbnail grid with the keyboard (`1`–`5`, `0`, `P`, `X`, `U`) or the right-click **Rate / Flag** menu.
 - Add a caption to any photo from the Inspector; the Photo Viewer displays it. Captions are stored in the folder's `.piccraft.json` file, not in the image file.
 - Optionally move dragged photos without a confirmation prompt (Tools menu); tags, ratings, flags, and captions move with them.
@@ -168,9 +168,9 @@ The following is the current feature inventory. Items described as planned or in
 - Report cache and performance information through Performance Diagnostics.
 - Practise on the built-in **Sample Gallery**: 46 original pictures drawn by PicCraft itself, in nested folders, with tags, star ratings, picks, rejects, captions and dates already set, plus untagged photos to organise and one photo stored sideways to rotate. From 0.1.0-beta.5 they are real files in a **PicCraft Sample Gallery** folder in your home folder, so you can delete, move and rename them like your own. **Tools → Sample Gallery** can show only the samples (for demonstrations), hide them, or reset them to how they started.
 - Show photos from a range of dates with the **Dates** button.
-- Compare photos side by side (as many as your screen has room for, up to twelve), zoom in on all of them together to look for differences, and delete from there.
+- Compare photos side by side (as many as your screen has room for, up to twelve), zoom in on all of them together to look for differences, and rate, flag or delete from there. Press `C` to open it.
 - Learn the basics from animated tutorials under **Help → Tutorials** ([also on the website](https://peter.beens.ca/PicCraft/tutorials/)).
-- Export copies into an `exports` folder (or a name of your own), at a chosen size or 100%.
+- Export copies into an `exports` folder (or a name of your own), at a chosen size, a size you type, or 100%.
 - See when a view is narrowed: an amber **FILTERED** pill names the search, Ratings & Flags or tag filter and clears them all when clicked.
 - List sidebar tags by popularity or A-Z, and click a photo's **Location** in the Inspector to show it in Finder / File Explorer.
 - Keep the viewer-preview cache under a size limit (1 GB by default; **Tools → Cache Maintenance → Preview Cache Limit**). The least recently viewed previews are removed automatically while the app is idle; thumbnails are never deleted.
@@ -178,7 +178,9 @@ The following is the current feature inventory. Items described as planned or in
 ### Photo browsing and viewing
 
 - Browse photos in a responsive thumbnail grid with filename captions and selection highlighting.
-- Or show them as a list with name, tags, date, size and stars; click a column heading to sort, and again to reverse.
+- Or show them as a list with name, tags, date, size and stars; click a column heading to sort, and again to reverse. While sorting by tags, each row lists its tags in the same order.
+- Open one photo from Finder, File Explorer or a Linux file manager with **Open With**, or with `piccraft path/to/photo.jpg`, and add its folder to the Watch List if you like. Only one copy of PicCraft runs at a time.
+- See every keyboard shortcut and mouse gesture under **Help → Keyboard Shortcuts...**.
 - Sort by name, date, size, or rating in ascending or descending order.
 - Select multiple photos with Ctrl-click (Cmd-click on macOS), Shift-click, and Ctrl/Cmd+A.
 - Open a full-canvas Photo Viewer with Previous and Next navigation.
@@ -307,6 +309,7 @@ DESIGN.md       Website design standard
 CHANGELOG.md    User-visible and architectural history
 PICASA_PARITY.md  Picasa 3.9 comparison and percent-capability scoreboard
 prompts.md      Reverse-chronological program prompt log
+TESTING.md      Which features have been tried by hand on Mac, Windows and Linux
 releases/       Release notes, tester copy, Windows installer definition, macOS DMG
 scripts/        Packaging utilities (package-macos.sh)
 website/        Website source (Quarto)

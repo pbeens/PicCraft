@@ -520,7 +520,8 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 - Power search prefixes (`tag:`, `people:`, `caption:`, `date:`)
 - A search-aware folder tree, and **Include subfolders** / **Group by folder**
 - A **Dates** panel (year → month → day)
-- Compare **2–12 photos** at one scale, **zoom and pan them together**, with Delete
+- Compare **2–12 photos** at one scale, **zoom and pan them together**, and rate, flag or delete them there
+- **Open one photo** from Finder, File Explorer or the command line, with an offer to add its folder
 - **Snagit `.snagx`** viewing (the annotated picture only)
 - A **Sample Gallery** of real files, with Reset, and animated tutorials
 - A library preparation banner with rate, ETA and Pause

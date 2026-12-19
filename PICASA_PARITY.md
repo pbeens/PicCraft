@@ -1,7 +1,7 @@
 # PicCraft vs Picasa 3.9
 
-> **Last updated:** 2026-12-17
-> **PicCraft:** 0.1.0-beta.7 (plus unreleased beta 8 Compare and title-bar items in this tree)
+> **Last updated:** 2026-12-19
+> **PicCraft:** 0.1.0-beta.9 (in development)
 > **Target:** Google Picasa 3.9 desktop, last Google build (3.9.141), Windows and Mac
 
 How close PicCraft is to the Picasa desktop app that inspired it. Use the headline numbers as a capability snapshot, and the tables as a roadmap. Status and roadmap labels are defined in [Legend](#legend). Recalculate the percentages when a row changes status.
@@ -411,7 +411,8 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 | Search-aware folder tree (matching / all / selected subtree) | Find without losing the tree |
 | Include subfolders / Group by folder | Picasa always mixed a folder with its children |
 | Dates panel (year → month → day) | Richer than Picasa's time slider |
-| Compare 2–12 photos at one scale, zoom and pan them together, with Delete | Picasa compared two, or two edits |
+| Compare 2–12 photos at one scale, zoom and pan them together, rate, flag or delete | Picasa compared two, or two edits |
+| Open one photo from Finder, File Explorer or the command line, with an offer to watch its folder | Open With, without importing anything |
 | Snagit `.snagx` viewing (annotated picture only) | Screenshots with markup stay blurred |
 | Sample Gallery of real files, with Reset | Practise without personal photos on screen |
 | Animated in-app tutorials | Help → Tutorials |
@@ -493,6 +494,7 @@ Do not raise a row to Shipped unless a Picasa user can finish that job in the ru
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Beta 9 in development: rating in Compare, opening a photo from the file manager and new tutorials are PicCraft extras. No status or percentage changes. |
 | 2026-12-17 | List view shipped (unreleased beta 8): Viewing 94%, breadth stays 50% (50.4%). |
 | 2026-12-17 | Grid keyboard navigation shipped (unreleased beta 8): Viewing 88%, breadth 50%. Choosing where the cache lives is a PicCraft extra and does not change the scores. |
 | 2026-12-17 | Fullscreen slideshow shipped (unreleased beta 8): Viewing 84%, Creative projects 17%, breadth 49%, must-have 83%. Readiness estimates left as they were. |

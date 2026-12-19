@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-19T11:58:00-05:00 — Check the documentation and draft Beta 9 release notes
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Make every document match the Beta 9 changes.
+
+Prompt summary: Asked for a double-check that all documentation reflects the changes made, including draft release notes.
+
 ## 2026-12-19T10:40:00-05:00 — Open With everywhere, platform testing, features pages and tutorials
 
 Environment: m4-mini | Agent: Claude Code

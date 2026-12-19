@@ -10,6 +10,28 @@ description: "Every version of PicCraft, newest first, with the main changes and
 :::
 
 :::: {.revision}
+## [Beta 9](beta-9.qmd) {#beta-9}
+
+[0.1.0-beta.9 · not yet released]{.revision-date}
+
+**New**
+
+- Open a photo from your computer's files, or from the command line
+- Rate and flag photos inside Compare, and open it with `C`
+- A window listing the keyboard shortcuts
+- Export at any size you type
+- Three more tutorials, eleven in all
+
+**Changed and fixed**
+
+- Only one copy of PicCraft runs at a time
+- Sorting by tags also sorts each photo's tags
+- The Photo Viewer's top buttons no longer overlap in a narrow window
+- Linux users get the right update steps
+
+::::
+
+:::: {.revision}
 ## [Beta 8](beta-8.qmd) {#beta-8}
 
 [0.1.0-beta.8 · December 17, 2026]{.revision-date}

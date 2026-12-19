@@ -9414,11 +9414,12 @@ impl eframe::App for PicCraftApp {
                     ui.label(egui::RichText::new("What's in this version").strong());
                     ui.add_space(2.0);
                     for line in [
-                        "Animated tutorials under Help, for adding folders and for rating, rejecting, and picking",
+                        "Open a photo from your computer's files, and add its folder if you like",
+                        "Animated tutorials under Help, and a list of keyboard shortcuts",
                         "Show photos from a range of dates",
-                        "Compare photos side by side",
+                        "Compare photos side by side, zoom in on them together, and rate or flag them",
                         "Rename photos, one at a time or a whole selection with numbers",
-                        "Export copies into one folder, with their tags, ratings, and captions",
+                        "Export copies at a listed or typed-in size, with their tags, ratings, and captions",
                         "View Snagit captures (.snagx) with their annotations",
                         "Show or leave out photos in subfolders, or group them by folder",
                         "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
