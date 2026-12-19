@@ -22,6 +22,7 @@ quarto render    # build the site and update ../docs
 | `index.qmd` | The home page's text |
 | `tutorials/` | The Tutorials front page and a page for each tutorial. They and `assets/tutorials/` are made by the app: in `app/`, run `cargo test --release export_tutorials_for_the_website -- --ignored` (needs ffmpeg). Run it whenever a tutorial changes, and don't edit the pages by hand |
 | `install.qmd` | The Install page: installing, updating and removing on Windows and Mac. Check it when an installer, a warning or the update window changes |
+| `install-linux.qmd` | Building and installing PicCraft on Linux from source, linked from the Install and home pages, not the menu. Check it when the app's libraries or minimum Rust version change |
 | `picasa.qmd` | PicCraft vs Picasa 3.9: scores, legend, feature tables and extras. Keep it in line with the root `PICASA_PARITY.md` |
 | `revisions/index.qmd` | The Revisions page: every release, newest first, with a short summary |
 | `revisions/beta-N.qmd` | One page per release: the full changes, with screenshots |

@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-18T19:20:00-05:00 — Add Linux installation instructions to the website
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Help someone who asked to install PicCraft on Linux.
+
+Prompt summary: On the main branch, add a dedicated Linux installation page to the website, linked from the installation section and not added to the top menu.
+
 ## 2026-12-18T00:25:00-05:00 — Build the Beta 8 Windows installer
 
 Environment: XPS-8950 | Agent: Claude Code

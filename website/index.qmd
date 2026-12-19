@@ -116,6 +116,8 @@ PicCraft only moves, renames or deletes files when you ask it to. [More about yo
 
 [See the steps for Windows and Mac, with pictures](install.qmd), including how to get past the Windows warning and how to [update from an earlier beta](install.qmd#update).
 
+**Using Linux?** There's no download yet, but you can [build PicCraft yourself](install-linux.qmd).
+
 ## What's planned {#plans}
 
 These are plans, not promises. The order may change as people use the beta and report what they need.

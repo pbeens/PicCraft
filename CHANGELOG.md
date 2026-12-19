@@ -6,6 +6,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Documentation
+
+- The website has a page on building and installing PicCraft on Linux, linked from the home and Install pages.
+
 ## [0.1.0-beta.8] - 2026-12-17
 
 ### Added

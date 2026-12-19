@@ -64,7 +64,7 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 - The application is still beta software.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
 - Photo editing, smart albums, timeline/GPS views, video support, and advanced face analysis are incomplete or planned.
-- There is no Linux installer yet. Linux users need to build PicCraft from the source code.
+- There is no Linux installer yet. Linux users need to build PicCraft from the source code; see [Install PicCraft on Linux](https://peter.beens.ca/PicCraft/install-linux.html).
 
 ### Windows SmartScreen warning
 
