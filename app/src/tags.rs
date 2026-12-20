@@ -5,9 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const CURRENT_SIDECAR_VERSION: u32 = 1;
 pub const CURRENT_TAG_REGISTRY_VERSION: u32 = 1;
@@ -77,7 +75,6 @@ pub struct AutocompleteSuggestion {
     pub photo_count: usize,
 }
 
-static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 /// Normalizes a user-entered tag string by trimming outer whitespace and collapsing internal
 /// runs of whitespace to single spaces. Returns `None` if nothing remains.
@@ -594,56 +591,12 @@ fn migrate_v0_value(obj: &serde_json::Map<String, serde_json::Value>) -> FolderS
     sc
 }
 
-/// Crash-safe atomic file writer: writes to a unique sibling `.tmp` file, syncs data to disk,
-/// and atomically replaces the target path (handling Windows replacement safely).
+/// Crash-safe file writer: a failed or interrupted save leaves the old file as it was.
 pub fn atomic_write_text(target: &Path, content: &str) -> std::io::Result<()> {
-    let parent = target
-        .parent()
-        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing parent dir"))?;
-    fs::create_dir_all(parent)?;
-
-    let seq = TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let fname = target
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| SIDECAR_FILENAME.to_string());
-    let tmp_path = parent.join(format!("{}.{}.{}.tmp", fname, std::process::id(), seq));
-
-    {
-        let mut file = fs::File::create(&tmp_path)?;
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
     }
-
-    match fs::rename(&tmp_path, target) {
-        Ok(()) => Ok(()),
-        Err(_) => {
-            // On Windows, `fs::rename` fails when `target` already exists.
-            // Safely swap via a short-lived backup file so a crash never loses the original.
-            let backup_path =
-                parent.join(format!("{}.{}.{}.bak", fname, std::process::id(), seq));
-            let had_target = target.exists();
-            if had_target {
-                let _ = fs::remove_file(&backup_path);
-                fs::rename(target, &backup_path)?;
-            }
-            match fs::rename(&tmp_path, target) {
-                Ok(()) => {
-                    if had_target {
-                        let _ = fs::remove_file(&backup_path);
-                    }
-                    Ok(())
-                }
-                Err(err) => {
-                    if had_target && backup_path.exists() {
-                        let _ = fs::rename(&backup_path, target);
-                    }
-                    let _ = fs::remove_file(&tmp_path);
-                    Err(err)
-                }
-            }
-        }
-    }
+    craft_atomic::atomic_write(target, content.as_bytes())
 }
 
 /// Summary entry for the sidebar tag browser and tag management actions.

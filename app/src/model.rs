@@ -946,7 +946,7 @@ impl AppConfig {
                 let _ = std::fs::create_dir_all(parent);
             }
             if let Ok(json) = serde_json::to_string_pretty(self) {
-                let _ = std::fs::write(path, json);
+                let _ = craft_atomic::atomic_write(&path, json.as_bytes());
             }
         }
     }

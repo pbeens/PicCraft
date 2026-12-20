@@ -320,9 +320,7 @@ fn write_albums_file(path: &Path, albums: &[Album]) -> Result<(), String> {
         albums: albums.to_vec(),
     };
     let json = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, json).map_err(|e| format!("Could not save albums: {}", e))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("Could not save albums: {}", e))
+    craft_atomic::atomic_write(path, json.as_bytes()).map_err(|e| format!("Could not save albums: {}", e))
 }
 
 #[cfg(test)]

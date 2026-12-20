@@ -22,6 +22,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **Saving is safer.** Settings, albums, tag files and the cache index are now written with `craft-atomic`, from the ArtCraft shared libraries: a save that is interrupted leaves the old file in place. The files themselves are unchanged. Building PicCraft now needs Rust 1.95 or newer.
+- **Selecting a photo now always finds its dimensions.** The Inspector and status bar showed a dash when the thumbnail was cached but its size had not been recorded. PicCraft now reads it from the file in the background when you select the photo.
 - **Sorting by tags now sorts each photo's tags too.** In the list view, the tags on every row are listed A to Z, or most used first, to match the Tags column heading. Before, the rows moved but each kept its tags in the order they were added.
 - **The Photo Viewer's top buttons no longer overlap.** In a narrow window, such as the default size with the Inspector open, the zoom, rotate and panel buttons move to a second row.
 - On Linux, **Check for Updates** now says to build the new version from source and opens the Linux instructions, instead of telling you to download it.

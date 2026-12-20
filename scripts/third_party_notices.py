@@ -166,7 +166,12 @@ def render(crates):
     for crate in crates:
         label = f"{crate['name']} {crate['version']}"
         lines.append(f"{label} | {crate['license']}")
-        lines.append(f"    https://crates.io/crates/{crate['name']}/{crate['version']}")
+        # A git dependency's crates.io page, if any, belongs to some other build of it.
+        source = crate.get("source") or ""
+        if source.startswith("git+"):
+            lines.append(f"    {source[4:]}")
+        else:
+            lines.append(f"    https://crates.io/crates/{crate['name']}/{crate['version']}")
         files = licence_files(crate)
         if not files:
             missing.append(crate)

@@ -546,20 +546,9 @@ pub fn write_layout_state_file_atomic(
 ) -> std::io::Result<()> {
     fs::create_dir_all(cache_dir)?;
     let target = cache_dir.join(LAYOUT_STATE_FILENAME);
-    let tmp = cache_dir.join(format!("{}.tmp.{}", LAYOUT_STATE_FILENAME, std::process::id()));
     let json = serde_json::to_string_pretty(state)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
-    fs::write(&tmp, json)?;
-    if target.exists() {
-        let _ = fs::remove_file(&target);
-    }
-    match fs::rename(&tmp, &target) {
-        Ok(()) => Ok(()),
-        Err(e) => {
-            let _ = fs::remove_file(&tmp);
-            Err(e)
-        }
-    }
+    craft_atomic::atomic_write(&target, json.as_bytes())
 }
 
 /// Determines the startup layout migration state from the on-disk checkpoint (if any) and the
@@ -883,6 +872,8 @@ impl DiskCache {
             return false;
         }
         let t0 = Instant::now();
+        // Staging files left by a save that was cut off.
+        let _ = craft_atomic::sweep_temp_files(&root, Duration::from_secs(3600));
         let loaded_index = load_or_reset_disk_index(&root);
         if self.init_cancel.load(Ordering::Acquire) {
             return false;
@@ -3080,19 +3071,8 @@ fn write_index_json_atomic(cache_dir: &Path, json: &str) -> std::io::Result<(u64
     fs::create_dir_all(cache_dir)?;
     let target = cache_dir.join("library-index.json");
     let old_len = fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
-    let tmp = cache_dir.join("library-index.json.tmp");
-    let new_len = json.len() as u64;
-    fs::write(&tmp, json)?;
-    if target.exists() {
-        let _ = fs::remove_file(&target);
-    }
-    match fs::rename(&tmp, &target) {
-        Ok(()) => Ok((old_len, new_len)),
-        Err(e) => {
-            let _ = fs::remove_file(&tmp);
-            Err(e)
-        }
-    }
+    craft_atomic::atomic_write(&target, json.as_bytes())?;
+    Ok((old_len, json.len() as u64))
 }
 
 pub(crate) fn apply_rotation(img: DynamicImage, rotation_steps: u8) -> DynamicImage {

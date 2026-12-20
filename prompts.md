@@ -2,6 +2,22 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-19T17:30:00-05:00 — Adopt craft-atomic for safe saving
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Start standardizing on the ArtCraft libraries, with a view to inclusion in their installer.
+
+Prompt summary: Asked whether to use any of the smaller CraftLibs libraries, how other Craft apps handle file import and export, and then asked to add `craft-atomic`.
+
+## 2026-12-19T15:55:00-05:00 — Show dimensions when a photo is selected
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Fill in the Inspector's details from the image file on selection.
+
+Prompt summary: Reported that the Inspector shows no dimensions for a PNG file and asked why, then asked that clicking a thumbnail read the image and fill in the details.
+
 ## 2026-12-19T14:55:00-05:00 — Add a task: folder names to ignore
 
 Environment: XPS-8950 | Agent: Claude Code

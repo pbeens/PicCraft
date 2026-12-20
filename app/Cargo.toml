@@ -18,6 +18,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 directories = "5.0"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+# Crash-safe file saving, from the ArtCraft shared libraries. Every craft-libs crate must use this
+# same `rev`; move them all together and test.
+craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "09402a72cea0823ab7677149809b867d61c670ef" }
 
 # Finder's "open these files" message (see `mac_open.rs`). winit already depends on these.
 [target.'cfg(target_os = "macos")'.dependencies]

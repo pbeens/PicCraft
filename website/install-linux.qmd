@@ -44,7 +44,7 @@ sudo pacman -S --needed base-devel git curl libxkbcommon libxkbcommon-x11 glib2
 
 ## 2. Install Rust {#rust}
 
-PicCraft is written in Rust, and needs version 1.89 or newer.
+PicCraft is written in Rust, and needs version 1.95 or newer.
 
 **Fedora:** you can use Fedora's own packages. They worked on Fedora 45.
 
