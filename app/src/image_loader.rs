@@ -629,6 +629,10 @@ struct OnScreen {
     clock_at_last_poll: u64,
 }
 
+/// What the background header read returns for a selected photo: its key, Date Taken, camera and
+/// displayed size.
+type MetaRead = (String, Option<String>, Option<String>, Option<(u32, u32)>);
+
 pub struct ImageCache {
     disk_cache: Arc<DiskCache>,
     /// Dedicated fast-lane queue for already-cached disk hits and synthetic samples so
@@ -678,7 +682,7 @@ pub struct ImageCache {
     /// Dedicated non-blocking background channel for EXIF/XMP Date Taken header reads so
     /// clicking an already-cached thumbnail NEVER performs synchronous file I/O on the UI thread.
     meta_tx: Option<mpsc::Sender<(String, std::path::PathBuf)>>,
-    meta_rx: Option<Receiver<(String, Option<String>, Option<String>)>>,
+    meta_rx: Option<Receiver<MetaRead>>,
     camera_cache: HashMap<String, Option<String>>,
     /// Low-priority, interaction-pause-aware background backfill for migrated v3 -> v4 cache entries.
     people_backfill_rx: Option<Receiver<Vec<(String, Vec<String>, Vec<String>)>>>,
@@ -957,12 +961,14 @@ impl ImageCache {
         );
 
         let (meta_tx, meta_req_rx) = mpsc::channel::<(String, std::path::PathBuf)>();
-        let (meta_res_tx, meta_rx) = mpsc::channel::<(String, Option<String>, Option<String>)>();
+        let (meta_res_tx, meta_rx) = mpsc::channel::<MetaRead>();
         let meta_ctx = repaint_ctx.clone();
+        let meta_disk_cache = disk_cache.clone();
         thread::spawn(move || {
             while let Ok((key, path)) = meta_req_rx.recv() {
                 let meta = crate::embedded_keywords::extract_embedded_metadata(&path);
-                if meta_res_tx.send((key, meta.date_taken, meta.camera)).is_err() {
+                let dims = meta_disk_cache.read_original_dims(&path, &meta);
+                if meta_res_tx.send((key, meta.date_taken, meta.camera, dims)).is_err() {
                     break;
                 }
                 if let Some(ctx) = &meta_ctx {
@@ -1458,6 +1464,8 @@ impl ImageCache {
 
     /// Returns the photo's EXIF/XMP Date Taken string, reading only the lightweight file header
     /// on demand on first inspection (never decoding image pixels) and caching the result.
+    /// The first call for a photo also reads its size (into `discovered_dims`) and camera.
+    ///
     /// Returns cached EXIF/XMP Date Taken for `photo` without EVER performing blocking file I/O
     /// on the UI thread. On a cache miss, queues a lightweight asynchronous header-only read on a
     /// background thread and returns `None` immediately so thumbnail selection stays instant.
@@ -1695,7 +1703,10 @@ impl ImageCache {
         let mut updated = false;
         self.drop_scrolled_past_requests();
         if let Some(rx) = &self.meta_rx {
-            while let Ok((photo_key, date_taken, camera)) = rx.try_recv() {
+            while let Ok((photo_key, date_taken, camera, dims)) = rx.try_recv() {
+                if let Some(dims) = dims {
+                    self.discovered_dims.insert(photo_key.clone(), dims);
+                }
                 self.camera_cache.insert(photo_key.clone(), camera);
                 self.date_taken_cache.insert(photo_key, date_taken);
                 updated = true;

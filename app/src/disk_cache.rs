@@ -1359,6 +1359,41 @@ impl DiskCache {
         folder_data.rotations.get(&fname).copied().unwrap_or(0)
     }
 
+    /// Size of the photo at `source_path` as it is displayed, read from the file's header without
+    /// decoding any pixels. For photos whose size the cache index does not know.
+    pub fn read_original_dims(
+        &self,
+        source_path: &Path,
+        meta: &crate::embedded_keywords::EmbeddedPhotoMetadata,
+    ) -> Option<(u32, u32)> {
+        let (mut decoder_size, mut turned) = if crate::snagit::is_snagx(source_path) {
+            let bytes = crate::snagit::read_picture(source_path).ok()?;
+            let reader = ImageReader::with_format(Cursor::new(&bytes), image::ImageFormat::Png);
+            (reader.into_dimensions().ok()?, false)
+        } else {
+            let mut decoder = ImageReader::open(source_path)
+                .ok()?
+                .with_guessed_format()
+                .ok()?
+                .into_decoder()
+                .ok()?;
+            let orientation = resolve_orientation(meta, decoder.orientation().ok());
+            let turned = matches!(
+                orientation,
+                Orientation::Rotate90
+                    | Orientation::Rotate270
+                    | Orientation::Rotate90FlipH
+                    | Orientation::Rotate270FlipH
+            );
+            (decoder.dimensions(), turned)
+        };
+        turned ^= self.picasa_rotation_steps_for(source_path) % 2 == 1;
+        if turned {
+            decoder_size = (decoder_size.1, decoder_size.0);
+        }
+        Some(decoder_size)
+    }
+
     /// Returns any read-only Picasa `.picasa.ini` `[Contacts2]` people names & sources for `source_path`.
     fn picasa_people_for(&self, source_path: &Path) -> (Vec<String>, Vec<String>) {
         let Some(parent) = source_path.parent() else {
@@ -3163,6 +3198,21 @@ mod tests {
     use std::sync::atomic::AtomicU64;
 
     static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    #[test]
+    fn original_dims_come_from_the_header_without_an_index_entry() {
+        let dir = temp_test_dir("header_dims");
+        let path = dir.join("wide.png");
+        image::RgbImage::new(30, 20).save(&path).unwrap();
+        let cache = DiskCache::new(CacheConfig {
+            cache_dir: Some(dir.join("cache")),
+            ..CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE)
+        });
+        let meta = crate::embedded_keywords::extract_embedded_metadata(&path);
+        assert_eq!(cache.read_original_dims(&path, &meta), Some((30, 20)));
+        assert_eq!(cache.read_original_dims(&dir.join("gone.png"), &meta), None);
+        let _ = fs::remove_dir_all(dir);
+    }
 
     fn temp_test_dir(tag: &str) -> PathBuf {
         let id = TEST_SEQ.fetch_add(1, Ordering::Relaxed);

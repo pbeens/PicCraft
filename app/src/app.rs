@@ -6523,6 +6523,8 @@ impl eframe::App for PicCraftApp {
                 {
                     format!("{} photos selected", self.selected_photo_keys.len())
                 } else if let Some(p) = picked_photo {
+                    // Reads the photo's header in the background if this is its first selection.
+                    self.image_cache.date_taken_for_photo(p);
                     let dims = self
                         .image_cache
                         .discovered_dims
