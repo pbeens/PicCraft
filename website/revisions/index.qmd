@@ -12,7 +12,7 @@ description: "Every version of PicCraft, newest first, with the main changes and
 :::: {.revision}
 ## [Beta 9](beta-9.qmd) {#beta-9}
 
-[0.1.0-beta.9 · not yet released]{.revision-date}
+[0.1.0-beta.9 · December 20, 2026]{.revision-date}
 
 [Give feedback on Beta 9 on GitHub](https://github.com/pbeens/PicCraft/issues/1)
 

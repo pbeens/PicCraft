@@ -1,13 +1,13 @@
 # PicCraft 0.1.0-beta.9
 
-**Release date:** not set (put it here, in `CHANGELOG.md` and on the website)  
+**Release date:** 2026-12-20  
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source  
-**Status:** Draft
+**Status:** Ready to publish once the Windows installer is rebuilt from `main`
 
 > **Build status**
 >
 > - **Windows:** test build made 2026-12-20: `PicCraft-0.1.0-beta.9-setup.exe`, 8.1 MB (8,095,258 bytes), SHA-256 `e043a7c97f1adbf6d062f0fe9e7f23ad4e9084bc4773d3d98e270d9e5dd94dc6`. Built from uncommitted code, so build it again for the release if anything in `app/` changes. Third-party notices up to date (253 crates). 298 tests pass; `tidies_dots_out_of_a_path` fails on Windows because it expects Unix paths. Not code-signed.
-> - **macOS:** not built. Use `scripts/package-macos.sh`.
+> - **macOS:** `PicCraft-0.1.0-beta.9-macos.dmg`, 19.4 MB (19,416,171 bytes), SHA-256 `997b1c6550d980af76c2830d5b0521285f5034a3dc19780d0a5329cb9fdc1ff9`. Built on 2026-12-20 from `main` with `scripts/package-macos.sh` (universal, signed with a Developer ID, notarized by Apple and stapled; `spctl` reports "Notarized Developer ID"; 298 tests passing).
 >
 > Building needs Rust 1.95 or newer, and Git: one library, `craft-atomic`, is fetched from GitHub on the first build.
 >
@@ -15,10 +15,10 @@
 
 ## Before publishing
 
-1. Build both installers and record their sizes and SHA-256 sums above.
+1. ~~Build the macOS disk image.~~ Done 2026-12-20. Still to do: rebuild the Windows installer from `main` (the test build came from uncommitted code) and record its size and SHA-256 above.
 2. Test on each platform. Not yet confirmed: uninstalling on Windows removes PicCraft from **Open with**; **Open With** and **Copy Photo** on Linux (copied pictures may not stay on the clipboard; suspected, not reproduced).
-3. Decide whether the export fix (TIFF saved as JPEG at 100%, see `tasks.md`) goes in. If it does, update this page, `CHANGELOG.md`, the revisions page and `website/features/export.qmd`.
-4. Set the date and remove "not yet released" from `website/revisions/`, update `website/_variables.yml`, the home page's **New in...** and the README download links, add screenshots, then run `quarto render`.
+3. ~~Decide on the export fix.~~ Left out; it stays under Known limitations.
+4. ~~Set the date, update the website variables, home page and README links, and run `quarto render`.~~ Done 2026-12-20.
 5. Push `main` only when both installers are ready, then publish the release straight away.
 
 ## GitHub Release form values

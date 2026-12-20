@@ -27,16 +27,14 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 
 ## New in {{< var beta >}} {#new}
 
-- **Play a slideshow**, fullscreen, with the time per photo and Loop.
-- **See photos as a list**, and click a column to sort by it.
-- **Compare up to twelve photos**, as many as your screen holds, with the details on the photos, and zoom in on all of them together.
-- **Drag a box to select** photos, and **move with the keyboard**.
-- **Copy a photo** to the clipboard from the right-click menu or the File menu.
-- **Choose where the cache lives**, and move an existing one.
-- **Export beside the original**, and filter by **exactly one star** or **unrated**.
-- **Four more tutorials**, eight in all.
+- **Open a photo from your files**, with **Open With** or the command line.
+- **Rate and flag inside Compare**, and open it with `C`. Each photo shows its subfolder.
+- **Delete a folder**, after seeing what is inside.
+- **See very large pictures**, and the reason when a photo can't be shown.
+- **Export at any size** you type, and **choose which folder names to ignore**.
+- **Three more tutorials**, eleven in all, with larger text.
 
-[See everything in {{< var beta >}}](revisions/beta-8.qmd), or look back at [earlier revisions](revisions/index.qmd).
+[See everything in {{< var beta >}}](revisions/beta-9.qmd), or look back at [earlier revisions](revisions/index.qmd).
 
 ## Screenshots {#screenshots}
 

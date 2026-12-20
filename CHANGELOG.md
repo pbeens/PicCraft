@@ -6,6 +6,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.1.0-beta.9] - 2026-12-20
+
 ### Added
 
 - **Build time on test builds:** builds that are not releases show when they were compiled beside the version number.
@@ -344,7 +346,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - Logged a P0 task in `app/tasks.md` to debounce and pre-index live search so typing in the search field stays snappy across tens of thousands of photos.
 - Updated sidebar folder counts (Tree View, Simplified Tree View, Flat Folder View, `All Photos`, and the `FOLDERS` header) to show live per-folder search result counts and suppress zero-match folders whenever a search is active, and updated the sidebar `TAGS` list to show only tags associated with the matching search results (automatically restoring the full folder tree and tag list when search is cleared).
 
-[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.8...HEAD
+[Unreleased]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.9...HEAD
+[0.1.0-beta.9]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.8...v0.1.0-beta.9
 [0.1.0-beta.8]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.7...v0.1.0-beta.8
 [0.1.0-beta.6]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.5...v0.1.0-beta.6
 [0.1.0-beta.5]: https://github.com/pbeens/PicCraft/compare/v0.1.0-beta.4...v0.1.0-beta.5

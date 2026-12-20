@@ -347,6 +347,39 @@ ul.task-list li input[type="checkbox"] {
 <p><span class="revision-date">Click a picture to enlarge it.</span></p>
 </section>
 </div>
+<section id="open" class="level2">
+<h2 data-anchor-id="open">Open a photo from your files</h2>
+<p>You can open a single photo without starting in PicCraft. New in Beta 9.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>On</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Mac</td>
+<td>Right-click the photo in Finder and choose <strong>Open With → PicCraft</strong>, or drop it on PicCraft’s Dock icon. There is nothing to turn on: macOS adds PicCraft to the menu once it’s in your Applications folder</td>
+</tr>
+<tr class="even">
+<td>Windows</td>
+<td>Right-click the photo in File Explorer and choose <strong>Open with → PicCraft</strong> (the setup program adds it; you can add or remove it with <strong>Tools → Show PicCraft in “Open with”</strong>, and updates keep your choice)</td>
+</tr>
+<tr class="odd">
+<td>Linux</td>
+<td>Right-click the photo and choose <strong>Open With → PicCraft</strong> (needs the <a href="../install-linux.html#menu">app menu entry</a>)</td>
+</tr>
+<tr class="even">
+<td>Any</td>
+<td>In a terminal, run <code>piccraft</code> followed by the photo’s path</td>
+</tr>
+</tbody>
+</table>
+<p>To open photos by double-clicking, set PicCraft as the app for that kind of file in your computer’s settings. PicCraft never makes itself the default.</p>
+<p>If the photo’s folder is in your Watch List, you can step through the folder as usual. If it isn’t, PicCraft asks whether to add that folder, or one above it. Choose <strong>Not now</strong> to see the photo on its own; you can still rate, tag and caption it.</p>
+<p>Only one copy of PicCraft runs at a time, so another photo opens in the window you already have. <a href="../tutorials/open-a-photo.html">Watch the tutorial</a>.</p>
+</section>
 <section id="size" class="level2">
 <h2 data-anchor-id="size">Set the thumbnail size</h2>
 <ul>
@@ -368,7 +401,7 @@ ul.task-list li input[type="checkbox"] {
 <figcaption>The library as a list, sorted by stars.</figcaption>
 </figure>
 </div>
-<p>Click a column heading to sort by it: <strong>Name</strong>, <strong>Date</strong>, <strong>Size</strong> or <strong>Stars</strong>. Click the same heading again to reverse the order. The arrow beside the heading shows the direction. The <strong>Tags</strong> heading goes A to Z on the first click and puts the most-used tags first on the next, among the photos in view. Sorting only changes the order you see here.</p>
+<p>Click a column heading to sort by it: <strong>Name</strong>, <strong>Date</strong>, <strong>Size</strong> or <strong>Stars</strong>. Click the same heading again to reverse the order. The arrow beside the heading shows the direction. The <strong>Tags</strong> heading goes A to Z on the first click and puts the most-used tags first on the next, among the photos in view. The tags in each row are listed in the same order. Sorting only changes the order you see here.</p>
 <p>Drag the line between two headings to make a column wider and its neighbour narrower. Double-click a line to put the columns back. Click a tag in the <strong>Tags</strong> column to show only the photos with that tag, just as clicking it in the sidebar does; click the amber <strong>FILTERED</strong> label to see everything again. The <strong>Sort</strong> box and the <strong>A-Z</strong> button at the top change with it, and changing them changes the headings, because they are the same setting. The list works like the thumbnails: click, <code>Ctrl</code>/<code>Shift</code>-click, drag photos to a folder, double-click to open, right-click for the menu, and the arrow keys, Home, End and Page Up and Down to move.</p>
 </section>
 <section id="copy" class="level2">
@@ -378,6 +411,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="keys" class="level2">
 <h2 data-anchor-id="keys">Move with the keyboard</h2>
 <p>In the thumbnails, the arrow keys move the selection one photo at a time, and Up and Down keep to the same column. Hold <strong>Shift</strong> to select a run of photos as you go. <strong>Home</strong> and <strong>End</strong> jump to the first and last photo, <strong>Page Up</strong> and <strong>Page Down</strong> move a screenful, and <strong>Enter</strong> opens the photo in the Photo Viewer. The grid scrolls to keep the selected photo in view. The keys wait while you are typing in a box, such as Search.</p>
+<p>For every shortcut and mouse gesture in one window, choose <strong>Help → Keyboard Shortcuts…</strong> (new in Beta 9).</p>
 </section>
 <section id="viewer" class="level2">
 <h2 data-anchor-id="viewer">Look at one photo</h2>
@@ -451,10 +485,12 @@ ul.task-list li input[type="checkbox"] {
 </section>
 <section id="compare" class="level2">
 <h2 data-anchor-id="compare">Compare similar photos</h2>
-<p>Select two or more photos, then click <strong>Compare</strong> in the bar above the thumbnails, or choose <strong>Compare Photos…</strong> from the right-click menu or the <strong>File</strong> menu. They sit side by side in one row. How many fit depends on your screen: about four on a small laptop, six on a 1080p monitor, ten or more on a large high-resolution one, and never more than twelve. When one row would make the photos too small, they wrap into two or three rows instead. The Compare button is greyed out, with a note, if you select more than your screen has room for.</p>
+<p>Select two or more photos, then press <code>C</code>, click <strong>Compare</strong> in the bar above the thumbnails, or choose <strong>Compare Photos…</strong> from the right-click menu or the <strong>File</strong> menu. How many fit depends on your screen: about four on a small laptop, six on a 1080p monitor, ten or more on a large high-resolution one, and never more than twelve. When one row would make the photos too small, they wrap into two or three rows instead. The Compare button is greyed out, with a note, if you select more than your screen has room for.</p>
 <p>They sit side by side in one row, each drawn at its size compared with the largest, so a half-size copy looks half as wide and half as tall. Small labels on the corners of each picture show its size in pixels (top left), how it compares with the largest (top right), its file size (bottom left) and its format (bottom right). Under it are the name, date and folder, and a <strong>Delete</strong> button. Deleted photos go to the Recycle Bin or Trash.</p>
-<p>To look for differences, zoom in: scroll over a photo, press <code>+</code> or <code>-</code>, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Once you zoom, PicCraft draws the original files, not the thumbnails, so the detail you compare is real. The percentage at the top is how big the largest photo is shown, where 100% is one screen pixel for each photo pixel. Press <code>0</code> or click <strong>Fit</strong> to see the whole photos again, and <code>Esc</code> to close.</p>
-<p>To try it, use the <strong>Compare</strong> folder in the <a href="../features/sample-gallery.html">Sample Gallery</a>.</p>
+<p>To look for differences, zoom in: scroll over a photo, press <code>+</code> or <code>-</code>, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Once you zoom, PicCraft draws the original files, not the thumbnails, so the detail you compare is real. The percentage at the top is how big the largest photo is shown, where 100% is one screen pixel for each photo pixel. Press <code>F</code> or click <strong>Fit</strong> to see the whole photos again, and <code>C</code> or <code>Esc</code> to close.</p>
+<p>If a photo is in a subfolder of the folder you are viewing, the subfolder’s name comes before the file name, as in <strong>Trip / IMG_0012.jpg</strong>. In All Photos, an album or a tag, you see the folder names when the photos come from different folders.</p>
+<p>You can sort out the keepers without leaving Compare. Click a photo, or move between them with the <code>Left</code> and <code>Right</code> arrows, then press <code>1</code> to <code>5</code> for stars, <code>0</code> to remove them, <code>P</code> to pick, <code>X</code> to reject or <code>U</code> to unflag. Right-clicking a photo offers the same choices.</p>
+<p><a href="../tutorials/compare-keepers.html">Watch the tutorial on choosing keepers</a>. To try it, use the <strong>Compare</strong> folder in the <a href="../features/sample-gallery.html">Sample Gallery</a>.</p>
 <p>See also: <a href="../features/export.html">Export smaller copies</a> and <a href="../features/captions.html">Captions and alt text</a>.</p>
 
 

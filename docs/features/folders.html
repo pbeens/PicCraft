@@ -358,6 +358,7 @@ ul.task-list li input[type="checkbox"] {
 <p>PicCraft includes the folders inside it, so you only need to add the top one. For most people, that’s <strong>Pictures</strong>.</p>
 <p>The first scan can take a while if you have a lot of photos, but you can start browsing right away. A bar at the top shows progress; when it finishes, it counts down 10 seconds and hides. Later, small updates show only a pulsing dot at the bottom.</p>
 <p><a href="../tutorials/add-folders.html">Watch the tutorial on adding folders</a>.</p>
+<p>You can also <a href="../features/viewer.html#open">open a single photo from your files</a>. If its folder is new to PicCraft, it offers to add it.</p>
 </section>
 <section id="when" class="level2">
 <h2 data-anchor-id="when">Choose when PicCraft looks for new photos</h2>
@@ -409,6 +410,22 @@ ul.task-list li input[type="checkbox"] {
 <p>A hidden folder’s photos leave the folder list, the thumbnails and search. PicCraft still keeps it up to date in the background, so it comes back right away when you show it.</p>
 <p>Hiding isn’t a lock. Anyone using your computer can still show the folder again, or open it outside PicCraft.</p>
 </section>
+<section id="delete" class="level2">
+<h2 data-anchor-id="delete">Delete a folder</h2>
+<ol type="1">
+<li>Right-click the folder and choose <strong>Delete Folder…</strong>. You can also click it and use the <strong>Folder</strong> menu.</li>
+<li>Check what is inside. Everything in the folder goes, including files PicCraft doesn’t show.</li>
+<li>Click <strong>Move to Recycle Bin</strong> (<strong>Move to Trash</strong> on a Mac).</li>
+</ol>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="../assets/images/revisions/beta-9/delete-folder.webp" class="img-fluid figure-img" alt="The Delete Folder window asks: Move Celebrations and everything in it to the Recycle Bin? It lists 4 photos, 0 other files and 1 subfolder, with the buttons Move to Recycle Bin and Cancel. A callout reads: See what is inside first."></p>
+<figcaption>The window that asks before deleting a folder.</figcaption>
+</figure>
+</div>
+<p>To get the folder back, restore it from the Recycle Bin or Trash. On Windows, a folder too big for the Recycle Bin, or one on a network drive, can’t be restored, so Windows asks before deleting it for good.</p>
+<p>To keep the folder but take it out of PicCraft, hide it or <a href="#remove">remove it from the Watch List</a> instead.</p>
+</section>
 <section id="manage" class="level2">
 <h2 data-anchor-id="manage">Look after all your folders</h2>
 <p>Click <strong>Folder Manager</strong> at the top to see every folder in one place.</p>
@@ -442,6 +459,14 @@ ul.task-list li input[type="checkbox"] {
 <tr class="odd">
 <td>Skip one folder inside a watched folder</td>
 <td>Right-click it and choose <strong>Exclude from Watch List</strong></td>
+</tr>
+<tr class="even">
+<td>Skip every folder with a certain name</td>
+<td>Choose <strong>Tools → Ignored Folders…</strong> and add the name, such as <code>_thumbnails</code>. Use <code>*</code> for any characters</td>
+</tr>
+<tr class="odd">
+<td>See photos in folders called <code>Originals</code></td>
+<td>Choose <strong>Tools → Ignored Folders…</strong> and untick <code>originals</code>. These folders are left out to begin with, because older versions of Picasa kept copies of photos from before editing in them</td>
 </tr>
 <tr class="even">
 <td>Bring a skipped folder back</td>
