@@ -2,6 +2,22 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-19T22:00:00-05:00 — Check the Beta 9 documentation before PC testing
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Have the release documentation complete so that Windows testing can start.
+
+Prompt summary: Asked for all Beta 9 documentation to be double-checked while wrapping up the release, ahead of testing on the PC.
+
+## 2026-12-19T21:30:00-05:00 — Add a Beta 9 test plan page
+
+Environment: m4-mini | Agent: Claude Code
+
+Goal: Let testers check the Beta 9 changes on their own platform.
+
+Prompt summary: Asked for a website page, possibly a series, with step-by-step tests of the Beta 9 changes, and a GitHub issue linking to it where testers can comment with results. Asked whether the three new tutorials had been added.
+
 ## 2026-12-19T17:30:00-05:00 — Adopt craft-atomic for safe saving
 
 Environment: m4-mini | Agent: Claude Code

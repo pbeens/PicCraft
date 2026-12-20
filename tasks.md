@@ -172,6 +172,10 @@ Reviewed [kbarni/AlbumCraft](https://github.com/kbarni/AlbumCraft/tree/main) sou
 - [ ] Test Open With on Windows with the Beta 9 setup program (compile `releases/0.1.0-beta.9/PicCraft-0.1.0-beta.9.iss`; not yet compiled or run), and uninstall it to check the entries are removed.
 - [ ] Test on Linux: Open With from the menu entry, and whether Copy Photo stays on the clipboard after copying (suspected problem, not reproduced).
 - [ ] Keep `TESTING.md` filled in for each release.
+- [ ] Publish the Beta 9 test plan (`website/testing/`) on the website; results go to [issue #1](https://github.com/pbeens/PicCraft/issues/1). Until Beta 9 is merged, render it from `main` with only these pages added.
+- [ ] Repair the thumbnail cache index: on the owner's Mac about 66,750 cached thumbnails had no index entry (found 2026-12-19; cause not known), so their sizes, keywords, people and dates are not recorded.
+- [ ] **Idea: keep a log of photo moves,** so a move that seems to have vanished can be traced (2026-12-19).
+- [ ] **ArtCraft Launcher inclusion (raised 2026-12-19):** ask the ArtCraft team what a community app needs. Likely gaps: MSI and Linux packages. Possible next libraries: `craft-image-codecs` (export first), then HEIC.
 - [ ] Owner to review the three new tutorials. Next ideas: search and filters; subfolders and grouping; albums on their own.
 
 ## Immediate next step

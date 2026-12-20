@@ -269,6 +269,8 @@ Run the test suite with:
 cargo test --manifest-path app/Cargo.toml
 ```
 
+Building needs [Rust](https://rustup.rs/) 1.95 or newer, and Git. Testers can follow the [step-by-step test plan](website/testing/beta-9.qmd).
+
 Build an optimized executable with:
 
 ```bash

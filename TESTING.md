@@ -2,6 +2,8 @@
 
 Which features have been tried **by hand** on each platform, and in which version. `cargo test` checks the code, but not menus, windows, installers or how the operating system treats them.
 
+Testers follow the step-by-step plan in [`website/testing/`](website/testing/) and report results on [issue #1](https://github.com/pbeens/PicCraft/issues/1).
+
 ## How to use this file
 
 - After trying a feature, put the beta number and result in its cell: `9 ✅` works, `9 ❌` fails (add a note below the table), `9 ⚠️` works with a problem.

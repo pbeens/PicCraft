@@ -1,0 +1,139 @@
+---
+pagetitle: "Test PicCraft beta 9"
+description: "A step-by-step test plan for PicCraft 0.1.0-beta.9 on Windows, Mac and Linux."
+---
+
+::: {.page-head}
+[[All test plans](index.qmd)]{.back}
+
+# Test beta 9
+
+[Run through the changes on your computer and tell me what works.]{.lead-line}
+
+[0.1.0-beta.9, not yet released]{.revision-date}
+:::
+
+Do as many parts as you like. Each step says what you should see. If you see something else, that's what I want to hear about.
+
+## Before you start {#before}
+
+**This is a test version.** Keep your usual photo backups, and test with the Sample Gallery or with copies of photos.
+
+It uses the same settings as any PicCraft you already have. With PicCraft closed, copy this folder somewhere safe:
+
+| System | Settings folder |
+| --- | --- |
+| Windows | `%APPDATA%\PicCraft\PicCraft\config` |
+| Mac | `~/Library/Application Support/com.PicCraft.PicCraft` |
+| Linux | `~/.config/piccraft` |
+
+## Get the test version {#get}
+
+There is no download yet, so build it. You need Git and [Rust](https://rustup.rs/) 1.95 or newer (newer than beta 8 needed). On Linux, first follow steps 1 and 2 of the [Linux instructions](../install-linux.qmd).
+
+```bash
+git clone --depth 1 --branch Beta9 https://github.com/pbeens/PicCraft.git
+cd PicCraft
+cargo build --release --manifest-path app/Cargo.toml
+```
+
+Then start it: `app\target\release\piccraft.exe` on Windows, or `app/target/release/piccraft` on Mac and Linux.
+
+- [ ] It builds without errors.
+- [ ] PicCraft starts, and a date and time show beside the version number (test builds do this).
+- [ ] Your watched folders, albums and tags are still there.
+
+## 1. Saving {#saving}
+
+PicCraft now saves its files a safer way. After each step, quit PicCraft, start it again and check.
+
+1. Add a watched folder. **Expect:** it is still listed.
+2. Turn **Include subfolders** on or off. **Expect:** it stays that way.
+3. Give a photo a tag, a star rating and a caption. **Expect:** all three are there.
+4. Create an album and add two photos. **Expect:** the album holds both.
+5. Rename a tag that is used in more than one folder. **Expect:** every photo has the new name.
+6. If you use OneDrive, Dropbox or a network drive, tag a photo there. **Expect:** the tag stays, and no conflict copy appears.
+
+## 2. Open a photo from your files {#open}
+
+On every system, from the `PicCraft` folder, run the program followed by the path of a photo.
+
+1. With PicCraft closed, open a photo in a folder you watch. **Expect:** it shows in the Photo Viewer, and the arrow keys step through the folder.
+2. Open a photo in a folder you don't watch. **Expect:** PicCraft offers to add the folder. Try **Not now**: the photo shows on its own and nothing is added.
+3. Try again and add one of the offered folders. **Expect:** it appears in your Watch List.
+4. With PicCraft already open, open another photo the same way. **Expect:** it appears in the same window. There is never a second PicCraft.
+
+**Open With** in your file manager needs PicCraft to be installed:
+
+- **Mac:** make a test app with the two commands below. Open the DMG it puts in `app/target/test-dmg`, drag PicCraft to Applications and open it once (macOS may ask you to choose **Open Anyway** in **System Settings → Privacy & Security**). Then right-click a photo and choose **Open With**. Dropping a photo on PicCraft's Dock icon should work too. This replaces an installed PicCraft until you reinstall it.
+
+  ```bash
+  rustup target add aarch64-apple-darwin x86_64-apple-darwin
+  SIGN_IDENTITY=- OUT_DIR="$PWD/app/target/test-dmg" scripts/package-macos.sh
+  ```
+- **Linux:** run `cargo install --path app --locked`, then paste the [menu entry commands](#linux-menu) below (also from the `PicCraft` folder) and right-click a photo. To remove the test version later, see [Remove PicCraft](../install-linux.qmd#remove).
+- **Windows:** this needs the setup program, which isn't ready. It will be added here.
+
+**Expect:** PicCraft is offered, and is not made the default app unless you choose that.
+
+### Linux menu entry {#linux-menu}
+
+```bash
+mkdir -p ~/.local/share/applications ~/.local/share/icons
+cp app/assets/icons/piccraft-icon.png ~/.local/share/icons/piccraft.png
+cat > ~/.local/share/applications/piccraft.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=PicCraft
+Comment=Organize and view photos
+Exec=$HOME/.cargo/bin/piccraft %f
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/bmp;image/tiff;image/x-tga;
+Icon=$HOME/.local/share/icons/piccraft.png
+Categories=Graphics;Photography;
+Terminal=false
+EOF
+```
+
+## 3. Compare {#compare}
+
+1. Select two to five photos and press `C`. **Expect:** Compare opens.
+2. Click a photo and press `1` to `5`, then `0`. **Expect:** stars appear, then go.
+3. Press `P`, `X` and `U`. **Expect:** the flag shows as picked, rejected, then none.
+4. Move between photos with the left and right arrows.
+5. Press `F`. **Expect:** the photos fit the window.
+6. Close with `C`. **Expect:** the thumbnails show the stars and flags you set.
+
+## 4. Export and copy {#export}
+
+1. Select photos, choose **Export**, then **Custom size...**, and type a size such as 1500. **Expect:** the copies' longest side is that size, and the file names end in it. Smaller photos are not enlarged.
+2. Right-click a photo and choose **Copy Photo**, then paste it into another program. **Expect:** the picture pastes. Linux testers: does it still paste after you close PicCraft?
+
+## 5. Viewing and lists {#viewing}
+
+1. In the list view, sort by **Tags**. **Expect:** the tags on each row are in the same order as the column.
+2. Make the window narrow, open a photo and show the Inspector. **Expect:** the buttons at the top don't overlap.
+3. Click PNG and JPEG photos. **Expect:** the Inspector shows each one's dimensions.
+4. Choose **Help → Keyboard Shortcuts...**. **Expect:** the keys listed do what it says.
+
+## 6. New tutorials {#tutorials}
+
+Under **Help → Tutorials**, play these three:
+
+- **Open a photo from your files**
+- **Choose the keepers in Compare**
+- **Export copies to share**
+
+**Expect:** each plays to the end, the text is readable, and it matches what PicCraft really does.
+
+## Tell me how it went {#report}
+
+Add a comment to the [Beta 9 testing issue](https://github.com/pbeens/PicCraft/issues/1) on GitHub. Partial results are welcome. You can copy this:
+
+```text
+System and version:
+Parts tested:
+Worked:
+Didn't work (step number, what you expected, what happened):
+```
+
+Please leave personal folder names and photos out of comments and screenshots.

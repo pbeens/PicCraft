@@ -51,6 +51,12 @@ Choose **Custom size...** in the export menu and type the length of the longest 
 - The Photo Viewer's top buttons move to a second row in a narrow window instead of overlapping.
 - On Linux, **Check for Updates** says to build the new version from source and opens the instructions.
 - The update window no longer says PicCraft only checks when you ask.
+- Selecting a photo now always shows its dimensions.
+- If saving your settings, albums or tags is interrupted, the old file stays in place.
+
+## Help test it {#testing}
+
+There is a [step-by-step test plan](../testing/beta-9.qmd) for Windows, Mac and Linux.
 
 ## Linux {#linux}
 

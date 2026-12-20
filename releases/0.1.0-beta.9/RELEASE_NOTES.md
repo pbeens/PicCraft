@@ -9,6 +9,8 @@
 > - **Windows:** not built. Compile `PicCraft-0.1.0-beta.9.iss` with Inno Setup 6, with `PICCRAFT_RELEASE=1` set for the `cargo build --release` before it. The script is new in one respect (it registers PicCraft under **Open with**) and has never been compiled.
 > - **macOS:** not built. Use `scripts/package-macos.sh`.
 >
+> Building needs Rust 1.95 or newer, and Git: one library, `craft-atomic`, is fetched from GitHub on the first build.
+>
 > Installers are not committed to Git; upload them to the GitHub Release by hand.
 
 ## Before publishing
@@ -56,6 +58,8 @@ This release is intended for beta testing and feedback. It is not production-rea
 - While the list is sorted by tags, each row's tags are in the same order.
 - The Photo Viewer's top buttons no longer overlap in a narrow window.
 - On Linux, **Check for Updates** gives the steps for building from source.
+- Selecting a photo now always shows its dimensions.
+- An interrupted save no longer risks your settings, albums or tags: the old file stays in place.
 
 ### Installing on Windows
 
@@ -94,7 +98,7 @@ https://github.com/pbeens/PicCraft/issues
 
 ## What to test (for testers, not for GitHub)
 
-Start from an installed beta 8.
+The full step-by-step plan is [`website/testing/beta-9.qmd`](../../website/testing/beta-9.qmd), with results collected on [issue #1](https://github.com/pbeens/PicCraft/issues/1). The release checks, starting from an installed beta 8:
 
 - [ ] Update to beta 9: folders, albums, tags and settings are still there, and no build time shows beside the version number.
 - [ ] With PicCraft closed, then open, use **Open With** on a photo in a watched folder and in a new one. Try each offered folder and **Not now**.
@@ -104,4 +108,6 @@ Start from an installed beta 8.
 - [ ] Sort the list by tags and check the order within rows.
 - [ ] Narrow the Photo Viewer with the Inspector open and check nothing overlaps.
 - [ ] Watch the three new tutorials.
+- [ ] Click photos and check the Inspector shows their dimensions.
+- [ ] Change settings, tags and an album, restart, and check they were saved.
 - [ ] Windows: uninstall and check PicCraft is gone from **Open with**.

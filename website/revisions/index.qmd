@@ -28,6 +28,8 @@ description: "Every version of PicCraft, newest first, with the main changes and
 - Sorting by tags also sorts each photo's tags
 - The Photo Viewer's top buttons no longer overlap in a narrow window
 - Linux users get the right update steps
+- Selecting a photo always shows its dimensions
+- Saving settings, albums and tags is safer
 
 ::::
 
