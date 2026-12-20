@@ -2,11 +2,11 @@
 
 **Release date:** 2026-12-20  
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source  
-**Status:** Ready to publish once the Windows installer is rebuilt from `main`
+**Status:** Ready to publish
 
 > **Build status**
 >
-> - **Windows:** test build made 2026-12-20: `PicCraft-0.1.0-beta.9-setup.exe`, 8.1 MB (8,095,258 bytes), SHA-256 `e043a7c97f1adbf6d062f0fe9e7f23ad4e9084bc4773d3d98e270d9e5dd94dc6`. Built from uncommitted code, so build it again for the release if anything in `app/` changes. Third-party notices up to date (253 crates). 298 tests pass; `tidies_dots_out_of_a_path` fails on Windows because it expects Unix paths. Not code-signed.
+> - **Windows:** `PicCraft-0.1.0-beta.9-setup.exe`, 8.1 MB (8,093,801 bytes), SHA-256 `6cfccd90a4cf0589ab6990660d9187ddfeb910e8ccfe9ba18991684a698dd187`. Built on 2026-12-20 from `main` (commit `1d22b3a`). Third-party notices up to date (253 crates). 298 tests pass; `tidies_dots_out_of_a_path` fails on Windows because it expects Unix paths. Not code-signed.
 > - **macOS:** `PicCraft-0.1.0-beta.9-macos.dmg`, 19.4 MB (19,416,171 bytes), SHA-256 `997b1c6550d980af76c2830d5b0521285f5034a3dc19780d0a5329cb9fdc1ff9`. Built on 2026-12-20 from `main` with `scripts/package-macos.sh` (universal, signed with a Developer ID, notarized by Apple and stapled; `spctl` reports "Notarized Developer ID"; 298 tests passing).
 >
 > Building needs Rust 1.95 or newer, and Git: one library, `craft-atomic`, is fetched from GitHub on the first build.
@@ -15,7 +15,7 @@
 
 ## Before publishing
 
-1. ~~Build the macOS disk image.~~ Done 2026-12-20. Still to do: rebuild the Windows installer from `main` (the test build came from uncommitted code) and record its size and SHA-256 above.
+1. ~~Build both installers.~~ Done 2026-12-20: the macOS disk image and the Windows installer, both from `main`.
 2. Test on each platform. Not yet confirmed: uninstalling on Windows removes PicCraft from **Open with**; **Open With** and **Copy Photo** on Linux (copied pictures may not stay on the clipboard; suspected, not reproduced).
 3. ~~Decide on the export fix.~~ Left out; it stays under Known limitations.
 4. ~~Set the date, update the website variables, home page and README links, and run `quarto render`.~~ Done 2026-12-20.

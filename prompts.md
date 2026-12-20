@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-20T16:20:00-05:00 — Merge Beta 9 into main and build the Windows installer
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have main hold all of Beta 9, with a Windows installer ready to upload.
+
+Prompt summary: Asked to bring everything into the main branch and make sure there is a Windows setup file to upload to the GitHub Release.
+
 ## 2026-12-20T16:00:00-05:00 — Wrap up the Beta 9 documentation
 
 Environment: XPS-8950 | Agent: Claude Code
