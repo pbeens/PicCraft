@@ -1,0 +1,31 @@
+{
+  "source": "search-keeps-folder-raw.png",
+  "output": "search-keeps-folder.webp",
+  "marks": [
+    {
+      "type": "label",
+      "text": "While searching",
+      "at": [
+        60,
+        30
+      ]
+    },
+    {
+      "type": "label",
+      "text": "After clearing the search",
+      "at": [
+        612,
+        30
+      ]
+    },
+    {
+      "type": "box",
+      "rect": [
+        614,
+        262,
+        444,
+        42
+      ]
+    }
+  ]
+}

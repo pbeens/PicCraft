@@ -31,6 +31,18 @@ pub fn gallery_dir() -> Option<PathBuf> {
     if cfg!(test) {
         return Some(screenshot_dir());
     }
+    // Website screenshots use a throwaway home folder, named in the environment. Windows does not
+    // look there for the home folder, so without this the real gallery would be used.
+    static DEMO_HOME: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    let demo_home = DEMO_HOME.get_or_init(|| {
+        std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(PathBuf::from)
+            .filter(|home| home.join(".piccraft-demo").is_file())
+    });
+    if let Some(home) = demo_home {
+        return Some(home.join(GALLERY_DIR_NAME));
+    }
     directories::UserDirs::new().map(|dirs| dirs.home_dir().join(GALLERY_DIR_NAME))
 }
 

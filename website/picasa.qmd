@@ -1,6 +1,6 @@
 ---
 pagetitle: "PicCraft and Picasa"
-description: "How close the PicCraft beta is to Picasa 3.9: about 50% of the desktop features, 83% of everyday organizing."
+description: "How close the PicCraft beta is to Picasa 3.9: about 51% of the desktop features, 83% of everyday organizing."
 ---
 
 ::: {.page-head}
@@ -21,13 +21,13 @@ Picasa's old online albums, Google+ buttons and similar cloud tools are left out
 
 ::::: {.scores}
 ::: {.score}
-<p class="score-n">50%</p>
+<p class="score-n">51%</p>
 
 ### Feature breadth
 
-68 shipped and 7 partial of 142 Picasa desktop features. A partial feature counts as half.
+69 shipped and 7 partial of 143 Picasa desktop features. A partial feature counts as half.
 
-<div class="bar" aria-hidden="true"><span style="width: 50%"></span></div>
+<div class="bar" aria-hidden="true"><span style="width: 51%"></span></div>
 :::
 
 ::: {.score}
@@ -71,7 +71,7 @@ If you mainly browsed folders, tagged and searched in Picasa, you can already do
 |---|---|---|
 | Folders, tags, albums, search and export | ≈ 68% | Camera import, writing tags into files, smart albums |
 | That, plus people and light edits | ≈ 45% | Naming new faces, crop / straighten / red-eye |
-| The full Picasa 3.9 desktop app | ≈ 45% (50% breadth) | Editing, People detection, creative projects, map, RAW, video, print |
+| The full Picasa 3.9 desktop app | ≈ 45% (51% breadth) | Editing, People detection, creative projects, map, RAW, video, print |
 
 :::
 
@@ -115,7 +115,7 @@ On the [home page](index.qmd#plans), P0 is **Next**, P1 is **After that**, and P
 
 ### How the percentages are counted {#how}
 
-**Feature breadth** is (shipped + ½ × partial) ÷ 142.
+**Feature breadth** is (shipped + ½ × partial) ÷ 143.
 
 **Everyday organizing** uses the same arithmetic on [35 weekly jobs](#must-haves). Face detection and editing tools sit on that list because they were daily Picasa habits, which is why the number is 83% rather than the mid-90s.
 
@@ -133,7 +133,7 @@ Jump to an area, or read the tables in order.
 
 | Area | Breadth | Ready | Shipped | Partial | Missing |
 |---|---|---|---|---|---|
-| [Library and folders](#folders) | 66% | ≈ 75% | 14 | 1 | 7 |
+| [Library and folders](#folders) | 67% | ≈ 75% | 15 | 1 | 7 |
 | [Viewing](#viewing) | 94% | ≈ 78% | 14 | 2 | 0 |
 | [Search and filters](#search) | 63% | ≈ 70% | 9 | 1 | 5 |
 | [Tags, albums, captions, stars](#tags) | 58% | ≈ 70% | 7 | 0 | 5 |
@@ -145,13 +145,13 @@ Jump to an area, or read the tables in order.
 | [Geotagging](#map) | 0% | 0% | 0 | 0 | 4 |
 | [Photo information](#info) | 50% | — | 3 | 0 | 3 |
 | [Platform and reliability](#platform) | 94% | — | 7 | 1 | 0 |
-| **All in-scope features** | **50%** | **≈ 45%** | **68** | **7** | **67** |
+| **All in-scope features** | **51%** | **≈ 45%** | **69** | **7** | **67** |
 
 :::
 
 ## Library and folders {#folders}
 
-**66% breadth, about 75% ready.** Watch, tree, move, hide and counts are in place. Camera import, Photo Tray and scanning the whole disk are the gaps you hit on a first switch.
+**67% breadth, about 75% ready.** Watch, tree, move, hide and counts are in place. Camera import, Photo Tray and scanning the whole disk are the gaps you hit on a first switch.
 
 ::: {.compare}
 
@@ -166,6 +166,7 @@ Jump to an area, or read the tables in order.
 | Folder photo counts | Shipped | yes, including match/total while filtered | — |
 | Create folders and subfolders | Shipped | yes | — |
 | Rename folders | Shipped | yes | — |
+| Delete folders | Shipped | yes, to the Recycle Bin or Trash, after showing what is inside | — |
 | Move photos on disk | Shipped | yes, with conflict handling | — |
 | Drag photos onto folders | Shipped | yes | — |
 | Undo last move | Shipped | yes | — |
@@ -421,7 +422,7 @@ PicCraft also opens Snagit `.snagx` captures, which Picasa did not. See [Snagit 
 | Runs on a current 64-bit OS | Shipped | native 64-bit | — |
 | Large-library browsing | Shipped | browsing-first disk cache | — |
 | Persistent thumbnail cache | Shipped | yes, regenerable | — |
-| Unreadable-file handling | Shipped | Failed Files, retry | — |
+| Unreadable-file handling | Shipped | Failed Files with reasons, retry; very large pictures shown | — |
 | Linux | Partial | build from source, no installer | later |
 | Check for updates | Shipped | GitHub Releases | — |
 

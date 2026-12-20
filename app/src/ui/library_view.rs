@@ -180,6 +180,8 @@ pub struct LibraryViewParams<'a> {
     /// The order the photos are in, which the list's column headings show and change.
     pub sort_field: SortField,
     pub sort_reverse: bool,
+    /// Photos on their way to the Trash / Recycle Bin.
+    pub deleting: &'a HashSet<String>,
 }
 
 /// Describes the filters in force, for example `"beach"  ·  3+ stars  ·  Tag: Travel`.
@@ -245,10 +247,24 @@ pub enum ExportChoice {
 
 /// The export folder choice, shared by the export menus and the Tools menu: pick a name from the
 /// list, add one of your own, or remove one you added. `exports` is always there.
+/// The menu stays open, so a size can be chosen next.
 pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -> Option<crate::export::FolderChange> {
     use crate::export::{FolderChange, DEFAULT_EXPORT_FOLDER};
     let mut change = None;
     let shown = if folders.beside { "same as the photo" } else { folders.current() };
+    // Wide enough for any choice, so the menus don't move when the name on this button changes.
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let widest = folders
+        .names()
+        .into_iter()
+        .chain(["same as the photo".to_string()])
+        .map(|name| {
+            let text = format!("Export folder: {name}");
+            ui.painter().layout_no_wrap(text, font.clone(), Color32::BLACK).size().x
+        })
+        .fold(0.0, f32::max);
+    let arrow = ui.spacing().item_spacing.x + 2.0 * ui.spacing().button_padding.x + font.size * 1.5;
+    ui.set_min_width(widest + arrow);
     ui.menu_button(format!("Export folder: {shown}"), |ui| {
         ui.label(
             egui::RichText::new("Where copies are saved")
@@ -261,7 +277,6 @@ pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -
             .clicked()
         {
             change = Some(FolderChange::Beside);
-            ui.close_menu();
         }
         ui.label(
             egui::RichText::new("Or a folder inside the photo's own folder:")
@@ -272,7 +287,6 @@ pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -
             let selected = !folders.beside && name.eq_ignore_ascii_case(folders.current());
             if ui.selectable_label(selected, &name).clicked() {
                 change = Some(FolderChange::Use(name));
-                ui.close_menu();
             }
         }
         ui.separator();
@@ -287,7 +301,6 @@ pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -
             let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if (ui.button("Add").clicked() || enter) && !text.trim().is_empty() {
                 change = Some(FolderChange::Add(std::mem::take(&mut text)));
-                ui.close_menu();
             }
         });
         ui.data_mut(|d| d.insert_temp(id, text));
@@ -297,7 +310,6 @@ pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -
             && ui.button(format!("Remove \"{current}\" from the list")).clicked()
         {
             change = Some(FolderChange::Remove(current.to_string()));
-            ui.close_menu();
         }
     });
     change
@@ -1102,13 +1114,15 @@ pub fn show_library_view(
                                     Rounding::same(2.0),
                                     Color32::from_rgb(0xEE, 0xE6, 0xE4),
                                 );
-                                painter.text(
-                                    img_area.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    "Cannot preview",
-                                    egui::FontId::proportional(11.0),
-                                    Color32::from_rgb(0x8A, 0x42, 0x3C),
-                                );
+                                if let Some(reason) = &failure_tip {
+                                    crate::ui::draw_failure_label(
+                                        painter,
+                                        img_area.shrink(8.0),
+                                        reason,
+                                        11.0,
+                                        Color32::from_rgb(0x8A, 0x42, 0x3C),
+                                    );
+                                }
                                 if is_selected {
                                     painter.rect_stroke(
                                         img_area,
@@ -1117,6 +1131,17 @@ pub fn show_library_view(
                                     );
                                 }
                             }
+                        }
+
+                        if params.deleting.contains(&photo.key) {
+                            painter.rect_filled(img_area, Rounding::same(2.0), Color32::from_white_alpha(170));
+                            painter.text(
+                                img_area.center(),
+                                egui::Align2::CENTER_CENTER,
+                                "Deleting...",
+                                egui::FontId::proportional(13.0),
+                                palette::TEXT_PRIMARY,
+                            );
                         }
 
                         // Rating / pick / reject marks in the top-left corner of the thumbnail
@@ -1227,7 +1252,7 @@ pub fn show_library_view(
                             format!("\nTags: {}", photo_tags.join(", "))
                         };
                         let hover_text = if let Some(err) = failure_tip {
-                            format!("{}\n{}{}", photo.filename, err, tags_line)
+                            format!("{}\n{}{}", photo.filename, crate::disk_cache::failure_detail(&err), tags_line)
                         } else {
                             let multi_key = crate::platform::keys("Ctrl/Shift");
                             format!(
@@ -2629,5 +2654,101 @@ mod list_tests {
         assert_eq!(list_step(Some(8), 10, GridStep::PageDown, 5), Some(9));
         assert_eq!(list_step(Some(8), 10, GridStep::PageUp, 5), Some(3));
         assert_eq!(list_step(Some(4), 10, GridStep::Home, 5), Some(0));
+    }
+}
+
+#[cfg(test)]
+mod export_menu_tests {
+    use super::*;
+    use crate::export::{ExportFolders, FolderChange};
+
+    struct Harness {
+        ctx: egui::Context,
+        folders: ExportFolders,
+        sizes: Vec<u32>,
+        words: Vec<(String, Rect)>,
+    }
+
+    impl Harness {
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0))),
+                events,
+                ..Default::default()
+            };
+            let Self { ctx, folders, sizes, .. } = self;
+            let output = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| match export_size_menu(ui, "Export".into(), folders) {
+                    Some(ExportChoice::Folder(change)) => folders.apply(change).unwrap(),
+                    Some(ExportChoice::Size(edge)) => sizes.push(edge),
+                    _ => {}
+                });
+            });
+            self.words = output
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) => Some((t.galley.text().to_string(), t.visual_bounding_rect())),
+                    _ => None,
+                })
+                .collect();
+        }
+
+        /// The last match, as menus are drawn over what opened them.
+        fn find(&self, text: &str) -> Option<Pos2> {
+            self.words.iter().rev().find(|(t, _)| t == text).map(|(_, r)| r.center())
+        }
+
+        fn hover(&mut self, text: &str) -> Pos2 {
+            let pos = self.find(text).unwrap_or_else(|| panic!("{text} is not showing: {:?}", self.words));
+            self.frame(vec![egui::Event::PointerMoved(pos)]);
+            for _ in 0..30 {
+                self.frame(vec![]);
+            }
+            pos
+        }
+
+        fn click(&mut self, text: &str) {
+            let pos = self.hover(text);
+            for pressed in [true, false] {
+                let button = egui::PointerButton::Primary;
+                self.frame(vec![egui::Event::PointerButton { pos, button, pressed, modifiers: Default::default() }]);
+            }
+            for _ in 0..30 {
+                self.frame(vec![]);
+            }
+        }
+    }
+
+    #[test]
+    fn changing_the_folder_keeps_the_export_menu_open() {
+        let mut folders = ExportFolders::default();
+        folders.apply(FolderChange::Add("web".into())).unwrap();
+        folders.apply(FolderChange::Use("exports".into())).unwrap();
+        let mut h = Harness { ctx: egui::Context::default(), folders, sizes: vec![], words: vec![] };
+        for _ in 0..3 {
+            h.frame(vec![]);
+        }
+        let size = crate::export::size_label(crate::export::EXPORT_EDGES[0]);
+
+        h.click("Export");
+        h.hover("Export folder: exports");
+        let before = h.find(&size).expect("the sizes show");
+
+        h.click("web");
+        assert_eq!(h.folders.target(), "web");
+        assert!(h.find("Export folder: web").is_some(), "the menu stays open and shows the new folder");
+        h.click("Same folder as the photo");
+        assert_eq!(h.folders.target(), "");
+        assert!(h.find("Export folder: same as the photo").is_some());
+        assert_eq!(h.find(&size), Some(before), "nothing moves");
+        h.click("web");
+        h.click("Remove \"web\" from the list");
+        assert_eq!(h.folders.target(), "exports");
+
+        // Choosing a size exports and closes the menu.
+        h.click(&size);
+        assert_eq!(h.sizes, [crate::export::EXPORT_EDGES[0]]);
+        assert!(h.find(&size).is_none(), "the menu closes");
     }
 }

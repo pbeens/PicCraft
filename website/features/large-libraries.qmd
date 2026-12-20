@@ -35,9 +35,11 @@ To keep the saved copies somewhere else, for example on a larger drive, choose *
 
 ## Photos that can't be shown {#failed}
 
-**Tools → Failed Files** lists photos PicCraft couldn't read, with the reason when it's known, and lets you try again.
+**Tools → Failed Files** lists photos PicCraft couldn't read, with the reason when it's known, and lets you try again. PicCraft leaves them alone until they change. Choosing **Rescan Folder** on their folder also tries them again.
 
-Very large images are skipped: more than about 120 megapixels, more than 32,768 pixels on a side, or more than 512 MB of memory once opened. That last one isn't the size of the file, so a much smaller scan file can reach it.
+In the thumbnails, such a photo says why, for example **Empty file**, **Damaged or unsupported file** or **Too large to preview**. Point at it for the details.
+
+Extremely large images are skipped, so they can't use up your computer's memory. The limit is an eighth of the memory, but at least 512 MB and at most 4 GB: on a computer with 16 GB, one picture can use 2 GB once opened. That isn't the size of the file, so a smaller scan file can reach it.
 
 PicCraft never changes or deletes the files in that list.
 

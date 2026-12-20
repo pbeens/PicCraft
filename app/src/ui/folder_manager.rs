@@ -1,7 +1,6 @@
 use crate::model::{
     canonical_folder_key, folder_keys_equal, normalize_folder_key, WatchMode, WatchedFolder,
 };
-use crate::scanner::EXCLUDED_DIR_NAMES;
 use crate::theme::palette;
 use egui::{Color32, Context, Rounding, Vec2};
 use std::collections::HashSet;
@@ -20,6 +19,7 @@ pub enum FolderManagerAction {
     RestoreExcluded(usize, usize),
     ToggleSampleGallery(bool),
     SetScanInsideApps(bool),
+    OpenIgnoredFolders,
     RescanNow,
 }
 
@@ -168,9 +168,11 @@ impl FolderManagerDialog {
                                 .on_hover_text(crate::platform::keys("Select one or more folders (Ctrl/Shift-click)"))
                                 .clicked()
                             {
-                                if let Some(picked) = rfd::FileDialog::new()
-                                    .set_title("Select Photo Folders to Watch")
-                                    .pick_folders()
+                                if let Some(picked) = crate::freeze_log::while_waiting(|| {
+                                    rfd::FileDialog::new()
+                                        .set_title("Select Photo Folders to Watch")
+                                        .pick_folders()
+                                })
                                 {
                                     let count = picked.len();
                                     for folder in picked {
@@ -422,7 +424,7 @@ impl FolderManagerDialog {
                         egui::RichText::new(crate::platform::keys(
                             "Tip: click a folder to select it; Ctrl-click or Shift-click to select several and change them together.",
                         ))
-                        .size(11.0)
+                        .size(12.5)
                         .color(palette::TEXT_MUTED),
                     );
                 } else {
@@ -512,7 +514,7 @@ impl FolderManagerDialog {
                         egui::RichText::new(
                             "These folders and photos are skipped even though a parent folder is watched. Files on disk are untouched.",
                         )
-                        .size(11.0)
+                        .size(12.5)
                         .color(palette::TEXT_MUTED),
                     );
                     egui::ScrollArea::vertical()
@@ -574,43 +576,28 @@ impl FolderManagerDialog {
                     actions.push(FolderManagerAction::SetScanInsideApps(apps_flag));
                 }
 
-                egui::CollapsingHeader::new(egui::RichText::new("Folders PicCraft skips automatically").strong().size(12.0))
-                    .id_salt("folder_mgr_skips")
-                    .default_open(false)
-                    .show(ui, |ui| {
-                ui.label(
-                    egui::RichText::new(
-                        "To keep scans fast and avoid program files, these are never scanned, wherever they appear in a watched folder. If you want one scanned, rename the folder.",
-                    )
-                    .size(11.0)
-                    .color(palette::TEXT_MUTED),
-                );
-                ui.label(
-                    egui::RichText::new(format!(
-                        "By name: {}",
-                        EXCLUDED_DIR_NAMES
-                            .iter()
-                            .filter(|n| !n.starts_with('$') && **n != "system volume information")
-                            .copied()
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ))
-                    .size(11.0)
-                    .color(palette::TEXT_MUTED),
-                );
-                ui.label(
-                    egui::RichText::new(
-                        "Also skipped: application bundles (*.app) unless you turn that on above, and build or cache folders marked with a CACHEDIR.TAG file. Folders you exclude yourself are listed under Excluded Folders and Photos.",
-                    )
-                    .size(11.0)
-                    .color(palette::TEXT_MUTED),
-                );
-                    });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Ignored Folders...")
+                        .on_hover_text("See and change the folder names PicCraft leaves out wherever they appear")
+                        .clicked()
+                    {
+                        actions.push(FolderManagerAction::OpenIgnoredFolders);
+                    }
+                    ui.label(
+                        egui::RichText::new("Folder names to leave out everywhere, such as _thumbnails")
+                            .size(13.0)
+                            .color(palette::TEXT_PRIMARY),
+                    );
+                });
                     });
 
                 let modifiers = ui.input(|i| i.modifiers);
                 let mut row_click: Option<usize> = None;
                 let mut row_toggle: Option<usize> = None;
+                // Always show the scroll bar, so it is clear that a long list goes on.
+                ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
                 egui::ScrollArea::vertical()
                     .id_salt("folder_mgr_list")
                     .auto_shrink([false, false])

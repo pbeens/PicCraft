@@ -9,11 +9,14 @@ mod disk_cache;
 mod embedded_keywords;
 mod export;
 mod file_ops;
+mod freeze_log;
 mod icon;
 mod image_loader;
 #[cfg(target_os = "macos")]
 mod mac_open;
 mod model;
+#[cfg(windows)]
+mod open_with;
 mod platform;
 mod sample_gallery;
 mod scanner;
@@ -154,6 +157,12 @@ fn main() -> eframe::Result<()> {
     #[cfg(target_os = "macos")]
     if !is_screenshot_mode {
         mac_open::install();
+    }
+
+    if !is_screenshot_mode {
+        if let Some(folder) = single_instance::default_folder() {
+            freeze_log::start(&folder);
+        }
     }
 
     eframe::run_native(

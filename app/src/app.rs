@@ -30,6 +30,7 @@ use crate::tags::{
 };
 use crate::theme::{apply_piccraft_style, metrics, palette};
 use crate::ui::folder_manager::{FolderManagerAction, FolderManagerDialog};
+use crate::ui::ignored_folders::{IgnoredFoldersChange, IgnoredFoldersDialog};
 use crate::ui::library_view::{
     show_library_view, tag_rank, EmptyViewReason, LibraryAction, LibraryViewParams, TagRank,
 };
@@ -141,6 +142,11 @@ struct ViewportInteractionSnapshot {
     maximized: bool,
     outer_pos: Option<[i32; 2]>,
     inner_size: Option<[i32; 2]>,
+}
+
+/// Whether `path` is the folder with this key, or inside it.
+fn is_folder_in(path: &Path, folder_key: &str) -> bool {
+    folder_key_is_within(&normalize_folder_key(path), folder_key)
 }
 
 #[derive(Debug, Clone)]
@@ -507,6 +513,10 @@ pub struct PicCraftApp {
     update_check_silent: bool,
     /// Photos waiting for the user to confirm "Move to Trash" (photo keys).
     pending_trash: Option<Vec<String>>,
+    /// Photos being moved to the Trash / Recycle Bin; their thumbnails say so.
+    deleting_photo_keys: HashSet<String>,
+    /// The window asking about a folder to delete, until the folder is gone.
+    delete_folder: Option<crate::ui::delete_folder::DeleteFolder>,
     /// The open Compare window, if any.
     /// Hears from later launches, which hand over to this one.
     instance: Option<crate::single_instance::Instance>,
@@ -527,6 +537,11 @@ pub struct PicCraftApp {
     slideshow_seconds: u32,
     slideshow_loop: bool,
     folder_manager: FolderManagerDialog,
+    ignored_folders: IgnoredFoldersDialog,
+    /// Whether a search or filter was narrowing the folder list when it was last drawn.
+    folder_list_was_narrowed: bool,
+    /// Time spent in `update` since the window was last painted.
+    update_time_this_frame: Duration,
     tag_store: TagStore,
     tag_editor_ui: TagEditorUiState,
     image_cache: ImageCache,
@@ -617,6 +632,7 @@ impl PicCraftApp {
             config.right_panel_open = open_tags_demo;
         }
         crate::scanner::set_scan_inside_app_bundles(config.scan_inside_app_bundles);
+        crate::scanner::set_ignore_rules(config.ignore_rules());
 
         // The Sample Gallery is an ordinary watched folder, created the first time it is shown.
         // Screenshot runs use a temporary copy and never touch the home folder.
@@ -921,6 +937,8 @@ impl PicCraftApp {
             watch_suppress_until: None,
             update_check_silent: false,
             pending_trash: None,
+            deleting_photo_keys: HashSet::new(),
+            delete_folder: None,
             instance: None,
             opened_photo: None,
             compare: None,
@@ -938,6 +956,9 @@ impl PicCraftApp {
             slideshow_seconds: crate::ui::slideshow::DEFAULT_SECONDS,
             slideshow_loop: true,
             folder_manager: FolderManagerDialog::default(),
+            ignored_folders: IgnoredFoldersDialog::default(),
+            folder_list_was_narrowed: false,
+            update_time_this_frame: Duration::ZERO,
             tag_store,
             tag_editor_ui: TagEditorUiState::default(),
             image_cache,
@@ -993,6 +1014,7 @@ impl PicCraftApp {
     /// photo-based tree cannot know about them). They stay in the tree as drop targets.
     /// Returns `true` when the list changed.
     fn refresh_selected_disk_subfolders(&mut self) -> bool {
+        let _step = crate::freeze_log::step("looking for folders without photos");
         let with_photos: HashSet<&str> =
             self.photo_canon_folders.iter().map(|s| s.as_str()).collect();
         let watched = &self.config.watched_folders;
@@ -1023,6 +1045,7 @@ impl PicCraftApp {
     }
 
     fn rebuild_tree_structures(&mut self) {
+        let _step = crate::freeze_log::step("building the folder list");
         let only = self.config.sample_gallery_only;
         // Sample Gallery Only lists folders by name, so no file path (with a user name) shows.
         let simplified = only || self.tree_mode == TreeViewMode::SimplifiedTreeView;
@@ -1084,6 +1107,7 @@ impl PicCraftApp {
 
     #[track_caller]
     fn start_background_scan_prioritizing(&mut self, priority_paths: &[PathBuf]) {
+        let _step = crate::freeze_log::step("starting a folder scan");
         crate::scanner::trace(|| {
             format!(
                 "scan START (called from app.rs:{}, {} photos already listed, scanning={})",
@@ -1179,6 +1203,7 @@ impl PicCraftApp {
     /// imported people metadata, and `.piccraft.json` sidecars so applying a 91k-photo scan never
     /// blocks window painting or user interaction.
     fn start_async_hydration(&mut self) {
+        let _step = crate::freeze_log::step("preparing to load tags and the thumbnail index");
         if self.hydration_in_flight || !self.startup_cache_init_done || self.is_scanning {
             return;
         }
@@ -1232,6 +1257,7 @@ impl PicCraftApp {
     }
 
     fn poll_async_hydration(&mut self, ctx: &egui::Context) -> bool {
+        let _step = crate::freeze_log::step("applying loaded tags and the thumbnail index");
         let Some(rx) = &self.hydration_rx else {
             return false;
         };
@@ -1253,6 +1279,10 @@ impl PicCraftApp {
                     bundle.indexed_photos,
                     self.selected_folder_key.as_deref(),
                 );
+                // Look through the library again with the new index, which knows what has changed.
+                self.selected_warm_cursor = 0;
+                self.bg_cache_cursor = 0;
+                self.hidden_bg_cache_cursor = 0;
                 self.tag_store
                     .apply_preloaded_sidecars(bundle.sidecars, bundle.force_reload_sidecars);
                 if !bundle.embedded_keywords.is_empty() {
@@ -1353,6 +1383,7 @@ impl PicCraftApp {
     }
 
     fn execute_confirmed_photo_move(&mut self, mut dialog: MovePhotosDialog) -> bool {
+        let _step = crate::freeze_log::step("moving photos");
         let plan = match file_ops::plan_photo_moves(
             &dialog.source_paths,
             &dialog.dest_dir,
@@ -1370,6 +1401,7 @@ impl PicCraftApp {
 
         if !report.succeeded.is_empty() {
             self.last_completed_move = Some(report.succeeded.clone());
+            let mut newly_watched = false;
             if !dialog.dest_is_watched && dialog.add_dest_to_watch_list {
                 let processed = merge_watched_folders(
                     &mut self.config.watched_folders,
@@ -1381,12 +1413,17 @@ impl PicCraftApp {
                     self.save_config_if_normal();
                     self.watch_service
                         .sync_watched_folders(&self.config.watched_folders);
+                    newly_watched = true;
                 }
             }
             self.apply_completed_moves_to_library(
                 &report.succeeded,
                 dialog.dest_is_watched || dialog.add_dest_to_watch_list,
             );
+            // A folder that was not watched before may hold other photos, which need a scan.
+            if newly_watched && holds_more_than(&dialog.dest_dir, &report.succeeded) {
+                self.start_background_scan();
+            }
         }
 
         let undo_key = crate::platform::keys("Ctrl+Z");
@@ -1417,26 +1454,55 @@ impl PicCraftApp {
 
     /// Moves or renames the planned files, and takes their tags, albums and so on along.
     fn run_photo_move_plan(&mut self, plan: &file_ops::MovePlan) -> file_ops::MoveBatchReport {
-        let moving_refs: Vec<&PhotoItem> = plan
-            .items
-            .iter()
-            .filter(|it| !it.conflict_skipped)
-            .filter_map(|it| self.photo_index_by_key.get(&it.source_key))
-            .filter_map(|&idx| self.photos.get(idx))
-            .collect();
-        self.image_cache.invalidate_photos(&moving_refs);
-
+        self.expect_photo_moves(
+            plan.items
+                .iter()
+                .filter(|it| !it.conflict_skipped)
+                .map(|it| (it.source_path.as_path(), it.dest_path.as_path())),
+        );
         let report = file_ops::execute_photo_move_batch(plan);
+        self.carry_photo_data_along(&report.succeeded);
+        report
+    }
 
-        for mv in &report.succeeded {
-            self.tag_store
-                .migrate_moved_photo(&mv.old_path, &mv.new_path);
+    /// Lets the folder watcher know that PicCraft itself is about to make these `(from, to)`
+    /// moves, so they don't set off a rescan.
+    fn expect_photo_moves<'a>(&self, moves: impl Iterator<Item = (&'a Path, &'a Path)>) {
+        use crate::scanner::OwnChange;
+        let mut changes = Vec::new();
+        for (from, to) in moves {
+            let Some(&idx) = self.photo_index_by_key.get(from.to_string_lossy().as_ref()) else {
+                continue;
+            };
+            let photo = &self.photos[idx];
+            changes.push((from.to_path_buf(), OwnChange::Gone));
+            changes.push((
+                to.to_path_buf(),
+                OwnChange::File { size: photo.file_size, modified_secs: photo.modified_secs },
+            ));
+        }
+        self.watch_service.expect_own_changes(changes);
+    }
+
+    /// Takes the tags, albums, thumbnails and details of moved photos to their new paths.
+    fn carry_photo_data_along(&mut self, moves: &[CompletedPhotoMove]) {
+        self.tag_store
+            .migrate_moved_photos(moves.iter().map(|mv| (mv.old_path.as_path(), mv.new_path.as_path())));
+        for mv in moves {
             self.album_store.retarget_photo(
                 &mv.old_path.to_string_lossy(),
                 &mv.new_path.to_string_lossy(),
             );
         }
-        report
+        let pairs = moves
+            .iter()
+            .filter_map(|mv| {
+                let before = self.photos[*self.photo_index_by_key.get(&mv.old_key)?].clone();
+                let after = photo_after_move(before.clone(), mv);
+                Some((before, after))
+            })
+            .collect();
+        self.image_cache.retarget_photos(pairs);
     }
 
     /// The photos that File > Rename and F2 act on: the open photo, or the selected thumbnails.
@@ -1513,20 +1579,9 @@ impl PicCraftApp {
         }
 
         let mut updated_photos = Vec::with_capacity(self.photos.len());
-        for mut photo in std::mem::take(&mut self.photos) {
+        for photo in std::mem::take(&mut self.photos) {
             if let Some(mv) = by_old_key.get(photo.key.as_str()) {
                 if dest_in_library {
-                    let new_parent = mv
-                        .new_path
-                        .parent()
-                        .map(normalize_folder_key)
-                        .unwrap_or_default();
-                    let new_folder_name = mv
-                        .new_path
-                        .parent()
-                        .and_then(|p| p.file_name())
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_else(|| new_parent.clone());
                     let new_key = mv.new_path.to_string_lossy().to_string();
                     if self.selected_photo_keys.remove(&photo.key) {
                         self.selected_photo_keys.insert(new_key.clone());
@@ -1534,12 +1589,7 @@ impl PicCraftApp {
                     if self.selected_photo_key.as_deref() == Some(photo.key.as_str()) {
                         self.selected_photo_key = Some(new_key.clone());
                     }
-                    photo.key = new_key;
-                    photo.source = PhotoSource::Disk(mv.new_path.clone());
-                    photo.filename = mv.new_filename.clone();
-                    photo.folder_key = new_parent;
-                    photo.folder_name = new_folder_name;
-                    updated_photos.push(photo);
+                    updated_photos.push(photo_after_move(photo, mv));
                 } else {
                     self.selected_photo_keys.remove(&photo.key);
                     if self.selected_photo_key.as_deref() == Some(photo.key.as_str()) {
@@ -1571,6 +1621,10 @@ impl PicCraftApp {
         self.ensure_filtered_cache();
         self.image_cache
             .recalculate_remaining(&self.photos, self.selected_folder_key.as_deref());
+        // A scan already under way may have listed the photos where they were, so start it again.
+        if self.is_scanning {
+            self.start_background_scan();
+        }
     }
 
     /// Takes photos out of the in-memory library (after exclusion or moving to the Trash) and
@@ -1669,7 +1723,121 @@ impl PicCraftApp {
             return;
         }
         let known = &self.image_cache.discovered_dims;
-        self.compare = Some(CompareState::open(photos, |key| known.get(key).copied()));
+        self.compare = Some(CompareState::open(photos, self.selected_folder_key.as_deref(), |key| {
+            known.get(key).copied()
+        }));
+    }
+
+    /// Opens the window that asks before a folder is deleted, unless it must not be. It always
+    /// asks, whatever "Confirm Before Delete" says: a folder can hold files PicCraft doesn't show.
+    fn request_delete_folder(&mut self, folder_key: &str, ctx: &egui::Context) {
+        let path = PathBuf::from(folder_key);
+        if self.trash_rx.is_some() || self.delete_folder.is_some() {
+            self.status_message = "Wait for the other delete to finish first.".to_string();
+            return;
+        }
+        let watched = self.config.watched_folders.iter().any(|wf| is_folder_in(&wf.path, folder_key));
+        self.delete_folder = Some(crate::ui::delete_folder::DeleteFolder::open(path, watched, ctx));
+    }
+
+    /// Shows the folder delete window and does what it asks.
+    fn run_delete_folder(&mut self, ctx: &egui::Context) {
+        use crate::ui::delete_folder::Outcome;
+        let Some(mut dialog) = self.delete_folder.take() else {
+            return;
+        };
+        let was_deleting = dialog.is_deleting();
+        let outcome = dialog.show(ctx);
+        if was_deleting && !dialog.is_deleting() {
+            // Finished either way. The system reports the changes a little late.
+            self.pending_watch_rescan = None;
+            self.watch_suppress_until = Some(Instant::now() + Duration::from_secs(10));
+        }
+        match outcome {
+            Outcome::Closed => {
+                // Watch again what was let go of for a delete that failed.
+                self.watch_service.sync_watched_folders(&self.config.watched_folders);
+                if dialog.has_failed() {
+                    // Some of it may have gone.
+                    self.start_background_scan();
+                }
+                return;
+            }
+            Outcome::Deleted => {
+                self.forget_deleted_folder(&dialog.path.clone());
+                ctx.request_repaint();
+                return;
+            }
+            Outcome::Confirmed => {
+                let key = normalize_folder_key(&dialog.path);
+                self.watch_suppress_until = Some(Instant::now() + Duration::from_secs(3600));
+                self.pending_watch_rescan = None;
+                // Text still being typed goes with the folder, instead of being saved after it.
+                if let Some((photo, text)) = self.alt_text_edit.take_unsaved() {
+                    self.save_alt_text(&photo, &text);
+                }
+                // Windows can't move a folder while something inside it is being watched.
+                if self.config.watched_folders.iter().any(|wf| is_folder_in(&wf.path, &key)) {
+                    let others: Vec<crate::model::WatchedFolder> = self
+                        .config
+                        .watched_folders
+                        .iter()
+                        .filter(|wf| !is_folder_in(&wf.path, &key))
+                        .cloned()
+                        .collect();
+                    self.watch_service.sync_watched_folders(&others);
+                }
+                dialog.start(ctx);
+            }
+            Outcome::Waiting => {}
+        }
+        self.delete_folder = Some(dialog);
+    }
+
+    /// Takes a folder that was moved to the Trash / Recycle Bin out of the library, without a
+    /// rescan. Its thumbnails stay in the cache, so they are there if the folder is restored.
+    fn forget_deleted_folder(&mut self, folder: &Path) {
+        let key = normalize_folder_key(folder);
+        let canon = canonical_folder_key(&key);
+        let inside = |p: &PhotoItem| canonical_key_is_within(&canonical_folder_key(&p.folder_key), &canon);
+        let gone: HashSet<String> = self
+            .photos
+            .iter()
+            .chain(&self.hidden_photos)
+            .filter(|p| inside(p))
+            .map(|p| p.key.clone())
+            .collect();
+        self.hidden_photos.retain(|p| !inside(p));
+        let in_folder = |p: &PathBuf| is_folder_in(p, &key);
+        self.extra_empty_folders.retain(|p| !in_folder(p));
+        self.selected_disk_subfolders.retain(|p| !in_folder(p));
+        self.newly_created_folder_keys.retain(|k| !canonical_key_is_within(k, &canon));
+        let before = self.config.watched_folders.len();
+        self.config.watched_folders.retain(|wf| !in_folder(&wf.path));
+        if self.config.watched_folders.len() != before {
+            self.note_sample_gallery_removed();
+            self.save_config_if_normal();
+            self.watch_service.sync_watched_folders(&self.config.watched_folders);
+        }
+        self.image_cache.clear_unreadable_files_in(&key);
+        self.tag_store.forget_folders_within(folder);
+        self.album_store.forget_photos(&gone);
+        if self.selected_folder_key.as_deref().is_some_and(|sel| is_folder_in(Path::new(sel), &key)) {
+            // Go to the folder it was in, or to All Photos if PicCraft doesn't show that one.
+            let parent = folder.parent().filter(|p| self.is_folder_watched(p)).map(normalize_folder_key);
+            self.update_selected_folder(parent);
+        }
+        self.remove_photos_from_library(&gone);
+        self.rebuild_tree_structures();
+        if self.is_scanning {
+            // The scan under way may already have listed these photos.
+            self.start_background_scan();
+        }
+        self.status_message = format!(
+            "Moved the folder {} to the {}.",
+            folder.file_name().unwrap_or_default().to_string_lossy(),
+            platform::trash_name()
+        );
     }
 
     /// Moves the confirmed photos to the system Trash / Recycle Bin on a background thread, then
@@ -1684,8 +1852,8 @@ impl PicCraftApp {
             .filter_map(|k| self.photo_index_by_key.get(k).copied())
             .filter_map(|i| self.photos.get(i).cloned())
             .collect();
-        let refs: Vec<&PhotoItem> = items.iter().collect();
-        self.image_cache.invalidate_photos(&refs);
+        // Their pictures stay on screen, marked, until they have gone.
+        self.deleting_photo_keys = items.iter().map(|p| p.key.clone()).collect();
         let jobs: Vec<(String, String, std::path::PathBuf)> = items
             .iter()
             .map(|p| {
@@ -1984,6 +2152,12 @@ impl PicCraftApp {
             }
         }
         let moved = done.len();
+        self.deleting_photo_keys.clear();
+        let gone: Vec<PhotoItem> = done
+            .iter()
+            .filter_map(|k| self.photo_index_by_key.get(k).and_then(|&i| self.photos.get(i)).cloned())
+            .collect();
+        self.image_cache.invalidate_photos(&gone.iter().collect::<Vec<_>>());
         self.album_store.forget_photos(&done);
         self.remove_photos_from_library(&done);
         let bin = platform::trash_name();
@@ -2000,28 +2174,16 @@ impl PicCraftApp {
             self.status_message = "No recent photo move to undo.".to_string();
             return;
         };
-        let moving_refs: Vec<&PhotoItem> = prev_moves
-            .iter()
-            .filter_map(|mv| {
-                let cur_k = mv.new_path.to_string_lossy().to_string();
-                self.photo_index_by_key.get(&cur_k).copied()
-            })
-            .filter_map(|idx| self.photos.get(idx))
-            .collect();
-        self.image_cache.invalidate_photos(&moving_refs);
-
+        self.expect_photo_moves(
+            prev_moves.iter().map(|mv| (mv.new_path.as_path(), mv.old_path.as_path())),
+        );
         let report = file_ops::undo_photo_move_batch(&prev_moves);
-        for mv in &report.succeeded {
-            self.tag_store
-                .migrate_moved_photo(&mv.old_path, &mv.new_path);
-            self.album_store.retarget_photo(
-                &mv.old_path.to_string_lossy(),
-                &mv.new_path.to_string_lossy(),
-            );
-        }
+        self.carry_photo_data_along(&report.succeeded);
         let renamed = is_rename(&prev_moves);
         if !report.succeeded.is_empty() {
-            if renamed {
+            let all_listed =
+                report.succeeded.iter().all(|mv| self.photo_index_by_key.contains_key(&mv.old_key));
+            if all_listed {
                 // The photos never left the library, so they can stay selected.
                 self.apply_completed_moves_to_library(&report.succeeded, true);
             } else {
@@ -2060,6 +2222,8 @@ impl PicCraftApp {
         match &dialog.kind {
             FolderOpKind::NewSibling(ref_path) => {
                 let target = file_ops::plan_new_sibling_folder(ref_path, &dialog.name_buf)?;
+                self.watch_service
+                    .expect_own_changes([(target.clone(), crate::scanner::OwnChange::NewFolder)]);
                 let created = file_ops::create_disk_folder(&target)?;
                 if !self.is_folder_watched(&created) {
                     merge_watched_folders(
@@ -2083,6 +2247,8 @@ impl PicCraftApp {
             }
             FolderOpKind::NewSubfolder(parent) => {
                 let target = file_ops::plan_new_subfolder(parent, &dialog.name_buf)?;
+                self.watch_service
+                    .expect_own_changes([(target.clone(), crate::scanner::OwnChange::NewFolder)]);
                 let created = file_ops::create_disk_folder(&target)?;
                 let parent_canon = canonical_folder_key(&normalize_folder_key(parent));
                 self.expanded_keys.insert(parent_canon);
@@ -2591,6 +2757,7 @@ impl PicCraftApp {
     }
 
     fn save_config_if_normal(&self) {
+        let _step = crate::freeze_log::step("saving settings");
         if self.screenshot.is_none() {
             self.config.save();
         }
@@ -2631,6 +2798,7 @@ impl PicCraftApp {
     /// Stores photos from hidden watched folders for background thumbnail warming only. Their
     /// cache index is rebuilt by the next hydration pass (off the UI thread).
     fn set_hidden_photos(&mut self, hidden: Vec<PhotoItem>) {
+        let _step = crate::freeze_log::step("sorting out hidden photos");
         self.hidden_photos = hidden;
         self.hidden_bg_cache_cursor = 0;
     }
@@ -2730,6 +2898,7 @@ impl PicCraftApp {
     }
 
     fn refresh_photo_canon_cache(&mut self) {
+        let _step = crate::freeze_log::step("indexing the photo list");
         self.photo_canon_folders = self
             .photos
             .iter()
@@ -2980,15 +3149,18 @@ impl PicCraftApp {
     }
 
     fn quick_pick_and_add_folders(&mut self) {
-        if let Some(picked) = rfd::FileDialog::new()
-            .set_title("Add Folders to Watch List")
-            .pick_folders()
+        if let Some(picked) = crate::freeze_log::while_waiting(|| {
+            rfd::FileDialog::new()
+                .set_title("Add Folders to Watch List")
+                .pick_folders()
+        })
         {
             self.add_watched_folders(picked, WatchMode::ScanAlways, false);
         }
     }
 
     fn start_async_search_snapshot_build(&mut self) {
+        let _step = crate::freeze_log::step("preparing the search index");
         if self.photos.len() <= 2_000 {
             return;
         }
@@ -3072,6 +3244,7 @@ impl PicCraftApp {
     }
 
     fn poll_async_search_results(&mut self, ctx: &egui::Context) -> bool {
+        let _step = crate::freeze_log::step("applying search results");
         let Some(bundle) = self.search_worker.poll_latest() else {
             return false;
         };
@@ -3234,6 +3407,7 @@ impl PicCraftApp {
     }
 
     fn rebuild_filtered_cache(&mut self) {
+        let _step = crate::freeze_log::step("filtering and sorting photos");
         // Only invalidate the filtered/sorted list on tag changes when a tag filter or search
         // query is actually active — prevents re-sorting 50,000+ photos during background caching!
         let search_active = !self.search_query.trim().is_empty();
@@ -3336,8 +3510,49 @@ impl PicCraftApp {
         self.filter_cache_key = Some(key);
     }
 
+    /// Tools menu: lists PicCraft under File Explorer's "Open with", or takes it off.
+    #[cfg(windows)]
+    fn show_open_with_option(&mut self, ui: &mut egui::Ui) {
+        let listed_copy = crate::open_with::listed_copy();
+        let mut listed = listed_copy.is_some();
+        let mut hint = "Right-click a photo in File Explorer and choose Open with. \
+            PicCraft does not become the default app."
+            .to_string();
+        let this_copy = std::env::current_exe().ok();
+        if let Some(other) = listed_copy.filter(|copy| {
+            this_copy.as_ref().is_some_and(|this| !copy.as_os_str().eq_ignore_ascii_case(this))
+        }) {
+            hint.push_str(&format!(
+                "\n\nOpen with now starts another copy: {}\nTo use this copy, untick this and tick it again.",
+                other.display()
+            ));
+        }
+        if ui.checkbox(&mut listed, "Show PicCraft in \"Open with\"").on_hover_text(hint).changed() {
+            self.status_message = match crate::open_with::set_listed(listed) {
+                Ok(()) if listed => "PicCraft is now under Open with in File Explorer.".into(),
+                Ok(()) => "PicCraft is no longer under Open with in File Explorer.".into(),
+                Err(e) => format!("Could not change Open with: {e}"),
+            };
+        }
+    }
+
+    /// A search lists matching folders even when their parents are closed. Once it is cleared, opens
+    /// the full folder list down to the selected folder and scrolls to it, so it isn't lost.
+    fn keep_folder_in_sight_after_search(&mut self) {
+        let narrowed = !self.search_query.trim().is_empty() || self.marks_key().is_some();
+        if !std::mem::replace(&mut self.folder_list_was_narrowed, narrowed) || narrowed {
+            return;
+        }
+        if let Some(folder) = self.selected_folder_key.as_deref() {
+            expand_ancestors_of_folder(&self.tree_roots, folder, &mut self.expanded_keys);
+            crate::ui::tree_panel::request_scroll_to_selected_folder();
+            self.schedule_state_save();
+        }
+    }
+
     /// Folder counts for the sidebar while a search or the Marks filter is narrowing the view.
     fn ensure_search_folder_counts(&mut self) {
+        let _step = crate::freeze_log::step("counting photos per folder for the filter");
         let search_active = !self.search_query.trim().is_empty();
         if !search_active {
             if self.marks_key().is_none() {
@@ -3386,6 +3601,7 @@ impl PicCraftApp {
 
     /// Keeps the sidebar's per-album match counts in step with the folder counts.
     fn ensure_album_match_counts(&mut self) {
+        let _step = crate::freeze_log::step("counting photos per album");
         let (Some(counts), Some(key)) = (&self.cached_search_counts, &self.search_counts_cache_key)
         else {
             self.cached_album_matches = None;
@@ -4198,6 +4414,8 @@ impl PicCraftApp {
         }
     }
 
+    /// Returns whether a key changed something. It must be false when nothing was pressed: true
+    /// draws the frame again, so a window that always returned it would keep PicCraft busy.
     fn handle_keyboard(&mut self, ctx: &egui::Context, suppress_keys_from_search: bool) -> bool {
         if ctx.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::F)) {
             self.search_options_open = !self.search_options_open;
@@ -4215,6 +4433,16 @@ impl PicCraftApp {
             return false;
         }
 
+        // Esc closes the window about deleting a folder, and no other key does anything behind it.
+        if let Some(dialog) = &self.delete_folder {
+            if !dialog.is_deleting() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.delete_folder = None;
+                self.watch_service.sync_watched_folders(&self.config.watched_folders);
+                return true;
+            }
+            return false;
+        }
+
         // While Compare is open its keys zoom the photos (Esc closes it) and nothing else reacts,
         // so a number key can't rate a photo hidden behind the window.
         if let Some(compare) = self.compare.as_mut() {
@@ -4226,7 +4454,7 @@ impl PicCraftApp {
                 {
                     self.mark_photos(&[key], rating, flag);
                 }
-                _ => {}
+                _ => return false,
             }
             return true;
         }
@@ -4236,16 +4464,18 @@ impl PicCraftApp {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.dismiss_opened_photo_offer();
+                return true;
             }
-            return true;
+            return false;
         }
 
         // Likewise the shortcuts list: Esc closes it, and reading it changes nothing behind it.
         if self.show_shortcuts {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.show_shortcuts = false;
+                return true;
             }
-            return true;
+            return false;
         }
 
         // C compares the selected photos, when no other window is waiting for an answer.
@@ -4492,13 +4722,10 @@ impl PicCraftApp {
     }
 }
 
-impl eframe::App for PicCraftApp {
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
-        self.screenshot_demo_input(input);
-    }
-
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let frame_start = Instant::now();
+impl PicCraftApp {
+    /// Does the background housekeeping for one frame and draws the window.
+    fn update_window(&mut self, ctx: &egui::Context, frame_start: Instant) {
+        crate::disk_cache::set_max_texture_side(ctx.input(|i| i.max_texture_side));
         self.run_screenshot_demo(ctx);
         self.poll_other_launches(ctx);
         let pass_idx = ctx.output(|o| o.num_completed_passes);
@@ -4624,6 +4851,7 @@ impl eframe::App for PicCraftApp {
                 } else {
                     self.image_cache.update_interaction_state(frame_now);
                     if !self.image_cache.is_background_paused() {
+                        let _step = crate::freeze_log::step("saving the tag list");
                         self.tag_store.flush_registry_if_dirty();
                     }
                 }
@@ -4633,10 +4861,14 @@ impl eframe::App for PicCraftApp {
             //    read-only embedded XMP/IPTC/EXIF keywords live into the sidebar & search index!
             if self.rotation_sync_gen != self.tag_store.generation {
                 self.rotation_sync_gen = self.tag_store.generation;
+                let _step = crate::freeze_log::step("collecting saved rotations");
                 let map: HashMap<String, u8> = self.tag_store.saved_rotations().into_iter().collect();
                 self.image_cache.set_user_rotations(map);
+                drop(_step);
             }
+            let step = crate::freeze_log::step("showing finished thumbnails");
             let polled = self.image_cache.poll(ctx);
+            drop(step);
             let (drain_ms, g_ms, u_cnt, up_pixels, up_backlog) =
                 self.image_cache.last_poll_timings();
             up_count = u_cnt;
@@ -4653,6 +4885,7 @@ impl eframe::App for PicCraftApp {
                     }
                 }
             }
+            let step = crate::freeze_log::step("adding tags and people found in photos");
             let new_embedded_kw = self.image_cache.take_discovered_embedded_keywords();
             if !new_embedded_kw.is_empty() {
                 self.tag_store.set_embedded_keywords_batch(new_embedded_kw);
@@ -4661,6 +4894,7 @@ impl eframe::App for PicCraftApp {
             if !new_imported_people.is_empty() {
                 self.tag_store.set_imported_people_batch(new_imported_people);
             }
+            drop(step);
             if self.diagnostics.startup.first_thumbnail_displayed_ms.is_none()
                 && self.image_cache.has_any_displayed_thumbnail()
             {
@@ -4687,6 +4921,7 @@ impl eframe::App for PicCraftApp {
         // 2. Poll background directory scanner (streaming batches update folder counts immediately
         //    without doing O(N^2) tree/hash rebuilds on every single batch for huge libraries)
         if self.scan_rx.is_some() {
+            let _step = crate::freeze_log::step("adding scanned photos to the library");
             let mut finished_photos: Option<Vec<PhotoItem>> = None;
             let hidden_filter = crate::model::HiddenRootFilter::new(&self.config.watched_folders);
             if let Some(rx) = &self.scan_rx {
@@ -4844,6 +5079,7 @@ impl eframe::App for PicCraftApp {
         }
 
         // 4. Top Menu Bar (File, View, Folder, Tools, Help — mirroring Picasa 3 menu structure)
+        let step = crate::freeze_log::step("drawing the menus and toolbar");
         egui::TopBottomPanel::top("menu_bar")
             .exact_height(26.0)
             .frame(
@@ -5075,6 +5311,20 @@ impl eframe::App for PicCraftApp {
                             ui.close_menu();
                         }
                         ui.separator();
+                        let selected = self.selected_folder_key.clone();
+                        let delete = ui.add_enabled(
+                            selected.is_some() && self.trash_rx.is_none(),
+                            egui::Button::new("Delete Folder..."),
+                        );
+                        if let Some(folder) = selected {
+                            if delete.on_hover_text(&folder).clicked() {
+                                ui.close_menu();
+                                self.request_delete_folder(&folder, ctx);
+                            }
+                        } else {
+                            delete.on_disabled_hover_text("Click a folder in the list first.");
+                        }
+                        ui.separator();
                         ui.menu_button("Sort Folders By", |ui| {
                             let mut changed = false;
                             for opt in FolderSort::ALL {
@@ -5153,6 +5403,12 @@ impl eframe::App for PicCraftApp {
                             ui.close_menu();
                             self.folder_manager.open = true;
                         }
+                        if ui.button("Ignored Folders...").clicked() {
+                            ui.close_menu();
+                            self.ignored_folders.open = true;
+                        }
+                        #[cfg(windows)]
+                        self.show_open_with_option(ui);
                         {
                             let (total, large) = self.image_cache.unreadable_counts();
                             let shown = if self.config.ignore_large_images { total - large } else { total };
@@ -6478,6 +6734,8 @@ impl eframe::App for PicCraftApp {
             }
         }
 
+        drop(step);
+
         // Keep cached filtered/sorted view up-to-date before Footer and CentralPanel render.
         let t_filter1 = Instant::now();
         self.ensure_filtered_cache();
@@ -6656,6 +6914,7 @@ impl eframe::App for PicCraftApp {
         self.refresh_tag_summaries_if_needed(false);
         frame_sample.tree_rebuild_ms += t_tree_prep.elapsed().as_secs_f64() * 1000.0;
         let t_sc = Instant::now();
+        self.keep_folder_in_sight_after_search();
         self.ensure_search_folder_counts();
         self.ensure_album_match_counts();
         frame_sample.filter_sort_ms += t_sc.elapsed().as_secs_f64() * 1000.0;
@@ -6669,6 +6928,7 @@ impl eframe::App for PicCraftApp {
         }
         let album_pinned: Vec<crate::albums::AlbumSummary> =
             album_recent.iter().filter(|a| a.pinned).cloned().collect();
+        let step = crate::freeze_log::step("drawing the sidebar");
         egui::SidePanel::left("folder_tree_panel")
             .resizable(true)
             .default_width(metrics::SIDEBAR_DEFAULT_WIDTH)
@@ -6848,6 +7108,9 @@ impl eframe::App for PicCraftApp {
                         focus_requested: true,
                     });
                 }
+                TreeAction::RequestDeleteFolder(folder_key) => {
+                    self.request_delete_folder(&folder_key, ctx);
+                }
                 TreeAction::SelectAlbum(id) => {
                     crate::ui::tree_panel::set_focus_folder(None);
                     self.selected_tag_key = None;
@@ -6916,6 +7179,8 @@ impl eframe::App for PicCraftApp {
                     self.refresh_folder_thumbnails(&folder_key);
                 }
                 TreeAction::RescanFolder(folder_key) => {
+                    // Asking for this folder again also retries its files that couldn't be read.
+                    self.image_cache.clear_unreadable_files_in(&folder_key);
                     let path = PathBuf::from(&folder_key);
                     self.start_background_scan_prioritizing(&[path]);
                 }
@@ -7198,6 +7463,8 @@ impl eframe::App for PicCraftApp {
             )
         };
 
+        drop(step);
+        let step = crate::freeze_log::step("drawing the photos");
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(if self.view_mode == ViewMode::Viewer && !blocking_prep_mode {
                 palette::VIEWER_CANVAS_BG
@@ -7367,6 +7634,7 @@ impl eframe::App for PicCraftApp {
                             list_view: self.list_view,
                             sort_field: self.sort_field,
                             sort_reverse: self.sort_reverse,
+                            deleting: &self.deleting_photo_keys,
                             tag_order: matches!(self.sort_field, SortField::TagsAlpha | SortField::TagsPopular)
                                 .then(|| match self.sort_field {
                                     SortField::TagsPopular => Some(&self.list_tag_counts),
@@ -7715,13 +7983,17 @@ impl eframe::App for PicCraftApp {
             }
         }
 
+        drop(step);
+
         // 9. Folder Manager Modal Dialog
+        let step = crate::freeze_log::step("drawing the Folder Manager");
         let fm_actions = self.folder_manager.show(
             ctx,
             &self.config.watched_folders,
             self.config.show_sample_gallery,
             self.config.scan_inside_app_bundles,
         );
+        drop(step);
         for act in fm_actions {
             match act {
                 FolderManagerAction::AddFolders(paths, mode, hidden) => {
@@ -7797,9 +8069,22 @@ impl eframe::App for PicCraftApp {
                     self.save_config_if_normal();
                     self.start_background_scan();
                 }
+                FolderManagerAction::OpenIgnoredFolders => self.ignored_folders.open = true,
                 FolderManagerAction::RescanNow => {
                     self.start_background_scan();
                 }
+            }
+        }
+
+        let mut rules = self.config.ignore_rules();
+        let change = self.ignored_folders.show(ctx, &mut rules);
+        if let Some(change) = change {
+            self.config.ignored_folder_names = rules.added.clone();
+            self.config.scanned_folder_names = rules.allowed.clone();
+            self.save_config_if_normal();
+            if change == IgnoredFoldersChange::Rescan {
+                crate::scanner::set_ignore_rules(rules);
+                self.start_background_scan();
             }
         }
 
@@ -8364,7 +8649,10 @@ impl eframe::App for PicCraftApp {
                                 format!("Ignore images that are too large to process ({})", large_count),
                             )
                             .on_hover_text(
-                                "Very large images (for example big TIFF scans) go over PicCraft's safe limits of about 120 megapixels or 512 MB of memory. They are skipped either way; this only hides them from this list and the count. Your files are not changed.",
+                                format!(
+                                    "Extremely large images go over PicCraft's limit, which is {:.1} GB of memory for one picture on this computer. They are skipped either way; this only hides them from this list and the count. Your files are not changed.",
+                                    crate::disk_cache::decode_budget() as f64 / (1u64 << 30) as f64
+                                ),
                             );
                             let shown: Vec<&crate::disk_cache::UnreadableFileRecord> = all_records
                                 .iter()
@@ -9042,11 +9330,13 @@ impl eframe::App for PicCraftApp {
                 })
 });
             if browse_clicked {
-                if let Some(picked) = rfd::FileDialog::new()
-                    .set_title("Choose Cache Backup Destination")
-                    .set_file_name(cache_maintenance::default_backup_filename())
-                    .add_filter("ZIP Archive", &["zip"])
-                    .save_file()
+                if let Some(picked) = crate::freeze_log::while_waiting(|| {
+                    rfd::FileDialog::new()
+                        .set_title("Choose Cache Backup Destination")
+                        .set_file_name(cache_maintenance::default_backup_filename())
+                        .add_filter("ZIP Archive", &["zip"])
+                        .save_file()
+                })
                 {
                     dlg.dest_path_buf = picked.display().to_string();
                     dlg.allow_overwrite = false;
@@ -9061,6 +9351,9 @@ impl eframe::App for PicCraftApp {
                 dlg.cancel.store(true, Ordering::Relaxed);
             }
         }
+
+        // Confirm deleting a folder
+        self.run_delete_folder(ctx);
 
         // 9y. Confirm "Move to Trash"
         if let Some(keys) = self.pending_trash.clone() {
@@ -9702,6 +9995,27 @@ impl eframe::App for PicCraftApp {
         if !ctx.will_discard() {
             self.process_screenshot_lifecycle(ctx);
         }
+    }
+}
+
+impl eframe::App for PicCraftApp {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        self.screenshot_demo_input(input);
+    }
+
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let frame_start = Instant::now();
+        if ctx.output(|o| o.num_completed_passes) == 0 {
+            // The last frame's total also covers painting the window, which comes after `update`.
+            let total = Duration::from_secs_f32(frame.info().cpu_usage.unwrap_or(0.0).max(0.0));
+            let updating = std::mem::take(&mut self.update_time_this_frame);
+            crate::freeze_log::painted(total.saturating_sub(updating));
+        }
+        {
+            let _frame_log = crate::freeze_log::begin_frame(self.photos.len(), self.is_scanning);
+            self.update_window(ctx, frame_start);
+        }
+        self.update_time_this_frame += frame_start.elapsed();
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -10375,6 +10689,32 @@ fn compute_folder_search_counts_with_options(
         subtree_by_canon,
         matched,
     }
+}
+
+/// `photo` as it is once `mv` is done.
+fn photo_after_move(mut photo: PhotoItem, mv: &CompletedPhotoMove) -> PhotoItem {
+    let parent = mv.new_path.parent();
+    photo.folder_key = parent.map(normalize_folder_key).unwrap_or_default();
+    photo.folder_name = parent
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| photo.folder_key.clone());
+    photo.key = mv.new_path.to_string_lossy().to_string();
+    photo.source = PhotoSource::Disk(mv.new_path.clone());
+    photo.filename = mv.new_filename.clone();
+    photo
+}
+
+/// Whether `folder` holds photos or folders other than the photos just moved there.
+fn holds_more_than(folder: &Path, moved: &[CompletedPhotoMove]) -> bool {
+    let moved: HashSet<&Path> = moved.iter().map(|mv| mv.new_path.as_path()).collect();
+    std::fs::read_dir(folder).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            let path = entry.path();
+            !moved.contains(path.as_path())
+                && (path.is_dir() || crate::scanner::is_supported_image(&path))
+        })
+    })
 }
 
 /// Whether these moves were renames: every photo stayed in its folder.
@@ -12949,7 +13289,7 @@ mod tests {
         }
         cache.recalculate_remaining(&[p_move.clone(), p_stay.clone()], None);
 
-        // Execute move: invalidate cache -> move on disk -> migrate sidecar & people.
+        // Invalidate the cache, move on disk, then migrate sidecar & people.
         let plan = file_ops::plan_photo_moves(
             &[(p_move.key.clone(), moving_path.clone())],
             &dst_dir,
@@ -12957,7 +13297,7 @@ mod tests {
         )
         .unwrap();
         let removed_cache = cache.invalidate_photos(&[&p_move]);
-        assert!(removed_cache >= 1, "old thumbnail cache entry must be invalidated on move");
+        assert!(removed_cache >= 1, "old thumbnail cache entry must be removed");
         let report = file_ops::execute_photo_move_batch(&plan);
         assert_eq!(report.succeeded.len(), 1);
         let mv = &report.succeeded[0];

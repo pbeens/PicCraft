@@ -462,6 +462,13 @@ impl TutorialPlayer {
         TutorialPlayer { tutorial, time: 0.0, playing: false, half_speed: false, intro: true }
     }
 
+    /// Leaves the tips screen and shows the animation `seconds` in, paused. For screenshots.
+    pub fn play_from(&mut self, seconds: f32) {
+        self.intro = false;
+        self.time = seconds;
+        self.playing = false;
+    }
+
     /// Leaves the tips screen and plays the animation from the beginning.
     fn start(&mut self) {
         self.intro = false;
@@ -489,7 +496,18 @@ pub fn show(ctx: &egui::Context, player: &mut TutorialPlayer) -> bool {
     let tutorial = player.tutorial;
     let title = player.tutorial.title();
 
-    egui::Window::new("Tutorial")
+    // On a short screen the animation window scrolls, so the tips below it can be read. A
+    // scrolling window is only as tall as it is told to be: the screen's height, up to what the
+    // animation, its controls and the tips need.
+    let screen = ctx.screen_rect().height() - 60.0;
+    // The introduction has its own scrolling area.
+    let window = egui::Window::new("Tutorial");
+    let window = if player.intro {
+        window
+    } else {
+        window.vscroll(true).min_height(screen.min(STAGE.y + 430.0)).max_height(screen)
+    };
+    window
         .title_bar(false)
         .frame(crate::theme::window_frame(&ctx.style()))
         .collapsible(false)
@@ -503,18 +521,27 @@ pub fn show(ctx: &egui::Context, player: &mut TutorialPlayer) -> bool {
                 let (heading, tips) = tutorial.tips();
                 if player.intro {
                     ui.set_width(STAGE.x);
-                    ui.label(egui::RichText::new(heading).strong().size(16.0));
-                    ui.add_space(8.0);
+                    ui.add_space(4.0);
+                    bold_label(ui, heading.to_string(), 20.0);
+                    ui.add_space(10.0);
                     let (lead, details) = tutorial.intro();
                     // Scrolls on a small screen, so the button below is never pushed off it.
-                    let room = (ui.ctx().screen_rect().height() - 200.0).max(160.0);
+                    let room = (ui.ctx().screen_rect().height() - 220.0).max(160.0);
                     egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
-                        ui.label(egui::RichText::new(lead).size(14.0));
-                        ui.add_space(8.0);
-                        tip_rows(ui, details, 14.0, 5.0);
+                        paragraph(ui, lead, 16.5, palette::TEXT_PRIMARY);
+                        ui.add_space(14.0);
+                        for (what, why) in details {
+                            bold_label(ui, what.to_string(), 16.0);
+                            ui.add_space(2.0);
+                            paragraph(ui, why, 15.5, palette::TEXT_PRIMARY);
+                            ui.add_space(12.0);
+                        }
                     });
-                    ui.add_space(12.0);
-                    if ui.button("Show me how").clicked() {
+                    ui.add_space(6.0);
+                    let start = egui::Button::new(egui::RichText::new("Show me how").size(15.0).color(Color32::WHITE))
+                        .fill(palette::ALIST_SELECTED)
+                        .min_size(Vec2::new(0.0, 30.0));
+                    if ui.add(start).clicked() {
                         player.start();
                         ui.ctx().request_repaint();
                     }
@@ -523,14 +550,15 @@ pub fn show(ctx: &egui::Context, player: &mut TutorialPlayer) -> bool {
                 let (rect, _) = ui.allocate_exact_size(STAGE, Sense::hover());
                 let painter = ui.painter_at(rect);
                 let (caption, step) = draw_stage(&painter, rect, tutorial, t);
-                ui.add_space(8.0);
+                ui.add_space(10.0);
                 ui.label(
                     egui::RichText::new(format!("Step {} of {}", step.0, step.1))
-                        .size(11.0)
+                        .size(13.0)
                         .color(palette::TEXT_MUTED),
                 );
-                ui.label(egui::RichText::new(caption).size(15.0).strong());
-                ui.add_space(6.0);
+                ui.add_space(2.0);
+                paragraph(ui, caption, 18.0, palette::TEXT_PRIMARY);
+                ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     let label = if player.playing { "Pause" } else { "Play" };
                     if ui.button(label).clicked() {
@@ -558,15 +586,16 @@ pub fn show(ctx: &egui::Context, player: &mut TutorialPlayer) -> bool {
                     egui::RichText::new(
                         "This is an animation. It does not change your photos or settings.",
                     )
-                    .size(11.0)
+                    .size(12.5)
                     .color(palette::TEXT_MUTED),
                 );
-                ui.add_space(4.0);
-                egui::CollapsingHeader::new(egui::RichText::new(heading).strong().size(13.5))
+                ui.add_space(8.0);
+                egui::CollapsingHeader::new(egui::RichText::new(heading).strong().size(16.0))
                     .default_open(true)
                     .show(ui, |ui| {
                         ui.set_max_width(STAGE.x);
-                        tip_rows(ui, tips, 12.5, 0.0);
+                        ui.add_space(2.0);
+                        tip_rows(ui, tips, 15.0, 6.0);
                     });
             });
         });
@@ -579,10 +608,27 @@ fn tip_rows(ui: &mut egui::Ui, tips: &[(&str, &str)], size: f32, gap: f32) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             bold_label(ui, labelled(what), size);
-            ui.label(egui::RichText::new(*why).size(size).color(palette::TEXT_PRIMARY));
+            paragraph(ui, why, size, palette::TEXT_PRIMARY);
         });
         ui.add_space(gap);
     }
+}
+
+/// Text that wraps like a web page's: generous space between lines, in the window's width.
+fn paragraph(ui: &mut egui::Ui, text: &str, size: f32, colour: Color32) {
+    let mut job = egui::text::LayoutJob::default();
+    job.append(
+        text,
+        0.0,
+        egui::TextFormat {
+            font_id: FontId::proportional(size),
+            line_height: Some(size * 1.5),
+            color: colour,
+            ..Default::default()
+        },
+    );
+    job.wrap.max_width = ui.available_width();
+    ui.label(job);
 }
 
 /// Bold text. The app's font has no bold version, so it is drawn twice, slightly apart. Both

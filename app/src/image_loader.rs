@@ -633,6 +633,10 @@ struct OnScreen {
 /// displayed size.
 type MetaRead = (String, Option<String>, Option<String>, Option<(u32, u32)>);
 
+/// Photos already dealt with that one step of background caching may pass over. Each is only a
+/// lookup in memory, so a library of 200,000 is crossed in about 2 seconds.
+const MAX_SETTLED_PER_TICK: usize = 8192;
+
 pub struct ImageCache {
     disk_cache: Arc<DiskCache>,
     /// Dedicated fast-lane queue for already-cached disk hits and synthetic samples so
@@ -715,6 +719,13 @@ pub struct ImageCache {
     last_frame_gpu_upload_ms: f64,
     last_frame_upload_pixels: u64,
     completed_waiting_upload: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+/// Files what is stored under `old` under `new` instead.
+fn rekey<V>(map: &mut HashMap<String, V>, old: &str, new: &str) {
+    if let Some(value) = map.remove(old) {
+        map.insert(new.to_string(), value);
+    }
 }
 
 #[cfg(windows)]
@@ -1533,6 +1544,7 @@ impl ImageCache {
     /// entries (`people_scanned == false`) without decoding pixels, regenerating thumbnails, or
     /// performing candidate-list hashing on the UI thread.
     pub fn start_people_backfill(&mut self, photos: &[PhotoItem]) {
+        let _step = crate::freeze_log::step("starting to read dates and people");
         self.people_backfill_cancel.store(true, Ordering::Relaxed);
         self.people_backfill_rx = None;
         self.people_backfill_active.store(false, Ordering::Relaxed);
@@ -1634,8 +1646,17 @@ impl ImageCache {
     /// Ultra-fast folder-switch recalculation over `self.indexed_photos` (zero path parsing,
     /// zero hashing, zero heap allocations per photo — <1 ms even for 50,000+ photos).
     pub fn recalculate_remaining_for_folder(&mut self, selected_folder: Option<&str>) {
+        let _step = crate::freeze_log::step("counting thumbnails left to make");
         self.active_selected_folder = selected_folder.map(|s| s.to_string());
         self.active_selected_folder_canon = selected_folder.map(canonical_folder_key);
+        // Files that failed in an earlier session are finished with, not waiting. A file that has
+        // changed since drops out of the list and is tried again.
+        self.failed_thumb_photos = self
+            .disk_cache
+            .known_failed_thumbs(self.indexed_photos.iter().chain(&self.hidden_indexed_photos));
+        let still_failed = &self.failed_thumb_photos;
+        self.failed
+            .retain(|k, _| k.tier != ImageTier::Thumbnail || still_failed.contains(&k.photo_key));
         let (mut ready_tot, rem_sel, mut rem_tot) = self.disk_cache.count_thumb_cache_totals_fast(
             &self.indexed_photos,
             selected_folder,
@@ -2132,6 +2153,15 @@ impl ImageCache {
         self.failed_thumb_photos.clear();
     }
 
+    /// Forgets the failures in `folder` and the folders inside it: the person asked to rescan it.
+    pub fn clear_unreadable_files_in(&mut self, folder: &str) {
+        self.disk_cache.clear_unreadable_failures_in(folder);
+        let folder = canonical_folder_key(folder);
+        let inside = |key: &str| canonical_key_is_within(&canonical_folder_key(key), &folder);
+        self.failed.retain(|k, _| !inside(&k.photo_key));
+        self.failed_thumb_photos.retain(|key| !inside(key));
+    }
+
     pub fn unreadable_files(&self) -> Vec<crate::disk_cache::UnreadableFileRecord> {
         self.disk_cache.unreadable_files()
     }
@@ -2168,6 +2198,42 @@ impl ImageCache {
         self.pending
             .retain(|k, _| !key_set.contains(k.photo_key.as_str()));
         self.disk_cache.invalidate_photos(photos)
+    }
+
+    /// Keeps the pictures and details of moved or renamed photos, given as `(before, after)`,
+    /// under their new paths, and saves the cache index in the background.
+    pub fn retarget_photos(&mut self, moves: Vec<(PhotoItem, PhotoItem)>) {
+        if moves.is_empty() {
+            return;
+        }
+        self.disk_cache.retarget_photos(&moves);
+        let new_keys: HashMap<&str, &PhotoItem> =
+            moves.iter().map(|(before, after)| (before.key.as_str(), after)).collect();
+        let is_moved = |key: &str| new_keys.contains_key(key);
+        self.failed.retain(|k, _| !is_moved(&k.photo_key));
+        self.failed_thumb_photos.retain(|key| !is_moved(key));
+        self.pending.retain(|k, _| !is_moved(&k.photo_key));
+
+        let shown: Vec<TextureKey> =
+            self.textures.keys().filter(|k| is_moved(&k.photo_key)).cloned().collect();
+        for old in shown {
+            if let Some(texture) = self.textures.remove(&old) {
+                let photo_key = new_keys[old.photo_key.as_str()].key.clone();
+                self.textures.insert(TextureKey { photo_key, ..old }, texture);
+            }
+        }
+        for (before, after) in &moves {
+            rekey(&mut self.discovered_dims, &before.key, &after.key);
+            rekey(&mut self.date_taken_cache, &before.key, &after.key);
+            rekey(&mut self.camera_cache, &before.key, &after.key);
+            rekey(&mut self.user_rotation, &before.key, &after.key);
+        }
+
+        let disk_cache = Arc::clone(&self.disk_cache);
+        thread::spawn(move || {
+            lower_current_thread_priority();
+            disk_cache.flush_index();
+        });
     }
 
     fn make_key(&self, photo: &PhotoItem, tier: ImageTier, rotation_steps: u8) -> TextureKey {
@@ -2381,6 +2447,19 @@ impl ImageCache {
         )
     }
 
+    /// Whether `photo`, at `idx` in its list, needs no thumbnail made: it has one, or it failed
+    /// and hasn't changed. Uses the precomputed index, so a big library is walked quickly; `false`
+    /// when the index doesn't cover the photo, which is then checked the slower way.
+    fn thumb_is_settled(&self, idx: usize, photo: &PhotoItem) -> bool {
+        [&self.indexed_photos, &self.hidden_indexed_photos]
+            .into_iter()
+            .filter_map(|list| list.get(idx))
+            .find(|p| p.photo_key == photo.key)
+            .is_some_and(|p| {
+                self.disk_cache.has_thumb_hash(&p.thumb_hash) || self.failed_thumb_photos.contains(&p.photo_key)
+            })
+    }
+
     pub fn trickle_background_thumbnails_fast(
         &mut self,
         photos: &[PhotoItem],
@@ -2389,6 +2468,7 @@ impl ImageCache {
         selected_cursor: &mut usize,
         library_cursor: &mut usize,
     ) -> bool {
+        let _step = crate::freeze_log::step("choosing the next thumbnails to make");
         if photos.is_empty() || self.disk_cache.cache_dir().is_none() {
             return false;
         }
@@ -2423,7 +2503,7 @@ impl ImageCache {
                         let pc = canonical_folder_key(&photo.folder_key);
                         canonical_key_is_within(&pc, &sel_canon)
                     };
-                    if !in_selected {
+                    if !in_selected || self.thumb_is_settled(idx, photo) {
                         continue;
                     }
                     stat_checks += 1;
@@ -2452,10 +2532,16 @@ impl ImageCache {
 
         let mut enqueued = 0usize;
         let mut stat_checks = 0usize;
-        while enqueued < 16 && stat_checks < 256 && *library_cursor < photos.len() {
-            let photo = &photos[*library_cursor];
+        let mut settled = 0usize;
+        while enqueued < 16 && stat_checks < 256 && settled < MAX_SETTLED_PER_TICK && *library_cursor < photos.len() {
+            let idx = *library_cursor;
+            let photo = &photos[idx];
             *library_cursor += 1;
 
+            if self.thumb_is_settled(idx, photo) {
+                settled += 1;
+                continue;
+            }
             stat_checks += 1;
             let before = self.pending.len();
             self.prefetch_photo(photo, ImageTier::Thumbnail, LoadPriority::Background);
@@ -2701,6 +2787,58 @@ mod tests {
             completed_waiting_upload: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         };
         (cache, dir)
+    }
+
+    #[test]
+    fn files_that_failed_before_are_not_queued_again_until_they_change_or_their_folder_is_rescanned() {
+        let (mut cache, dir) = paused_cache_with_dir("known_failures");
+        let photo = |folder: &str, name: &str, size: u64| {
+            let folder_key = dir.join(folder).to_string_lossy().to_string();
+            let path = dir.join(folder).join(name);
+            PhotoItem {
+                key: path.to_string_lossy().to_string(),
+                source: crate::model::PhotoSource::Disk(path),
+                filename: name.into(),
+                folder_name: folder.into(),
+                folder_key,
+                file_size: size,
+                modified_secs: 1_733_000_000,
+                format_label: "JPG".into(),
+                dimensions: None,
+            }
+        };
+        let mut photos = vec![photo("a", "bad.jpg", 10), photo("b", "bad.jpg", 10), photo("b", "good.jpg", 10)];
+        for bad in &photos[..2] {
+            cache.disk_cache.record_unreadable_failure(&PhotoDescriptor::from_item(bad), "Corrupt");
+        }
+        let queued = |cache: &mut ImageCache, photos: &[PhotoItem]| {
+            cache.recalculate_remaining(photos, None);
+            cache.trickle_background_thumbnails(photos, None, &mut 0, &mut 0);
+            let mut names: Vec<String> = cache
+                .pending
+                .drain()
+                .map(|(k, _)| k.photo_key[dir.to_string_lossy().len() + 1..].replace('\\', "/"))
+                .collect();
+            names.sort();
+            cache.queue.0.lock().unwrap().clear_pending();
+            names
+        };
+
+        // As after a restart: only the file that never failed is waiting.
+        assert_eq!(queued(&mut cache, &photos), ["b/good.jpg"]);
+        assert_eq!(cache.progress().remaining_total, 1);
+        assert_eq!(cache.progress().failed, 2);
+
+        // Rescanning a folder by hand retries its failures, and only its.
+        let folder_b = photos[1].folder_key.clone();
+        cache.clear_unreadable_files_in(&folder_b);
+        assert_eq!(queued(&mut cache, &photos), ["b/bad.jpg", "b/good.jpg"]);
+        assert_eq!(cache.progress().remaining_total, 2);
+
+        // A file that was replaced is tried again by itself.
+        photos[0].file_size = 11;
+        assert_eq!(queued(&mut cache, &photos), ["a/bad.jpg", "b/bad.jpg", "b/good.jpg"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

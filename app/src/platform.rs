@@ -129,6 +129,68 @@ pub fn move_file_to_trash(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Moves a folder, with everything in it, to the system Trash / Recycle Bin.
+///
+/// Windows deletes for good what the Recycle Bin can't hold, such as a very large folder or one on
+/// a network drive. It is told to ask the person first when that would happen.
+pub fn move_folder_to_trash(folder: &Path) -> Result<(), String> {
+    if !folder.is_dir() {
+        return Err("The folder no longer exists.".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::c_void;
+        use std::os::windows::ffi::OsStrExt;
+        #[repr(C)]
+        struct FileOperation {
+            window: *mut c_void,
+            function: u32,
+            from: *const u16,
+            to: *const u16,
+            flags: u16,
+            aborted: i32,
+            name_mappings: *mut c_void,
+            progress_title: *const u16,
+        }
+        #[link(name = "shell32")]
+        extern "system" {
+            fn SHFileOperationW(operation: *mut FileOperation) -> i32;
+        }
+        const FO_DELETE: u32 = 3;
+        const FOF_NOCONFIRMATION: u16 = 0x10;
+        const FOF_ALLOWUNDO: u16 = 0x40;
+        const FOF_WANTNUKEWARNING: u16 = 0x4000;
+
+        let path = folder.to_string_lossy().replace('/', "\\");
+        // The list of paths ends with an extra zero.
+        let from: Vec<u16> = std::ffi::OsStr::new(&path).encode_wide().chain([0, 0]).collect();
+        let mut operation = FileOperation {
+            window: std::ptr::null_mut(),
+            function: FO_DELETE,
+            from: from.as_ptr(),
+            to: std::ptr::null(),
+            flags: FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING,
+            aborted: 0,
+            name_mappings: std::ptr::null_mut(),
+            progress_title: std::ptr::null(),
+        };
+        // SAFETY: `operation` is an SHFILEOPSTRUCTW, and `from` outlives the call.
+        let code = unsafe { SHFileOperationW(&mut operation) };
+        if !folder.exists() {
+            return Ok(());
+        }
+        Err(if operation.aborted != 0 {
+            "The folder was not deleted, or not all of it.".to_string()
+        } else {
+            format!("Windows could not move the folder (code {code}). A file in it may be open in another program.")
+        })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        move_chunk_to_trash(&[folder.to_path_buf()])
+    }
+}
+
 /// Moves many files to the Trash / Recycle Bin in a few batched calls instead of one call per file.
 /// On macOS this uses the file manager directly (not Finder), so there is no Trash sound.
 /// `on_progress` receives the number of files finished so far after each batch.
@@ -623,6 +685,47 @@ pub fn keys(text: &str) -> String {
     }
 }
 
+/// How much memory the computer has, if the system says.
+#[cfg(windows)]
+pub fn total_memory_bytes() -> Option<u64> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct MemoryStatusEx {
+        length: u32,
+        load: u32,
+        total_physical: u64,
+        available_physical: u64,
+        page_file: [u64; 2],
+        address_space: [u64; 2],
+        extended: u64,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalMemoryStatusEx(status: *mut MemoryStatusEx) -> i32;
+    }
+    let mut status = MemoryStatusEx {
+        length: std::mem::size_of::<MemoryStatusEx>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `status` is a MEMORYSTATUSEX with its length filled in, as the call requires.
+    (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.total_physical)
+}
+
+/// How much memory the computer has, if the system says.
+#[cfg(target_os = "macos")]
+pub fn total_memory_bytes() -> Option<u64> {
+    let out = std::process::Command::new("/usr/sbin/sysctl").args(["-n", "hw.memsize"]).output().ok()?;
+    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+}
+
+/// How much memory the computer has, if the system says.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn total_memory_bytes() -> Option<u64> {
+    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kb = info.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
+    kb.trim().trim_end_matches("kB").trim().parse::<u64>().ok().map(|kb| kb * 1024)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -694,6 +797,18 @@ mod tests {
         assert!(res.iter().all(|r| r.is_ok()), "{:?}", res);
         assert!(files.iter().all(|f| !f.exists()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Manual check (puts one small folder in the real Trash): `cargo test trash_folder -- --ignored`.
+    #[test]
+    #[ignore]
+    fn trash_folder_moves_it_with_everything_inside() {
+        let dir = std::env::temp_dir().join(format!("piccraft trash folder {}", std::process::id()));
+        std::fs::create_dir_all(dir.join("inner")).unwrap();
+        std::fs::write(dir.join("inner/piccraft_trash_test_file.txt"), b"test").unwrap();
+        move_folder_to_trash(&dir).unwrap();
+        assert!(!dir.exists());
+        assert!(move_folder_to_trash(&dir).is_err(), "a missing folder is an error, not a panic");
     }
 
     /// Manual check (puts one small temp file in the real Trash): `cargo test trash_roundtrip -- --ignored`.

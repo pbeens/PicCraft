@@ -759,6 +759,13 @@ pub struct AppConfig {
     /// When false (default), scans skip the contents of macOS application bundles (`*.app`).
     #[serde(default)]
     pub scan_inside_app_bundles: bool,
+    /// Folder names ignored wherever they are in the watched folders; `*` stands for any
+    /// characters. Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored_folder_names: Vec<String>,
+    /// Names PicCraft ignores to begin with that the user wants scanned. Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scanned_folder_names: Vec<String>,
     /// When true, photos that are too large to decode safely (large TIFF scans and the like) are not
     /// counted or listed as failed files. They are still skipped; nothing about the files changes.
     #[serde(default)]
@@ -874,6 +881,8 @@ impl Default for AppConfig {
             folder_sort: FolderSort::Name,
             folder_sort_reverse: false,
             scan_inside_app_bundles: false,
+            ignored_folder_names: Vec::new(),
+            scanned_folder_names: Vec::new(),
             ignore_large_images: false,
             check_updates_on_startup: true,
             preview_cache_limit_mb: default_preview_cache_limit_mb(),
@@ -887,6 +896,14 @@ impl AppConfig {
     /// Whether the selected folder's view includes photos in its subfolders.
     pub fn include_subfolders(&self) -> bool {
         !self.this_folder_only
+    }
+
+    /// The ignored folder names as the scanner uses them.
+    pub fn ignore_rules(&self) -> crate::scanner::IgnoreRules {
+        crate::scanner::IgnoreRules {
+            added: self.ignored_folder_names.clone(),
+            allowed: self.scanned_folder_names.clone(),
+        }
     }
 
     /// Returns the sanitized startup grace period before background thumbnail caching begins.

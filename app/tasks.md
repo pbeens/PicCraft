@@ -230,6 +230,7 @@ Bring in the signature fast organization and non-destructive editing workflow.
 8. **Sidecar Edits (Non-Destructive Edit Pipeline)**
    - Save edit parameters lazily in versioned per-folder `.piccraft.json` sidecars (keyed by bare filename) so original image files stay untouched until exported or explicitly saved (with `Undo All Edits` / `Revert`).
 9. **Basic Fixes Tab (Edit View)**
+   - Where it opens and how it looks: see "How the photo editor opens and looks" in the root `tasks.md`.
    - Crop (with aspect ratio presets: 4×6, 5×7, 16×9, Square, Custom)
    - Straighten (horizon tilt slider with alignment grid)
    - Auto Contrast, Auto Color, Fill Light, and One-Click "Auto Enhance"

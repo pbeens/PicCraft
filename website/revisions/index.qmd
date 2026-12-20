@@ -14,17 +14,32 @@ description: "Every version of PicCraft, newest first, with the main changes and
 
 [0.1.0-beta.9 · not yet released]{.revision-date}
 
+[Give feedback on Beta 9 on GitHub](https://github.com/pbeens/PicCraft/issues/1)
+
 **New**
 
 - Open a photo from your computer's files, or from the command line
 - Rate and flag photos inside Compare, and open it with `C`
+- See which subfolder each photo is from in Compare
+- Delete a folder, after seeing what is inside
+- See very large pictures, and the reason when a photo can't be shown
 - A window listing the keyboard shortcuts
 - Export at any size you type
+- Choose which folder names to ignore
 - Three more tutorials, eleven in all
 
 **Changed and fixed**
 
+- Clearing a search keeps you on the folder you chose
+- Photos being deleted say "Deleting..."
+- Compare no longer keeps the computer busy
+- Tutorial text is larger and easier to read
+- The Export menu stays open when you change the export folder
+- Damaged files no longer hold up every start
+- The `._` files Macs leave on other drives are ignored
 - Only one copy of PicCraft runs at a time
+- Moving photos no longer rescans your folders
+- Picasa's hidden copies of edited photos are left out
 - Sorting by tags also sorts each photo's tags
 - The Photo Viewer's top buttons no longer overlap in a narrow window
 - Linux users get the right update steps

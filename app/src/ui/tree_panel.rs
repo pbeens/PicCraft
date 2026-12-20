@@ -38,6 +38,7 @@ pub enum TreeAction {
     RequestNewFolder(String),
     RequestNewSubfolder(String),
     RequestRenameFolder(String),
+    RequestDeleteFolder(String),
     DropPhotosOnFolder(String),
     // Albums
     SelectAlbum(String),
@@ -1852,6 +1853,15 @@ fn attach_folder_context_menu(
         }
         if ui.button("Rename Folder...").clicked() {
             *action = Some(TreeAction::RequestRenameFolder(key.clone()));
+            ui.close_menu();
+        }
+        let delete = egui::RichText::new("Delete Folder...").color(Color32::from_rgb(0xA6, 0x3A, 0x33));
+        if ui
+            .button(delete)
+            .on_hover_text(format!("Move this folder and everything in it to the {}.", platform::trash_name()))
+            .clicked()
+        {
+            *action = Some(TreeAction::RequestDeleteFolder(key.clone()));
             ui.close_menu();
         }
 

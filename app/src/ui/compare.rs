@@ -6,7 +6,7 @@
 
 use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
-use crate::model::{format_bytes, PhotoItem, PhotoSource};
+use crate::model::{folder_keys_equal, format_bytes, PhotoItem, PhotoSource};
 use crate::platform;
 use crate::tags::PhotoFlag;
 use crate::theme::palette;
@@ -90,6 +90,9 @@ pub fn can_compare(screen: Vec2, n: usize) -> bool {
     (MIN_PHOTOS..=max_photos(screen)).contains(&n)
 }
 
+/// The longest folder name shown in full before a file name.
+const MAX_SUBFOLDER_CHARS: usize = 24;
+
 /// One photo in the window, with the details read when it was opened.
 pub struct CompareEntry {
     pub photo: PhotoItem,
@@ -97,6 +100,24 @@ pub struct CompareEntry {
     pub dims: Option<(u32, u32)>,
     /// Date the camera recorded, as `YYYY-MM-DD HH:MM`, when the file has one.
     pub taken: Option<String>,
+    /// The folder's name, to show before the file name, when the photo is not directly in the folder
+    /// being viewed.
+    pub subfolder: Option<String>,
+}
+
+/// The folder name to show before each photo's file name: for photos that are not directly in
+/// `viewed`, or for all of them when no folder is being viewed and they come from several.
+fn subfolder_names(photos: &[PhotoItem], viewed: Option<&str>) -> Vec<Option<String>> {
+    let Some(home) = viewed.or_else(|| photos.first().map(|p| p.folder_key.as_str())) else {
+        return Vec::new();
+    };
+    let elsewhere: Vec<bool> = photos.iter().map(|p| !folder_keys_equal(&p.folder_key, home)).collect();
+    let name_all = viewed.is_none() && elsewhere.contains(&true);
+    photos
+        .iter()
+        .zip(elsewhere)
+        .map(|(p, elsewhere)| (elsewhere || name_all).then(|| p.folder_name.clone()))
+        .collect()
 }
 
 /// What the user chose in the window.
@@ -127,13 +148,20 @@ pub struct CompareState {
 impl CompareState {
     /// Reads the file headers of the photos; cheap, as no image is decoded. `known_dims` gives
     /// sizes PicCraft already found, for files whose header can't be read here.
-    pub fn open(photos: Vec<PhotoItem>, known_dims: impl Fn(&str) -> Option<(u32, u32)>) -> Self {
+    /// `viewed` is the folder being viewed, if any.
+    pub fn open(
+        photos: Vec<PhotoItem>,
+        viewed: Option<&str>,
+        known_dims: impl Fn(&str) -> Option<(u32, u32)>,
+    ) -> Self {
+        let subfolders = subfolder_names(&photos, viewed);
         let entries = photos
             .into_iter()
-            .map(|photo| {
+            .zip(subfolders)
+            .map(|(photo, subfolder)| {
                 let (dims, taken) = read_details(&photo);
                 let dims = dims.or_else(|| known_dims(&photo.key));
-                CompareEntry { photo, dims, taken }
+                CompareEntry { photo, dims, taken, subfolder }
             })
             .collect();
         CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, selected: None, edge: MAX_EDGE }
@@ -554,6 +582,7 @@ fn draw_photo(
         _ => edge * state.zoom * ppp,
     };
     let tier = tier_for(long_side, cache.preview_max_edge(), state.zoom);
+    let mut failure = None;
     let tex = match cache.request_photo(&entry.photo, tier, 0, LoadPriority::Visible) {
         TextureLookup::Ready(t) => Some((t.id(), t.size_vec2())),
         _ => {
@@ -564,7 +593,11 @@ fn draw_photo(
                 .find_map(|t| cache.peek_cached_texture(&entry.photo, t, 0))
                 .map(|t| (t.id(), t.size_vec2()));
             if lower.is_none() {
-                let _ = cache.request_photo(&entry.photo, ImageTier::Thumbnail, 0, LoadPriority::Visible);
+                if let TextureLookup::Failed(reason) =
+                    cache.request_photo(&entry.photo, ImageTier::Thumbnail, 0, LoadPriority::Visible)
+                {
+                    failure = Some(reason.to_string());
+                }
             }
             lower
         }
@@ -573,7 +606,7 @@ fn draw_photo(
         painter.text(
             square.center(),
             egui::Align2::CENTER_CENTER,
-            "Loading...",
+            failure.as_deref().map_or("Loading...", crate::disk_cache::failure_label),
             egui::FontId::proportional(12.0),
             palette::TEXT_MUTED,
         );
@@ -663,15 +696,25 @@ fn corner_labels(ui: &egui::Ui, square: egui::Rect, entry: &CompareEntry, is_lar
     chip(p.format_label.clone(), egui::Align2::RIGHT_BOTTOM, square.right_bottom() - Vec2::splat(inset));
 }
 
-/// The text under the picture: the name, the date, and the folder.
+/// The text under the picture: the name, the date, and the folder if it isn't with the name.
 fn details(ui: &mut egui::Ui, entry: &CompareEntry) {
     let p = &entry.photo;
-    ui.add(egui::Label::new(egui::RichText::new(&p.filename).strong().size(12.5)).truncate());
+    let name = match &entry.subfolder {
+        // A very long folder name is shortened, so the file name still shows.
+        Some(folder) if folder.chars().count() > MAX_SUBFOLDER_CHARS => {
+            let start: String = folder.chars().take(MAX_SUBFOLDER_CHARS - 1).collect();
+            format!("{}… / {}", start.trim_end(), p.filename)
+        }
+        Some(folder) => format!("{folder} / {}", p.filename),
+        None => p.filename.clone(),
+    };
+    ui.add(egui::Label::new(egui::RichText::new(name).strong().size(12.5)).truncate());
     let date = match &entry.taken {
         Some(t) => format!("Taken {t}"),
         None => format!("Modified {}", p.display_date()),
     };
-    for line in [date, p.folder_name.clone()] {
+    let folder = entry.subfolder.is_none().then(|| p.folder_name.clone());
+    for line in std::iter::once(date).chain(folder) {
         ui.add(
             egui::Label::new(egui::RichText::new(line).size(11.5).color(palette::TEXT_PRIMARY))
                 .truncate(),
@@ -687,7 +730,7 @@ mod tests {
     fn c_and_esc_close_the_window() {
         for key in [egui::Key::C, egui::Key::Escape] {
             let ctx = egui::Context::default();
-            let mut state = CompareState::open(Vec::new(), |_| None);
+            let mut state = CompareState::open(Vec::new(), None, |_| None);
             let input = egui::RawInput {
                 events: vec![egui::Event::Key {
                     key,
@@ -849,6 +892,27 @@ mod tests {
         assert_eq!(s, Vec2::new(800.0, 400.0));
     }
 
+    #[test]
+    fn photos_from_subfolders_are_named_with_their_folder() {
+        let photo = |folder: &str| {
+            let mut p = zoom_state(&[(10, 10)]).entries.remove(0).photo;
+            p.folder_key = format!("D:/Pictures/{folder}").trim_end_matches('/').to_string();
+            p.folder_name = folder.rsplit('/').next().unwrap().to_string();
+            p
+        };
+        let names = |folders: &[&str], viewed: Option<&str>| {
+            let photos: Vec<PhotoItem> = folders.iter().map(|f| photo(f)).collect();
+            subfolder_names(&photos, viewed).into_iter().map(|n| n.unwrap_or_default()).collect::<Vec<_>>()
+        };
+        // Only the folder's own name, however deep it is, and only for photos not in the folder viewed.
+        assert_eq!(names(&["", "Trip", "Trip/Day 2"], Some("D:/Pictures")), ["", "Trip", "Day 2"]);
+        assert_eq!(names(&["Trip", "Trip"], Some("D:/Pictures")), ["Trip", "Trip"]);
+        assert_eq!(names(&["Trip", "Trip"], Some("D:/Pictures/Trip")), ["", ""]);
+        // In All Photos, an album or a tag: only when they come from different folders.
+        assert_eq!(names(&["Trip", "Home"], None), ["Trip", "Home"]);
+        assert_eq!(names(&["Trip", "Trip"], None), ["", ""]);
+    }
+
     fn zoom_state(dims: &[(u32, u32)]) -> CompareState {
         let entries = dims
             .iter()
@@ -866,6 +930,7 @@ mod tests {
                 },
                 dims: Some(d),
                 taken: None,
+                subfolder: None,
             })
             .collect();
         CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, selected: None, edge: 800.0 }

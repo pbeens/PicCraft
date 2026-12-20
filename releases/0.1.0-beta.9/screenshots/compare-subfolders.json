@@ -1,0 +1,10 @@
+{
+  "source": "compare-subfolders-raw.png",
+  "output": "compare-subfolders.webp",
+  "crop": [6, 6, 1866, 872],
+  "marks": [
+    {"type": "box", "rect": [130, 730, 386, 44]},
+    {"type": "label", "text": "Subfolder, then file name", "at": [610, 590]},
+    {"type": "arrow", "from": [650, 660], "to": [526, 746], "bend": 0.1}
+  ]
+}

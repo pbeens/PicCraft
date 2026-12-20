@@ -105,7 +105,7 @@ Rename and move photos in PicCraft, so their notes stay with them. Other program
 PicCraft only moves, renames or deletes files when you ask it to. [More about your photos and files](features/your-photos.qmd).
 
 ::: {.panel}
-**This is beta software.** Keep your normal backups. PicCraft doesn't edit photos or play videos yet. Scanning a whole drive can take many minutes, and images over about 120 megapixels are skipped.
+**This is beta software.** Keep your normal backups. PicCraft doesn't edit photos or play videos yet. Scanning a whole drive can take many minutes, and extremely large images are skipped.
 :::
 
 ## Install {#install}

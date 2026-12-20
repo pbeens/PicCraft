@@ -1929,10 +1929,37 @@ impl TagStore {
     /// while preserving all unrelated entries in both sidecars, and relocates in-memory
     /// embedded keywords and imported people records cleanly.
     /// Call ONLY after the filesystem move succeeded.
-    pub fn migrate_moved_photo(
+    #[cfg(test)]
+    pub fn migrate_moved_photo(&mut self, old_path: &Path, new_path: &Path) -> bool {
+        self.migrate_moved_photos([(old_path, new_path)])
+    }
+
+    /// `migrate_moved_photo` for many photos, given as `(old, new)`, saving each folder once.
+    pub fn migrate_moved_photos<'a>(
+        &mut self,
+        moves: impl IntoIterator<Item = (&'a Path, &'a Path)>,
+    ) -> bool {
+        let mut changed = false;
+        let (mut gained, mut lost) = (HashSet::new(), HashSet::new());
+        for (old_path, new_path) in moves {
+            changed |= self.migrate_one(old_path, new_path, &mut gained, &mut lost);
+        }
+        // Folders that gained photos first: if this is cut short, the data is in both places.
+        for canon in gained.iter().chain(lost.difference(&gained)) {
+            let _ = self.save_folder_sidecar(canon);
+        }
+        if changed {
+            self.bump_user_generation();
+        }
+        changed
+    }
+
+    fn migrate_one(
         &mut self,
         old_path: &Path,
         new_path: &Path,
+        gained: &mut HashSet<String>,
+        lost: &mut HashSet<String>,
     ) -> bool {
         let old_key = old_path.to_string_lossy().to_string();
         let new_key = new_path.to_string_lossy().to_string();
@@ -1957,9 +1984,6 @@ impl TagStore {
             old_path.file_name().map(|n| n.to_string_lossy().to_string()),
             new_path.file_name().map(|n| n.to_string_lossy().to_string()),
         ) else {
-            if changed {
-                self.bump_user_generation();
-            }
             return changed;
         };
 
@@ -1991,15 +2015,9 @@ impl TagStore {
             let dst_key = resolve_or_insert_filename_key(&dst_loaded.sidecar, &new_fname);
             dst_loaded.sidecar.photos.insert(dst_key, entry);
 
-            let _ = self.save_folder_sidecar(&new_canon);
-            if old_canon != new_canon {
-                let _ = self.save_folder_sidecar(&old_canon);
-            }
+            gained.insert(new_canon);
+            lost.insert(old_canon);
             changed = true;
-        }
-
-        if changed {
-            self.bump_user_generation();
         }
         changed
     }

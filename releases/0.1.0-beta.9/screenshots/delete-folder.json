@@ -1,0 +1,26 @@
+{
+  "source": "delete-folder-raw.png",
+  "output": "delete-folder.webp",
+  "marks": [
+    {
+      "type": "label",
+      "text": "See what is inside first",
+      "at": [
+        400,
+        262
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        700,
+        256
+      ],
+      "to": [
+        496,
+        200
+      ],
+      "bend": 0.2
+    }
+  ]
+}

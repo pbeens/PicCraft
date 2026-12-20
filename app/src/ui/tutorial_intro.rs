@@ -112,7 +112,7 @@ pub(super) const SLIDESHOW: Intro = (
 pub(super) const OPEN: Intro = (
     "You do not have to start in PicCraft. Open a photo from your computer's files and it appears in the Photo Viewer, whether or not PicCraft knows its folder.",
     &[
-        ("Open With", "Right-click a photo in Finder or File Explorer, choose Open With, then PicCraft. On Windows this needs PicCraft installed with its setup program. On Linux it needs the app menu entry from the website's instructions."),
+        ("Open With", "Right-click a photo in Finder or File Explorer, choose Open With, then PicCraft. On Windows the setup program adds PicCraft to the list, or tick Tools > Show PicCraft in \"Open with\". On a Mac it is listed once the app is in Applications. On Linux it needs the app menu entry from the website's instructions."),
         ("Every time", "To open photos by double-clicking, set PicCraft as the app for that kind of file in your computer's settings. PicCraft never makes itself the default."),
         ("The offer", "If the folder is not in your Watch List, PicCraft offers to add it, or one of up to three folders above it. Once added, you can browse the photos around the one you opened."),
         ("Not now", "Choose Not now, or press Esc, to look at the photo on its own. You can still rate it, tag it and caption it, and nothing is added to the Watch List."),

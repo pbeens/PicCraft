@@ -31,7 +31,7 @@ Copies go into a folder called `exports`, inside the folder of the photo you exp
 
 Your library shows the `exports` folder like any other subfolder.
 
-Want a different name? Open the **Export** menu and choose **Export folder** (it's also in the **Tools** menu).
+Want a different name? Open the **Export** menu and choose **Export folder** (it's also in the **Tools** menu). The menu stays open after you choose, so you can pick a size next.
 
 - Choose **Same folder as the photo** to save copies right beside the originals, with no subfolder. The size still ends the name (`Beach_1200 px.jpg`, `Beach_full size.jpg`), so a copy never has the original's name, and nothing is ever replaced: exporting the same size again makes `Beach_1200 px (1).jpg`.
 - Pick a name from the list. `exports` is always there.

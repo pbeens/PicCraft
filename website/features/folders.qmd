@@ -52,6 +52,18 @@ A hidden folder's photos leave the folder list, the thumbnails and search. PicCr
 
 Hiding isn't a lock. Anyone using your computer can still show the folder again, or open it outside PicCraft.
 
+## Delete a folder {#delete}
+
+1. Right-click the folder and choose **Delete Folder...**. You can also click it and use the **Folder** menu.
+2. Check what is inside. Everything in the folder goes, including files PicCraft doesn't show.
+3. Click **Move to Recycle Bin** (**Move to Trash** on a Mac).
+
+![The window that asks before deleting a folder.](../assets/images/revisions/beta-9/delete-folder.webp){fig-alt="The Delete Folder window asks: Move Celebrations and everything in it to the Recycle Bin? It lists 4 photos, 0 other files and 1 subfolder, with the buttons Move to Recycle Bin and Cancel. A callout reads: See what is inside first."}
+
+To get the folder back, restore it from the Recycle Bin or Trash. On Windows, a folder too big for the Recycle Bin, or one on a network drive, can't be restored, so Windows asks before deleting it for good.
+
+To keep the folder but take it out of PicCraft, hide it or [remove it from the Watch List](#remove) instead.
+
 ## Look after all your folders {#manage}
 
 Click **Folder Manager** at the top to see every folder in one place.
@@ -68,6 +80,8 @@ Click **Folder Manager** at the top to see every folder in one place.
 | To | Do this |
 | --- | --- |
 | Skip one folder inside a watched folder | Right-click it and choose **Exclude from Watch List** |
+| Skip every folder with a certain name | Choose **Tools → Ignored Folders...** and add the name, such as `_thumbnails`. Use `*` for any characters |
+| See photos in folders called `Originals` | Choose **Tools → Ignored Folders...** and untick `originals`. These folders are left out to begin with, because older versions of Picasa kept copies of photos from before editing in them |
 | Bring a skipped folder back | Open **Folder Manager** and click **Restore** beside it |
 | Stop watching a folder | Right-click it and choose **Watch List → Remove from Watch List...** |
 

@@ -1,6 +1,6 @@
 # PicCraft vs Picasa 3.9
 
-> **Last updated:** 2026-12-19
+> **Last updated:** 2026-12-20
 > **PicCraft:** 0.1.0-beta.9 (in development)
 > **Target:** Google Picasa 3.9 desktop, last Google build (3.9.141), Windows and Mac
 
@@ -14,7 +14,7 @@ PicCraft is an independent project. It is not affiliated with Google or Picasa.
 
 | | Value | Kind |
 |---|---|---|
-| **Feature breadth** vs Picasa desktop | **≈ 50%** | measured: 68 shipped + 7 partial of 142 (partial counts as half) |
+| **Feature breadth** vs Picasa desktop | **≈ 51%** | measured: 69 shipped + 7 partial of 143 (partial counts as half) |
 | **Must-have organizing features** | **≈ 83%** | measured: 28 shipped + 2 partial of 35 |
 | **Ready to replace Picasa**, typical user | **≈ 45%** | estimated (weighted by how a family Picasa library was used) |
 | **Ready to replace Picasa**, organizer-only | **≈ 68%** | estimated (browse, tag, album, search, export; no editing or new faces) |
@@ -29,7 +29,7 @@ The gap is concentrated: browsing, folders, tags, albums, search, and export cop
 |---|---|---|
 | Organizer-only (folders, tags, albums, search, export) | ≈ 68% | Camera import, Photo Tray, writing tags into files, smart albums |
 | Typical Picasa family library (organizing **and** people and light edits) | ≈ 45% | New face naming, crop/straighten/red-eye/auto-fix |
-| Full Picasa 3.9 desktop | ≈ 45% breadth 50% | Editing, People detection, creative projects, geotag, RAW, video, print |
+| Full Picasa 3.9 desktop | ≈ 45% breadth 51% | Editing, People detection, creative projects, geotag, RAW, video, print |
 
 ## Legend
 
@@ -63,7 +63,7 @@ A Picasa signature feature can still be **P3**. Face detection is an example: it
 
 ## How this is scored
 
-**Feature breadth** is `(shipped + ½ × partial) / 142`.
+**Feature breadth** is `(shipped + ½ × partial) / 143`.
 
 **Must-have organizing** is the same arithmetic on 35 everyday rows (watch folders, grid, viewer, search, tags, albums, captions, stars, move/rename, export, read Picasa people names, Windows and Mac). Face *detection* and editing tools sit on this list because they were daily Picasa habits; they are why this number is 83% rather than the mid-90s.
 
@@ -99,7 +99,7 @@ Sources for the Picasa side: Picasa's public help, the 3.9 changelog (side-by-si
 
 ## A. Library and folders
 
-**Breadth: 14 shipped + 1 partial of 22 → 66%.** Ready ≈ 75%. The daily path (watch, tree, move, hide, counts) is in place. Camera import, Photo Tray, and whole-disk auto-scan are the gaps a new Picasa migrant still hits.
+**Breadth: 15 shipped + 1 partial of 23 → 67%.** Ready ≈ 75%. The daily path (watch, tree, move, hide, counts) is in place. Camera import, Photo Tray, and whole-disk auto-scan are the gaps a new Picasa migrant still hits.
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
@@ -112,6 +112,7 @@ Sources for the Picasa side: Picasa's public help, the 3.9 changelog (side-by-si
 | Folder photo counts | yes | yes, including match/total while filtered | Shipped | — |
 | Create folders and subfolders | yes | yes | Shipped | — |
 | Rename folders | yes | yes | Shipped | — |
+| Delete folders | yes | yes, to the Recycle Bin or Trash, after showing what is inside | Shipped | — |
 | Move photos on disk | yes | yes, with conflict handling | Shipped | — |
 | Drag photos onto folders | yes | yes | Shipped | — |
 | Undo last move | yes | yes | Shipped | — |
@@ -321,7 +322,7 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 | Runs on current 64-bit OS | 32-bit, unmaintained | native 64-bit | Shipped | — |
 | Large-library browsing | yes, with a local database | yes, browsing-first disk cache | Shipped | — |
 | Persistent thumbnail cache | yes | yes, sharded, regenerable | Shipped | — |
-| Unreadable-file handling | limited | Failed Files, retry, ignore-too-large | Shipped | — |
+| Unreadable-file handling | limited | Failed Files with reasons, retry; very large pictures shown | Shipped | — |
 | Linux | old/unofficial | build from source, no installer | Partial | installer later |
 | Check for updates | yes | yes, GitHub Releases | Shipped | — |
 
@@ -454,7 +455,7 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 
 | Area | Rows | Shipped | Partial | Missing | Breadth |
 |---|---|---|---|---|---|
-| A Library and folders | 22 | 14 | 1 | 7 | 66% |
+| A Library and folders | 23 | 15 | 1 | 7 | 67% |
 | B Viewing | 16 | 14 | 2 | 0 | 94% |
 | C Search and filters | 15 | 9 | 1 | 5 | 63% |
 | D Tags, albums, captions, stars | 12 | 7 | 0 | 5 | 58% |
@@ -466,12 +467,12 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 | J Geotagging | 4 | 0 | 0 | 4 | 0% |
 | K Photo information | 6 | 3 | 0 | 3 | 50% |
 | L Platform and reliability | 8 | 7 | 1 | 0 | 94% |
-| **In-scope total** | **142** | **68** | **7** | **67** | **50%** |
+| **In-scope total** | **143** | **69** | **7** | **67** | **51%** |
 | Must-have organizing | 35 | 28 | 2 | 5 | 83% |
 | Beyond Picasa | 24 | — | — | — | not in the % |
 | Cloud n/a | 8 | — | — | — | not in the % |
 
-Arithmetic: `(68 + 7 × 0.5) / 142 = 71.5 / 142 ≈ 50.4%`, reported as **50%**.
+Arithmetic: `(69 + 7 × 0.5) / 143 = 72.5 / 143 ≈ 50.7%`, reported as **51%**.
 
 ---
 
@@ -494,6 +495,7 @@ Do not raise a row to Shipped unless a Picasa user can finish that job in the ru
 
 | Date | Change |
 |---|---|
+| 2026-12-20 | Delete a folder shipped (unreleased beta 9), a new Library and folders row: Library and folders 67%, breadth 51% (50.7%). Very large pictures are now shown. Must-have and readiness estimates unchanged. |
 | 2026-12-19 | Beta 9 in development: rating in Compare, opening a photo from the file manager and new tutorials are PicCraft extras. No status or percentage changes. |
 | 2026-12-17 | List view shipped (unreleased beta 8): Viewing 94%, breadth stays 50% (50.4%). |
 | 2026-12-17 | Grid keyboard navigation shipped (unreleased beta 8): Viewing 88%, breadth 50%. Choosing where the cache lives is a PicCraft extra and does not change the scores. |

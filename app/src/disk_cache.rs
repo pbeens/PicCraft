@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufWriter, Cursor};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -27,9 +27,55 @@ pub const DEFAULT_PREVIEW_MAX_EDGE: u32 = 2048;
 pub const PREVIEW_EDGE_PRESETS: &[u32] = &[1600, 2048, 3072];
 
 /// Safe upper bounds for decoding untrusted/very large images without exhausting memory.
-pub const MAX_SAFE_IMAGE_PIXELS: u64 = 120_000_000; // 120 MP
+pub const MAX_SAFE_IMAGE_PIXELS: u64 = 1_000_000_000; // 1,000 MP
+pub const MAX_SAFE_EDGE_DIMENSION: u32 = 100_000;
+/// The least memory one unpacked picture may use, on a computer with little memory or where its
+/// size can't be found. See `decode_budget`.
 pub const MAX_SAFE_DECODE_BYTES: u64 = 512 * 1024 * 1024; // 512 MiB
-pub const MAX_SAFE_EDGE_DIMENSION: u32 = 32_768;
+/// The most memory one unpacked picture may use on any computer.
+const MOST_DECODE_BYTES: u64 = 4 * 1024 * 1024 * 1024; // 4 GiB
+/// Pictures needing more than this are unpacked one at a time.
+const LARGE_DECODE_BYTES: u64 = 256 * 1024 * 1024;
+/// The most pixels of an original sent to the graphics card; a bigger one is shown reduced.
+const MAX_SHOWN_PIXELS: u64 = 120_000_000;
+/// The longest side the graphics card takes, once the window is open. See `set_max_texture_side`.
+static MAX_TEXTURE_SIDE: AtomicU32 = AtomicU32::new(8192);
+/// Held while a large picture is unpacked, so two can't fill the memory between them.
+static LARGE_DECODE: Mutex<()> = Mutex::new(());
+
+/// The memory one unpacked picture may use: an eighth of the computer's, within limits. Unpacking
+/// can briefly take twice that.
+pub fn decode_budget() -> u64 {
+    static BUDGET: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *BUDGET.get_or_init(|| budget_for(crate::platform::total_memory_bytes()))
+}
+
+fn budget_for(total_memory: Option<u64>) -> u64 {
+    total_memory.map_or(MAX_SAFE_DECODE_BYTES, |m| (m / 8).clamp(MAX_SAFE_DECODE_BYTES, MOST_DECODE_BYTES))
+}
+
+/// Tells the cache the longest side a texture can have.
+pub fn set_max_texture_side(side: usize) {
+    MAX_TEXTURE_SIDE.store(u32::try_from(side).unwrap_or(u32::MAX).max(1024), Ordering::Relaxed);
+}
+
+/// Reduces an original that is too big for the graphics card; others are returned as they are.
+fn fit_for_screen(img: DynamicImage, max_side: u32) -> DynamicImage {
+    let (w, h) = (img.width(), img.height());
+    let by_side = max_side as f64 / w.max(h) as f64;
+    let by_pixels = (MAX_SHOWN_PIXELS as f64 / (w as f64 * h as f64)).sqrt();
+    let scale = by_side.min(by_pixels);
+    if scale >= 1.0 {
+        return img;
+    }
+    let side = |n: u32| ((n as f64 * scale) as u32).max(1);
+    img.thumbnail_exact(side(w), side(h))
+}
+
+/// Waits for any other large picture to be unpacked. Small pictures don't wait.
+fn large_decode_turn(bytes: u64) -> Option<std::sync::MutexGuard<'static, ()>> {
+    (bytes > LARGE_DECODE_BYTES).then(|| LARGE_DECODE.lock().unwrap_or_else(|e| e.into_inner()))
+}
 
 /// Image resolution tier requested from the pipeline.
 ///
@@ -131,7 +177,14 @@ impl UnreadableFileRecord {
     /// True when the file failed only because it is bigger than PicCraft's safe decode limits
     /// (pixel count, edge length, or memory), not because it is damaged.
     pub fn is_too_large(&self) -> bool {
-        self.reason.starts_with("Image too large") || self.reason.contains("memory limit")
+        is_too_large_reason(&self.reason)
+    }
+
+    /// True for a failure that may not happen again: the file went over the lower size limits of
+    /// earlier versions, or was not looked into for the kind of picture it is.
+    fn deserves_another_try(&self) -> bool {
+        self.reason.starts_with("Image too large to decode safely")
+            || self.reason.ends_with("The image format could not be determined")
     }
 
     /// True when the file has no contents at all. Also recognises records saved by earlier
@@ -165,6 +218,42 @@ impl UnreadableFileRecord {
 
 /// Failure reason for a file with no contents, such as one left behind by disk corruption.
 pub const EMPTY_FILE_REASON: &str = "Empty file (0 bytes)";
+const HEIC_REASON: &str = "This is a HEIC photo, which PicCraft can't open yet";
+const UNKNOWN_FORMAT_REASON: &str = "Not a kind of picture PicCraft can open";
+/// Put before the reason when a file that failed earlier is skipped.
+const PREVIOUSLY_FAILED: &str = "Previously failed: ";
+
+fn is_too_large_reason(reason: &str) -> bool {
+    reason.starts_with("Too large") || reason.starts_with("Image too large") || reason.contains("memory limit")
+}
+
+/// The reason without the note that it was found earlier.
+pub fn failure_detail(reason: &str) -> &str {
+    reason.strip_prefix(PREVIOUSLY_FAILED).unwrap_or(reason)
+}
+
+/// Why a photo can't be shown, in a few words that fit where its thumbnail would be.
+pub fn failure_label(reason: &str) -> &'static str {
+    let reason = failure_detail(reason);
+    let says = |text: &str| reason.contains(text);
+    if reason == EMPTY_FILE_REASON || says("expected 2 but found 0") {
+        "Empty file"
+    } else if is_too_large_reason(reason) || says("capture is too large") {
+        "Too large to preview"
+    } else if reason == HEIC_REASON {
+        "HEIC photo, not supported yet"
+    } else if says("no finished picture") {
+        "No picture in this Snagit file"
+    } else if says("Snagit") {
+        "Can't read this Snagit file"
+    } else if reason == UNKNOWN_FORMAT_REASON || says("format could not be determined") {
+        "Not a supported picture"
+    } else if says("Unable to") {
+        "Can't open this file"
+    } else {
+        "Damaged or unsupported file"
+    }
+}
 
 /// Layout version 1 = legacy flat `thumbs/<hash>.jpg` & `previews/<hash>.jpg`.
 pub const CACHE_LAYOUT_VERSION_FLAT: u32 = 1;
@@ -342,7 +431,7 @@ impl CacheConfig {
             thumb_max_edge: DEFAULT_THUMB_MAX_EDGE,
             preview_max_edge: preview_max_edge.clamp(640, 4096),
             max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
-            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+            max_decode_bytes: decode_budget(),
         }
     }
 
@@ -361,7 +450,7 @@ impl CacheConfig {
             thumb_max_edge: DEFAULT_THUMB_MAX_EDGE,
             preview_max_edge: preview_max_edge.clamp(640, 4096),
             max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
-            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+            max_decode_bytes: decode_budget(),
         }
     }
 
@@ -826,6 +915,53 @@ impl DiskCache {
         }
     }
 
+    /// Forgets the failures in `folder` and the folders inside it, so those files are tried again.
+    pub fn clear_unreadable_failures_in(&self, folder: &str) {
+        let folder = canonical_folder_key(folder);
+        if let Ok(mut idx) = self.index.write() {
+            let before = idx.unreadable_files.len();
+            idx.unreadable_files.retain(|path, _| !canonical_key_is_within(path, &folder));
+            if idx.unreadable_files.len() != before {
+                self.dirty_writes.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// The photos in `indexed` that failed before and haven't changed since. They are not waiting
+    /// for a thumbnail: none will be made until the file changes or the person asks for a retry.
+    pub fn known_failed_thumbs<'a>(
+        &self,
+        indexed: impl Iterator<Item = &'a IndexedPhotoFast>,
+    ) -> HashSet<String> {
+        let edge = self.config.lock().map(|c| c.thumb_max_edge).unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        let failed: HashSet<String> = self
+            .unreadable_files()
+            .into_iter()
+            .map(|r| {
+                let photo = PhotoDescriptor {
+                    key: r.path.clone(),
+                    folder_key: String::new(),
+                    source: PhotoSource::Disk(PathBuf::from(r.path)),
+                    file_size: r.file_size,
+                    modified_secs: r.modified_secs,
+                };
+                compute_cache_key(&photo, ImageTier::Thumbnail, edge)
+            })
+            .collect();
+        if failed.is_empty() {
+            return HashSet::new();
+        }
+        indexed
+            .filter(|p| failed.contains(&p.thumb_hash) && !self.has_thumb_hash(&p.thumb_hash))
+            .map(|p| p.photo_key.clone())
+            .collect()
+    }
+
+    /// Whether the thumbnail with this precomputed hash is in the cache.
+    pub fn has_thumb_hash(&self, hash: &str) -> bool {
+        self.cached_thumb_hashes.lock().map(|h| h.contains(hash)).unwrap_or(false)
+    }
+
     pub fn clear_all_unreadable_failures(&self) {
         if let Ok(mut idx) = self.index.write() {
             if !idx.unreadable_files.is_empty() {
@@ -887,10 +1023,29 @@ impl DiskCache {
 
         if let Ok(mut idx) = self.index.write() {
             // Merge loaded entries while preserving any fresher entries written by fast-lane visible loads.
-            for (k, v) in loaded_index.entries {
+            // Every field is named, so one added later can't be left behind here and then lost when
+            // the index is saved.
+            let DiskCacheIndex {
+                version,
+                layout_version: _,
+                layout_migration_state: _,
+                entries,
+                unreadable_files,
+                preview_last_used,
+            } = loaded_index;
+            for (k, v) in entries {
                 idx.entries.entry(k).or_insert(v);
             }
-            idx.version = loaded_index.version;
+            for (k, v) in unreadable_files {
+                // Forget files that no longer count as photos, such as a Mac's `._` files.
+                if crate::scanner::is_supported_image(Path::new(&v.path)) && !v.deserves_another_try() {
+                    idx.unreadable_files.entry(k).or_insert(v);
+                }
+            }
+            for (k, v) in preview_last_used {
+                idx.preview_last_used.entry(k).or_insert(v);
+            }
+            idx.version = version;
             idx.layout_version = initial_migration.layout_version;
             idx.layout_migration_state = initial_migration.state;
         }
@@ -1918,7 +2073,7 @@ impl DiskCache {
         if tier != ImageTier::Original {
             if let Some(record) = self.unreadable_failure_for(photo) {
                 return Err(DecodeError::PreviouslyUnreadable(format!(
-                    "Previously failed: {}",
+                    "{PREVIOUSLY_FAILED}{}",
                     record.reason
                 )));
             }
@@ -1930,6 +2085,9 @@ impl DiskCache {
             self.source_decodes.fetch_add(1, Ordering::Relaxed);
             let picasa_steps = self.picasa_rotation_steps_for(source_path);
             let (mut img, orig_dims) = decode_source_safely(source_path, &cfg, picasa_steps)?;
+            if need_pixels {
+                img = fit_for_screen(img, MAX_TEXTURE_SIDE.load(Ordering::Relaxed));
+            }
             img = apply_rotation(img, rotation_steps);
             let out_dims = (img.width(), img.height());
             let color_img = if need_pixels {
@@ -2248,6 +2406,7 @@ impl DiskCache {
     }
 
     pub fn flush_index(&self) {
+        let _step = crate::freeze_log::step("saving the thumbnail index");
         if !self.is_initialized() {
             // Never overwrite on-disk `library-index.json` if startup cache init has not completed.
             return;
@@ -2313,6 +2472,10 @@ impl DiskCache {
 
         for photo in photos {
             let desc = PhotoDescriptor::from_item(photo);
+            // Asking for a new thumbnail also tries a file that failed before.
+            if let Some(path) = Self::source_path_for(&desc) {
+                self.clear_unreadable_failure(path);
+            }
             for (tier, subdir, edge) in [
                 (ImageTier::Thumbnail, "thumbs", cfg.thumb_max_edge),
                 (ImageTier::Preview, "previews", cfg.preview_max_edge),
@@ -2364,6 +2527,75 @@ impl DiskCache {
             self.flush_index();
         }
         removed_files
+    }
+
+    /// Carries the cached pictures and index entries of moved or renamed photos, given as
+    /// `(before, after)`, to their new paths, so nothing has to be made or read again. The index
+    /// is changed in memory only; the caller saves it.
+    pub fn retarget_photos(&self, moves: &[(PhotoItem, PhotoItem)]) {
+        let Some(cfg) = self.config.lock().ok().map(|g| g.clone()) else {
+            return;
+        };
+        let Some(root) = cfg.cache_dir.as_ref() else {
+            return;
+        };
+        if let Ok(mut cache) = self.picasa_folder_cache.lock() {
+            cache.clear();
+        }
+        // Picasa's own rotation is drawn into the thumbnail and does not follow the file, so a
+        // photo that gains or loses it needs a new one.
+        let turns = |photo: &PhotoItem| {
+            let PhotoSource::Disk(path) = &photo.source;
+            self.picasa_rotation_steps_for(path)
+        };
+        let (keep, redo): (Vec<_>, Vec<_>) =
+            moves.iter().partition(|(before, after)| turns(before) == turns(after));
+        if !redo.is_empty() {
+            self.invalidate_photos(&redo.iter().map(|(before, _)| before).collect::<Vec<_>>());
+        }
+
+        for (tier, subdir, edge, known) in [
+            (ImageTier::Thumbnail, "thumbs", cfg.thumb_max_edge, &self.cached_thumb_hashes),
+            (ImageTier::Preview, "previews", cfg.preview_max_edge, &self.cached_preview_hashes),
+        ] {
+            let mut renamed: Vec<(String, String, &PhotoItem)> = Vec::new();
+            for (before, after) in &keep {
+                let old = compute_cache_key(&PhotoDescriptor::from_item(before), tier, edge);
+                let new = compute_cache_key(&PhotoDescriptor::from_item(after), tier, edge);
+                if old == new {
+                    continue;
+                }
+                let Some(from) = resolve_existing_artifact_path(root, subdir, &old) else {
+                    continue;
+                };
+                let to = sharded_artifact_path(root, subdir, &new);
+                let moved = to.parent().is_some_and(|dir| fs::create_dir_all(dir).is_ok())
+                    && fs::rename(&from, &to).is_ok();
+                if moved {
+                    renamed.push((old, new, after));
+                }
+            }
+            if let Ok(mut hashes) = known.lock() {
+                for (old, new, _) in &renamed {
+                    hashes.remove(old);
+                    hashes.insert(new.clone());
+                }
+            }
+            if let Ok(mut idx) = self.index.write() {
+                for (old, new, after) in &renamed {
+                    if let Some(used) = idx.preview_last_used.remove(old) {
+                        idx.preview_last_used.insert(new.clone(), used);
+                    }
+                    if let Some(mut entry) = idx.entries.remove(old) {
+                        let PhotoSource::Disk(path) = &after.source;
+                        entry.source_id = canonical_folder_key(&path.to_string_lossy());
+                        entry.rel_path = sharded_rel_path(subdir, new);
+                        idx.entries.insert(new.clone(), entry);
+                    }
+                }
+            }
+            self.dirty_writes.fetch_add(renamed.len(), Ordering::Relaxed);
+        }
     }
 
     /// Remembers that a preview was just opened. Memory only (one small map insert), so it is safe
@@ -2784,9 +3016,7 @@ fn decode_source_with_keywords(
         let dim_reader = ImageReader::new(Cursor::new(&bytes))
             .with_guessed_format()
             .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
-        let (w, h) = dim_reader.into_dimensions().map_err(|e| {
-            DecodeError::UnsupportedOrCorrupt(format!("Unsupported or corrupt image: {}", e))
-        })?;
+        let (w, h) = dim_reader.into_dimensions().map_err(|e| header_error(&bytes, e))?;
         validate_dimensions(w, h, cfg)?;
 
         let mut reader = ImageReader::new(Cursor::new(&bytes))
@@ -2794,9 +3024,9 @@ fn decode_source_with_keywords(
             .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
         reader.limits(decode_limits(cfg));
 
-        let mut decoder = reader.into_decoder().map_err(classify_decode_error)?;
+        let mut decoder = reader.into_decoder().map_err(|e| classify_decode_error(e, cfg))?;
         let orientation = resolve_orientation(&meta, decoder.orientation().ok());
-        let mut img = DynamicImage::from_decoder(decoder).map_err(classify_decode_error)?;
+        let mut img = decode_pixels(decoder, cfg)?;
         img.apply_orientation(orientation);
         if picasa_steps % 4 != 0 {
             img = apply_rotation(img, picasa_steps);
@@ -2820,14 +3050,63 @@ fn decode_source_with_keywords(
 /// Turns an `image` decode error into a `DecodeError`. Hitting the decoder's own memory or size
 /// limits means the picture is simply too big for PicCraft's safe decode budget (common for large
 /// TIFF scans and 16-bit files), so it is reported as `TooLarge` instead of "corrupt".
-fn classify_decode_error(e: image::ImageError) -> DecodeError {
+fn classify_decode_error(e: image::ImageError, cfg: &CacheConfig) -> DecodeError {
     match e {
         image::ImageError::Limits(_) => DecodeError::TooLarge(format!(
-            "Image too large to decode safely (exceeds the {} MB memory limit)",
-            MAX_SAFE_DECODE_BYTES / (1024 * 1024)
+            "Too large to preview: unpacking it takes more than the {} PicCraft uses for one picture on this computer",
+            memory_text(cfg.max_decode_bytes)
         )),
         other => DecodeError::UnsupportedOrCorrupt(format!("Corrupt or unsupported image: {}", other)),
     }
+}
+
+/// `1.5 GB` or `512 MB`.
+fn memory_text(bytes: u64) -> String {
+    const GB: u64 = 1024 * 1024 * 1024;
+    if bytes >= GB {
+        format!("{:.1} GB", bytes as f64 / GB as f64)
+    } else {
+        format!("{} MB", bytes / (1024 * 1024))
+    }
+}
+
+/// Unpacks a picture within the memory limit, one at a time if it is large.
+fn decode_pixels(decoder: impl ImageDecoder, cfg: &CacheConfig) -> Result<DynamicImage, DecodeError> {
+    let needed = decoder.total_bytes();
+    if needed > cfg.max_decode_bytes {
+        return Err(DecodeError::TooLarge(format!(
+            "Too large to preview: it unpacks to {}, and PicCraft's limit on this computer is {}",
+            memory_text(needed),
+            memory_text(cfg.max_decode_bytes)
+        )));
+    }
+    let _turn = large_decode_turn(needed);
+    DynamicImage::from_decoder(decoder).map_err(|e| classify_decode_error(e, cfg))
+}
+
+/// The first bytes of a file, which show what kind it is.
+fn file_start(path: &Path) -> Vec<u8> {
+    use std::io::Read;
+    let mut start = Vec::new();
+    if let Ok(file) = fs::File::open(path) {
+        let _ = file.take(12).read_to_end(&mut start);
+    }
+    start
+}
+
+/// Explains why a picture's header couldn't be read. Phones and apps sometimes save HEIC photos
+/// under a JPG name, so that is named.
+fn header_error(start: &[u8], e: image::ImageError) -> DecodeError {
+    let heic = start.get(4..8) == Some(b"ftyp")
+        && matches!(start.get(8..12), Some(b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"mif1" | b"msf1"));
+    let text = e.to_string();
+    DecodeError::UnsupportedOrCorrupt(if heic {
+        HEIC_REASON.into()
+    } else if text.ends_with("format could not be determined") {
+        UNKNOWN_FORMAT_REASON.into()
+    } else {
+        format!("Unsupported or corrupt image: {text}")
+    })
 }
 
 fn validate_dimensions(w: u32, h: u32, cfg: &CacheConfig) -> Result<(), DecodeError> {
@@ -2840,7 +3119,7 @@ fn validate_dimensions(w: u32, h: u32, cfg: &CacheConfig) -> Result<(), DecodeEr
     if w > MAX_SAFE_EDGE_DIMENSION || h > MAX_SAFE_EDGE_DIMENSION || pixels > cfg.max_source_pixels
     {
         return Err(DecodeError::TooLarge(format!(
-            "Image too large to decode safely ({}x{}, {:.1} MP)",
+            "Too large to preview ({}x{}, {:.1} MP)",
             w,
             h,
             pixels as f64 / 1_000_000.0
@@ -2868,9 +3147,7 @@ fn decode_source_safely(
         .with_guessed_format()
         .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
 
-    let (w, h) = reader.into_dimensions().map_err(|e| {
-        DecodeError::UnsupportedOrCorrupt(format!("Unsupported or corrupt image: {}", e))
-    })?;
+    let (w, h) = reader.into_dimensions().map_err(|e| header_error(&file_start(path), e))?;
     validate_dimensions(w, h, cfg)?;
 
     let mut reader = ImageReader::open(path)
@@ -2879,10 +3156,10 @@ fn decode_source_safely(
         .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
     reader.limits(decode_limits(cfg));
 
-    let mut decoder = reader.into_decoder().map_err(classify_decode_error)?;
+    let mut decoder = reader.into_decoder().map_err(|e| classify_decode_error(e, cfg))?;
     let orientation = resolve_orientation(&meta, decoder.orientation().ok());
 
-    let mut img = DynamicImage::from_decoder(decoder).map_err(classify_decode_error)?;
+    let mut img = decode_pixels(decoder, cfg)?;
     img.apply_orientation(orientation);
     if picasa_steps % 4 != 0 {
         img = apply_rotation(img, picasa_steps);
@@ -2908,7 +3185,7 @@ pub(crate) struct ExportSource {
 /// Decodes a photo at full resolution for export, within the same safety limits as the viewer.
 /// EXIF/XMP orientation is applied; Picasa and PicCraft rotation are left to the caller.
 pub(crate) fn decode_source_for_export(path: &Path) -> Result<ExportSource, DecodeError> {
-    let cfg = CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE);
+    let cfg = &CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE);
     let bytes = if crate::snagit::is_snagx(path) {
         crate::snagit::read_picture(path).map_err(DecodeError::UnsupportedOrCorrupt)?
     } else {
@@ -2921,17 +3198,17 @@ pub(crate) fn decode_source_for_export(path: &Path) -> Result<ExportSource, Deco
     let mut reader = ImageReader::new(Cursor::new(&bytes))
         .with_guessed_format()
         .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unsupported format: {}", e)))?;
-    reader.limits(decode_limits(&cfg));
+    reader.limits(decode_limits(cfg));
     let format = reader.format();
-    let mut decoder = reader.into_decoder().map_err(classify_decode_error)?;
+    let mut decoder = reader.into_decoder().map_err(|e| classify_decode_error(e, cfg))?;
     let (w, h) = decoder.dimensions();
-    validate_dimensions(w, h, &cfg)?;
+    validate_dimensions(w, h, cfg)?;
     let orientation = resolve_orientation(&meta, decoder.orientation().ok());
     let icc_profile = decoder.icc_profile().ok().flatten();
     let exif = decoder.exif_metadata().ok().flatten();
     let xmp = decoder.xmp_metadata().ok().flatten();
     let iptc = decoder.iptc_metadata().ok().flatten().filter(|b| b.starts_with(b"8BIM"));
-    let mut image = DynamicImage::from_decoder(decoder).map_err(classify_decode_error)?;
+    let mut image = decode_pixels(decoder, cfg)?;
     image.apply_orientation(orientation);
     let mut embedded_tags = meta.keywords;
     embedded_tags.extend(meta.people);
@@ -2946,11 +3223,11 @@ fn decode_snagit(
 ) -> Result<(DynamicImage, (u32, u32)), DecodeError> {
     let bytes = crate::snagit::read_picture(path).map_err(DecodeError::UnsupportedOrCorrupt)?;
     let png = || ImageReader::with_format(Cursor::new(&bytes), image::ImageFormat::Png);
-    let (w, h) = png().into_dimensions().map_err(classify_decode_error)?;
+    let (w, h) = png().into_dimensions().map_err(|e| classify_decode_error(e, cfg))?;
     validate_dimensions(w, h, cfg)?;
     let mut reader = png();
     reader.limits(decode_limits(cfg));
-    let mut img = reader.decode().map_err(classify_decode_error)?;
+    let mut img = decode_pixels(reader.into_decoder().map_err(|e| classify_decode_error(e, cfg))?, cfg)?;
     if picasa_steps % 4 != 0 {
         img = apply_rotation(img, picasa_steps);
     }
@@ -3441,7 +3718,23 @@ mod tests {
         assert!(matches!(skipped, Err(DecodeError::PreviouslyUnreadable(_))));
         assert_eq!(cache.source_decodes.load(Ordering::Relaxed), 1);
 
+        cache.index.write().unwrap().preview_last_used.insert("viewed".into(), 1_733_000_000);
+        // Recorded by an older version, which took a Mac's `._` files for photos.
+        let mut mac_file = descriptor.clone();
+        mac_file.source = PhotoSource::Disk(root.join("._broken.jpg"));
+        cache.record_unreadable_failure(&mac_file, "Corrupt or unsupported image");
         cache.flush_index();
+
+        // The way the app starts: the index is loaded in the background, then saved again.
+        let started = DiskCache::new_deferred(config.clone(), Arc::new(ContentionMetrics::default()));
+        assert!(started.run_deferred_init());
+        assert_eq!(started.unreadable_files().len(), 1, "the failures are remembered");
+        let skipped = started.load_or_generate(&descriptor, ImageTier::Thumbnail, 0, true);
+        assert!(matches!(skipped, Err(DecodeError::PreviouslyUnreadable(_))));
+        assert_eq!(started.source_decodes.load(Ordering::Relaxed), 0);
+        assert_eq!(started.index_snapshot().preview_last_used.get("viewed"), Some(&1_733_000_000));
+        started.flush_index();
+
         let reopened = DiskCache::new(config);
         assert_eq!(reopened.unreadable_files().len(), 1);
         let reopened_skip = reopened.load_or_generate(&descriptor, ImageTier::Preview, 0, true);
@@ -3656,6 +3949,65 @@ mod tests {
             (0, 2, 3)
         );
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn moved_photos_keep_their_thumbnails_previews_and_details() {
+        let root = std::env::temp_dir().join(format!("piccraft_retarget_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (from, to) = (root.join("from"), root.join("to"));
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        let old_path = from.join("a.png");
+        image::RgbImage::new(400, 300).save(&old_path).unwrap();
+        let item = |path: &Path| {
+            let wf = crate::model::WatchedFolder {
+                path: path.parent().unwrap().to_path_buf(),
+                mode: crate::model::WatchMode::ScanAlways,
+                excluded: Vec::new(),
+                hidden: false,
+            };
+            crate::scanner::scan_library(&[wf]).remove(0)
+        };
+        let config = CacheConfig {
+            cache_dir: Some(root.join("cache")),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+        let cache = DiskCache::new(config.clone());
+        let before = item(&old_path);
+        let old = PhotoDescriptor::from_item(&before);
+        for tier in [ImageTier::Thumbnail, ImageTier::Preview] {
+            cache.load_or_generate(&old, tier, 0, true).unwrap();
+        }
+        let old_key = compute_cache_key(&old, ImageTier::Thumbnail, 320);
+        cache.index.write().unwrap().entries.get_mut(&old_key).unwrap().taken = Some("2011-10-14".into());
+
+        let new_path = to.join("b.png");
+        fs::rename(&old_path, &new_path).unwrap();
+        let after = item(&new_path);
+        cache.retarget_photos(&[(before.clone(), after.clone())]);
+        cache.flush_index();
+        drop(cache);
+
+        // Also after a restart, and for the rescan's own idea of the moved photo.
+        let cache = DiskCache::new(config);
+        let new = PhotoDescriptor::from_item(&after);
+        for tier in [ImageTier::Thumbnail, ImageTier::Preview] {
+            let art = cache.load_or_generate(&new, tier, 0, true).unwrap();
+            assert!(art.was_disk_hit, "{tier:?} was made again");
+            assert!(!cache.has_cached_artifact(&old, tier));
+        }
+        assert_eq!(cache.taken_dates(std::slice::from_ref(&after)), [Some("2011-10-14".to_string())]);
+        assert!(!cache.index.read().unwrap().entries.contains_key(&old_key));
+        assert_eq!(
+            cache.count_thumb_cache_totals(&[after], None, &HashSet::new()),
+            (1, 0, 0),
+            "nothing is left to prepare"
+        );
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -4770,11 +5122,100 @@ mod tests {
     }
 
     #[test]
+    fn the_memory_for_one_picture_depends_on_the_computer() {
+        const GB: u64 = 1024 * 1024 * 1024;
+        assert_eq!(budget_for(None), MAX_SAFE_DECODE_BYTES);
+        assert_eq!(budget_for(Some(2 * GB)), MAX_SAFE_DECODE_BYTES);
+        assert_eq!(budget_for(Some(16 * GB)), 2 * GB);
+        assert_eq!(budget_for(Some(512 * GB)), 4 * GB);
+        assert!(crate::platform::total_memory_bytes().is_some_and(|m| m > GB), "the computer's memory is found");
+    }
+
+    #[test]
+    fn a_picture_over_the_memory_limit_says_so_and_others_are_reduced_for_the_screen() {
+        let root = std::env::temp_dir().join(format!("piccraft_large_{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("scan.tif");
+        DynamicImage::ImageRgb16(image::ImageBuffer::new(600, 400)).save(&path).unwrap();
+        let mut cfg = CacheConfig::in_memory_only(1600);
+        assert!(decode_source_safely(&path, &cfg, 0).is_ok());
+        cfg.max_decode_bytes = 1_000_000; // It unpacks to 1.44 MB.
+        for result in [
+            decode_source_safely(&path, &cfg, 0).map(|_| ()),
+            decode_source_with_keywords(&path, &cfg, 0).map(|_| ()),
+        ] {
+            let Err(DecodeError::TooLarge(reason)) = result else { panic!("expected TooLarge") };
+            assert_eq!(failure_label(&reason), "Too large to preview");
+        }
+        let _ = fs::remove_dir_all(&root);
+
+        let tall = fit_for_screen(DynamicImage::new_rgb8(100, 4000), 1000);
+        assert_eq!((tall.width(), tall.height()), (25, 1000));
+        let same = fit_for_screen(DynamicImage::new_rgb8(100, 1000), 1000);
+        assert_eq!((same.width(), same.height()), (100, 1000));
+    }
+
+    /// Manual check on real pictures: list their paths in PICCRAFT_LARGE_PICTURES, one to a line.
+    #[test]
+    #[ignore]
+    fn large_pictures_get_thumbnails() {
+        for path in std::env::var("PICCRAFT_LARGE_PICTURES").unwrap().lines().filter(|l| !l.is_empty()) {
+            let started = std::time::Instant::now();
+            let cfg = CacheConfig::in_memory_only(2048);
+            let result = decode_source_with_keywords(Path::new(path), &cfg, 0)
+                .map(|(img, dims, ..)| (dims, img.thumbnail(320, 320).width()));
+            println!("{:?} in {:.1} s", result.map_err(|e| e.message().to_string()), started.elapsed().as_secs_f32());
+        }
+    }
+
+    #[test]
+    fn a_heic_photo_named_jpg_is_called_heic() {
+        let root = std::env::temp_dir().join(format!("piccraft_heic_{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        for (name, bytes, label) in [
+            ("a.jpg", &b"\0\0\0\x18ftypheic\0\0\0\0mif1heic"[..], "HEIC photo, not supported yet"),
+            ("b.jpg", &b"these are words, not a picture"[..], "Damaged or unsupported file"),
+        ] {
+            let path = root.join(name);
+            fs::write(&path, bytes).unwrap();
+            let cfg = CacheConfig::in_memory_only(1600);
+            for err in [
+                decode_source_safely(&path, &cfg, 0).err().unwrap(),
+                decode_source_with_keywords(&path, &cfg, 0).err().unwrap(),
+            ] {
+                let got = failure_label(err.message());
+                assert!(got == label || (name == "b.jpg" && got == "Not a supported picture"), "{name}: {}", err.message());
+            }
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn failures_under_the_old_limits_are_tried_again() {
+        let mk = |reason: &str| UnreadableFileRecord {
+            path: "x".into(),
+            file_size: 1,
+            modified_secs: 1,
+            reason: reason.into(),
+            attempts: 1,
+            last_attempt_secs: 0,
+        };
+        assert!(mk("Image too large to decode safely (6472x22888, 148.1 MP)").deserves_another_try());
+        assert!(!mk("Too large to preview (90000x90000, 8100.0 MP)").deserves_another_try());
+        assert!(!mk(HEIC_REASON).deserves_another_try());
+        assert!(!mk(EMPTY_FILE_REASON).deserves_another_try());
+    }
+
+    #[test]
     fn memory_limit_failures_count_as_too_large_not_corrupt() {
         use image::error::{LimitError, LimitErrorKind};
         let limit = image::ImageError::Limits(LimitError::from_kind(LimitErrorKind::InsufficientMemory));
-        match classify_decode_error(limit) {
-            DecodeError::TooLarge(msg) => assert!(msg.starts_with("Image too large")),
+        let cfg = CacheConfig::in_memory_only(1600);
+        match classify_decode_error(limit, &cfg) {
+            DecodeError::TooLarge(msg) => {
+                assert!(is_too_large_reason(&msg));
+                assert_eq!(failure_label(&format!("{PREVIOUSLY_FAILED}{msg}")), "Too large to preview");
+            }
             other => panic!("expected TooLarge, got {:?}", other.message()),
         }
         let corrupt = image::ImageError::Unsupported(
@@ -4783,7 +5224,7 @@ mod tests {
                 image::error::UnsupportedErrorKind::Format(image::error::ImageFormatHint::Unknown),
             ),
         );
-        assert!(matches!(classify_decode_error(corrupt), DecodeError::UnsupportedOrCorrupt(_)));
+        assert!(matches!(classify_decode_error(corrupt, &cfg), DecodeError::UnsupportedOrCorrupt(_)));
 
         let mk = |reason: &str| UnreadableFileRecord {
             path: "x".into(),

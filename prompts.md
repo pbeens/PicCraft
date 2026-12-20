@@ -2,6 +2,262 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-20T16:00:00-05:00 — Wrap up the Beta 9 documentation
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Check the Beta 9 release documents and website before release.
+
+Prompt summary: Asked to wrap up Beta 9 by double-checking the release documents and the website documentation, and to make sure the Beta 9 revisions page, and any other relevant place, links to the Beta 9 feedback issue on GitHub.
+
+## 2026-12-20T15:40:00-05:00 — Tutorial text cut off on a short screen
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep every tutorial tip readable on a short screen.
+
+Prompt summary: Reported that the text under the tutorial animations is now cut off at the bottom of the window, confirmed that a photo being deleted now shows "Deleting", and dropped one item from the test checklist.
+
+## 2026-12-20T15:10:00-05:00 — Tutorial captions, and Deleting instead of Loading
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Finish the readability change and make deleting clear.
+
+Prompt summary: Asked for the text under the tutorial animations to get the same easier-to-read style, confirmed that the large TIFFs now have thumbnails, and noted that a photo being deleted shows "Loading" behind it when it should say "Deleting".
+
+## 2026-12-20T14:50:00-05:00 — Easier-to-read tutorial text
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the tutorial introductions read like a web page.
+
+Prompt summary: Confirmed that deleting a folder works well, and found the text in the tutorial introduction windows hard to read; asked for it to look cleaner and larger, more like text on a web page.
+
+## 2026-12-20T14:20:00-05:00 — Delete a folder
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Remove folders without leaving PicCraft.
+
+Prompt summary: Asked to be able to delete a folder from its right-click menu and from the Folder menu.
+
+## 2026-12-20T14:12:00-05:00 — Say why a photo can't be shown, and preview large ones
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Replace the vague "Cannot preview" message.
+
+Prompt summary: Reported that large images still showed only "Cannot preview" and called that unacceptable: PicCraft should say the image is too large or try to preview it. Confirmed that the Open With choice survives reinstalling, that Compare shows subfolder names, and that the unreadable files are no longer queued again.
+
+## 2026-12-20T11:30:00-05:00 — Subfolder names in Compare
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Tell apart compared photos that come from different subfolders.
+
+Prompt summary: Asked for Compare to show a photo's subfolder name, not its full path, before the file name when the photo is from a subfolder.
+
+## 2026-12-20T11:25:00-05:00 — Why very large images are skipped
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Decide whether to keep the size limit.
+
+Prompt summary: Asked why PicCraft can't preview files it calls too large, and why large files were left out when making thumbnails.
+
+## 2026-12-20T11:23:00-05:00 — Ignore Mac dot underscore files
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep files that aren't photos out of the library.
+
+Prompt summary: Noticed PicCraft trying to read the dot underscore files that Macs create, and asked for all of them to be ignored.
+
+## 2026-12-20T11:07:00-05:00 — Unreadable files were still queued
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find the real cause of the repeated caching at startup.
+
+Prompt summary: Reported that PicCraft still queued about a hundred images after the first fix.
+
+## 2026-12-20T10:13:00-05:00 — Add Windows distribution choices to the to-do list
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Decide how people will get PicCraft on Windows.
+
+Prompt summary: Asked for Microsoft's guide to choosing a distribution path to be added to the to-do list.
+
+## 2026-12-20T10:13:00-05:00 — Stop retrying unreadable files at every start
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make later starts quick and quiet.
+
+Prompt summary: Reported that the Beta 9 setup, second launch and Open with checks passed, but that about 100 files are queued for caching at every start, slowly at first. Asked that unreadable files be remembered and not retried unless the person rescans that folder.
+
+## 2026-12-20T09:58:00-05:00 — More options for each editing tool
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Set how far the future editor should go beyond Picasa.
+
+Prompt summary: Asked for each editing option to have more features than Picasa offered, but without being as complex as the Nik software.
+
+## 2026-12-20T09:57:00-05:00 — Plan how the photo editor opens
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep the future editor close to the Picasa experience.
+
+Prompt summary: Noted that double-clicking in Picasa behaves differently from PicCraft, which opens the Photo Viewer with the Filmstrip. Suggested perhaps an Edit button, and asked that editing and its interface be as close to Picasa as possible.
+
+## 2026-12-20T09:54:00-05:00 — Ignore Originals folders by default
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Leave out old Picasa copies, and get a Beta 9 setup file to test.
+
+Prompt summary: Reported that the Export, search, move and Compare checks passed, and decided that folders called Originals are ignored by default.
+
+## 2026-12-20T09:49:00-05:00 — Keep the Export menu open
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Change the export folder and pick a size in one go.
+
+Prompt summary: Asked that changing the export destination not close the Export menu.
+
+## 2026-12-20T09:44:00-05:00 — Explain Open With on each system
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the Windows and Mac difference clear, and finish testing on the PC.
+
+Prompt summary: Asked for the documentation and video to explain that the Open With option is only needed on Windows, and what is left to test on the PC for Beta 9.
+
+## 2026-12-20T09:43:00-05:00 — Open With confirmed on Windows
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Confirm Open With and where its option appears.
+
+Prompt summary: Confirmed that Open with works on the PC with PicCraft open and closed, and asked whether the Tools menu option also appears on a Mac.
+
+## 2026-12-20T09:42:00-05:00 — Open With did not open a photo
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why Open With did nothing the first time.
+
+Prompt summary: Reported that after ticking the Tools option, choosing Open with → PicCraft did not open the file; then reported that it was working.
+
+## 2026-12-20T09:34:00-05:00 — Keep the Open With choice when updating
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: An update must not undo the person's choice.
+
+Prompt summary: Decided that if someone has unticked the Open With option, the setup program must respect it.
+
+## 2026-12-20T09:32:00-05:00 — Add an Open With option
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let people add PicCraft to Open With from the app.
+
+Prompt summary: Asked for an option that adds PicCraft to the Open With list, approved a Tools menu item for Windows, and asked why macOS doesn't get one.
+
+## 2026-12-20T09:28:00-05:00 — Link the Beta 9 issue
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Give testers one place to report.
+
+Prompt summary: Asked for the Beta 9 GitHub issue to be linked from both the release page and the website's revisions page.
+
+## 2026-12-20T09:27:00-05:00 — Document the search improvement
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record the change for users.
+
+Prompt summary: Asked for the new behaviour after clearing a search to be documented as an improvement.
+
+## 2026-12-20T09:26:00-05:00 — Keep the chosen folder after a search
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Stop losing your place when a search is cleared.
+
+Prompt summary: Asked that, after searching and clicking a folder in the sidebar, clearing the search leaves the focus on that folder.
+
+## 2026-12-20T09:25:00-05:00 — Explain the Originals folders
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Understand where the extra photos came from.
+
+Prompt summary: Asked where the Originals folders came from and whether older Picasa used them to hide images.
+
+## 2026-12-20T08:58:00-05:00 — Explain 2,000 photos being cached at startup
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why a library that was already cached had more to do.
+
+Prompt summary: Asked why PicCraft found over 2,000 pictures to cache again when it started.
+
+## 2026-12-20T08:55:00-05:00 — Remove TESTING.md as well
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep only the testing documents that are needed.
+
+Prompt summary: Asked why `TESTING.md` was still there after the Beta 9 testing files were deleted.
+
+## 2026-12-20T08:45:00-05:00 — Stop rescanning after photos are moved
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make moving photos quick, with any updating done in the background.
+
+Prompt summary: Reported that moving 167 photos to a new folder made PicCraft scan as if for the first time. It should not need to scan.
+
+## 2026-12-20T08:35:00-05:00 — Remove the Beta 9 test plan
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep only the testing documents that are needed.
+
+Prompt summary: Decided that the Beta 9 test document is not needed and asked for it to be deleted.
+
+## 2026-12-20T08:15:00-05:00 — Compare caching priority between platforms
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep PicCraft usable on the PC while it caches.
+
+Prompt summary: Asked whether thumbnail caching has a different priority on each platform, because caching is meant to pause when the user does something and that seems not to work well on the PC.
+
+## 2026-12-20T08:05:00-05:00 — Add a freeze log and an Ignored Folders window
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find the cause of freezes, and make the ignored folder names easy to read and change.
+
+Prompt summary: Approved the freeze log. Reported that the list of skipped folders in Folder Manager is almost unreadable and was meant to be configurable, and suggested a button that opens a separate window. Asked whether the Watch List scrolls when it is too long for the screen.
+
+## 2026-12-20T08:00:00-05:00 — Find out why Beta 9 stopped responding on Windows
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Explain a freeze seen at the start of Beta 9 testing on the PC.
+
+Prompt summary: Reported that the program was not responding and asked for the log to be checked to determine what happened.
+
 ## 2026-12-19T22:00:00-05:00 — Check the Beta 9 documentation before PC testing
 
 Environment: m4-mini | Agent: Claude Code

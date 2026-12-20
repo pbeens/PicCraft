@@ -26,6 +26,8 @@ PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.8**.
 - **Windows:** [Download the installer (PicCraft-0.1.0-beta.8-setup.exe, about 8 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.8-setup.exe)
 - **Mac:** [Download the disk image (PicCraft-0.1.0-beta.8-macos.dmg, about 19 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.8/PicCraft-0.1.0-beta.8-macos.dmg)
 
+Found a problem, or have an idea? [Open an issue on GitHub](https://github.com/pbeens/PicCraft/issues). Testing Beta 9? Use the [Beta 9 feedback issue](https://github.com/pbeens/PicCraft/issues/1).
+
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
 **Mac:** open the downloaded file and drag PicCraft into Applications. The Mac version is signed and notarized by Apple, so macOS only asks you to confirm that you want to open an app downloaded from the internet. Click **Open**.
@@ -48,7 +50,7 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.8) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
-How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://peter.beens.ca/PicCraft/picasa.html): about 50% of Picasa's desktop features, about 83% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
+How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://peter.beens.ca/PicCraft/picasa.html): about 51% of Picasa's desktop features, about 83% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
 
 ### What makes PicCraft distinctive
 
@@ -129,6 +131,7 @@ The following is the current feature inventory. Items described as planned or in
 - Optionally move dragged photos without a confirmation prompt (Tools menu); tags, ratings, flags, and captions move with them.
 - Open folders in the operating system file manager or terminal, copy paths, rescan, refresh targeted thumbnails, and view native folder properties.
 - Right-click photos to **Exclude from PicCraft** (hidden, files untouched, restorable in Folder Manager) or **Delete** (moves to the Trash / Recycle Bin; asks first and is recoverable). Delete is also in the File menu and the Photo Viewer's right-click menu.
+- Right-click a folder, or use the **Folder** menu, to **Delete** it: PicCraft shows what is inside, always asks, and moves it to the Trash / Recycle Bin.
 
 ### Albums
 
@@ -229,7 +232,7 @@ The following is the current feature inventory. Items described as planned or in
 - Provide a headless `--screenshot` check for automated visual verification.
 - Include unit and regression tests for search boundaries, folder visibility, caching, pause/resume, metadata import, persistence, and large-library behavior.
 - Record performance timings and diagnostic information for startup, searching, scanning, caching, and viewer loading.
-- **Failed Files** under the Tools menu with per-file Retry, a live-updating list, the plain reason when it is known (such as an empty file), and an option to ignore images too large to process.
+- **Failed Files** under the Tools menu with per-file Retry, a live-updating list, the plain reason when it is known (such as an empty file), and an option to ignore images too large to process. The thumbnails show the reason too.
 - **Check for Updates** (Help menu) plus a quiet check at launch that shows a green **Update available** button; it can be switched off and sends nothing about you or your photos.
 
 ## Preview releases
@@ -269,7 +272,7 @@ Run the test suite with:
 cargo test --manifest-path app/Cargo.toml
 ```
 
-Building needs [Rust](https://rustup.rs/) 1.95 or newer, and Git. Testers can follow the [step-by-step test plan](website/testing/beta-9.qmd).
+Building needs [Rust](https://rustup.rs/) 1.95 or newer, and Git.
 
 Build an optimized executable with:
 
@@ -311,7 +314,6 @@ DESIGN.md       Website design standard
 CHANGELOG.md    User-visible and architectural history
 PICASA_PARITY.md  Picasa 3.9 comparison and percent-capability scoreboard
 prompts.md      Reverse-chronological program prompt log
-TESTING.md      Which features have been tried by hand on Mac, Windows and Linux
 releases/       Release notes, tester copy, Windows installer definition, macOS DMG
 scripts/        Packaging utilities (package-macos.sh)
 website/        Website source (Quarto)

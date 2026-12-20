@@ -50,6 +50,8 @@ PicCraft starts each session with the usual choices.
 
 The sidebar normally shows only the folders that have matches. In the search options, under **Folder Tree Visibility**, you can keep every folder in view, or show only the selected folder and the folders inside it.
 
+To use a search to find a folder, search for part of its name and click it in the sidebar. When you clear the search, PicCraft stays on that folder: the sidebar opens the folders above it and scrolls to it. Clearing a rating, flag or date filter does the same.
+
 ## Good to know {#notes}
 
 - Several plain words are searched as one phrase, in the order you typed them.

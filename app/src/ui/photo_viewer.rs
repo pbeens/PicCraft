@@ -937,14 +937,14 @@ pub fn show_photo_viewer(
                 painter.text(
                     canvas_rect.center() - Vec2::new(0.0, 10.0),
                     egui::Align2::CENTER_CENTER,
-                    "Unable to display this image",
+                    crate::disk_cache::failure_label(reason),
                     egui::FontId::proportional(15.0),
                     Color32::from_rgb(0xE8, 0x9C, 0x95),
                 );
                 painter.text(
                     canvas_rect.center() + Vec2::new(0.0, 12.0),
                     egui::Align2::CENTER_CENTER,
-                    reason,
+                    crate::disk_cache::failure_detail(reason),
                     egui::FontId::proportional(12.0),
                     Color32::from_rgb(0xB8, 0xBC, 0xC4),
                 );

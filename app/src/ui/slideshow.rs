@@ -231,11 +231,11 @@ pub fn show(
                             );
                             ctx.request_repaint_after(Duration::from_millis(60));
                         }
-                        TextureLookup::Failed(_) => {
+                        TextureLookup::Failed(reason) => {
                             painter.text(
                                 screen.center(),
                                 Align2::CENTER_CENTER,
-                                "This photo can't be shown.",
+                                crate::disk_cache::failure_label(reason),
                                 egui::FontId::proportional(18.0),
                                 Color32::from_gray(0xC0),
                             );

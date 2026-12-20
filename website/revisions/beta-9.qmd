@@ -1,6 +1,6 @@
 ---
 pagetitle: "What's new in PicCraft beta 9"
-description: "Open a photo from your files, rate inside Compare, a list of keyboard shortcuts, export at any size, and three more tutorials."
+description: "Open a photo from your files, rate inside Compare, delete a folder, see very large pictures, export at any size, and three more tutorials."
 ---
 
 ::: {.page-head}
@@ -11,11 +11,15 @@ description: "Open a photo from your files, rate inside Compare, a list of keybo
 [Open a photo straight from your files, choose your keepers inside Compare, and export at any size.]{.lead-line}
 
 [0.1.0-beta.9, not yet released]{.revision-date}
+
+Trying this beta? [Tell us how it went in the Beta 9 issue on GitHub](https://github.com/pbeens/PicCraft/issues/1).
 :::
 
 ## Open a photo from your files {#open}
 
 Right-click a photo in Finder or File Explorer and choose **Open With → PicCraft**, or run `piccraft` followed by the photo's path. On a Mac you can also drop the photo on PicCraft's Dock icon. PicCraft never makes itself the default app.
+
+On Windows, **Tools → Show PicCraft in "Open with"** adds PicCraft to that list or takes it off. On a Mac there is no such option: macOS lists PicCraft by itself once the app is in Applications.
 
 If the photo's folder is in your Watch List, you can step through the folder as usual. If it isn't, PicCraft asks whether to add that folder, or one above it. Choose **Not now** to see the photo on its own.
 
@@ -26,6 +30,10 @@ Only one copy of PicCraft runs at a time, so another photo opens in the window y
 ## Choose your keepers in Compare {#compare}
 
 Press `C` with two or more photos selected. Click a photo, or move with the arrow keys, then press `1` to `5` for stars, `0` to remove them, `P` to pick, `X` to reject or `U` to unflag. `F` now fits the photos.
+
+A photo from a subfolder now shows that folder's name before its file name, so you can tell where each one is.
+
+![Compare, with three photos from different subfolders.](../assets/images/revisions/beta-9/compare-subfolders.webp){fig-alt="Three Sample Gallery photos side by side in Compare. Under them are the names Architecture / Atrium_Geometry.png, Canada Day 2024 / Fireworks_01.jpg and Color Studies / Nordic_Palette.png. A callout points to the first name and reads: Subfolder, then file name."}
 
 [More on comparing](../features/viewer.qmd#compare).
 
@@ -41,23 +49,66 @@ Choose **Custom size...** in the export menu and type the length of the longest 
 
 [More on exporting](../features/export.qmd).
 
+## Choose which folders to ignore {#ignored}
+
+**Tools → Ignored Folders...** lists the folder names PicCraft leaves out, wherever they are in your watched folders. Add your own, such as `_thumbnails`, or untick a name to have those folders scanned.
+
+![The Ignored Folders window.](../assets/images/revisions/beta-9/ignored-folders.webp){fig-alt="The Ignored Folders window with two names added, *_thumbs and _thumbnails, above a ticked list of the names ignored to begin with and what each holds. Callouts read: Add your own names, and Untick a name to scan it."}
+
+[More on skipping folders](../features/folders.qmd#remove).
+
+## Delete a folder {#delete}
+
+Right-click a folder and choose **Delete Folder...**, or use the **Folder** menu. PicCraft shows what is inside, then moves the folder to the Recycle Bin or Trash, so you can restore it.
+
+![The window that asks before deleting a folder.](../assets/images/revisions/beta-9/delete-folder.webp){fig-alt="The Delete Folder window asks: Move Celebrations and everything in it to the Recycle Bin? It lists 4 photos, 0 other files and 1 subfolder, with the buttons Move to Recycle Bin and Cancel. A callout reads: See what is inside first."}
+
+[More on deleting folders](../features/folders.qmd#delete).
+
+## See very large pictures {#large}
+
+Big TIFF scans and panoramas that PicCraft used to skip now get thumbnails and previews. How large a picture can be depends on your computer's memory. Photos that still can't be shown say why, such as **Empty file** or **Too large to preview**, in place of "Cannot preview".
+
+[More on photos that can't be shown](../features/large-libraries.qmd#failed).
+
+## Stay on the folder you searched for {#search}
+
+Search for a folder, click it, then clear the search. PicCraft now stays on that folder: the sidebar opens the folders above it and scrolls to it. Before, it could end up out of sight.
+
+![The Folders list during a search, and after clearing it.](../assets/images/revisions/beta-9/search-keeps-folder.webp){fig-alt="Two views of the Folders list. While searching, the PicCraft Sample Gallery folder is closed. After clearing the search, the list is open at Canada Day 2024, inside Celebrations, which is highlighted."}
+
+[More on searching](../features/search.qmd#folders).
+
 ## Three more tutorials {#tutorials}
 
 **Help → Tutorials** now has eleven. The new ones show how to [open a photo](../tutorials/open-a-photo.qmd), [choose the keepers in Compare](../tutorials/compare-keepers.qmd) and [export copies](../tutorials/export-copies.qmd).
 
+Each tutorial starts with a short introduction, now in larger, more widely spaced text that reads like a web page. The captions and tips under the animation are larger too. On a short screen the tutorial window scrolls, so nothing is cut off at the bottom.
+
+![The introduction to the Open a photo from your files tutorial.](../assets/images/revisions/beta-9/tutorial-intro.webp){fig-alt="The tutorial window titled Open a photo from your files. Under the heading Open one photo straight from your files are short sections, each with a name on its own line: Open With, Every time, The offer, Not now and Already open. A blue Show me how button is at the bottom."}
+
 ## Fixes {#fixes}
 
+- Photos being deleted show "Deleting..." instead of "Loading...".
+- Compare no longer keeps the computer busy, or holds up thumbnails, while it is open.
+- The `._` files that Macs leave beside photos on other drives are ignored, instead of showing as broken photos.
+- Damaged and unsupported files are no longer queued again every time PicCraft starts. To try them again, right-click their folder and choose **Rescan Folder**.
+- New photos scattered through a large library get their thumbnails sooner.
+- The Export menu stays open when you change the export folder, so you can choose a size next.
+- Moving or renaming photos no longer rescans your folders or makes the thumbnails again.
+- Picasa's hidden `.picasaoriginals` folders, which hold copies from before editing, are now left out. `Originals` folders still are too. If you keep photos in them, untick the name in **Ignored Folders**.
 - While the list is sorted by tags, each row's tags are in the same order.
 - The Photo Viewer's top buttons move to a second row in a narrow window instead of overlapping.
 - On Linux, **Check for Updates** says to build the new version from source and opens the instructions.
 - The update window no longer says PicCraft only checks when you ask.
 - Selecting a photo now always shows its dimensions.
+- PicCraft now keeps a log of any time it stops responding, to help find the cause.
 - If saving your settings, albums or tags is interrupted, the old file stays in place.
-
-## Help test it {#testing}
-
-There is a [step-by-step test plan](../testing/beta-9.qmd) for Windows, Mac and Linux.
 
 ## Linux {#linux}
 
 There is now a page on [building and installing PicCraft on Linux](../install-linux.qmd).
+
+## Feedback {#feedback}
+
+Found a problem, or have a suggestion about this beta? Add it to the [Beta 9 feedback issue on GitHub](https://github.com/pbeens/PicCraft/issues/1). Say what you did, what you expected and what happened, and roughly how many photos your library holds.

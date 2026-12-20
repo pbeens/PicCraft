@@ -93,9 +93,11 @@ pub fn show(
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if ui.button("Choose Folder…").clicked() {
-                        if let Some(picked) = rfd::FileDialog::new()
-                            .set_title("Choose where PicCraft keeps its cache")
-                            .pick_folder()
+                        if let Some(picked) = crate::freeze_log::while_waiting(|| {
+                            rfd::FileDialog::new()
+                                .set_title("Choose where PicCraft keeps its cache")
+                                .pick_folder()
+                        })
                         {
                             state.target = Some(cache_location::target_for_pick(&picked));
                             state.use_default = false;

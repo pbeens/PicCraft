@@ -1,0 +1,11 @@
+{
+  "source": "ignored-folders-raw.png",
+  "output": "ignored-folders.webp",
+  "crop": [440, 140, 1540, 1160],
+  "marks": [
+    {"type": "label", "text": "Add your own names", "at": [1560, 356]},
+    {"type": "arrow", "from": [1550, 385], "to": [1170, 385], "bend": 0.0},
+    {"type": "label", "text": "Untick a name\nto scan it", "at": [1560, 850]},
+    {"type": "arrow", "from": [1550, 890], "to": [1275, 850], "bend": 0.1}
+  ]
+}

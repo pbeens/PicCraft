@@ -55,7 +55,7 @@ python3 scripts/third_party_notices.py
 - If it reports crates with no licence text, run it again with `--fetch`, read what it downloaded into `scripts/third-party-licenses/`, and commit that too. If the project publishes no licence file, add one by hand in the same place. Folders for versions no longer used can be deleted.
 - A crate or asset that brings in something new to credit (a font, image or bundled C library) may need a change to the script. It only lists the fonts that come with egui.
 - Before compiling the Windows installer, run `python scripts\third_party_notices.py --check`. It fails if the notices are out of date and copies the standard library's notices to where Inno Setup looks for them. `scripts/package-macos.sh` runs it itself.
-- Each new `.iss` file is copied from the previous one. Keep the three licence lines in `[Files]`.
+- Each new `.iss` file is copied from the previous one. Keep the three licence lines in `[Files]`, and the `Check: OpenWithAllowed` parts and `[Code]` section, which keep PicCraft off the **Open with** list for people who turned that off.
 
 ## Release checklist
 
@@ -65,7 +65,7 @@ python3 scripts/third_party_notices.py
 - [ ] Check that the installed app has the three licence files on both platforms.
 - [ ] Build and test the Windows setup installer and the macOS DMG (`scripts/package-macos.sh`).
 - [ ] Record the exact installer/DMG filenames (checksums are optional; GitHub shows one for each uploaded file).
-- [ ] Test by hand on Mac, Windows and Linux and record it in [`TESTING.md`](../TESTING.md); list in the release notes what was not tested.
+- [ ] Test by hand on Mac, Windows and Linux; list in the release notes what was not tested.
 - [ ] Add the GitHub Release/download URL.
 - [ ] Summarize improvements and known limitations.
 - [ ] List focused tester scenarios and what feedback to report.

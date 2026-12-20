@@ -19,8 +19,8 @@ You can open a single photo without starting in PicCraft. New in Beta 9.
 
 | On | Do this |
 | --- | --- |
-| Mac | Right-click the photo in Finder and choose **Open With → PicCraft**, or drop it on PicCraft's Dock icon |
-| Windows | Right-click the photo in File Explorer and choose **Open with → PicCraft** (needs PicCraft installed with its setup program) |
+| Mac | Right-click the photo in Finder and choose **Open With → PicCraft**, or drop it on PicCraft's Dock icon. There is nothing to turn on: macOS adds PicCraft to the menu once it's in your Applications folder |
+| Windows | Right-click the photo in File Explorer and choose **Open with → PicCraft** (the setup program adds it; you can add or remove it with **Tools → Show PicCraft in "Open with"**, and updates keep your choice) |
 | Linux | Right-click the photo and choose **Open With → PicCraft** (needs the [app menu entry](../install-linux.qmd#menu)) |
 | Any | In a terminal, run `piccraft` followed by the photo's path |
 
@@ -101,6 +101,8 @@ Select two or more photos, then press `C`, click **Compare** in the bar above th
 They sit side by side in one row, each drawn at its size compared with the largest, so a half-size copy looks half as wide and half as tall. Small labels on the corners of each picture show its size in pixels (top left), how it compares with the largest (top right), its file size (bottom left) and its format (bottom right). Under it are the name, date and folder, and a **Delete** button. Deleted photos go to the Recycle Bin or Trash.
 
 To look for differences, zoom in: scroll over a photo, press `+` or `-`, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Once you zoom, PicCraft draws the original files, not the thumbnails, so the detail you compare is real. The percentage at the top is how big the largest photo is shown, where 100% is one screen pixel for each photo pixel. Press `F` or click **Fit** to see the whole photos again, and `C` or `Esc` to close.
+
+If a photo is in a subfolder of the folder you are viewing, the subfolder's name comes before the file name, as in **Trip / IMG_0012.jpg**. In All Photos, an album or a tag, you see the folder names when the photos come from different folders.
 
 You can sort out the keepers without leaving Compare. Click a photo, or move between them with the `Left` and `Right` arrows, then press `1` to `5` for stars, `0` to remove them, `P` to pick, `X` to reject or `U` to unflag. Right-clicking a photo offers the same choices.
 

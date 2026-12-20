@@ -2,30 +2,94 @@ use crate::model::{folder_keys_equal, normalize_folder_key, PhotoItem, PhotoSour
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, RwLock};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use walkdir::WalkDir;
 
-/// Default excluded folder names sourced from Picasa 3's `runtime/filters.txt`
-/// (`DirectoryFilters`), plus safety skips for version-control and developer dependency
-/// folders (virtual environments, package installs), which hold thousands of tool images
+/// A folder name PicCraft ignores unless the user turns that off.
+pub struct BuiltInIgnored {
+    pub name: &'static str,
+    /// What such folders hold, for the Ignored Folders window.
+    pub holds: &'static str,
+}
+
+/// Folder names ignored to begin with. They started as Picasa 3's list (`runtime/filters.txt`),
+/// plus version-control and developer dependency folders, which hold thousands of tool images
 /// that are never part of a photo library and make scans very slow.
-pub const EXCLUDED_DIR_NAMES: &[&str] = &[
-    "windows",
-    "winnt",
-    ".tmp",
-    ".temp",
-    "program files",
-    "originals",
-    ".git",
-    "node_modules",
-    "$recycle.bin",
-    "system volume information",
-    ".venv",
-    "venv",
-    "site-packages",
+pub const BUILT_IN_IGNORED: &[BuiltInIgnored] = &[
+    BuiltInIgnored { name: ".picasaoriginals", holds: "Picasa's copies of photos before editing" },
+    BuiltInIgnored { name: "originals", holds: "The same copies, from older versions of Picasa" },
+    BuiltInIgnored { name: "windows", holds: "Windows system files" },
+    BuiltInIgnored { name: "winnt", holds: "Windows system files (old versions)" },
+    BuiltInIgnored { name: "program files", holds: "Installed programs" },
+    BuiltInIgnored { name: ".tmp", holds: "Temporary files" },
+    BuiltInIgnored { name: ".temp", holds: "Temporary files" },
+    BuiltInIgnored { name: ".git", holds: "Software project history" },
+    BuiltInIgnored { name: "node_modules", holds: "Software project parts (JavaScript)" },
+    BuiltInIgnored { name: ".venv", holds: "Software project parts (Python)" },
+    BuiltInIgnored { name: "venv", holds: "Software project parts (Python)" },
+    BuiltInIgnored { name: "site-packages", holds: "Software project parts (Python)" },
 ];
+
+/// Windows' own folders, which are always ignored.
+const ALWAYS_IGNORED: &[&str] = &["$recycle.bin", "system volume information"];
+
+/// The user's changes to the ignored folder names.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IgnoreRules {
+    /// Names the user added; `*` stands for any characters.
+    pub added: Vec<String>,
+    /// Built-in names the user wants scanned after all.
+    pub allowed: Vec<String>,
+}
+
+impl IgnoreRules {
+    const fn none() -> Self {
+        Self { added: Vec::new(), allowed: Vec::new() }
+    }
+
+    /// Whether a folder called `name` is ignored. Upper and lower case are the same.
+    pub fn ignores(&self, name: &str) -> bool {
+        let lower = name.to_lowercase();
+        if ALWAYS_IGNORED.contains(&lower.as_str()) {
+            return true;
+        }
+        if BUILT_IN_IGNORED.iter().any(|b| b.name == lower)
+            && !self.allowed.iter().any(|a| a.to_lowercase() == lower)
+        {
+            return true;
+        }
+        self.added.iter().any(|p| matches_pattern(&p.to_lowercase(), &lower))
+    }
+}
+
+/// Whether the whole of `name` matches `pattern`, where `*` stands for any characters.
+fn matches_pattern(pattern: &str, name: &str) -> bool {
+    let Some((first, rest)) = pattern.split_once('*') else {
+        return pattern == name;
+    };
+    let Some(mut left) = name.strip_prefix(first) else {
+        return false;
+    };
+    let mut parts: Vec<&str> = rest.split('*').collect();
+    let last = parts.pop().unwrap_or_default();
+    for part in parts {
+        match left.find(part) {
+            Some(at) => left = &left[at + part.len()..],
+            None => return false,
+        }
+    }
+    left.ends_with(last)
+}
+
+static IGNORE_RULES: RwLock<IgnoreRules> = RwLock::new(IgnoreRules::none());
+
+/// Sets the ignored folder names that scans and the file watcher use from now on.
+pub fn set_ignore_rules(rules: IgnoreRules) {
+    *IGNORE_RULES.write().unwrap_or_else(|e| e.into_inner()) = rules;
+}
 
 /// Supported raster photo extensions matching Picasa 3's `options.fen` File Types tab, plus
 /// Snagit captures (view only, see `snagit.rs`).
@@ -34,7 +98,12 @@ pub const SUPPORTED_EXTENSIONS: &[&str] = &[
     "snagx",
 ];
 
+/// Whether PicCraft treats this file as a photo, going by its name. The `._` files that Macs leave
+/// on other drives have a photo's name but hold only Finder details, so they are never photos.
 pub fn is_supported_image(path: &Path) -> bool {
+    if path.file_name().is_some_and(|name| name.as_encoded_bytes().starts_with(b"._")) {
+        return false;
+    }
     path.extension()
         .and_then(|e| e.to_str())
         .map(|ext| {
@@ -88,7 +157,7 @@ fn is_inside_tool_cache_dir(path: &Path) -> bool {
     path.ancestors().skip(1).take(10).any(is_tool_cache_dir)
 }
 
-/// Version-control and dependency folders the scanner always skips.
+/// Version-control and dependency folders, whose constant changes the watcher ignores anywhere.
 fn is_dependency_dir_name(name: &str) -> bool {
     matches!(
         name.to_ascii_lowercase().as_str(),
@@ -96,9 +165,9 @@ fn is_dependency_dir_name(name: &str) -> bool {
     )
 }
 
+/// Whether folders called `name` are ignored, wherever they are in a watched folder.
 pub fn is_excluded_dir(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    EXCLUDED_DIR_NAMES.contains(&lower.as_str())
+    IGNORE_RULES.read().unwrap_or_else(|e| e.into_inner()).ignores(name)
 }
 
 /// Incremental messages sent by background folder scans so Tree View counts update
@@ -240,12 +309,7 @@ where
 
             let meta = entry.metadata().ok();
             let file_size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-            let modified_secs = meta
-                .as_ref()
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
+            let modified_secs = meta.as_ref().map(modified_secs_of).unwrap_or(0);
 
             let format_label = path
                 .extension()
@@ -323,7 +387,7 @@ pub fn is_relevant_watch_event(event: &Event, scopes: &[WatchScope]) -> bool {
         if path.components().any(|c| {
             c.as_os_str()
                 .to_str()
-                .map(|n| is_dependency_dir_name(n) || is_skipped_app_bundle(n))
+                .map(|n| (is_dependency_dir_name(n) && is_excluded_dir(n)) || is_skipped_app_bundle(n))
                 .unwrap_or(false)
         }) {
             return false;
@@ -373,11 +437,76 @@ fn path_is_excluded_in_every_scope(key: &str, scopes: &[WatchScope]) -> bool {
             continue;
         }
         contained = true;
-        if !excluded.iter().any(|ex| crate::model::folder_key_is_within(key, ex)) {
+        // The scan never enters a folder with an ignored name below the watched folder.
+        let below = key.get(root.len()..).unwrap_or_default();
+        let folders = below.rsplit_once(['/', '\\']).map_or("", |(folders, _)| folders);
+        let ignored_by_name = folders.split(['/', '\\']).any(|n| !n.is_empty() && is_excluded_dir(n));
+        if !ignored_by_name && !excluded.iter().any(|ex| crate::model::folder_key_is_within(key, ex)) {
             return false;
         }
     }
     contained
+}
+
+/// How PicCraft's own file operation leaves a path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnChange {
+    /// The file was moved away.
+    Gone,
+    /// The file is here, with this size and modified time.
+    File { size: u64, modified_secs: i64 },
+    /// PicCraft made this empty folder.
+    NewFolder,
+}
+
+/// How long PicCraft's own changes are remembered; their events can arrive late.
+const OWN_CHANGE_KEPT: Duration = Duration::from_secs(120);
+
+/// PicCraft's own recent file operations, so that the watcher does not mistake them for changes
+/// made by another program. A path counts only while it is just as PicCraft left it.
+#[derive(Default)]
+struct OwnChanges(HashMap<String, (OwnChange, Instant)>);
+
+impl OwnChanges {
+    fn add(&mut self, changes: impl IntoIterator<Item = (PathBuf, OwnChange)>) {
+        let now = Instant::now();
+        self.0.retain(|_, (_, at)| now.duration_since(*at) < OWN_CHANGE_KEPT);
+        for (path, change) in changes {
+            self.0.insert(crate::model::canonical_folder_key(&path.to_string_lossy()), (change, now));
+        }
+    }
+
+    fn explains(&self, event: &Event) -> bool {
+        if self.0.is_empty() || event.paths.is_empty() {
+            return false;
+        }
+        event.paths.iter().all(|path| {
+            let key = crate::model::canonical_folder_key(&path.to_string_lossy());
+            let Some((change, at)) = self.0.get(&key) else {
+                return false;
+            };
+            if at.elapsed() >= OWN_CHANGE_KEPT {
+                return false;
+            }
+            match *change {
+                OwnChange::Gone => !path.exists(),
+                OwnChange::File { size, modified_secs } => std::fs::metadata(path).is_ok_and(|m| {
+                    m.is_file() && m.len() == size && modified_secs_of(&m) == modified_secs
+                }),
+                OwnChange::NewFolder => {
+                    std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
+                }
+            }
+        })
+    }
+}
+
+fn modified_secs_of(meta: &std::fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// Manages a `notify` filesystem watcher over all `WatchMode::ScanAlways` folders.
@@ -385,6 +514,7 @@ pub struct FolderWatchService {
     watcher: Option<RecommendedWatcher>,
     watched_paths: Vec<PathBuf>,
     excluded_keys: Arc<RwLock<Vec<WatchScope>>>,
+    own_changes: Arc<Mutex<OwnChanges>>,
     pub event_rx: Receiver<()>,
     event_tx: Sender<()>,
 }
@@ -397,13 +527,16 @@ impl FolderWatchService {
         let tx_clone = event_tx.clone();
         let excluded_keys: Arc<RwLock<Vec<WatchScope>>> = Arc::new(RwLock::new(Vec::new()));
         let excluded_for_cb = Arc::clone(&excluded_keys);
+        let own_changes: Arc<Mutex<OwnChanges>> = Arc::default();
+        let own_for_cb = Arc::clone(&own_changes);
         let watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
             if let Ok(event) = res {
                 let relevant = match excluded_for_cb.read() {
                     Ok(ex) => is_relevant_watch_event(&event, &ex),
                     Err(_) => true,
                 };
-                if relevant {
+                let own = relevant && own_for_cb.lock().is_ok_and(|own| own.explains(&event));
+                if relevant && !own {
                     trace(|| {
                         format!(
                             "watcher event {:?} {:?}",
@@ -424,12 +557,22 @@ impl FolderWatchService {
             watcher,
             watched_paths: Vec::new(),
             excluded_keys,
+            own_changes,
             event_rx,
             event_tx,
         }
     }
 
+    /// Tells the watcher about changes PicCraft is about to make itself, or has just made, so
+    /// they don't cause a rescan.
+    pub fn expect_own_changes(&self, changes: impl IntoIterator<Item = (PathBuf, OwnChange)>) {
+        if let Ok(mut own) = self.own_changes.lock() {
+            own.add(changes);
+        }
+    }
+
     pub fn sync_watched_folders(&mut self, folders: &[WatchedFolder]) {
+        let _step = crate::freeze_log::step("starting to watch folders for changes");
         let Some(watcher) = self.watcher.as_mut() else {
             return;
         };
@@ -559,6 +702,155 @@ mod tests {
         let photo = Event::new(EventKind::Create(CreateKind::File))
             .add_path(PathBuf::from("/data/Photos/IMG_1.jpg"));
         assert!(is_relevant_watch_event(&photo, &[]));
+    }
+
+    #[test]
+    fn ignored_names_match_whole_names_with_wildcards_in_any_case() {
+        let rules = IgnoreRules {
+            added: vec!["_Thumbnails".into(), "*_thumbs".into(), "old*copy*".into()],
+            allowed: vec!["venv".into(), "$recycle.bin".into()],
+        };
+        for name in ["_thumbnails", "_THUMBNAILS", "2024_thumbs", "_thumbs", "Old photo copy 2", "oldcopy", ".git", ".PicasaOriginals", "Originals", "$RECYCLE.BIN"] {
+            assert!(rules.ignores(name), "{name} should be ignored");
+        }
+        for name in ["my_thumbnails", "_thumbnails2", "2024_thumbs_b", "copy of old", "venv", "Originals 2024", "windows 95"] {
+            assert!(!rules.ignores(name), "{name} should be scanned");
+        }
+        // The text before and after a `*` may not overlap.
+        assert!(!matches_pattern("ab*ba", "aba"));
+        assert!(matches_pattern("a*b*c", "aXbXbc"));
+        assert!(matches_pattern("*é", "café"));
+    }
+
+    #[test]
+    fn added_names_apply_to_the_scan_and_the_watcher_but_not_to_the_watched_folder_itself() {
+        use notify::event::{CreateKind, Event, EventKind};
+        let root = std::env::temp_dir().join(format!("pc-ignoretest-root-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for folder in ["pc-ignoretest-sub", "Originals", ".picasaoriginals"] {
+            fs::create_dir_all(root.join(folder)).unwrap();
+            fs::write(root.join(folder).join(format!("{folder}.jpg")), b"stub").unwrap();
+        }
+        // What a Mac leaves beside a photo is not a photo.
+        fs::write(root.join("._pc-ignoretest-photo.jpg"), b"stub").unwrap();
+        // A photo whose own name matches is not a folder, so it stays.
+        fs::write(root.join("pc-ignoretest-photo.jpg"), b"stub").unwrap();
+        let wf = WatchedFolder { path: root.clone(), mode: WatchMode::ScanAlways, excluded: Vec::new(), hidden: false };
+        let scan = || {
+            let mut names: Vec<String> =
+                scan_library(std::slice::from_ref(&wf)).into_iter().map(|p| p.filename).collect();
+            names.sort();
+            names
+        };
+        let scopes: Vec<WatchScope> = vec![(normalize_folder_key(&root), Vec::new())];
+        let relevant = |p: PathBuf| {
+            is_relevant_watch_event(&Event::new(EventKind::Create(CreateKind::File)).add_path(p), &scopes)
+        };
+        let inside = root.join("pc-ignoretest-sub").join("a.jpg");
+
+        // Picasa's copies from before editing, old and new, are left out to begin with.
+        assert_eq!(scan(), ["pc-ignoretest-photo.jpg", "pc-ignoretest-sub.jpg"]);
+        assert!(relevant(inside.clone()));
+
+        set_ignore_rules(IgnoreRules { added: vec!["pc-ignoretest-*".into()], allowed: Vec::new() });
+        assert_eq!(scan(), ["pc-ignoretest-photo.jpg"]);
+        assert!(!relevant(inside.clone()));
+        assert!(relevant(root.join("pc-ignoretest-photo.jpg")));
+        assert!(!relevant(root.join(".picasaoriginals").join("b.jpg")));
+
+        // Unticking `originals` brings those photos back.
+        set_ignore_rules(IgnoreRules { added: Vec::new(), allowed: vec!["originals".into()] });
+        assert_eq!(scan(), ["Originals.jpg", "pc-ignoretest-photo.jpg", "pc-ignoretest-sub.jpg"]);
+
+        set_ignore_rules(IgnoreRules::default());
+        assert_eq!(scan().len(), 2);
+        assert!(relevant(inside));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn own_moves_are_recognised_only_while_the_files_are_as_piccraft_left_them() {
+        use notify::event::{CreateKind, RemoveKind};
+        use notify::EventKind;
+        let root = std::env::temp_dir().join(format!("piccraft_own_changes_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("new")).unwrap();
+        let (old, new) = (root.join("a.jpg"), root.join("new").join("a.jpg"));
+        fs::write(&new, b"photo").unwrap();
+        let meta = fs::metadata(&new).unwrap();
+        let mut own = OwnChanges::default();
+        let removed = Event::new(EventKind::Remove(RemoveKind::Any)).add_path(old.clone());
+        let created = Event::new(EventKind::Create(CreateKind::Any)).add_path(new.clone());
+        assert!(!own.explains(&created), "nothing is expected yet");
+
+        own.add([
+            (old.clone(), OwnChange::Gone),
+            (new.clone(), OwnChange::File { size: 5, modified_secs: modified_secs_of(&meta) }),
+            (root.join("empty"), OwnChange::NewFolder),
+        ]);
+        assert!(own.explains(&removed) && own.explains(&created));
+        let other = created.clone().add_path(root.join("other.jpg"));
+        assert!(!own.explains(&other), "another program's file in the same event");
+
+        // Another program changes the moved photo, or puts one back at the old place.
+        fs::write(&new, b"edited photo").unwrap();
+        fs::write(&old, b"x").unwrap();
+        assert!(!own.explains(&created) && !own.explains(&removed));
+
+        let folder = Event::new(EventKind::Create(CreateKind::Any)).add_path(root.join("empty"));
+        fs::create_dir(root.join("empty")).unwrap();
+        assert!(own.explains(&folder));
+        fs::write(root.join("empty").join("b.jpg"), b"x").unwrap();
+        assert!(!own.explains(&folder));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_live_watcher_stays_quiet_for_piccrafts_own_moves_and_new_folders() {
+        let root = std::env::temp_dir().join(format!("piccraft_own_moves_live_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("from")).unwrap();
+        let root = root.canonicalize().map(|p| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\"))).unwrap();
+        for i in 0..40 {
+            fs::write(root.join("from").join(format!("{i}.jpg")), b"photo").unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        let mut service = FolderWatchService::new(None);
+        service.sync_watched_folders(&[WatchedFolder {
+            path: root.clone(),
+            mode: WatchMode::ScanAlways,
+            excluded: Vec::new(),
+            hidden: false,
+        }]);
+        let heard = |wait: u64| {
+            std::thread::sleep(Duration::from_millis(wait));
+            service.event_rx.try_iter().count()
+        };
+        heard(1500); // Events from before watching started.
+
+        let to = root.join("new folder");
+        service.expect_own_changes([(to.clone(), OwnChange::NewFolder)]);
+        fs::create_dir(&to).unwrap();
+        assert_eq!(heard(800), 0, "PicCraft's own new folder");
+
+        let pairs: Vec<(PathBuf, PathBuf)> = (0..40)
+            .map(|i| format!("{i}.jpg"))
+            .map(|name| (root.join("from").join(&name), to.join(&name)))
+            .collect();
+        service.expect_own_changes(pairs.iter().flat_map(|(from, to)| {
+            let meta = fs::metadata(from).unwrap();
+            let file = OwnChange::File { size: meta.len(), modified_secs: modified_secs_of(&meta) };
+            [(from.clone(), OwnChange::Gone), (to.clone(), file)]
+        }));
+        for (from, to) in &pairs {
+            fs::rename(from, to).unwrap();
+        }
+        assert_eq!(heard(1500), 0, "PicCraft's own moves");
+
+        fs::write(root.join("from").join("new from a camera.jpg"), b"photo").unwrap();
+        assert!(heard(1500) > 0, "a photo added by another program");
+        drop(service);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

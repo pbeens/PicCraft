@@ -93,6 +93,32 @@ impl PicCraftApp {
                     self.start_slideshow(ctx);
                 }
             }
+            "delete-folder" => {
+                let folder = normalize_folder_key(&gallery.join("Celebrations"));
+                self.update_selected_folder(Some(folder.clone()));
+                self.request_delete_folder(&folder, ctx);
+            }
+            "tutorial-intro" => {
+                let tutorial = crate::ui::tutorial::Tutorial::OpenPhoto;
+                let mut player = crate::ui::tutorial::TutorialPlayer::new(tutorial);
+                if std::env::var_os("PICCRAFT_SHOT_PLAY").is_some() {
+                    player.play_from(20.0);
+                }
+                self.tutorial = Some(player);
+            }
+            "compare-subfolders" => {
+                self.update_selected_folder(Some(normalize_folder_key(&gallery)));
+                self.ensure_filtered_cache();
+                let mut folders = std::collections::HashSet::new();
+                let chosen: Vec<String> = self
+                    .photos
+                    .iter()
+                    .filter(|p| p.folder_name != "Compare" && folders.insert(p.folder_key.clone()))
+                    .take(3)
+                    .map(|p| p.key.clone())
+                    .collect();
+                self.open_compare(ctx, &chosen);
+            }
             "compare-button" | "compare" | "compare-zoom" => {
                 let folder = gallery.join("Compare");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
@@ -136,6 +162,11 @@ impl PicCraftApp {
                 let mut dlg = crate::ui::cache_location_dialog::CacheLocationDialog::new();
                 dlg.target = Some(std::path::PathBuf::from("/Volumes/Photos Drive/PicCraft Cache"));
                 self.cache_location = Some(dlg);
+            }
+            "folder-manager" => self.folder_manager.open = true,
+            "ignored-folders" => {
+                self.config.ignored_folder_names = vec!["*_thumbs".into(), "_thumbnails".into()];
+                self.ignored_folders.open = true;
             }
             "filtered" => {
                 self.search_query = "tag:night".into();
