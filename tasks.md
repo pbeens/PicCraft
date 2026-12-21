@@ -292,6 +292,7 @@ Steps, in order:
 - Screenshot: `PICCRAFT_SHOT=photo-details` opens the Inspector on `Alpine_Sunrise.png` with the other sections folded. The Sample Gallery has no camera details, so first add made-up EXIF to the demo copy of that PNG (an `eXIf` chunk written with `craft_metadata::write_exif`). Take release pictures from a drive letter mapped to the demo folder so no user path shows in the Location row.
 - [ ] Update `PICASA_PARITY.md` and the website when these ship: camera details are an extra; GPS reading is the first part of Geotagging (0% now).
 
+- [ ] **`chrono` is flagged as unmaintained (library check, issue 3, 2026-12-21; a notice, not a vulnerability; no target version).** PicCraft uses `chrono` directly and so does `craft-metadata`, so removing it from PicCraft would not remove it from the build. Decide whether to replace PicCraft's own use (for example with the `time` crate) or wait to see whether a maintained `chrono` follows. The other two notices, `paste` and `ttf-parser`, come through egui and go when egui is upgraded.
 - **Weekly library check (built 2026-12-21):** `scripts/check_libraries.py`, run by `.github/workflows/library-check.yml`. GitHub runs it on a schedule only once it is on `main`.
 - [ ] Look at `craft-atomic` commit `a8bf760d` (per-file lock from the check through the rename) before building XMP writing.
 
