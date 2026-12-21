@@ -2,6 +2,70 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-21T03:49:00-05:00 — Build a weekly library check
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Report dependency news reliably every week.
+
+Prompt summary: Approved building a GitHub Actions check for the libraries PicCraft uses, noting little familiarity with GitHub Actions.
+
+## 2026-12-21T03:36:00-05:00 — Improve the weekly library check
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the scheduled dependency report complete.
+
+Prompt summary: Shared the first report from the weekly library check, which could not read the `craft-libs` history or most dependency release notes, and asked to revise the instructions.
+
+## 2026-12-21T03:29:00-05:00 — Weekly check of the libraries PicCraft uses
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep track of changes in PicCraft's dependencies.
+
+Prompt summary: Confirmed the rebuild and better startup. Asked for a prompt for a weekly scheduled AI task that reports significant news and feature changes for a specific list of the libraries PicCraft uses.
+
+## 2026-12-21T02:58:00-05:00 — DNG previews, darktable sidecars and a Lightroom test
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Prepare for reading sidecars and collect test samples.
+
+Prompt summary: Asked whether a DNG's embedded preview includes edits, whether to delete the darktable sidecars (left from an experiment) before importing, and whether to make a JPEG and RAW test with separate Lightroom edits to study the saved XMP.
+
+## 2026-12-21T02:53:00-05:00 — Review a sample folder; scope JPEG writing and DNG
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Decide what belongs in Beta 10 for XMP, writing into JPEGs and DNG.
+
+Prompt summary: Asked for a review of a sample folder of airshow photos. Wants to write metadata into JPEG files eventually, in Beta 10 if worthwhile. Asked whether DNG support is something to add, whether a `craft-libs` library handles it, and whether it belongs in this release.
+
+## 2026-12-21T02:49:00-05:00 — Keep RAW and JPEG metadata apart in XMP
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Refine the XMP sidecar plan for RAW+JPEG pairs.
+
+Prompt summary: Asked why a RAW file's sidecar would never be written. RAW and JPEG versions of a shot can develop differently, for example with a film recipe baked into the JPEG and recorded as a keyword. Asked how to tell whether `photo.xmp` or `photo.jpg.xmp` applies.
+
+## 2026-12-21T02:38:00-05:00 — Investigate and plan XMP sidecar support
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Plan XMP support with `craft-metadata` for Beta 10, without writing code until approved.
+
+Prompt summary: Reopened XMP sidecar support. `.piccraft.json` stays the master record and writing XMP is optional. Asked what the library preserves or changes, how to read and write sidecars on a library of about 213,000 photos, how to resolve conflicts, how the setting should work, which samples are needed, and whether the Snagit details-scan fix worked. Hidden PicCraft originals folders are to be recorded for later.
+
+## 2026-12-21T02:45:00-05:00 — Plan the next step: writing XMP
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Continue the craft-metadata work in a new session, starting with XMP.
+
+Prompt summary: Asked for a prompt to continue with the new library's capabilities, especially XMP, and in particular writing XMP files. Writing them should be an option for users who want it, probably as a supplement: PicCraft's JSON files are always written, and hidden PicCraft originals folders are intended later.
+
 ## 2026-12-21T02:20:00-05:00 — Commit Beta 10 work; name the release folder with the beta
 
 Environment: XPS-8950 | Agent: Claude Code
