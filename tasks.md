@@ -32,6 +32,25 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
   - **Images too large to process:** the usual case is big TIFF scans. PicCraft skips images that unpack to more than an eighth of the computer's memory (512 MB to 4 GB), or over 1,000 megapixels. Make clear that this is not the file size: a compressed TIFF can unpack to far more than it takes on disk, and 16-bit images reach the limit at fewer megapixels. Mention the **Ignore images that are too large to process** checkbox.
   - Say that PicCraft never changes or deletes the files in this list.
 
+## Reading DNG and other RAW files (planned for Beta 11, decided 2026-12-21; nothing built)
+
+- [ ] **Show RAW files in Beta 11, using the preview inside each one.** `craft-raw` (same `craft-libs` commit as `craft-metadata`; a new dependency, so it needs approval) reads DNG, NEF/NRW, CR2, CR3, CRW, ARW, RW2, RAF, ORF, PEF, SRW, Hasselblad, MRW, ERF, MEF and Kodak DCS. It does not turn sensor data into a picture; that is `craft-develop`, a much larger step whose colours and look would differ from Lightroom's.
+  - **Measured on the owner's PC** (read-only, six files of each type): DNG previews mostly about 1024 px (one 672, one 1280, one full size), so many DNGs would look soft full screen; ARW 1616 px; CR2 1600 px; NRW full size; NEF 1620 px to full size, including High Efficiency NEF, whose sensor data the library cannot decode. Under `D:\Pictures` and the test folder: 36,950 DNG, 26,904 NEF, 906 ARW, 501 CR2, 70 NRW (and 461 HEIC).
+  - **Work:** add the file types; thumbnails and viewer from the preview, turned upright and in the right colour space; camera details and date (check CR3 and RAF); export as JPEG; never write into a RAW; tests.
+  - **To decide:** whether RAW files are shown by default; what to do about soft previews. (Pairs are covered below.)
+  - HEIC is not covered by `craft-raw`; `craft-heif` in the same repository is the candidate (not decided for Beta 11).
+  - **Pairs (owner, 2026-12-21):** one setting, treat RAW and JPEG together or separately, in the **Tools** menu and as a very visible **Include RAWs** tick box in every thumbnail view, so it can be switched quickly.
+    - Decided: the label stays **Include RAWs** (not "Include paired RAWs"). Unticked hides only a RAW that has a JPEG partner; a RAW on its own always shows.
+    - Hovering over the tick box explains it. Draft text: "Also show RAW files that have a matching JPEG. A RAW without a JPEG is always shown."
+    - To decide: how partners are matched (Pixel names them `...RAW-01.jpg` and `...RAW-02.ORIGINAL.dng`), and what tagging, moving and deleting do to the hidden RAW. Their tags, ratings and captions stay separate.
+  - **Thumbnails (owner, 2026-12-21):** RAW and JPEG each get their own, since they can look very different. The RAW's is made from the preview inside it (no development). That preview is whatever the camera or the last program wrote: a Ricoh DNG in the test folder shows a black-and-white preview, apparently from Lightroom's **Update DNG Preview**, beside a colour JPEG. Check that PicCraft notices when a preview is rewritten.
+  - **Issues to deal with:**
+    - **Soft DNG previews:** at about 1024 px most will look soft full screen. Developing the raw data would be sharp, but would not match Lightroom's colours and look, and is far more work.
+    - **Nikon High Efficiency NEF:** the sensor data can't be decoded; the full-size preview still works.
+    - **Pairs:** a RAW and its JPEG would otherwise appear twice (see the setting below).
+    - **First run:** about 65,000 more photos; roughly two hours of background thumbnail making (estimated from read times), and a larger cache and index. The library can read only the preview's part of a file, which may shorten this.
+    - **Not yet checked:** only DNG, NEF, NRW, CR2 and ARW were tried, six files of each; other formats, and camera details from CR3 and RAF, are untested.
+
 ## Metadata interoperability
 
 - [ ] **Roadmap for changing files (decided 2026-12-12):** PicCraft stays fully non-destructive until the owner is comfortable with how the beta behaves. Then, in order: (1) write tags, keywords and ratings into the photo files themselves (the XMP and rotation items below are part of this step); (2) photo editing, always saving the untouched original in a hidden folder beside the photo before the first change, similar to Picasa's `.picasaoriginals`. Do not describe PicCraft as "not an editor" in public docs; say it does not change files *at this stage*. The README section "Your photos are not changed" states this plan. Update 2026-12-13: writing into files may wait for version 0.2.
@@ -62,11 +81,24 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 
 In order. All work so far is on the `Beta10` branch; `main` is unchanged.
 
-1. [ ] **Owner tests** on Windows: the caption/star/flag pop-up; View > Interface Size (restart, window size, Ctrl keys in the viewer); backup without thumbnails and the remembered folder; the revised JSON cleanup.
+1. [ ] **Owner tests** on Windows (checklist below). First close PicCraft and rebuild (`cargo build --release` in `app`): the last build failed because PicCraft was running, so the program on hand lacks the final cleanup safety fix. Use copies of photos in a test folder.
+   - [ ] **Differing values pop-up:** change a photo's caption, stars or flag in PicCraft, change the same one differently in Lightroom (save the metadata), then reopen the folder. Try **Keep PicCraft's**, **Use the file's**, **Decide later** (asks again next time) and **Always** (no more asking; reset under Tools > When Files Differ).
+   - [ ] **One-sided changes:** a change made only in the other program is taken without asking; one made only in PicCraft stays.
+   - [ ] **Interface Size:** choose an offered size and a custom one; restart and check the size and window are kept; Ctrl plus, minus and 0 change the interface, plain plus and minus zoom the photo in the viewer.
+   - [ ] **Cache backup:** untick **Include thumbnails** and watch the size change; back up; open the dialog again and check the folder is remembered.
+   - [ ] **Clean Up .piccraft.json Files** (after the rebuild): greyed out while a scan runs; progress bar; delete a test photo, run it, and check only that entry is offered; afterwards the previous `.piccraft.json` is in the Recycle Bin; folders whose photo names exist elsewhere start unticked.
+   - [ ] **Export with Remove location:** the copy has no GPS; stars and keywords inside the original are still there; the original is unchanged.
+   - Already confirmed (2026-12-21): outside star, keyword and Pick changes appear; move, rename and delete take the `.xmp` along.
 2. [ ] **Check the subfolders shown under an opened folder** (proposed, awaiting the owner): photos on screen first, the rest in the background; save `file-metadata.json` less often.
 3. [ ] Fix the one failing test, `tidies_dots_out_of_a_path` (it expects Mac-style paths; from Beta 9).
 4. [ ] **Mac test run:** move, rename, delete with `.xmp` files; cleanup; interface size.
 5. [ ] **Release:** screenshots, website revisions page, render the site, installers (see `releases/README.md`).
+
+Two alt-text entries lost with the backup copies deleted by the first cleanup version have no photo left; their text is probably still in the alt-text tool's results file. Nothing to do unless the owner wants them.
+
+Also open: the weekly library check has never been run on GitHub (it is scheduled only once on `main`).
+
+Planned for Beta 11: showing DNG and other RAW files (see Reading DNG and other RAW files).
 
 Left for Beta 11: writing stars, keywords and captions into files and exports; date and location from `.xmp`; pasting photos; a backup of the `.piccraft.json` files; reading each file once; merging the two metadata readers.
 

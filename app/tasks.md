@@ -265,7 +265,7 @@ Features that elevate PicCraft from a fast organizer to a full creative studio.
     - Visual chronological timeline organized by year and month using EXIF Date Taken.
 17. **Photo Tray / Selection Basket**
     - Bottom-left holding tray to gather photos from multiple folders for batch export, album creation, or collage building.
-18. **RAW & Video Thumbnail Support**
+18. **RAW & Video Thumbnail Support** (RAW is planned for Beta 11; plan and decisions in the root `tasks.md`, **Reading DNG and other RAW files**)
     - Preview common camera RAW formats (`.CR2`, `.NEF`, `.ARW`, `.DNG`, `.ORF`, `.RAF`) and video thumbnails (`.MP4`, `.MOV`, `.AVI`).
 19. **Import Wizard**
     - Import photos from SD cards, cameras, or external drives with duplicate detection and automatic date-based subfolder naming.

@@ -2,6 +2,46 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-21T13:35:00-05:00 — Commit and push the Beta 11 notes
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have the outstanding work and RAW plans saved on GitHub.
+
+Prompt summary: Asked to make sure everything discussed is documented, then commit and push.
+
+## 2026-12-21T13:25:00-05:00 — Meaning of "Include RAWs"
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Settle what unticking the box hides.
+
+Prompt summary: Kept the label "Include RAWs" and asked for a hover explanation. Confirmed that only RAW files with a JPEG partner are hidden when unticked; a RAW on its own always shows.
+
+## 2026-12-21T13:15:00-05:00 — RAW and JPEG pairs, and RAW thumbnails
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record how RAW files should appear once supported.
+
+Prompt summary: Wants a setting to treat RAW and JPEG pairs together or separately, in the Tools menu and as a prominent "Include RAWs" tick box in thumbnail views. Expects RAW and JPEG to look different and each to need a thumbnail, and asked whether those come from previews stored in the RAW files.
+
+## 2026-12-21T13:00:00-05:00 — RAW file support planned for Beta 11
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Put DNG and RAW reading in the Beta 11 plan.
+
+Prompt summary: Decided to add DNG and RAW support in Beta 11 and asked for it to be noted along with the issues identified.
+
+## 2026-12-21T12:45:00-05:00 — Record outstanding work; what reading DNG and RAW would take
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have everything left to do and test written down, and size up raw file support.
+
+Prompt summary: Asked to document everything outstanding, including testing, in the PicCraft repository on the Beta10 branch (not the notes repository). Asked what reading DNG files would involve and whether the library in use also reads other raw formats.
+
 ## 2026-12-21T12:30:00-05:00 — Commit, document, and list what is left for Beta 10
 
 Environment: XPS-8950 | Agent: Claude Code
