@@ -1,0 +1,22 @@
+---
+pagetitle: "What's new in PicCraft beta 10"
+description: "What's new in PicCraft Beta 10 (version 0.10.0)."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 10
+
+[Beta 10 is in development.]{.lead-line}
+
+[0.10.0, not yet released]{.revision-date}
+
+Trying this beta? [Tell us how it went on GitHub](https://github.com/pbeens/PicCraft/issues).
+:::
+
+## New version numbers {#version}
+
+Beta 10 is version **0.10.0**. Betas 1 to 9 were numbered 0.1.0-beta.1 to 0.1.0-beta.9, which never moved past 0.1.0. Now the middle number is the beta number, so Beta 11 will be 0.11.0. A quick fix to Beta 10 would be 0.10.1, and 1.0.0 will be the first finished release.
+
+You don't need to do anything. The releases are still called Beta 10, Beta 11 and so on, and PicCraft's update check knows that 0.10.0 is newer than Beta 9.

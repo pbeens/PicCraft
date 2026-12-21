@@ -143,6 +143,7 @@ struct WorkResult {
     newly_cached_thumb: bool,
     embedded_keywords: Option<Vec<String>>,
     imported_people: Option<(Vec<String>, Vec<String>)>,
+    file_caption: Option<String>,
     request_epoch: Option<u64>,
 }
 
@@ -629,9 +630,19 @@ struct OnScreen {
     clock_at_last_poll: u64,
 }
 
-/// What the background header read returns for a selected photo: its key, Date Taken, camera and
-/// displayed size.
-type MetaRead = (String, Option<String>, Option<String>, Option<(u32, u32)>);
+/// What the background header read returns for a selected photo: its key, Date Taken, camera,
+/// displayed size, and its other camera details and position.
+type MetaRead = (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<(u32, u32)>,
+    crate::photo_details::PhotoDetails,
+);
+
+/// One photo's findings from the background pass: its key, people's names with their sources,
+/// and a caption from the file to store.
+type BackfillFound = (String, Option<(Vec<String>, Vec<String>)>, Option<String>);
 
 /// Photos already dealt with that one step of background caching may pass over. Each is only a
 /// lookup in memory, so a library of 200,000 is crossed in about 2 seconds.
@@ -688,8 +699,16 @@ pub struct ImageCache {
     meta_tx: Option<mpsc::Sender<(String, std::path::PathBuf)>>,
     meta_rx: Option<Receiver<MetaRead>>,
     camera_cache: HashMap<String, Option<String>>,
+    /// Lens, exposure and GPS position for photos that have been selected, read with the camera.
+    /// Kept in memory only.
+    details_cache: HashMap<String, crate::photo_details::PhotoDetails>,
     /// Low-priority, interaction-pause-aware background backfill for migrated v3 -> v4 cache entries.
-    people_backfill_rx: Option<Receiver<Vec<(String, Vec<String>, Vec<String>)>>>,
+    people_backfill_rx: Option<Receiver<Vec<BackfillFound>>>,
+    /// Asks the details thread to check photos' files again (a folder or photo was opened).
+    details_check_tx: Option<mpsc::Sender<Vec<PhotoItem>>>,
+    details_check_rx: Option<Receiver<Vec<(String, String)>>>,
+    /// Captions read from files that the app should now store: `(photo key, caption)`.
+    discovered_file_captions: Vec<(String, String)>,
     people_backfill_pause: Arc<AtomicBool>,
     people_backfill_cancel: Arc<AtomicBool>,
     people_backfill_active: Arc<AtomicBool>,
@@ -816,6 +835,7 @@ fn spawn_worker_pool(
                         newly_cached_thumb: art.newly_cached_thumb,
                         embedded_keywords: art.embedded_keywords,
                         imported_people: art.imported_people,
+                        file_caption: art.file_caption,
                         request_epoch,
                     },
                     Err(err) => {
@@ -834,6 +854,7 @@ fn spawn_worker_pool(
                             newly_cached_thumb: false,
                             embedded_keywords: None,
                             imported_people: None,
+                            file_caption: None,
                             request_epoch,
                         }
                     },
@@ -979,11 +1000,38 @@ impl ImageCache {
             while let Ok((key, path)) = meta_req_rx.recv() {
                 let meta = crate::embedded_keywords::extract_embedded_metadata(&path);
                 let dims = meta_disk_cache.read_original_dims(&path, &meta);
-                if meta_res_tx.send((key, meta.date_taken, meta.camera, dims)).is_err() {
+                let details = crate::photo_details::read(&path);
+                if meta_res_tx.send((key, meta.date_taken, meta.camera, dims, details)).is_err() {
                     break;
                 }
                 if let Some(ctx) = &meta_ctx {
                     ctx.request_repaint();
+                }
+            }
+        });
+
+        // Checks the files of a photo or folder that was opened, for camera details and a caption
+        // that another program changed. Only the start of each file is read.
+        let (details_check_tx, details_req_rx) = mpsc::channel::<Vec<PhotoItem>>();
+        let (details_res_tx, details_check_rx) = mpsc::channel::<Vec<(String, String)>>();
+        let details_ctx = repaint_ctx.clone();
+        let details_disk_cache = disk_cache.clone();
+        thread::spawn(move || {
+            lower_current_thread_priority();
+            while let Ok(photos) = details_req_rx.recv() {
+                let mut found = Vec::new();
+                for photo in photos {
+                    if let Some(caption) = details_disk_cache.read_details_for_photo(&photo) {
+                        found.push((photo.key, caption));
+                    }
+                }
+                if !found.is_empty() {
+                    if details_res_tx.send(found).is_err() {
+                        break;
+                    }
+                    if let Some(ctx) = &details_ctx {
+                        ctx.request_repaint();
+                    }
                 }
             }
         });
@@ -1019,9 +1067,13 @@ impl ImageCache {
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
             camera_cache: HashMap::new(),
+            details_cache: HashMap::new(),
             meta_tx: Some(meta_tx),
             meta_rx: Some(meta_rx),
             people_backfill_rx: None,
+            details_check_tx: Some(details_check_tx),
+            details_check_rx: Some(details_check_rx),
+            discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
             people_backfill_cancel: Arc::new(AtomicBool::new(false)),
             people_backfill_active: Arc::new(AtomicBool::new(false)),
@@ -1487,6 +1539,7 @@ impl ImageCache {
             if let Some(tx) = &self.meta_tx {
                 let _ = tx.send((photo.key.clone(), path.clone()));
             }
+            self.check_photo_files(vec![photo.clone()]);
         }
         self.date_taken_cache
             .get(&photo.key)
@@ -1497,6 +1550,12 @@ impl ImageCache {
     /// Taken; `None` until that read finishes or when the file has no camera EXIF).
     pub fn camera_for_photo(&self, photo: &PhotoItem) -> Option<&str> {
         self.camera_cache.get(&photo.key).and_then(|c| c.as_deref())
+    }
+
+    /// Lens, exposure, focal length, flash and GPS position for `photo`, filled by the same
+    /// background read as the camera; `None` until that read finishes.
+    pub fn details_for_photo(&self, photo: &PhotoItem) -> Option<&crate::photo_details::PhotoDetails> {
+        self.details_cache.get(&photo.key)
     }
 
     /// `(left, total)` while the one-time date scan is reading photos, else `None`.
@@ -1533,6 +1592,22 @@ impl ImageCache {
         self.disk_cache.indexed_imported_people(photos)
     }
 
+    /// Has the files of `photos` read again for camera details and a caption changed by another
+    /// program. Call when a folder or photo is opened; the work happens on a background thread.
+    pub fn check_photo_files(&self, photos: Vec<PhotoItem>) {
+        if photos.is_empty() {
+            return;
+        }
+        if let Some(tx) = &self.details_check_tx {
+            let _ = tx.send(photos);
+        }
+    }
+
+    /// Captions read from files since the last call, as `(photo key, caption)`, for the app to store.
+    pub fn take_discovered_file_captions(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.discovered_file_captions)
+    }
+
     pub fn take_discovered_imported_people(
         &mut self,
     ) -> Vec<(String, Vec<String>, Vec<String>)> {
@@ -1565,14 +1640,33 @@ impl ImageCache {
         let meta_scans = Arc::clone(&self.metadata_scans_completed);
         let dc = Arc::clone(&self.disk_cache);
         let ctx_opt = self.repaint_ctx.clone();
-        let (tx, rx) = mpsc::channel::<Vec<(String, Vec<String>, Vec<String>)>>();
+        let (tx, rx) = mpsc::channel::<Vec<BackfillFound>>();
         self.people_backfill_rx = Some(rx);
 
         thread::spawn(move || {
             lower_current_thread_priority();
-            dc.begin_date_scan(dc.count_taken_unscanned(&photos_owned));
+            let counted = dc.count_taken_unscanned(&photos_owned);
+            dc.begin_date_scan(counted);
             let todo = dc.photos_needing_people_backfill(&photos_owned);
-            drop(photos_owned);
+            let started = Instant::now();
+            if counted > 0 || !todo.is_empty() {
+                crate::freeze_log::note(&format!(
+                    "Details scan: {} photos listed, {} to read for dates and details, {} to read in all",
+                    photos_owned.len(),
+                    counted,
+                    todo.len()
+                ));
+            }
+            let log_result = |how: &str| {
+                if counted > 0 {
+                    crate::freeze_log::note(&format!(
+                        "Details scan {how} after {:.0} s; {} of the listed photos still unread. Results: {}",
+                        started.elapsed().as_secs_f64(),
+                        dc.count_taken_unscanned(&photos_owned),
+                        crate::disk_cache::take_details_scan_results()
+                    ));
+                }
+            };
             if todo.is_empty() || cancel.load(Ordering::Relaxed) {
                 dc.end_date_scan();
                 active_flag.store(false, Ordering::Relaxed);
@@ -1585,12 +1679,13 @@ impl ImageCache {
                 ctx.request_repaint();
             }
 
-            let mut batch: Vec<(String, Vec<String>, Vec<String>)> = Vec::with_capacity(32);
+            let mut batch: Vec<BackfillFound> = Vec::with_capacity(32);
             for photo in todo {
                 if cancel.load(Ordering::Relaxed) {
                     active_flag.store(false, Ordering::Relaxed);
                     remaining_counter.store(0, Ordering::Relaxed);
                     dc.end_date_scan();
+                    log_result("stopped");
                     return;
                 }
                 while pause.load(Ordering::Relaxed) {
@@ -1608,8 +1703,8 @@ impl ImageCache {
                 let _ = remaining_counter.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
                     Some(v.saturating_sub(1))
                 });
-                if let Some((people, sources)) = res {
-                    batch.push((photo.key, people, sources));
+                if res.people.is_some() || res.file_caption.is_some() {
+                    batch.push((photo.key, res.people, res.file_caption));
                     if batch.len() >= 32 {
                         let send_batch = std::mem::take(&mut batch);
                         if tx.send(send_batch).is_err() {
@@ -1630,6 +1725,7 @@ impl ImageCache {
             remaining_counter.store(0, Ordering::Relaxed);
             dc.end_date_scan();
             dc.flush_index_if_dirty();
+            log_result("finished");
             if let Some(ctx) = &ctx_opt {
                 ctx.request_repaint();
             }
@@ -1724,12 +1820,19 @@ impl ImageCache {
         let mut updated = false;
         self.drop_scrolled_past_requests();
         if let Some(rx) = &self.meta_rx {
-            while let Ok((photo_key, date_taken, camera, dims)) = rx.try_recv() {
+            while let Ok((photo_key, date_taken, camera, dims, details)) = rx.try_recv() {
                 if let Some(dims) = dims {
                     self.discovered_dims.insert(photo_key.clone(), dims);
                 }
                 self.camera_cache.insert(photo_key.clone(), camera);
+                self.details_cache.insert(photo_key.clone(), details);
                 self.date_taken_cache.insert(photo_key, date_taken);
+                updated = true;
+            }
+        }
+        if let Some(rx) = &self.details_check_rx {
+            while let Ok(found) = rx.try_recv() {
+                self.discovered_file_captions.extend(found);
                 updated = true;
             }
         }
@@ -1738,8 +1841,13 @@ impl ImageCache {
             while drained_batches < 4 {
                 match rx.try_recv() {
                     Ok(batch) => {
-                        if !batch.is_empty() {
-                            self.discovered_imported_people.extend(batch);
+                        for (key, people, caption) in batch {
+                            if let Some((people, sources)) = people {
+                                self.discovered_imported_people.push((key.clone(), people, sources));
+                            }
+                            if let Some(caption) = caption {
+                                self.discovered_file_captions.push((key, caption));
+                            }
                             updated = true;
                         }
                         drained_batches += 1;
@@ -1800,6 +1908,9 @@ impl ImageCache {
                     self.discovered_imported_people
                         .push((res.key.photo_key.clone(), people, sources));
                 }
+            }
+            if let Some(caption) = res.file_caption {
+                self.discovered_file_captions.push((res.key.photo_key.clone(), caption));
             }
 
             if let Some(err) = res.error {
@@ -2109,6 +2220,7 @@ impl ImageCache {
         self.pending.clear();
         self.date_taken_cache.clear();
         self.camera_cache.clear();
+        self.details_cache.clear();
         if let Ok(mut q) = self.fast_queue.0.lock() {
             q.clear_pending();
         }
@@ -2226,6 +2338,7 @@ impl ImageCache {
             rekey(&mut self.discovered_dims, &before.key, &after.key);
             rekey(&mut self.date_taken_cache, &before.key, &after.key);
             rekey(&mut self.camera_cache, &before.key, &after.key);
+            rekey(&mut self.details_cache, &before.key, &after.key);
             rekey(&mut self.user_rotation, &before.key, &after.key);
         }
 
@@ -2758,9 +2871,13 @@ mod tests {
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
             camera_cache: HashMap::new(),
+            details_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
+            details_check_tx: None,
+            details_check_rx: None,
+            discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
             people_backfill_cancel: Arc::new(AtomicBool::new(false)),
             people_backfill_active: Arc::new(AtomicBool::new(false)),
@@ -3652,9 +3769,13 @@ mod tests {
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
             camera_cache: HashMap::new(),
+            details_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
+            details_check_tx: None,
+            details_check_rx: None,
+            discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
             people_backfill_cancel: Arc::new(AtomicBool::new(false)),
             people_backfill_active: Arc::new(AtomicBool::new(false)),
@@ -3707,6 +3828,7 @@ mod tests {
             newly_cached_thumb: false,
             embedded_keywords: None,
             imported_people: None,
+            file_caption: None,
             request_epoch: Some(stale_epoch),
         });
         for i in 0..5 {
@@ -3735,6 +3857,7 @@ mod tests {
                 newly_cached_thumb: false,
                 embedded_keywords: None,
                 imported_people: None,
+                file_caption: None,
                 request_epoch: if i == 0 { Some(current_epoch) } else { None },
             });
         }
@@ -3812,9 +3935,13 @@ mod tests {
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
             camera_cache: HashMap::new(),
+            details_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
+            details_check_tx: None,
+            details_check_rx: None,
+            discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
             people_backfill_cancel: Arc::new(AtomicBool::new(false)),
             people_backfill_active: Arc::new(AtomicBool::new(false)),
@@ -3872,6 +3999,7 @@ mod tests {
                 newly_cached_thumb: true,
                 embedded_keywords: None,
                 imported_people: None,
+                file_caption: None,
                 request_epoch: None,
             });
         }
@@ -3941,9 +4069,13 @@ mod tests {
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
             camera_cache: HashMap::new(),
+            details_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
+            details_check_tx: None,
+            details_check_rx: None,
+            discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
             people_backfill_cancel: Arc::new(AtomicBool::new(false)),
             people_backfill_active: Arc::new(AtomicBool::new(false)),
@@ -4069,9 +4201,13 @@ mod tests {
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
             camera_cache: HashMap::new(),
+            details_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
+            details_check_tx: None,
+            details_check_rx: None,
+            discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
             people_backfill_cancel: Arc::new(AtomicBool::new(false)),
             people_backfill_active: Arc::new(AtomicBool::new(true)),
@@ -4183,6 +4319,7 @@ mod tests {
                         newly_cached_thumb: true,
                         embedded_keywords: None,
                         imported_people: None,
+                        file_caption: None,
                         request_epoch: None,
                     });
                 }
@@ -4292,9 +4429,13 @@ mod tests {
             discovered_imported_people: Vec::new(),
             date_taken_cache: HashMap::new(),
             camera_cache: HashMap::new(),
+            details_cache: HashMap::new(),
             meta_tx: None,
             meta_rx: None,
             people_backfill_rx: None,
+            details_check_tx: None,
+            details_check_rx: None,
+            discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
             people_backfill_cancel: Arc::new(AtomicBool::new(false)),
             people_backfill_active: Arc::new(AtomicBool::new(false)),
@@ -4340,6 +4481,7 @@ mod tests {
                 newly_cached_thumb: true,
                 embedded_keywords: None,
                 imported_people: None,
+                file_caption: None,
                 request_epoch: None,
             });
         };

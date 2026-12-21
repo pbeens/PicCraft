@@ -181,6 +181,26 @@ impl TreeViewMode {
     }
 }
 
+/// Which website opens when the person clicks a photo's GPS position in the Inspector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MapService {
+    /// OpenStreetMap, on its Shortbread layer, whose labels are sharper and easier to read.
+    #[default]
+    OpenStreetMap,
+    GoogleMaps,
+}
+
+impl MapService {
+    pub const ALL: [MapService; 2] = [MapService::OpenStreetMap, MapService::GoogleMaps];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MapService::OpenStreetMap => "OpenStreetMap",
+            MapService::GoogleMaps => "Google Maps",
+        }
+    }
+}
+
 /// How folders are ordered in the sidebar (Tree, Simplified and Flat views).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum FolderSort {
@@ -773,6 +793,9 @@ pub struct AppConfig {
     /// Ask GitHub once at launch whether a newer PicCraft exists (Help menu switch; on by default).
     #[serde(default = "default_true")]
     pub check_updates_on_startup: bool,
+    /// Where a photo's GPS position opens (Tools menu; OpenStreetMap by default).
+    #[serde(default)]
+    pub map_service: MapService,
     /// Most disk space (in MB) the viewer previews may use; the least recently viewed are removed
     /// automatically when it is exceeded. `0` means unlimited. Thumbnails are never removed.
     #[serde(default = "default_preview_cache_limit_mb")]
@@ -885,6 +908,7 @@ impl Default for AppConfig {
             scanned_folder_names: Vec::new(),
             ignore_large_images: false,
             check_updates_on_startup: true,
+            map_service: MapService::OpenStreetMap,
             preview_cache_limit_mb: default_preview_cache_limit_mb(),
             finish_prep_before_browsing: false,
             startup_grace_period_secs: default_startup_grace_secs(),

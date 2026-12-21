@@ -3029,6 +3029,18 @@ impl PicCraftApp {
             .as_deref()
             .unwrap_or("All Photos")
             .to_string();
+        // Opening a folder checks its photos' files again, so details and captions changed by
+        // another program (such as Lightroom) come in. Only the start of each file is read.
+        if let Some(folder) = new_selected.as_deref() {
+            let canon = canonical_folder_key(folder);
+            let in_folder: Vec<PhotoItem> = self
+                .photos
+                .iter()
+                .filter(|p| canonical_folder_key(&p.folder_key) == canon)
+                .cloned()
+                .collect();
+            self.image_cache.check_photo_files(in_folder);
+        }
         self.selected_folder_key = new_selected;
         self.selected_warm_cursor = 0;
         if self.config.search_folder_visibility
@@ -4894,6 +4906,17 @@ impl PicCraftApp {
             if !new_imported_people.is_empty() {
                 self.tag_store.set_imported_people_batch(new_imported_people);
             }
+            let file_captions = self.image_cache.take_discovered_file_captions();
+            if !file_captions.is_empty() {
+                let mut wanted: HashMap<String, String> = file_captions.into_iter().collect();
+                let items: Vec<(PhotoItem, String)> = self
+                    .photos
+                    .iter()
+                    .filter_map(|p| wanted.remove(&p.key).map(|caption| (p.clone(), caption)))
+                    .collect();
+                // The tag store's generation changes with it, which refreshes search.
+                self.tag_store.set_file_captions_batch(&items);
+            }
             drop(step);
             if self.diagnostics.startup.first_thumbnail_displayed_ms.is_none()
                 && self.image_cache.has_any_displayed_thumbnail()
@@ -5428,6 +5451,19 @@ impl PicCraftApp {
                                 )));
                             }
                         }
+                        ui.menu_button("Show GPS Locations On", |ui| {
+                            for service in crate::model::MapService::ALL {
+                                if ui
+                                    .selectable_label(self.config.map_service == service, service.label())
+                                    .on_hover_text("The map that opens when you click a photo's GPS position in the Inspector")
+                                    .clicked()
+                                {
+                                    self.config.map_service = service;
+                                    self.save_config_if_normal();
+                                    ui.close_menu();
+                                }
+                            }
+                        });
                         ui.separator();
                         ui.menu_button("Viewer Preview Resolution", |ui| {
                             for &edge in PREVIEW_EDGE_PRESETS {
@@ -7245,6 +7281,7 @@ impl PicCraftApp {
         let alt_text_commit: Option<(String, String)>;
         let open_alt_text_window: Option<(String, String)>;
         let reveal_photo: Option<String>;
+        let open_map: Option<String>;
         let right_panel_layout_changed;
         let mut album_to_add: Option<(String, Vec<String>)> = None;
         {
@@ -7324,6 +7361,7 @@ impl PicCraftApp {
                     .image_cache
                     .camera_for_photo(p)
                     .map(|s| s.to_string());
+                let details = self.image_cache.details_for_photo(p).cloned();
                 let display_tier_label = if self.view_mode == ViewMode::Viewer {
                     Some(if self.viewer.inspect_original {
                         "Original (Full Resolution)".to_string()
@@ -7341,6 +7379,8 @@ impl PicCraftApp {
                     dimensions_label: dims,
                     date_taken,
                     camera,
+                    details,
+                    map_service: self.config.map_service,
                     display_tier_label,
                     caption: self.tag_store.caption_for_photo(p),
                     alt_text: self.tag_store.alt_text_for_photo(p),
@@ -7390,6 +7430,7 @@ impl PicCraftApp {
             alt_text_commit = outcome.alt_text_commit;
             open_alt_text_window = outcome.open_alt_text_window;
             reveal_photo = outcome.reveal_photo;
+            open_map = outcome.open_map;
             frame_sample.right_panel_render_ms += t_rp_ui.elapsed().as_secs_f64() * 1000.0;
         }
         if right_panel_layout_changed {
@@ -7406,6 +7447,9 @@ impl PicCraftApp {
         }
         if let Some((album_id, keys)) = album_to_add {
             self.add_photos_to_album(&album_id, &keys);
+        }
+        if let Some(url) = open_map {
+            ctx.open_url(egui::OpenUrl::new_tab(url));
         }
         if let Some(path) = reveal_photo.and_then(|key| self.photo_disk_path(&key)) {
             if let Err(err) = platform::reveal_file_in_file_manager(&path) {
@@ -12269,6 +12313,8 @@ mod tests {
                     people_scanned: true,
                     taken: None,
                     taken_scanned: true,
+                    details: None,
+                    details_scanned: false,
                 },
             );
         }

@@ -17,6 +17,7 @@ mod mac_open;
 mod model;
 #[cfg(windows)]
 mod open_with;
+mod photo_details;
 mod platform;
 mod sample_gallery;
 mod scanner;

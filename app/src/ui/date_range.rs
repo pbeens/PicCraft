@@ -487,16 +487,16 @@ impl DateRangeState {
                     let (title, reason) = if self.scanning() {
                         (
                             if paused {
-                                "One-time scan paused: reading the date of each photo"
+                                "One-time scan paused: reading the details stored in each photo"
                             } else {
-                                "One-time scan: reading the date of each photo"
+                                "One-time scan: reading the details stored in each photo"
                             },
-                            "This update lets you show photos from a range of dates. It only happens once, and you can keep using PicCraft.",
+                            "PicCraft is reading each photo's date, camera, lens, location and caption. It only reads the start of each file, it only happens once, and you can keep using PicCraft.",
                         )
                     } else {
                         (
-                            "All photo dates have been read",
-                            "You won't see this again. Try the Dates button in the toolbar.",
+                            "All photo details have been read",
+                            "You won't see this again. Camera details and locations are in the Inspector, and captions from your photos are now in PicCraft.",
                         )
                     };
                     ui.vertical(|ui| {

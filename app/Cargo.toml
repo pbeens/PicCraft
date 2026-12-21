@@ -1,6 +1,6 @@
 [package]
 name = "piccraft"
-version = "0.1.0-beta.9"
+version = "0.10.0"
 edition = "2021"
 description = "A fast, native Rust photo library and viewer inspired by classic desktop photo organizers."
 
@@ -21,6 +21,8 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 # Crash-safe file saving, from the ArtCraft shared libraries. Every craft-libs crate must use this
 # same `rev`; move them all together and test.
 craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "09402a72cea0823ab7677149809b867d61c670ef" }
+# Camera details and GPS position read from EXIF, IPTC and XMP (see `photo_details.rs`).
+craft-metadata = { git = "https://github.com/storytold/craft-libs", rev = "09402a72cea0823ab7677149809b867d61c670ef" }
 
 # Finder's "open these files" message (see `mac_open.rs`). winit already depends on these.
 [target.'cfg(target_os = "macos")'.dependencies]

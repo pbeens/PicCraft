@@ -2,6 +2,78 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-21T02:20:00-05:00 — Commit Beta 10 work; name the release folder with the beta
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Save the Beta 10 work so far and make release folders match how releases are named.
+
+Prompt summary: Approved committing the Beta 10 work so far. Asked why the release folder doesn't end in the beta number, since releases are called Beta 10 even though the version's 10 says the same, and noted that older release folders put a period between "beta" and the number.
+
+## 2026-12-21T02:15:00-05:00 — Check the new scan log
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find why some photos are never marked as read by the details scan.
+
+Prompt summary: Reported that the banner said all details had been read without showing a count, then installed the build that logs why each photo in the scan ends, and asked for the log to be checked.
+
+## 2026-12-21T02:05:00-05:00 — Why the details scan ran again briefly
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Understand a second, short details scan after the new build was installed.
+
+Prompt summary: Reported that the new version scanned for about 30 seconds and then showed "All photo details have been read" again, and asked why, and whether it was trying to re-read the bad files.
+
+## 2026-12-21T01:45:00-05:00 — Choose the map for GPS links
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let people choose between Google Maps and OpenStreetMap for a photo's GPS position.
+
+Prompt summary: Reported that the details scan finished and that no photos are known to have captions. Asked for a setting to choose Google Maps or OpenStreetMap for the Inspector's GPS link, and asked what OpenStreetMap's Shortbread layer is, since its labels are easier to read than the standard layer's small text, and whether to link to it with `layers=S`.
+
+## 2026-12-20T20:17:00-05:00 — Scan progress has no time estimate
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Know how far the one-time details scan has got and when it will finish.
+
+Prompt summary: Reported that the scan had started but the banner gives no estimate of the time left, so the owner can't say how long it took and won't be there when it finishes. Asked whether its start time and progress can be seen.
+
+## 2026-12-20T18:00:00-05:00 — Store details, import captions, check files on access
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have a build that reads every photo's details and captions while the owner is out.
+
+Prompt summary: Asked for titles and captions to be checked whenever a photo or its folder is opened, so every file in an opened folder is checked and updated, since people may also use Lightroom or other programs and XMP may come later. For now PicCraft reads everything in; conflicts, perhaps a pop-up with arrows to choose the direction, come after the first pass. Wants to start the run before dinner.
+
+## 2026-12-20T17:30:00-05:00 — Camera details and location, and storing them for search
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Start Beta 10's craft-metadata work and plan where the data lives.
+
+Prompt summary: Approved starting with camera details and the photo's location in the Inspector, and asked for the whole process to be documented in a clear Beta 10 section of the task list so the work can continue on the PC or the Mac. Asked whether the details are stored or read each time; whether they can be stored in PicCraft's database for searching by camera, lens and so on; and whether that needs a one-time scan of every file, noting that no thumbnails are made and that EXIF sits at the start of a file. Decided that a title or caption read from a file replaces the one stored in PicCraft, since very few photos have one stored.
+
+## 2026-12-20T17:00:00-05:00 — craft-metadata for Beta 10
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Decide how Beta 10 can start using the craft-metadata library.
+
+Prompt summary: Named the craft-metadata library (EXIF, IPTC, XMP and GPS) as a Beta 10 priority, and asked first how feasible it is to adopt and then how PicCraft could use it specifically.
+
+## 2026-12-20T16:40:00-05:00 — Version 0.10.0 for Beta 10
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Replace the 0.1.0-beta.N numbering with one that moves forward.
+
+Prompt summary: Questioned the point of the 0.1.0-beta.N version numbers, then decided that Beta 10 is version 0.10.0 and Beta 11 will be 0.11.0, while releases are still called Beta 10 and so on in public. Asked for a Beta 10 branch and a short note about the new numbering in both the release notes and the website's release page.
+
 ## 2026-12-20T16:20:00-05:00 — Merge Beta 9 into main and build the Windows installer
 
 Environment: XPS-8950 | Agent: Claude Code

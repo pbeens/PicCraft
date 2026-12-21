@@ -156,6 +156,43 @@ pub struct DiskCacheEntry {
     /// what triggers the one-time date scan after updating.
     #[serde(default)]
     pub taken_scanned: bool,
+    /// Camera details, position, title and caption read from inside the photo with
+    /// `craft-metadata`. `None` with `details_scanned` set means the photo has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<crate::photo_details::StoredDetails>,
+    /// True once the photo has been read for `details`. Older indexes lack it, which is what
+    /// triggers the one-time scan after updating; new thumbnails leave it false for the same pass.
+    #[serde(default)]
+    pub details_scanned: bool,
+}
+
+/// How each photo in the details scan ended, counted for the log (diagnostics; no names kept).
+static DETAILS_SCAN_RESULTS: std::sync::Mutex<std::collections::BTreeMap<&'static str, usize>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn count_details_result(result: &'static str) {
+    if let Ok(mut map) = DETAILS_SCAN_RESULTS.lock() {
+        *map.entry(result).or_insert(0) += 1;
+    }
+}
+
+/// The details scan's results so far, as `stored 120, not a file 3`, and starts the count again.
+pub fn take_details_scan_results() -> String {
+    let Ok(mut map) = DETAILS_SCAN_RESULTS.lock() else {
+        return String::new();
+    };
+    let text = map.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ");
+    map.clear();
+    text
+}
+
+/// What reading one photo in the background pass found for the app to take in.
+#[derive(Debug, Default)]
+pub struct BackfillOutcome {
+    /// People's names and where they came from, when the photo has any.
+    pub people: Option<(Vec<String>, Vec<String>)>,
+    /// A caption from the file that PicCraft should now show (see `read_details_for_photo`).
+    pub file_caption: Option<String>,
 }
 
 /// A source file that could not be decoded or read. The size and modified-time signature lets
@@ -497,6 +534,9 @@ pub struct DecodedArtifact {
     /// Read-only imported people names + source identifiers discovered from XMP face/person tags
     /// or Picasa `.picasa.ini` `[Contacts2]` (kept separate from ordinary embedded keywords).
     pub imported_people: Option<(Vec<String>, Vec<String>)>,
+    /// A caption read from the file of a photo seen for the first time (see
+    /// `read_details_for_photo`), for the app to store.
+    pub file_caption: Option<String>,
 }
 
 /// Deterministic, restart-stable 128-bit hex hash (dual FNV-1a with distinct seeds)
@@ -1599,10 +1639,7 @@ impl DiskCache {
     /// Lightweight off-UI-thread header-only + `.picasa.ini` people backfill for migrated v3 -> v4
     /// entries (`people_scanned == false`) without decoding pixels or regenerating thumbnails.
     /// Returns `Some((people, sources))` if the photo was newly scanned and had people metadata.
-    pub fn backfill_people_for_photo(
-        &self,
-        photo: &PhotoItem,
-    ) -> Option<(Vec<String>, Vec<String>)> {
+    pub fn backfill_people_for_photo(&self, photo: &PhotoItem) -> BackfillOutcome {
         let PhotoSource::Disk(source_path) = &photo.source;
         let thumb_edge = self
             .config
@@ -1612,26 +1649,32 @@ impl DiskCache {
         let desc = PhotoDescriptor::from_item(photo);
         let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
 
-        let (needs_scan, needs_date) = self
+        let (needs_scan, needs_date, needs_details) = self
             .index
             .read()
             .ok()
             .and_then(|idx| {
-                idx.entries
-                    .get(&hash)
-                    .map(|e| (!e.people_scanned || !e.taken_scanned, !e.taken_scanned))
+                idx.entries.get(&hash).map(|e| {
+                    (!e.people_scanned || !e.taken_scanned, !e.taken_scanned, !e.details_scanned)
+                })
             })
-            .unwrap_or((true, false));
-        if !needs_scan {
-            return None;
+            .unwrap_or((true, false, false));
+        if !needs_scan && !needs_details {
+            count_details_result("nothing needed");
+            return BackfillOutcome::default();
         }
-        if needs_date {
+        if needs_date || needs_details {
             let _ = self.date_scan_left.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
                 Some(v.saturating_sub(1))
             });
         }
         if !source_path.is_file() {
-            return None;
+            count_details_result("not a file");
+            return BackfillOutcome::default();
+        }
+        let file_caption = if needs_details { self.read_details_for_photo(photo) } else { None };
+        if !needs_scan {
+            return BackfillOutcome { people: None, file_caption };
         }
         let meta = crate::embedded_keywords::extract_embedded_metadata(source_path);
         let (ini_people, ini_sources) = self.picasa_people_for(source_path);
@@ -1670,10 +1713,79 @@ impl DiskCache {
                 self.flush_index();
             }
         }
-        if merged_people.is_empty() {
-            None
-        } else {
-            Some((merged_people, merged_sources))
+        BackfillOutcome {
+            people: (!merged_people.is_empty()).then_some((merged_people, merged_sources)),
+            file_caption,
+        }
+    }
+
+    /// Reads `photo`'s camera details, position, title and caption into its index entry, and
+    /// returns the caption PicCraft should take from the file: when the photo is read for the
+    /// first time, or when the file's caption differs from the one read last time (another
+    /// program changed it). A caption edited in PicCraft is kept until the file's caption changes.
+    /// Returns `None` for a photo with no cache entry yet; its thumbnail's entry is read later.
+    pub fn read_details_for_photo(&self, photo: &PhotoItem) -> Option<String> {
+        let PhotoSource::Disk(source_path) = &photo.source;
+        let hash = self.thumbnail_hash(photo);
+        let (was_scanned, before) = {
+            let Ok(idx) = self.index.read() else {
+                count_details_result("index locked");
+                return None;
+            };
+            let Some(e) = idx.entries.get(&hash) else {
+                count_details_result("no index entry");
+                return None;
+            };
+            (e.details_scanned, e.details.as_ref().and_then(|d| d.file_caption().map(str::to_string)))
+        };
+        let Some(details) = crate::photo_details::read_stored(source_path) else {
+            count_details_result("could not read");
+            return None;
+        };
+        let now = details.file_caption().map(str::to_string);
+        let mut stored = false;
+        if let Ok(mut idx) = self.index.write() {
+            if let Some(entry) = idx.entries.get_mut(&hash) {
+                let details = (!details.is_empty()).then_some(details);
+                if !entry.details_scanned || entry.details != details {
+                    entry.details = details;
+                    entry.details_scanned = true;
+                    stored = true;
+                }
+                count_details_result(if stored { "stored" } else { "already stored" });
+            } else {
+                count_details_result("entry gone before saving");
+            }
+        }
+        if stored {
+            self.note_index_write();
+        }
+        now.filter(|caption| !was_scanned || before.as_deref() != Some(caption.as_str()))
+    }
+
+    /// The thumbnail-tier cache key, which every per-photo index record lives under.
+    fn thumbnail_hash(&self, photo: &PhotoItem) -> String {
+        let thumb_edge = self
+            .config
+            .lock()
+            .map(|c| c.thumb_max_edge)
+            .unwrap_or(DEFAULT_THUMB_MAX_EDGE);
+        compute_cache_key(&PhotoDescriptor::from_item(photo), ImageTier::Thumbnail, thumb_edge)
+    }
+
+    /// Counts a change to the index and saves it now and then (every 250 changes, at most every
+    /// 20 seconds), so a long pass doesn't lose much if PicCraft is closed.
+    fn note_index_write(&self) {
+        let writes = self.dirty_writes.fetch_add(1, Ordering::Relaxed) + 1;
+        let should_flush = !self.pause_index_flushes.load(Ordering::Relaxed)
+            && writes % 250 == 0
+            && self
+                .last_index_flush
+                .lock()
+                .map(|last| last.elapsed() >= Duration::from_secs(20))
+                .unwrap_or(false);
+        if should_flush {
+            self.flush_index();
         }
     }
 
@@ -1694,7 +1806,7 @@ impl DiskCache {
             let desc = PhotoDescriptor::from_item(photo);
             let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
             if let Some(entry) = idx.entries.get(&hash) {
-                if !entry.people_scanned || !entry.taken_scanned {
+                if !entry.people_scanned || !entry.taken_scanned || !entry.details_scanned {
                     out.push(photo.clone());
                 }
             }
@@ -1718,7 +1830,7 @@ impl DiskCache {
             .filter(|photo| {
                 let desc = PhotoDescriptor::from_item(photo);
                 let hash = compute_cache_key(&desc, ImageTier::Thumbnail, thumb_edge);
-                idx.entries.get(&hash).is_some_and(|e| !e.taken_scanned)
+                idx.entries.get(&hash).is_some_and(|e| !e.taken_scanned || !e.details_scanned)
             })
             .count()
     }
@@ -2103,6 +2215,7 @@ impl DiskCache {
                 newly_cached_thumb: false,
                 embedded_keywords: None,
                 imported_people: None,
+                file_caption: None,
             });
         }
 
@@ -2159,6 +2272,7 @@ impl DiskCache {
                         newly_cached_thumb: false,
                         embedded_keywords: cached_kw,
                         imported_people: cached_people,
+                        file_caption: None,
                     });
                 }
 
@@ -2241,6 +2355,7 @@ impl DiskCache {
                         newly_cached_thumb: false,
                         embedded_keywords: cached_kw,
                         imported_people: cached_people,
+                        file_caption: None,
                     });
                 }
                 // Corrupt cached artifact: remove it, deduct its size, and regenerate safely
@@ -2286,6 +2401,8 @@ impl DiskCache {
         let cached_dims = (resized.width(), resized.height());
 
         let mut newly_cached_thumb = false;
+        // A caption in the file of a photo seen for the first time, for the app to store.
+        let mut file_caption: Option<String> = None;
         if let Some((hash, subdir, sharded_path, _, _)) = cache_lookup {
             let quality = match tier {
                 ImageTier::Thumbnail => 84,
@@ -2308,6 +2425,30 @@ impl DiskCache {
                 }
                 if let Some(root) = &cfg.cache_dir {
                     let rel_path = sharded_rel_path(subdir, &hash);
+                    // Camera details, position and caption, read for the thumbnail's entry from
+                    // the start of the file (just read, so the system has it in memory). A photo
+                    // already read keeps what was read, so a rebuilt thumbnail doesn't bring its
+                    // file's caption back over one edited in PicCraft.
+                    let (details, details_scanned) = if tier == ImageTier::Thumbnail {
+                        let known = self.index.read().ok().and_then(|idx| {
+                            idx.entries
+                                .get(&hash)
+                                .filter(|e| e.details_scanned)
+                                .map(|e| e.details.clone())
+                        });
+                        match known {
+                            Some(details) => (details, true),
+                            None => match crate::photo_details::read_stored(source_path) {
+                                Some(read) => {
+                                    file_caption = read.file_caption().map(str::to_string);
+                                    ((!read.is_empty()).then_some(read), true)
+                                }
+                                None => (None, false),
+                            },
+                        }
+                    } else {
+                        (None, false)
+                    };
                     let entry = DiskCacheEntry {
                         source_id: canonical_folder_key(&source_path.to_string_lossy()),
                         file_size: photo.file_size,
@@ -2324,6 +2465,8 @@ impl DiskCache {
                         people_scanned: true,
                         taken: taken.clone(),
                         taken_scanned: true,
+                        details,
+                        details_scanned,
                     };
                     // Time-debounced compact JSON flush (at most once every 15s during bulk caching,
                     // plus first 2 writes and always on Drop) so 30,000+ photos never rewrite megabytes
@@ -2389,6 +2532,7 @@ impl DiskCache {
                 newly_cached_thumb,
                 embedded_keywords: Some(embedded_keywords),
                 imported_people: Some((imported_people, people_sources)),
+                file_caption: file_caption.clone(),
             });
         }
 
@@ -2402,6 +2546,7 @@ impl DiskCache {
             newly_cached_thumb,
             embedded_keywords: Some(embedded_keywords),
             imported_people: Some((imported_people, people_sources)),
+            file_caption: file_caption.clone(),
         })
     }
 
@@ -4215,6 +4360,87 @@ mod tests {
     }
 
     #[test]
+    fn captions_in_files_come_in_once_and_again_only_when_the_file_changes_them() {
+        let root = temp_test_dir("file_captions");
+        let photo_dir = root.join("photos");
+        let cache_dir = root.join("cache");
+        fs::create_dir_all(&photo_dir).unwrap();
+        let jpg_path = photo_dir.join("party.jpg");
+        write_test_jpeg_with_exif_orientation(&jpg_path, 320, 240, 1);
+        let orig = fs::read(&jpg_path).unwrap();
+        let xmp = br#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:description><rdf:Alt><rdf:li xml:lang="x-default">Grandma's 80th birthday</rdf:li></rdf:Alt></dc:description></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+        let mut app1 = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+        app1.extend_from_slice(xmp);
+        let mut with_xmp = orig[0..2].to_vec();
+        with_xmp.extend_from_slice(&[0xFF, 0xE1]);
+        with_xmp.extend_from_slice(&((app1.len() + 2) as u16).to_be_bytes());
+        with_xmp.extend_from_slice(&app1);
+        with_xmp.extend_from_slice(&orig[2..]);
+        fs::write(&jpg_path, &with_xmp).unwrap();
+        let meta = fs::metadata(&jpg_path).unwrap();
+        let photo = PhotoItem {
+            key: jpg_path.to_string_lossy().to_string(),
+            source: PhotoSource::Disk(jpg_path.clone()),
+            filename: "party.jpg".to_string(),
+            folder_key: photo_dir.to_string_lossy().to_string(),
+            folder_name: "photos".to_string(),
+            file_size: meta.len(),
+            modified_secs: 1_700_000_000,
+            format_label: "JPG".to_string(),
+            dimensions: Some((320, 240)),
+        };
+        let desc = PhotoDescriptor::from_item(&photo);
+        let cfg = CacheConfig {
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: MAX_SAFE_DECODE_BYTES,
+        };
+        let caption = Some("Grandma's 80th birthday".to_string());
+
+        // A new thumbnail reads the details at once and hands over the caption.
+        {
+            let fresh = DiskCache::new(cfg.clone());
+            let art = fresh.load_or_generate(&desc, ImageTier::Thumbnail, 0, false).unwrap();
+            assert_eq!(art.file_caption, caption);
+            assert_eq!(fresh.count_taken_unscanned(&[photo.clone()]), 0, "nothing left to scan");
+            // Opening the folder again: the file's caption hasn't changed, so PicCraft's stays.
+            assert_eq!(fresh.read_details_for_photo(&photo), None);
+            fresh.flush_index();
+        }
+
+        // Another program changed the caption in the file since it was read.
+        let index_path = cache_dir.join("library-index.json");
+        let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&index_path).unwrap()).unwrap();
+        for entry in json["entries"].as_object_mut().unwrap().values_mut() {
+            if let Some(d) = entry.get_mut("details") {
+                d["caption"] = serde_json::json!("An older caption");
+            }
+        }
+        fs::write(&index_path, serde_json::to_vec(&json).unwrap()).unwrap();
+        let changed = DiskCache::new(cfg.clone());
+        assert_eq!(changed.read_details_for_photo(&photo), caption);
+        assert_eq!(changed.read_details_for_photo(&photo), None, "only once");
+        changed.flush_index();
+
+        // A cache from before this update: the one-time scan reads the photo and the caption.
+        let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&index_path).unwrap()).unwrap();
+        for entry in json["entries"].as_object_mut().unwrap().values_mut() {
+            let e = entry.as_object_mut().unwrap();
+            e.remove("details");
+            e.remove("details_scanned");
+        }
+        fs::write(&index_path, serde_json::to_vec(&json).unwrap()).unwrap();
+        let old = DiskCache::new(cfg);
+        assert_eq!(old.count_taken_unscanned(&[photo.clone()]), 1);
+        let found = old.backfill_people_for_photo(&photo);
+        assert_eq!(found.file_caption, caption);
+        assert_eq!(old.count_taken_unscanned(&[photo.clone()]), 0);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn one_time_date_scan_reads_dates_into_an_old_cache_and_keeps_them() {
         let root = temp_test_dir("date_scan");
         let photo_dir = root.join("photos");
@@ -4403,6 +4629,7 @@ mod tests {
         assert_eq!(todo.len(), 1);
         let (people, sources) = migrated
             .backfill_people_for_photo(&photo)
+            .people
             .expect("migrated photo should backfill people from XMP + .picasa.ini");
         assert_eq!(people, vec!["Peter Beens", "Jodie Beens", "Alex Rivera"]);
         assert!(sources.contains(&crate::embedded_keywords::PEOPLE_SOURCE_XMP_MWG_RS.to_string()));
@@ -4741,6 +4968,8 @@ mod tests {
                     people_scanned: true,
                     taken: None,
                     taken_scanned: true,
+                    details: None,
+                    details_scanned: false,
                 },
             );
             thumb_hashes.push(h);
@@ -4767,6 +4996,8 @@ mod tests {
                     people_scanned: true,
                     taken: None,
                     taken_scanned: true,
+                    details: None,
+                    details_scanned: false,
                 },
             );
             preview_hashes.push(h);
@@ -4814,6 +5045,8 @@ mod tests {
                 people_scanned: true,
                 taken: None,
                 taken_scanned: true,
+                details: None,
+                details_scanned: false,
             },
         );
         fs::write(
@@ -5284,6 +5517,8 @@ mod tests {
             people_scanned: false,
             taken: None,
             taken_scanned: false,
+            details: None,
+            details_scanned: false,
         };
         let mut idx = DiskCacheIndex::default();
         for (key, rel, tier, last) in [

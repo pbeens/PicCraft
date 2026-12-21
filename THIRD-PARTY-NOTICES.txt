@@ -43,6 +43,10 @@ adler2 2.0.1 | 0BSD OR MIT OR Apache-2.0
     https://crates.io/crates/adler2/2.0.1
 ahash 0.8.16 | MIT OR Apache-2.0
     https://crates.io/crates/ahash/0.8.16
+alloc-no-stdlib 3.0.0 | BSD-3-Clause
+    https://crates.io/crates/alloc-no-stdlib/3.0.0
+alloc-stdlib 0.3.0 | BSD-3-Clause
+    https://crates.io/crates/alloc-stdlib/0.3.0
 arboard 3.7.0 | MIT OR Apache-2.0
     https://crates.io/crates/arboard/3.7.0
 arrayvec 0.7.9 | MIT OR Apache-2.0
@@ -65,6 +69,8 @@ block2 0.5.1 | MIT
     https://crates.io/crates/block2/0.5.1
 block2 0.6.2 | MIT
     https://crates.io/crates/block2/0.6.2
+brotli-decompressor 6.4.2 | BSD-3-Clause/MIT
+    https://crates.io/crates/brotli-decompressor/6.4.2
 bumpalo 3.20.4 | MIT OR Apache-2.0
     https://crates.io/crates/bumpalo/3.20.4
 bytemuck 1.25.2 | Zlib OR Apache-2.0 OR MIT
@@ -102,6 +108,10 @@ core-graphics 0.23.2 | MIT OR Apache-2.0
 core-graphics-types 0.1.3 | MIT OR Apache-2.0
     https://crates.io/crates/core-graphics-types/0.1.3
 craft-atomic 0.1.0 | MIT OR Apache-2.0
+    https://github.com/storytold/craft-libs?rev=09402a72cea0823ab7677149809b867d61c670ef#09402a72cea0823ab7677149809b867d61c670ef
+craft-metadata 0.1.0 | MIT OR Apache-2.0
+    https://github.com/storytold/craft-libs?rev=09402a72cea0823ab7677149809b867d61c670ef#09402a72cea0823ab7677149809b867d61c670ef
+craft-tiff 0.1.0 | MIT OR Apache-2.0
     https://github.com/storytold/craft-libs?rev=09402a72cea0823ab7677149809b867d61c670ef#09402a72cea0823ab7677149809b867d61c670ef
 crc32fast 1.5.6 | MIT OR Apache-2.0
     https://crates.io/crates/crc32fast/1.5.6
@@ -337,6 +347,8 @@ pxfm 0.1.30 | BSD-3-Clause OR Apache-2.0
     https://crates.io/crates/pxfm/0.1.30
 quick-error 2.0.1 | MIT/Apache-2.0
     https://crates.io/crates/quick-error/2.0.1
+quick-xml 0.41.0 | MIT
+    https://crates.io/crates/quick-xml/0.41.0
 quote 1.0.47 | MIT OR Apache-2.0
     https://crates.io/crates/quote/1.0.47
 raw-window-handle 0.6.2 | MIT OR Apache-2.0 OR Zlib
@@ -397,8 +409,12 @@ termcolor 1.4.1 | Unlicense OR MIT
     https://crates.io/crates/termcolor/1.4.1
 thiserror 1.0.69 | MIT OR Apache-2.0
     https://crates.io/crates/thiserror/1.0.69
+thiserror 2.0.21 | MIT OR Apache-2.0
+    https://crates.io/crates/thiserror/2.0.21
 thiserror-impl 1.0.69 | MIT OR Apache-2.0
     https://crates.io/crates/thiserror-impl/1.0.69
+thiserror-impl 2.0.21 | MIT OR Apache-2.0
+    https://crates.io/crates/thiserror-impl/2.0.21
 tiff 0.11.3 | MIT
     https://crates.io/crates/tiff/0.11.3
 tinystr 0.8.5 | Unicode-3.0
@@ -542,6 +558,8 @@ Applies to:
   ab_glyph_rasterizer 0.1.10 (LICENSE)
   arboard 3.7.0 (LICENSE-APACHE.txt)
   craft-atomic 0.1.0 (LICENSE-APACHE)
+  craft-metadata 0.1.0 (LICENSE-APACHE)
+  craft-tiff 0.1.0 (LICENSE-APACHE)
   fdeflate 0.3.7 (LICENSE-APACHE)
   half 2.7.1 (LICENSE-APACHE)
   image 0.25.10 (LICENSE-APACHE)
@@ -757,7 +775,9 @@ Applies to:
   syn 2.0.119 (LICENSE-APACHE)
   syn 3.0.10 (LICENSE-APACHE)
   thiserror 1.0.69 (LICENSE-APACHE)
+  thiserror 2.0.21 (LICENSE-APACHE)
   thiserror-impl 1.0.69 (LICENSE-APACHE)
+  thiserror-impl 2.0.21 (LICENSE-APACHE)
   typed-path 0.13.0 (LICENSE-APACHE)
   unicode-ident 1.0.27 (LICENSE-APACHE)
 
@@ -968,7 +988,9 @@ Applies to:
   syn 2.0.119 (LICENSE-MIT)
   syn 3.0.10 (LICENSE-MIT)
   thiserror 1.0.69 (LICENSE-MIT)
+  thiserror 2.0.21 (LICENSE-MIT)
   thiserror-impl 1.0.69 (LICENSE-MIT)
+  thiserror-impl 2.0.21 (LICENSE-MIT)
   typed-path 0.13.0 (LICENSE-MIT)
   unicode-ident 1.0.27 (LICENSE-MIT)
   zmij 1.0.23 (LICENSE-MIT)
@@ -1509,6 +1531,25 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+Applies to:
+  alloc-no-stdlib 3.0.0 (LICENSE)
+  alloc-stdlib 0.3.0 (LICENSE)
+  brotli-decompressor 6.4.2 (LICENSE)
+
+Copyright (c) 2016 Dropbox, Inc.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
 Applies to:
@@ -3066,6 +3107,8 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 Applies to:
   craft-atomic 0.1.0 (LICENSE-MIT)
+  craft-metadata 0.1.0 (LICENSE-MIT)
+  craft-tiff 0.1.0 (LICENSE-MIT)
 
 MIT License
 
@@ -8161,6 +8204,34 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------------
+Applies to:
+  quick-xml 0.41.0 (LICENSE-MIT.md)
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Johann Tuffe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 Applies to:

@@ -187,6 +187,11 @@ mod tests {
         assert!(is_newer("v0.1.0", "0.1.0-beta.9"), "a final release beats its betas");
         assert!(!is_newer("v0.1.0-rc.1", "0.1.0"));
         assert!(is_newer("v0.2.0-beta.1", "0.1.9"));
+        // From beta 10 on, the middle number is the beta number (0.10.0, then 0.11.0).
+        assert!(is_newer("v0.10.0", "0.1.0-beta.9"), "beta 10 replaces the old numbering");
+        assert!(is_newer("v0.10.1", "0.10.0"));
+        assert!(is_newer("v0.11.0", "0.10.1"));
+        assert!(!is_newer("v0.1.0-beta.9", "0.10.0"));
         assert!(is_newer("1.0.0", "v0.9.9"));
     }
 

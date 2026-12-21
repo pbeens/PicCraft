@@ -152,6 +152,11 @@ pub fn start(folder: &Path) {
     });
 }
 
+/// Writes one line to the log, for background work worth a record (such as a scan's result).
+pub fn note(text: &str) {
+    write(text);
+}
+
 fn write(text: &str) {
     let Some(log) = LOG.get() else {
         return;

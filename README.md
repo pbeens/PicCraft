@@ -304,7 +304,7 @@ On a Mac with the `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets 
 scripts/package-macos.sh
 ```
 
-This builds a universal `PicCraft.app`, signs it (ad-hoc, or with a Developer ID if `SIGN_IDENTITY` is set), and writes `releases/<version>/PicCraft-<version>-macos.dmg` plus a SHA-256 file. See [`releases/README.md`](releases/README.md).
+This builds a universal `PicCraft.app`, signs it (ad-hoc, or with a Developer ID if `SIGN_IDENTITY` is set), and writes `releases/<version>-beta.<N>/PicCraft-<version>-macos.dmg` plus a SHA-256 file. See [`releases/README.md`](releases/README.md).
 
 ## Repository map
 

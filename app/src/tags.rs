@@ -2341,19 +2341,54 @@ impl TagStore {
     }
 
     /// Stores trimmed text in one field of the photo's sidecar entry. Returns `true` if it changed.
+    /// Stores captions read from the photos' own files, replacing what PicCraft had (decided by
+    /// the owner, 2026-12-20; handling a caption changed in both places comes later). Saves each
+    /// folder's `.piccraft.json` once. Returns how many captions changed.
+    pub fn set_file_captions_batch(&mut self, items: &[(PhotoItem, String)]) -> usize {
+        let mut folders = HashSet::new();
+        let mut changed = 0;
+        for (photo, caption) in items {
+            if let Some(canon) = self.change_entry_text(photo, caption, |e| &mut e.caption) {
+                folders.insert(canon);
+                changed += 1;
+            }
+        }
+        for canon in &folders {
+            let _ = self.save_folder_sidecar(canon);
+        }
+        if changed > 0 {
+            self.generation = self.generation.wrapping_add(1);
+        }
+        changed
+    }
+
     fn set_entry_text(
         &mut self,
         photo: &PhotoItem,
         text: &str,
         field: fn(&mut PhotoSidecarEntry) -> &mut String,
     ) -> bool {
+        match self.change_entry_text(photo, text, field) {
+            Some(canon) => {
+                let _ = self.save_folder_sidecar(&canon);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Changes one text field in memory; returns the folder to save, or `None` if nothing changed.
+    fn change_entry_text(
+        &mut self,
+        photo: &PhotoItem,
+        text: &str,
+        field: fn(&mut PhotoSidecarEntry) -> &mut String,
+    ) -> Option<String> {
         let text = text.trim();
         self.ensure_photo_sidecar_loaded(photo);
         match &photo.source {
             PhotoSource::Disk(path) => {
-                let Some(parent) = path.parent() else {
-                    return false;
-                };
+                let parent = path.parent()?;
                 let canon = canonical_folder_key(&normalize_folder_key(parent));
                 let mut current = self
                     .folders
@@ -2362,7 +2397,7 @@ impl TagStore {
                     .cloned()
                     .unwrap_or_default();
                 if field(&mut current).as_str() == text {
-                    return false;
+                    return None;
                 }
                 let loaded = self
                     .folders
@@ -2375,10 +2410,9 @@ impl TagStore {
                 let key_name = resolve_or_insert_filename_key(&loaded.sidecar, &photo.filename);
                 let entry = loaded.sidecar.photos.entry(key_name).or_default();
                 *field(entry) = text.to_string();
-                let _ = self.save_folder_sidecar(&canon);
+                Some(canon)
             }
         }
-        true
     }
 
     pub fn tags_for_photo(&self, photo: &PhotoItem) -> Vec<String> {

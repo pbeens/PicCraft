@@ -72,7 +72,15 @@ impl PicCraftApp {
                 self.selected_photo_keys = chosen.into_iter().collect();
                 self.config.right_panel_open = true;
             }
-            "viewer" => {
+            "viewer" | "photo-details" => {
+                if shot == "photo-details" {
+                    // The Inspector's camera details and GPS row need a photo that has them: put
+                    // made-up EXIF into the demo copy of Alpine_Sunrise.png first.
+                    self.config.right_panel_open = true;
+                    self.config.right_info_height = 640.0;
+                    self.config.right_tags_expanded = false;
+                    self.config.right_recs_expanded = false;
+                }
                 if let Some(key) = keys(&["Alpine_Sunrise"], &self.photos).first() {
                     self.selected_photo_key = Some(key.clone());
                     self.selected_photo_keys = std::iter::once(key.clone()).collect();

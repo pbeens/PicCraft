@@ -6,6 +6,16 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Camera details and location in the Inspector.** Selecting a photo now also shows its lens, exposure (shutter speed, aperture and ISO), focal length (with the full-frame equivalent), whether the flash fired, and where it was taken. Click the GPS position to see it on a map: OpenStreetMap (its Shortbread layer, whose labels are easier to read) or Google Maps, chosen under **Tools → Show GPS Locations On**. The details are read from the photo's EXIF, IPTC and XMP with the ArtCraft `craft-metadata` library, from the start of the file.
+- **Captions from your photos.** A caption (or, failing that, a title) stored in a photo by another program, such as Picasa, Lightroom or Windows, now becomes its caption in PicCraft. Text that cameras write by themselves, such as "OLYMPUS DIGITAL CAMERA", is ignored. Opening a folder checks its photos again, so a caption changed in another program comes in; one edited in PicCraft stays until the file's caption changes.
+- **Photo details are saved for searching.** Each photo's camera, lens, exposure, focal length, flash, position, title and caption are kept in the cache index (`library-index.json`, new optional `details` and `details_scanned` entries; older versions ignore them). After updating, a one-time background scan reads them for photos already in the cache, using the existing scan banner with Pause and Resume.
+
+### Changed
+
+- **New version numbers.** Beta 10 is version 0.10.0, not 0.1.0-beta.10. The middle number is now the beta number (Beta 11 will be 0.11.0), a quick fix goes up in the last number (0.10.1), and 1.0.0 will be the first finished release. Releases are still called Beta 10, Beta 11 and so on. The update check treats 0.10.0 as newer than 0.1.0-beta.9.
+
 ## [0.1.0-beta.9] - 2026-12-20
 
 ### Added
