@@ -1,0 +1,38 @@
+# Once a week, reports news about the libraries PicCraft uses, as a GitHub issue.
+# The report itself is made by scripts/check_libraries.py.
+name: Weekly library check
+
+on:
+  schedule:
+    # Mondays at 11:17 UTC (6:17 or 7:17 in the morning in Ontario).
+    - cron: "17 11 * * 1"
+  # Also allows "Run workflow" on the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@v7
+
+      - name: Make the report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_libraries.py --report report.md --title title.txt
+
+      - name: Post the report as an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          old=$(gh issue list --state open --author "app/github-actions" \
+            --search 'in:title "Library check"' --json number --jq '.[].number')
+          gh issue create --title "$(cat title.txt)" --body-file report.md \
+            --assignee "$GITHUB_REPOSITORY_OWNER"
+          for number in $old; do
+            gh issue close "$number" --comment "Replaced by a newer library check."
+          done
