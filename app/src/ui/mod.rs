@@ -1,10 +1,12 @@
 pub mod cache_location_dialog;
+pub mod file_conflict;
 pub mod compare;
 pub mod date_range;
 pub mod delete_folder;
 pub mod folder_manager;
 pub mod ignored_folders;
 pub mod library_view;
+pub mod json_cleanup;
 pub mod licences;
 pub mod photo_viewer;
 pub mod rename_dialog;

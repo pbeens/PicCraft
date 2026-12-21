@@ -530,6 +530,113 @@ impl PriorityWorkQueue {
     }
 }
 
+/// What a check of one photo's files found, for the app to apply.
+pub struct FileCheck {
+    pub key: String,
+    pub file_size: u64,
+    pub modified_secs: i64,
+    /// Present when the photo or its sidecar had to be read.
+    pub keywords: Option<Vec<String>>,
+    /// Present when something the file says hasn't been dealt with.
+    pub unsettled: Option<crate::file_meta::Record>,
+}
+
+/// Rereads the photos asked about whose file or sidecar changed since last time. A request for a
+/// single photo (the one being looked at) goes ahead of a whole folder.
+fn check_files(
+    requests: Receiver<Vec<PhotoItem>>,
+    results: mpsc::Sender<Vec<FileCheck>>,
+    disk_cache: Arc<DiskCache>,
+    store: Arc<Mutex<crate::file_meta::Store>>,
+    ctx: Option<egui::Context>,
+) {
+    let mut queue: VecDeque<PhotoItem> = VecDeque::new();
+    let take = |queue: &mut VecDeque<PhotoItem>, mut photos: Vec<PhotoItem>| {
+        if photos.len() == 1 {
+            queue.push_front(photos.remove(0));
+        } else {
+            queue.extend(photos);
+        }
+    };
+    let mut found: Vec<FileCheck> = Vec::new();
+    loop {
+        if queue.is_empty() {
+            let Ok(photos) = requests.recv() else {
+                return;
+            };
+            take(&mut queue, photos);
+        }
+        while let Ok(photos) = requests.try_recv() {
+            take(&mut queue, photos);
+        }
+        if let Some(photo) = queue.pop_front() {
+            found.extend(check_file(photo, &disk_cache, &store));
+        }
+        if !found.is_empty() && (queue.is_empty() || found.len() >= 50) {
+            if results.send(std::mem::take(&mut found)).is_err() {
+                return;
+            }
+            if let Some(ctx) = &ctx {
+                ctx.request_repaint();
+            }
+        }
+        if queue.is_empty() {
+            if let Ok(mut store) = store.lock() {
+                store.save();
+            }
+        }
+    }
+}
+
+fn check_file(
+    mut photo: PhotoItem,
+    disk_cache: &DiskCache,
+    store: &Mutex<crate::file_meta::Store>,
+) -> Option<FileCheck> {
+    let crate::model::PhotoSource::Disk(path) = photo.source.clone();
+    let stamp = crate::file_meta::Stamp::of(&path)?;
+    let listed_differently =
+        stamp.size != photo.file_size || stamp.modified_secs() != photo.modified_secs;
+    let before = {
+        let mut store = store.lock().ok()?;
+        if let Some(dir) = disk_cache.cache_dir() {
+            store.open(&dir);
+        }
+        store.get(&photo.key).cloned()
+    };
+    let unchanged = before.as_ref().is_some_and(|r| crate::file_meta::is_current(r, &path));
+    // A question that was never answered is asked again.
+    let unsettled = before.as_ref().is_some_and(crate::file_meta::Record::has_unsettled);
+    if unchanged && !listed_differently && !unsettled {
+        return None;
+    }
+    photo.file_size = stamp.size;
+    photo.modified_secs = stamp.modified_secs();
+    // Brings the camera details up to date; captions are decided from the record below.
+    disk_cache.read_details_for_photo(&photo);
+    let mut record = before.clone();
+    let mut keywords = None;
+    if !unchanged {
+        if let Some(mut read) = crate::file_meta::read(&path) {
+            if let Some(before) = &before {
+                read.keep_settled(before);
+            }
+            keywords = Some(read.keywords.clone());
+            if let Ok(mut store) = store.lock() {
+                store.set(photo.key.clone(), read.clone());
+            }
+            record = Some(read);
+        }
+    }
+    Some(FileCheck {
+        key: photo.key,
+        file_size: stamp.size,
+        modified_secs: stamp.modified_secs(),
+        keywords,
+        unsettled: record.filter(crate::file_meta::Record::has_unsettled),
+    })
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CacheProgress {
     pub visible_pending: usize,
@@ -706,7 +813,9 @@ pub struct ImageCache {
     people_backfill_rx: Option<Receiver<Vec<BackfillFound>>>,
     /// Asks the details thread to check photos' files again (a folder or photo was opened).
     details_check_tx: Option<mpsc::Sender<Vec<PhotoItem>>>,
-    details_check_rx: Option<Receiver<Vec<(String, String)>>>,
+    details_check_rx: Option<Receiver<Vec<FileCheck>>>,
+    /// What photos' files and sidecars said the last time they were read.
+    file_store: Arc<Mutex<crate::file_meta::Store>>,
     /// Captions read from files that the app should now store: `(photo key, caption)`.
     discovered_file_captions: Vec<(String, String)>,
     people_backfill_pause: Arc<AtomicBool>,
@@ -1013,27 +1122,14 @@ impl ImageCache {
         // Checks the files of a photo or folder that was opened, for camera details and a caption
         // that another program changed. Only the start of each file is read.
         let (details_check_tx, details_req_rx) = mpsc::channel::<Vec<PhotoItem>>();
-        let (details_res_tx, details_check_rx) = mpsc::channel::<Vec<(String, String)>>();
+        let (details_res_tx, details_check_rx) = mpsc::channel::<Vec<FileCheck>>();
         let details_ctx = repaint_ctx.clone();
         let details_disk_cache = disk_cache.clone();
+        let file_store: Arc<Mutex<crate::file_meta::Store>> = Arc::default();
+        let details_store = Arc::clone(&file_store);
         thread::spawn(move || {
             lower_current_thread_priority();
-            while let Ok(photos) = details_req_rx.recv() {
-                let mut found = Vec::new();
-                for photo in photos {
-                    if let Some(caption) = details_disk_cache.read_details_for_photo(&photo) {
-                        found.push((photo.key, caption));
-                    }
-                }
-                if !found.is_empty() {
-                    if details_res_tx.send(found).is_err() {
-                        break;
-                    }
-                    if let Some(ctx) = &details_ctx {
-                        ctx.request_repaint();
-                    }
-                }
-            }
+            check_files(details_req_rx, details_res_tx, details_disk_cache, details_store, details_ctx);
         });
 
         Self {
@@ -1073,6 +1169,7 @@ impl ImageCache {
             people_backfill_rx: None,
             details_check_tx: Some(details_check_tx),
             details_check_rx: Some(details_check_rx),
+            file_store,
             discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
             people_backfill_cancel: Arc::new(AtomicBool::new(false)),
@@ -1539,7 +1636,6 @@ impl ImageCache {
             if let Some(tx) = &self.meta_tx {
                 let _ = tx.send((photo.key.clone(), path.clone()));
             }
-            self.check_photo_files(vec![photo.clone()]);
         }
         self.date_taken_cache
             .get(&photo.key)
@@ -1603,9 +1699,45 @@ impl ImageCache {
         }
     }
 
-    /// Captions read from files since the last call, as `(photo key, caption)`, for the app to store.
+    /// Captions read from files while making thumbnails and in the one-time pass, since the
+    /// last call, as `(photo key, caption)`, for the app to store.
     pub fn take_discovered_file_captions(&mut self) -> Vec<(String, String)> {
         std::mem::take(&mut self.discovered_file_captions)
+    }
+
+    /// What `check_photo_files` has found since the last call.
+    pub fn take_file_checks(&mut self) -> Vec<FileCheck> {
+        let mut found = Vec::new();
+        if let Some(rx) = &self.details_check_rx {
+            while let Ok(batch) = rx.try_recv() {
+                found.extend(batch);
+            }
+        }
+        found
+    }
+
+    pub fn file_store(&self) -> Arc<Mutex<crate::file_meta::Store>> {
+        Arc::clone(&self.file_store)
+    }
+
+    /// Drops what is held in memory about a photo whose file has changed, so that it is read
+    /// again. `new` has the file's new size and date.
+    pub fn file_changed(&mut self, new: &PhotoItem) {
+        let key = new.key.as_str();
+        self.textures.retain(|k, _| k.photo_key != key);
+        self.failed.retain(|k, _| k.photo_key != key);
+        self.failed_thumb_photos.remove(key);
+        self.pending.retain(|k, _| k.photo_key != key);
+        self.discovered_dims.remove(key);
+        self.date_taken_cache.remove(key);
+        self.camera_cache.remove(key);
+        self.details_cache.remove(key);
+        if let Some(entry) = self.indexed_photos.iter_mut().find(|e| e.photo_key == key) {
+            let fresh = self.disk_cache.build_fast_photo_index(std::slice::from_ref(new));
+            if let Some(fresh) = fresh.into_iter().next() {
+                *entry = fresh;
+            }
+        }
     }
 
     pub fn take_discovered_imported_people(
@@ -1827,12 +1959,6 @@ impl ImageCache {
                 self.camera_cache.insert(photo_key.clone(), camera);
                 self.details_cache.insert(photo_key.clone(), details);
                 self.date_taken_cache.insert(photo_key, date_taken);
-                updated = true;
-            }
-        }
-        if let Some(rx) = &self.details_check_rx {
-            while let Ok(found) = rx.try_recv() {
-                self.discovered_file_captions.extend(found);
                 updated = true;
             }
         }
@@ -2876,6 +3002,7 @@ mod tests {
             meta_rx: None,
             people_backfill_rx: None,
             details_check_tx: None,
+            file_store: Default::default(),
             details_check_rx: None,
             discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
@@ -3774,6 +3901,7 @@ mod tests {
             meta_rx: None,
             people_backfill_rx: None,
             details_check_tx: None,
+            file_store: Default::default(),
             details_check_rx: None,
             discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
@@ -3940,6 +4068,7 @@ mod tests {
             meta_rx: None,
             people_backfill_rx: None,
             details_check_tx: None,
+            file_store: Default::default(),
             details_check_rx: None,
             discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
@@ -4074,6 +4203,7 @@ mod tests {
             meta_rx: None,
             people_backfill_rx: None,
             details_check_tx: None,
+            file_store: Default::default(),
             details_check_rx: None,
             discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
@@ -4206,6 +4336,7 @@ mod tests {
             meta_rx: None,
             people_backfill_rx: None,
             details_check_tx: None,
+            file_store: Default::default(),
             details_check_rx: None,
             discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),
@@ -4434,6 +4565,7 @@ mod tests {
             meta_rx: None,
             people_backfill_rx: None,
             details_check_tx: None,
+            file_store: Default::default(),
             details_check_rx: None,
             discovered_file_captions: Vec::new(),
             people_backfill_pause: Arc::new(AtomicBool::new(false)),

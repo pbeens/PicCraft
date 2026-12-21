@@ -2,6 +2,118 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-21T12:30:00-05:00 — Commit, document, and list what is left for Beta 10
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Leave Beta 10 documented and committed.
+
+Prompt summary: Reported that the revised cleanup worked and that the backup folders were no longer listed. Asked to commit the changes, bring the documentation up to date with the status, record what remains before locking Beta 10, and say what is next.
+
+## 2026-12-21T12:15:00-05:00 — JSON cleanup offered the wrong entries; show progress
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the cleanup safe and show how far it has got.
+
+Prompt summary: Reported that the `.piccraft.json` cleanup appeared to offer removing entries for photos that still exist, asked for a double check, and asked for a progress bar while it reviews the folders.
+
+## 2026-12-21T11:50:00-05:00 — Interface size setting, shortcuts, and backup folder
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the interface size a remembered preference and remember where backups go.
+
+Prompt summary: Asked whether the backup location is remembered, including a newly made folder. Approved remembering the interface size, a View > Interface Size menu with the offered sizes plus a custom one, starting at 100%, listing the shortcuts in the Keyboard Shortcuts window and on the website, and having Ctrl keys change only the window size while plain plus and minus zoom the photo.
+
+## 2026-12-21T11:35:00-05:00 — Interface zoom shortcuts
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the whole-window zoom discoverable and comfortable.
+
+Prompt summary: Asked whether the help or documentation mentions that Ctrl with plus and minus zooms the interface and Ctrl+0 restores it, noting that the default size feels a little small.
+
+## 2026-12-21T11:10:00-05:00 — Clean up .piccraft.json files, and backups without thumbnails
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let the owner tidy leftover data and make small backups.
+
+Prompt summary: Decided to keep `.piccraft.json` behind on delete, and asked for a Tools cleanup that removes entries for files that no longer exist, deleting the JSON file when the last entry goes. Also asked for an "Include thumbnails" option in the cache backup, with the estimated size updating to match.
+
+## 2026-12-21T10:45:00-05:00 — Sidecar tests, pasting photos, leftover data after deleting
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Report test results before locking down Beta 10.
+
+Prompt summary: Noted that photos can be copied but not pasted. Confirmed that moving, renaming and deleting a photo take its `.xmp` file along, but reported that deleting leaves the old data in `.piccraft.json`, even for the only photo in the folder.
+
+## 2026-12-21T06:20:00-05:00 — Option to remove location from exports
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let people share copies without revealing where photos were taken.
+
+Prompt summary: Asked to add, right away, an option to remove the location from exported copies, in the Tools menu settings and perhaps also in the right-click Export menu.
+
+## 2026-12-21T05:40:00-05:00 — Treat stars and flags like captions, and handle sidecars on delete
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: One consistent way to handle differences and sidecar files.
+
+Prompt summary: Asked whether PicCraft checks a folder when the person changes a photo or folder; wanted a copy of a sidecar shared by a RAW and a JPEG when one is moved; asked for ratings and flags to be handled like differing captions, assuming keywords always merge; confirmed that deleting a photo deletes its sidecar unless another photo uses it; and was undecided about a one-time scan, suggesting checking a folder when it is opened, while noting that a top-level folder can hold over 18,000 photos.
+
+## 2026-12-21T05:00:00-05:00 — Keep sidecars with photos, ask about differing captions
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Never lose a sidecar, and let the owner choose between two captions.
+
+Prompt summary: Reported that outside star, keyword and Pick changes now show. Asked whether a manual rescan reads all embedded and sidecar information; required that moving or renaming a photo take its sidecar along, with a concern about one sidecar serving two photos; asked for a pop-up now to choose between PicCraft's caption and the outside one, perhaps with "Always"; and asked whether upgraders should get a one-time scan, and how long it would take.
+
+## 2026-12-21T04:29:00-05:00 — Read outside metadata, explain signed photos, add address lookup
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show in PicCraft what other programs save, efficiently.
+
+Prompt summary: Asked to start reading XMP from sidecars and files, to explain on the website why some JPEGs get embedded metadata and others don't, and to add a task for looking up addresses from GPS positions, perhaps from a right-click, and saving them with the photo.
+
+## 2026-12-21T04:20:00-05:00 — Sidecars, signed photos and originals
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Settle how PicCraft should treat sidecars and signed JPEGs.
+
+Prompt summary: Confirmed that stars, flags and sidecars should be read and that one edit must not rescan the library. Asked which file a Pixel sidecar belongs to, whether one sidecar can cover two images, why a signed JPEG gets a sidecar, whether signed files can ever be written, how other programs handle it, and said an edited signed photo's original would move to the originals folder.
+
+## 2026-12-21T04:06:00-05:00 — Notice changes made by other programs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep PicCraft current with outside edits without slowing it down.
+
+Prompt summary: Lightroom changes do not appear in PicCraft, even in the viewer. Asked for an efficient way to notice and reread changed files, for Beta 10.
+
+## 2026-12-21T04:03:00-05:00 — Check what Lightroom saves on its own
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Learn when Lightroom writes metadata into files.
+
+Prompt summary: Added tags, ratings and a Pick flag in Lightroom without saving metadata, and asked whether the changes stay in Lightroom or reach the files right away.
+
+## 2026-12-21T03:58:00-05:00 — Study the Lightroom test files
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Learn what Lightroom writes for RAW and JPEG pairs.
+
+Prompt summary: Provided a test folder with RAW and JPEG pairs from a Nikon camera, a Ricoh GR IV and, as found on inspection, a Pixel phone, edited differently in Lightroom.
+
 ## 2026-12-21T03:49:00-05:00 — Build a weekly library check
 
 Environment: XPS-8950 | Agent: Claude Code

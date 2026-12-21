@@ -76,6 +76,10 @@ Double-click a photo, or select it and press Enter. Press Esc to go back.
 | Move around a zoomed photo | Drag it |
 | Turn it | **Rot L** or **Rot R** |
 
+## Make everything larger or smaller {#interface-size}
+
+Choose **View > Interface Size**, or press `Ctrl` and `+` or `-` (`Command` on a Mac). `Ctrl` and `0` goes back to 100%. PicCraft remembers the size you choose. This changes the whole window; `+` and `-` on their own zoom the photo.
+
 Turning a photo is remembered, and the file itself isn't changed. Stars and flags are along the bottom; see [Ratings and flags](ratings.qmd#viewer).
 
 ## Full quality {#original}

@@ -410,7 +410,7 @@ pub fn is_relevant_watch_event(event: &Event, scopes: &[WatchScope]) -> bool {
             return false;
         }
         if path.extension().is_some() {
-            is_supported_image(path)
+            is_supported_image(path) || is_xmp(path)
         } else {
             // A path without an extension is either a folder or an extension-less file (lock
             // files, caches, shell history...). Only a folder that now exists can add photos, so
@@ -422,6 +422,10 @@ pub fn is_relevant_watch_event(event: &Event, scopes: &[WatchScope]) -> bool {
             is_structural && creates_or_renames && !is_excluded_dir(name) && path.is_dir()
         }
     })
+}
+
+pub fn is_xmp(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xmp"))
 }
 
 /// One live-watched folder (its key) with the sub-folders excluded from it.
@@ -515,8 +519,9 @@ pub struct FolderWatchService {
     watched_paths: Vec<PathBuf>,
     excluded_keys: Arc<RwLock<Vec<WatchScope>>>,
     own_changes: Arc<Mutex<OwnChanges>>,
-    pub event_rx: Receiver<()>,
-    event_tx: Sender<()>,
+    /// The paths a change was reported for; an empty list asks for a full rescan.
+    pub event_rx: Receiver<Vec<PathBuf>>,
+    event_tx: Sender<Vec<PathBuf>>,
 }
 
 impl FolderWatchService {
@@ -544,7 +549,7 @@ impl FolderWatchService {
                             event.paths.iter().take(2).collect::<Vec<_>>()
                         )
                     });
-                    let _ = tx_clone.send(());
+                    let _ = tx_clone.send(event.paths.clone());
                     if let Some(ctx) = &repaint {
                         ctx.request_repaint();
                     }
@@ -609,7 +614,7 @@ impl FolderWatchService {
 
     #[allow(dead_code)]
     pub fn trigger_manual_signal(&self) {
-        let _ = self.event_tx.send(());
+        let _ = self.event_tx.send(Vec::new());
     }
 }
 

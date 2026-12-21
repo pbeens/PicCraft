@@ -43,11 +43,18 @@ const SECTIONS: &[Section] = &[
         ],
     ),
     (
+        "Window size",
+        &[
+            ("Ctrl and +, or Ctrl and -", "Make everything larger or smaller"),
+            ("Ctrl+0", "Back to 100%"),
+        ],
+    ),
+    (
         "Photo Viewer",
         &[
             ("Left, Right", "Previous or next photo"),
             ("+, -, or scroll", "Zoom"),
-            ("F, or Ctrl+0", "Fit the window"),
+            ("F", "Fit the window"),
             ("Z, or Ctrl+1", "Full size (1:1)"),
             ("Double-click", "Switch between fit and full size"),
             ("Drag", "Move around a zoomed photo"),

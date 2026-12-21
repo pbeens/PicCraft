@@ -312,6 +312,14 @@ pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -
             change = Some(FolderChange::Remove(current.to_string()));
         }
     });
+    let mut remove = folders.remove_location;
+    if ui
+        .checkbox(&mut remove, "Remove location from copies")
+        .on_hover_text("Leaves the GPS position and place names out of exported copies. Your originals keep them.")
+        .changed()
+    {
+        change = Some(FolderChange::RemoveLocation(remove));
+    }
     change
 }
 

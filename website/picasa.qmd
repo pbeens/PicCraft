@@ -142,10 +142,10 @@ Jump to an area, or read the tables in order.
 | [Export, print, share](#export) | 27% | ≈ 35% | 3 | 1 | 9 |
 | [Creative projects](#creative) | 17% | ≈ 15% | 1 | 0 | 5 |
 | [File formats](#formats) | 70% | ≈ 55% | 7 | 0 | 3 |
-| [Geotagging](#map) | 0% | 0% | 0 | 0 | 4 |
+| [Geotagging](#map) | 25% | 0% | 1 | 0 | 3 |
 | [Photo information](#info) | 50% | — | 3 | 0 | 3 |
 | [Platform and reliability](#platform) | 94% | — | 7 | 1 | 0 |
-| **All in-scope features** | **51%** | **≈ 45%** | **69** | **7** | **67** |
+| **All in-scope features** | **51%** | **≈ 45%** | **70** | **7** | **66** |
 
 :::
 
@@ -379,7 +379,7 @@ PicCraft also opens Snagit `.snagx` captures, which Picasa did not. See [Snagit 
 
 ## Geotagging {#map}
 
-**0%.**
+**25%.** PicCraft shows where a photo was taken; there is no map view.
 
 ::: {.compare}
 
@@ -388,7 +388,7 @@ PicCraft also opens Snagit `.snagx` captures, which Picasa did not. See [Snagit 
 | Places panel / map | Missing | — | P3, local map |
 | Write GPS into EXIF | Missing | — | with file-writing |
 | Filter geotagged photos | Missing | — | with Places |
-| Show existing GPS in Photo Info | Missing | camera make/model only | remaining EXIF |
+| Show existing GPS in Photo Info | Shipped | with a link to a map | — |
 
 :::
 

@@ -181,6 +181,32 @@ impl TreeViewMode {
     }
 }
 
+/// The smallest and largest interface sizes, in percent.
+pub const INTERFACE_SIZES: std::ops::RangeInclusive<u16> = 50..=300;
+
+fn default_interface_size() -> u16 {
+    100
+}
+
+fn is_default_interface_size(size: &u16) -> bool {
+    *size == default_interface_size()
+}
+
+/// Which caption, stars or flag to keep when PicCraft's and the file's were both changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum FileChoice {
+    #[default]
+    Ask,
+    KeepPicCraft,
+    UseFile,
+}
+
+impl FileChoice {
+    pub fn is_ask(&self) -> bool {
+        *self == Self::Ask
+    }
+}
+
 /// Which website opens when the person clicks a photo's GPS position in the Inspector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum MapService {
@@ -793,6 +819,15 @@ pub struct AppConfig {
     /// Ask GitHub once at launch whether a newer PicCraft exists (Help menu switch; on by default).
     #[serde(default = "default_true")]
     pub check_updates_on_startup: bool,
+    /// What to do when a photo's caption, stars or flag was changed both in PicCraft and in its file.
+    #[serde(default, skip_serializing_if = "FileChoice::is_ask")]
+    pub file_conflicts: FileChoice,
+    /// How large everything is drawn, in percent (View > Interface Size, or Ctrl and + or -).
+    #[serde(default = "default_interface_size", skip_serializing_if = "is_default_interface_size")]
+    pub interface_size: u16,
+    /// The folder the cache was last backed up to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_folder: Option<PathBuf>,
     /// Where a photo's GPS position opens (Tools menu; OpenStreetMap by default).
     #[serde(default)]
     pub map_service: MapService,
@@ -908,6 +943,9 @@ impl Default for AppConfig {
             scanned_folder_names: Vec::new(),
             ignore_large_images: false,
             check_updates_on_startup: true,
+            file_conflicts: FileChoice::Ask,
+            interface_size: default_interface_size(),
+            backup_folder: None,
             map_service: MapService::OpenStreetMap,
             preview_cache_limit_mb: default_preview_cache_limit_mb(),
             finish_prep_before_browsing: false,

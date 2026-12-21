@@ -325,7 +325,7 @@ fn export_menu_picture_for_the_website() {
     let beta = version.split('.').nth(1).unwrap_or("0");
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../releases/{version}-beta.{beta}/screenshots"));
     std::fs::create_dir_all(&folder).unwrap();
-    let folders = crate::export::ExportFolders { current: String::new(), extra: vec!["Lightroom".into()], beside: true };
+    let folders = crate::export::ExportFolders { current: String::new(), extra: vec!["Lightroom".into()], beside: true, remove_location: false };
 
     let ctx = egui::Context::default();
     crate::theme::apply_piccraft_style(&ctx);

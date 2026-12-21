@@ -8,6 +8,7 @@ mod diagnostics;
 mod disk_cache;
 mod embedded_keywords;
 mod export;
+mod file_meta;
 mod file_ops;
 mod freeze_log;
 mod icon;

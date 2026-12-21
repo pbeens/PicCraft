@@ -1569,6 +1569,59 @@ impl TagStore {
         any_changed
     }
 
+    /// Like `set_embedded_keywords_batch`, for files that were read again: a photo that no
+    /// longer has any keywords loses the old ones.
+    pub fn replace_embedded_keywords_batch(&mut self, batch: Vec<(String, Vec<String>)>) {
+        let (empty, full): (Vec<_>, Vec<_>) = batch.into_iter().partition(|(_, k)| k.is_empty());
+        for (key, _) in empty {
+            if self.embedded_keywords.remove(&key).is_some() {
+                self.generation = self.generation.wrapping_add(1);
+            }
+        }
+        self.set_embedded_keywords_batch(full);
+    }
+
+    /// A photo's caption, stars and flag, reading its folder's `.piccraft.json` first if needed.
+    pub fn file_comparable(&mut self, photo: &PhotoItem) -> (String, u8, PhotoFlag) {
+        self.ensure_photo_sidecar_loaded(photo);
+        let (rating, flag) = self.rating_and_flag(photo);
+        (self.caption_for_photo(photo), rating, flag)
+    }
+
+    /// Takes stars and Pick or Reject from files (`None` leaves that one alone). Saves each
+    /// folder's `.piccraft.json` once.
+    pub fn set_file_marks_batch(&mut self, items: &[(PhotoItem, Option<u8>, Option<PhotoFlag>)]) {
+        let mut folders = HashSet::new();
+        for (photo, new_rating, new_flag) in items {
+            self.ensure_photo_sidecar_loaded(photo);
+            let (rating, flag) = self.rating_and_flag(photo);
+            let wanted = (new_rating.map_or(rating, |r| r.min(MAX_RATING)), new_flag.unwrap_or(flag));
+            if wanted == (rating, flag) {
+                continue;
+            }
+            let PhotoSource::Disk(path) = &photo.source;
+            let Some(parent) = path.parent() else {
+                continue;
+            };
+            let canon = canonical_folder_key(&normalize_folder_key(parent));
+            let loaded = self.folders.entry(canon.clone()).or_insert_with(|| LoadedFolderSidecar {
+                folder_path: parent.to_path_buf(),
+                sidecar: FolderSidecar::default(),
+                newer_schema_version: None,
+            });
+            let name = resolve_or_insert_filename_key(&loaded.sidecar, &photo.filename);
+            let entry = loaded.sidecar.photos.entry(name).or_default();
+            (entry.rating, entry.flag) = wanted;
+            folders.insert(canon);
+        }
+        if !folders.is_empty() {
+            self.marks_generation = self.marks_generation.wrapping_add(1);
+        }
+        for canon in &folders {
+            let _ = self.save_folder_sidecar(canon);
+        }
+    }
+
     /// Registers a batch of read-only imported people/person names (`(photo_key, names, sources)`)
     /// discovered from XMP face/person metadata or Picasa `.picasa.ini` `[Contacts2]`.
     /// Never modifies original photo files, `.picasa.ini`, or `.piccraft.json`.

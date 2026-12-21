@@ -14,7 +14,7 @@ PicCraft is an independent project. It is not affiliated with Google or Picasa.
 
 | | Value | Kind |
 |---|---|---|
-| **Feature breadth** vs Picasa desktop | **≈ 51%** | measured: 69 shipped + 7 partial of 143 (partial counts as half) |
+| **Feature breadth** vs Picasa desktop | **≈ 51%** | measured: 70 shipped + 7 partial of 143 (partial counts as half) |
 | **Must-have organizing features** | **≈ 83%** | measured: 28 shipped + 2 partial of 35 |
 | **Ready to replace Picasa**, typical user | **≈ 45%** | estimated (weighted by how a family Picasa library was used) |
 | **Ready to replace Picasa**, organizer-only | **≈ 68%** | estimated (browse, tag, album, search, export; no editing or new faces) |
@@ -289,14 +289,14 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 
 ## J. Geotagging
 
-**Breadth: 0 of 4 → 0%.** Ready 0%.
+**Breadth: 1 of 4 → 25%.** Ready 0%. PicCraft shows where a photo was taken; there is no map view.
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
 | Places panel / map | yes (Google Maps in 3.5+) | — | Missing | P3, local map |
 | Write GPS into EXIF | yes | — | Missing | with file-writing |
 | Filter geotagged photos | yes | — | Missing | with Places |
-| Show existing GPS in Photo Info | yes | camera make/model only | Missing | remaining EXIF fields |
+| Show existing GPS in Photo Info | yes | yes, with a link to a map (Beta 10) | Shipped | — |
 
 ## K. Photo information
 
@@ -464,15 +464,15 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 | G Export, print, share | 13 | 3 | 1 | 9 | 27% |
 | H Creative projects | 6 | 1 | 0 | 5 | 17% |
 | I File formats | 10 | 7 | 0 | 3 | 70% |
-| J Geotagging | 4 | 0 | 0 | 4 | 0% |
+| J Geotagging | 4 | 1 | 0 | 3 | 25% |
 | K Photo information | 6 | 3 | 0 | 3 | 50% |
 | L Platform and reliability | 8 | 7 | 1 | 0 | 94% |
-| **In-scope total** | **143** | **69** | **7** | **67** | **51%** |
+| **In-scope total** | **143** | **70** | **7** | **66** | **51%** |
 | Must-have organizing | 35 | 28 | 2 | 5 | 83% |
 | Beyond Picasa | 24 | — | — | — | not in the % |
 | Cloud n/a | 8 | — | — | — | not in the % |
 
-Arithmetic: `(69 + 7 × 0.5) / 143 = 72.5 / 143 ≈ 50.7%`, reported as **51%**.
+Arithmetic: `(70 + 7 × 0.5) / 143 = 73.5 / 143 ≈ 51.4%`, reported as **51%**.
 
 ---
 

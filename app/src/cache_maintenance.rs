@@ -659,9 +659,9 @@ pub fn verify_zip_backup(zip_path: &Path) -> Result<usize, String> {
 /// Collects all PicCraft-owned files inside `cache_dir` (`library-index.json`,
 /// `layout-state.json`, legacy flat `thumbs/*` & `previews/*`, and sharded `thumbs/<xx>/*` &
 /// `previews/<xx>/*`) without modifying or deleting the active cache.
-pub fn collect_backup_files(cache_dir: &Path) -> Vec<(String, PathBuf, u64)> {
+pub fn collect_backup_files(cache_dir: &Path, pictures: bool) -> Vec<(String, PathBuf, u64)> {
     let mut files = Vec::new();
-    for top_file in ["library-index.json", LAYOUT_STATE_FILENAME] {
+    for top_file in ["library-index.json", LAYOUT_STATE_FILENAME, crate::file_meta::STORE_NAME] {
         let p = cache_dir.join(top_file);
         if let Ok(m) = fs::metadata(&p) {
             if m.is_file() {
@@ -669,7 +669,8 @@ pub fn collect_backup_files(cache_dir: &Path) -> Vec<(String, PathBuf, u64)> {
             }
         }
     }
-    for subdir in ["thumbs", "previews"] {
+    let subdirs: &[&str] = if pictures { &["thumbs", "previews"] } else { &[] };
+    for &subdir in subdirs {
         for f in walk_owned_cache_subdir_files(cache_dir, subdir) {
             if f.file_name.to_ascii_lowercase().ends_with(".tmp") {
                 continue;
@@ -689,6 +690,7 @@ pub fn backup_cache_to_zip(
     allow_overwrite: bool,
     cancel: &Arc<AtomicBool>,
     progress_tx: Option<&Sender<BackupProgress>>,
+    pictures: bool,
 ) -> BackupResult {
     if !allow_overwrite && dest_zip.exists() {
         return BackupResult {
@@ -718,7 +720,7 @@ pub fn backup_cache_to_zip(
         }
     }
 
-    let files = collect_backup_files(cache_dir);
+    let files = collect_backup_files(cache_dir, pictures);
     let total_files = files.len();
     let total_bytes: u64 = files.iter().map(|(_, _, sz)| *sz).sum();
 
@@ -1045,7 +1047,7 @@ mod tests {
         // 4. Verified ZIP backup archives index + thumbs + previews + manifest and refuses overwrite.
         let zip_path = dir.join("backup.zip");
         let cancel = Arc::new(AtomicBool::new(false));
-        let res = backup_cache_to_zip(&dir, &zip_path, false, &cancel, None);
+        let res = backup_cache_to_zip(&dir, &zip_path, false, &cancel, None, true);
         assert!(res.error.is_none());
         assert!(!res.cancelled);
         assert_eq!(res.files_archived, 3); // index + 1 thumb + 1 preview
@@ -1054,7 +1056,7 @@ mod tests {
         assert_eq!(verify_zip_backup(&zip_path).unwrap(), 4);
 
         // Refuses overwrite when allow_overwrite == false.
-        let res_dup = backup_cache_to_zip(&dir, &zip_path, false, &cancel, None);
+        let res_dup = backup_cache_to_zip(&dir, &zip_path, false, &cancel, None, true);
         assert!(res_dup.error.is_some());
 
         // Active cache remains completely unmodified!
@@ -1309,7 +1311,7 @@ mod tests {
         // 4. Backup archives and verifies BOTH sharded and flat files + library-index.json.
         let zip_path = dir.join("backup_sharded.zip");
         let cancel = Arc::new(AtomicBool::new(false));
-        let bres = backup_cache_to_zip(&dir, &zip_path, false, &cancel, None);
+        let bres = backup_cache_to_zip(&dir, &zip_path, false, &cancel, None, true);
         assert!(bres.error.is_none(), "backup error: {:?}", bres.error);
         assert!(bres.files_archived >= 7); // 6 cache files + library-index.json
         assert_eq!(verify_zip_backup(&zip_path).unwrap(), bres.verified_entries);
