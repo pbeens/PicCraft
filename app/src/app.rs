@@ -510,6 +510,8 @@ pub struct PicCraftApp {
     show_licences: bool,
     /// Whether the Keyboard Shortcuts window is open.
     show_shortcuts: bool,
+    /// Whether the Search Shortcuts window is open.
+    show_search_shortcuts: bool,
     /// Prototype: the date range panel and its one-time scan banner.
     date_range: crate::ui::date_range::DateRangeState,
     /// Help → Check for Updates: window visibility, last result, and the in-flight check.
@@ -954,6 +956,7 @@ impl PicCraftApp {
             show_about: false,
             show_licences: false,
             show_shortcuts: false,
+            show_search_shortcuts: false,
             date_range: Default::default(),
             show_update_window: false,
             update_status: None,
@@ -5071,9 +5074,10 @@ impl PicCraftApp {
         }
 
         // Likewise the shortcuts list: Esc closes it, and reading it changes nothing behind it.
-        if self.show_shortcuts {
+        if self.show_shortcuts || self.show_search_shortcuts {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.show_shortcuts = false;
+                self.show_search_shortcuts = false;
                 return true;
             }
             return false;
@@ -6426,6 +6430,10 @@ impl PicCraftApp {
                         });
                         if ui.button("Keyboard Shortcuts...").clicked() {
                             self.show_shortcuts = true;
+                            ui.close_menu();
+                        }
+                        if ui.button("Search Shortcuts...").clicked() {
+                            self.show_search_shortcuts = true;
                             ui.close_menu();
                         }
                         ui.separator();
@@ -8373,7 +8381,9 @@ impl PicCraftApp {
                                     SortField::TagsPopular => Some(&self.list_tag_counts),
                                     _ => None,
                                 }),
-                            keyboard_nav: self.compare.is_none() && !self.show_shortcuts
+                            keyboard_nav: self.compare.is_none()
+                                && !self.show_shortcuts
+                                && !self.show_search_shortcuts
                                 && self.pending_trash.is_none()
                                 && self.rename_dialog.is_none()
                                 && self.file_conflicts.is_empty()
@@ -10463,19 +10473,21 @@ impl PicCraftApp {
                     ui.label(egui::RichText::new("What's in this version").strong());
                     ui.add_space(2.0);
                     for line in [
-                        "Open a photo from your computer's files, and add its folder if you like",
-                        "Animated tutorials under Help, and a list of keyboard shortcuts",
+                        "Open a photo from your computer's files, or open selected photos in other apps with Open with",
+                        "Animated tutorials under Help, plus Keyboard Shortcuts and Search Shortcuts",
+                        "Camera details (lens, exposure, focal length, flash) and clickable GPS map links in the Inspector",
+                        "Read keywords, ratings, Pick/Reject flags, and captions changed in other programs and .xmp sidecars",
                         "Show photos from a range of dates",
                         "Compare photos side by side, zoom in on them together, and rate or flag them",
                         "Rename photos, one at a time or a whole selection with numbers",
-                        "Export copies at a listed or typed-in size, with their tags, ratings, and captions",
+                        "Export copies at a listed or typed-in size, optionally without GPS location",
                         "View Snagit captures (.snagx) with their annotations",
                         "Show or leave out photos in subfolders, or group them by folder",
                         "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
                         "Star ratings, Picked/Rejected flags, captions, and alt text, with a Ratings & Flags filter and rating sort",
                         "Albums: group photos from any folder without moving the files",
-                        "Search by file name, folder, tag, person, caption, file type, or date",
-                        "A Photo Viewer with zoom, a filmstrip, and one-key rating and flagging",
+                        "Search by file name, folder, tag, person, caption, alt text, file type, or date",
+                        "A Photo Viewer with zoom, a filmstrip, Interface Size scaling, and one-key rating and flagging",
                         "Watched folders that you can sort, hide, or exclude, and drag-and-drop moves with undo",
                         "Fast thumbnails and viewer previews, cached so large libraries stay quick",
                         "A Sample Gallery of real files to practise on",
@@ -10523,6 +10535,7 @@ impl PicCraftApp {
         }
         crate::ui::licences::show_licences(ctx, &mut self.show_licences);
         crate::ui::shortcuts::show_shortcuts(ctx, &mut self.show_shortcuts);
+        crate::ui::shortcuts::show_search_shortcuts(ctx, &mut self.show_search_shortcuts);
 
         // 10a. Immediately apply & present any UI state mutations (thumbnail clicks, Inspector
         //      dock/collapse toggles, folder switches, viewer nav, tag edits) in the SAME frame

@@ -93,7 +93,7 @@ Find photos by the names you gave people in Picasa.
 
 ### [Search](search.qmd)
 
-Look through names, folders, tags, people, captions and dates, or just one of them.
+Look through names, folders, tags, people, captions, alt text and dates, or just one of them.
 :::
 
 ::: {.card}

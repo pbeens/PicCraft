@@ -1,11 +1,39 @@
-//! The **Keyboard Shortcuts** window, opened from the Help menu: every shortcut and mouse
-//! gesture, grouped by where it works. Add a line here when a shortcut is added or changed.
+//! The **Keyboard Shortcuts** and **Search Shortcuts** windows, opened from the Help menu.
+//! Add a line here when a shortcut or search prefix is added or changed.
 
 use crate::platform;
 use crate::theme::{self, palette};
 
 /// One group of shortcuts: its heading, then what to press and what it does.
 type Section = (&'static str, &'static [(&'static str, &'static str)]);
+
+const SEARCH_TEXT: f32 = 14.0;
+const SEARCH_HEADING: f32 = 15.0;
+
+/// Prefix rows for Help → Search Shortcuts...: (prefix, what it searches, example).
+const SEARCH_PREFIXES: &[(&str, &str, &str)] = &[
+    ("file:  (or filename:)", "File names", "file:IMG_0421"),
+    ("folder:", "Folder names", "folder:vacation"),
+    ("path:", "Full folder path", "path:2024/italy"),
+    ("tag:  (or tags:)", "Tags, keywords, and people", "tag:waterfall"),
+    ("people:  (or person:)", "People's names", "people:\"jane doe\""),
+    ("caption:", "Captions", "caption:\"golden gate\""),
+    ("alt:", "Alt text (descriptions)", "alt:\"red bridge\""),
+    ("has:alt", "Photos with alt text", "has:alt"),
+    ("missing:alt", "Photos without alt text", "missing:alt"),
+    ("type:", "File type or extension", "type:jpg"),
+    ("date:", "Year, month, or day", "date:2024-07"),
+];
+
+/// Multi-term and quoting examples for Help → Search Shortcuts...
+const SEARCH_EXAMPLES: &[(&str, &str)] = &[
+    ("tag:waterfall type:jpg", "JPEG photos tagged waterfall"),
+    ("caption:\"golden gate\"", "Captions containing the phrase \"golden gate\""),
+    ("alt:\"red motorcycle\"", "Alt text containing \"red motorcycle\""),
+    ("has:alt tag:trip", "Photos tagged trip that have alt text"),
+    ("missing:alt folder:2024", "Photos in a 2024 folder with no alt text"),
+    ("people:andy date:2024-07", "Photos of Andy from July 2024"),
+];
 
 /// Written with Windows key names; a Mac shows its own (see `platform::keys`).
 const SECTIONS: &[Section] = &[
@@ -116,7 +144,11 @@ pub fn show_shortcuts(ctx: &egui::Context, open: &mut bool) {
                     .show(ui, |ui| {
                         for (heading, rows) in SECTIONS {
                             ui.add_space(6.0);
-                            ui.label(egui::RichText::new(*heading).strong().color(palette::ALIST_SELECTED));
+                            ui.label(
+                                egui::RichText::new(*heading)
+                                    .strong()
+                                    .color(palette::ALIST_SELECTED),
+                            );
                             egui::Grid::new(*heading)
                                 .num_columns(2)
                                 .striped(true)
@@ -129,6 +161,93 @@ pub fn show_shortcuts(ctx: &egui::Context, open: &mut bool) {
                                     }
                                 });
                         }
+                    });
+            });
+        });
+}
+
+/// Shows the Search Shortcuts window while `open` is true; its title bar closes it.
+pub fn show_search_shortcuts(ctx: &egui::Context, open: &mut bool) {
+    if !*open {
+        return;
+    }
+    let screen = ctx.screen_rect();
+    let width = (screen.width() - 80.0).clamp(420.0, 660.0);
+    let height = (screen.height() - 140.0).clamp(200.0, 640.0);
+    egui::Window::new("Search Shortcuts")
+        .title_bar(false)
+        .frame(theme::window_frame(&ctx.style()))
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .show(ctx, |ui| {
+            if theme::window_title_bar(ui, "Search Shortcuts") {
+                *open = false;
+            }
+            theme::window_body(ui, |ui| {
+                ui.set_width(width);
+                ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+                egui::ScrollArea::vertical()
+                    .max_height(height)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        let text = |s: &str| {
+                            egui::RichText::new(s)
+                                .size(SEARCH_TEXT)
+                                .color(palette::TEXT_PRIMARY)
+                        };
+                        let heading = |s: &str| {
+                            egui::RichText::new(s)
+                                .size(SEARCH_HEADING)
+                                .strong()
+                                .color(palette::ALIST_SELECTED)
+                        };
+                        let code = |s: &str| {
+                            egui::RichText::new(s)
+                                .size(SEARCH_TEXT)
+                                .monospace()
+                                .strong()
+                                .color(palette::TEXT_PRIMARY)
+                        };
+
+                        ui.label(text(
+                            "Type a prefix directly before a word with no space. Combine terms to narrow results, and wrap phrases with spaces in double quotes.",
+                        ));
+                        ui.add_space(10.0);
+
+                        ui.label(heading("Search prefixes"));
+                        ui.add_space(4.0);
+                        egui::Grid::new("search_shortcuts_prefixes")
+                            .num_columns(3)
+                            .striped(true)
+                            .spacing([14.0, 6.0])
+                            .show(ui, |ui| {
+                                ui.label(egui::RichText::new("Prefix").size(SEARCH_TEXT).strong().color(palette::TEXT_MUTED));
+                                ui.label(egui::RichText::new("Searches").size(SEARCH_TEXT).strong().color(palette::TEXT_MUTED));
+                                ui.label(egui::RichText::new("Example").size(SEARCH_TEXT).strong().color(palette::TEXT_MUTED));
+                                ui.end_row();
+                                for (prefix, what, example) in SEARCH_PREFIXES {
+                                    ui.label(code(prefix));
+                                    ui.label(text(what));
+                                    ui.label(egui::RichText::new(*example).size(SEARCH_TEXT).monospace().color(palette::TEXT_MUTED));
+                                    ui.end_row();
+                                }
+                            });
+
+                        ui.add_space(14.0);
+                        ui.label(heading("Combining and quoting examples"));
+                        ui.add_space(4.0);
+                        egui::Grid::new("search_shortcuts_examples")
+                            .num_columns(2)
+                            .striped(true)
+                            .spacing([14.0, 6.0])
+                            .show(ui, |ui| {
+                                for (query, meaning) in SEARCH_EXAMPLES {
+                                    ui.label(code(query));
+                                    ui.label(text(meaning));
+                                    ui.end_row();
+                                }
+                            });
                     });
             });
         });

@@ -90,7 +90,7 @@ To open quickly, the viewer shows a prepared copy of each photo. Click **Inspect
 
 ## Good to know {#notes}
 
-- **Inspector** shows the tags, caption, camera and date taken.
+- **Inspector** shows tags, caption, alt text, date taken, camera, lens, exposure (shutter speed, aperture and ISO), focal length, flash, and GPS location. Click the GPS coordinates to open them on OpenStreetMap or Google Maps (**Tools → Show GPS Locations On**).
 - Drag the top edge of the filmstrip to make it taller.
 - Press Delete to move a photo to the Recycle Bin or Trash. PicCraft asks first.
 

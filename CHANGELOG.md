@@ -17,6 +17,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 - **Configurable Open with applications.** Add applications under **Tools -> Open With Options...**, then open selected photos with them from the photo right-click menu. Each selected photo is passed as its own path argument; configurations are stored in PicCraft's settings file.
 - **Search alt text explicitly.** Use `alt:text` or a quoted phrase such as `alt:"red motorcycle"`; combine it with other power-search terms. `has:alt` and `missing:alt` find photos with or without descriptions. Ordinary searches do not include alt text unless the new Alt text field is enabled in Search Options.
+- **Help → Search Shortcuts...:** lists all search prefixes (`file:`, `folder:`, `path:`, `tag:`, `people:`, `caption:`, `alt:`, `has:alt`, `missing:alt`, `type:`, `date:`) with quoting and combining examples, matching the website's Search page.
 - Captions saved in `.xmp` files are read. When a caption, star rating or Pick/Reject flag was changed both in PicCraft and by another program, PicCraft asks which to keep, with an **Always** choice (change it under Tools > When Files Differ).
 - **View > Interface Size:** make everything larger or smaller, with a custom size; it is remembered, and `Ctrl`/`Command` with `+`, `-` or `0` changes it too. In the Photo Viewer and Compare those keys no longer zoom the photo as well.
 - The cache backup remembers the folder you last used.

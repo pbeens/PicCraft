@@ -27,11 +27,12 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 
 ## New in {{< var beta >}} {#new}
 
-- **Search alt text** with `alt:`, `has:alt` and `missing:alt`, while keeping it out of ordinary searches by default.
-- **Open selected photos with configurable external applications** from the right-click menu.
-- **Read changes from other programs**, including keywords, ratings, Pick/Reject flags, captions and XMP sidecars.
+- **Search alt text** with `alt:`, `has:alt` and `missing:alt`, plus a **Help → Search Shortcuts...** reference with examples.
+- **Open selected photos with configurable external applications** from the right-click menu (**Tools → Open With Options...**).
+- **Inspect full camera details and GPS locations** (lens, exposure, focal length, flash, and clickable OpenStreetMap or Google Maps links).
+- **Read changes from other programs**, including keywords, ratings, Pick/Reject flags, captions and `.xmp` sidecars (which move, rename and delete with their photos).
+- **Scale the interface** (**View → Interface Size**), strip GPS location from exported copies, clean up stale `.piccraft.json` entries, and customize cache backups.
 - **Keep folders and search results in sync** after clearing a search or adding tags.
-- **Choose an interface size**, remove location metadata from exported copies, and recover cache backups more easily.
 
 [See everything in {{< var beta >}}](revisions/beta-10.qmd), or look back at [earlier revisions](revisions/index.qmd).
 
@@ -124,7 +125,8 @@ These are plans, not promises. The order may change as people use the beta and r
 ::: {}
 ### Next
 
-- Share tags, ratings and captions with programs such as Lightroom, using XMP files
+- Show DNG and other RAW photos using their embedded previews
+- Write tags, ratings and captions back to XMP sidecars and photos (Beta 10 already reads them)
 - Open some older GIFs that PicCraft can't read yet
 - Choose more about how exported copies are named
 :::

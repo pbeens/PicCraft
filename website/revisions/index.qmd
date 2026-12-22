@@ -16,16 +16,17 @@ description: "Every version of PicCraft, newest first, with the main changes and
 
 **New**
 
-- Search alt text explicitly with `alt:`, `has:alt` and `missing:alt`; ordinary searches leave alt text out unless selected.
-- Configure external photo applications under **Tools → Open With Options...**, then launch selected photos from their right-click menu.
-- Read keywords, ratings, Pick/Reject flags and captions from photos and `.xmp` sidecars, with change detection for edits made in other programs.
+- Search alt text explicitly with `alt:`, `has:alt` and `missing:alt`, and view all prefixes with examples under **Help → Search Shortcuts...**.
+- Configure external photo applications under **Tools → Open With Options...**, then open selected photos from their right-click menu.
+- See camera details (lens, exposure, focal length, flash) and clickable GPS map links (OpenStreetMap or Google Maps) in the Inspector.
+- Read keywords, ratings, Pick/Reject flags and captions from photos and `.xmp` sidecars, with change detection, a conflict prompt, and `.xmp` sidecars moving/renaming/deleting with their photos.
+- **View → Interface Size**, **Remove location from copies** on export, **Tools → Clean Up .piccraft.json Files**, and optional thumbnails/previews in **Back Up Cache**.
 
 **Changed and fixed**
 
 - Beta 10 is version 0.10.0, and Beta 11 will be 0.11.0.
-- Clearing a search keeps the clicked photo's containing folder active.
+- Clearing a search keeps the selected photo's containing folder active and shows its contents.
 - Newly tagged photos appear in search results immediately, without restarting PicCraft.
-- Interface size, export location removal, cache backup and sidecar handling are more consistent.
 
 ::::
 

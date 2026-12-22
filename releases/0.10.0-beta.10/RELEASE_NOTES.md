@@ -39,10 +39,11 @@ This release is intended for beta testing and feedback. It is not production-rea
 
 ### Highlights
 
-- Explicit alt-text search: `alt:`, quoted phrases, `has:alt` and `missing:alt`. Alt text remains excluded from ordinary searches unless selected in Search Options.
+- Explicit alt-text search (`alt:`, quoted phrases, `has:alt`, `missing:alt`) plus **Help → Search Shortcuts...** with examples of every search prefix. Alt text remains excluded from ordinary searches unless selected in Search Options.
 - Configurable **Open with** applications under **Tools → Open With Options...**, with selected photo paths passed as arguments to external editors and viewers.
-- Metadata import and change detection for keywords, ratings, Pick/Reject flags, captions and `.xmp` sidecars, compatible with external writers such as Strata.
-- Remembered interface size, optional location removal from exported copies, and safer cache/sidecar maintenance.
+- Camera details (lens, exposure, focal length, flash) and clickable GPS map links (OpenStreetMap or Google Maps under **Tools → Show GPS Locations On**) in the Inspector.
+- Metadata import and change detection for keywords, ratings, Pick/Reject flags, captions and `.xmp` sidecars (which move, rename and delete with their photos), with a conflict prompt when both sides changed.
+- **View → Interface Size** (remembered across restarts), **Remove location from copies** on export, **Tools → Clean Up .piccraft.json Files**, and optional thumbnails/previews in **Back Up Cache**.
 
 ### Fixes
 

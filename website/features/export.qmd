@@ -59,7 +59,7 @@ Photos that are already smaller than the size you pick aren't enlarged.
 - The tags, rating, caption and alt text you added in PicCraft. They're saved beside the copy, so only PicCraft shows them for now.
 - The rotation you chose in PicCraft.
 
-**Before you share a photo:** the copy still says where and when it was taken, if the original does.
+**Before you share a photo:** by default, the copy still says where and when it was taken if the original does. To leave GPS coordinates and place names out of exported copies, tick **Remove location from copies** in the **Export** menu or the **Tools** menu. Your originals keep their location details.
 
 ## Good to know {#notes}
 

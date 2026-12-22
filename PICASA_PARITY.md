@@ -1,7 +1,7 @@
 # PicCraft vs Picasa 3.9
 
-> **Last updated:** 2026-12-20
-> **PicCraft:** 0.1.0-beta.9 (in development)
+> **Last updated:** 2026-12-22
+> **PicCraft:** 0.10.0 (Beta 10)
 > **Target:** Google Picasa 3.9 desktop, last Google build (3.9.141), Windows and Mac
 
 How close PicCraft is to the Picasa desktop app that inspired it. Use the headline numbers as a capability snapshot, and the tables as a roadmap. Status and roadmap labels are defined in [Legend](#legend). Recalculate the percentages when a row changes status.
@@ -14,7 +14,7 @@ PicCraft is an independent project. It is not affiliated with Google or Picasa.
 
 | | Value | Kind |
 |---|---|---|
-| **Feature breadth** vs Picasa desktop | **≈ 51%** | measured: 70 shipped + 7 partial of 143 (partial counts as half) |
+| **Feature breadth** vs Picasa desktop | **≈ 53%** | measured: 72 shipped + 7 partial of 143 (partial counts as half) |
 | **Must-have organizing features** | **≈ 83%** | measured: 28 shipped + 2 partial of 35 |
 | **Ready to replace Picasa**, typical user | **≈ 45%** | estimated (weighted by how a family Picasa library was used) |
 | **Ready to replace Picasa**, organizer-only | **≈ 68%** | estimated (browse, tag, album, search, export; no editing or new faces) |
@@ -29,7 +29,7 @@ The gap is concentrated: browsing, folders, tags, albums, search, and export cop
 |---|---|---|
 | Organizer-only (folders, tags, albums, search, export) | ≈ 68% | Camera import, Photo Tray, writing tags into files, smart albums |
 | Typical Picasa family library (organizing **and** people and light edits) | ≈ 45% | New face naming, crop/straighten/red-eye/auto-fix |
-| Full Picasa 3.9 desktop | ≈ 45% breadth 51% | Editing, People detection, creative projects, geotag, RAW, video, print |
+| Full Picasa 3.9 desktop | ≈ 45% breadth 53% | Editing, People detection, creative projects, geotag, RAW, video, print |
 
 ## Legend
 
@@ -300,15 +300,15 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 
 ## K. Photo information
 
-**Breadth: 3 shipped of 6 → 50%.**
+**Breadth: 5 shipped of 6 → 83%.**
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
 | Filename, path, size, dimensions, modified date | yes | yes | Shipped | — |
 | Date taken | yes | yes, and used by the Dates panel | Shipped | Inspector should say where the date came from |
 | Camera make and model | yes | yes | Shipped | — |
-| Lens, exposure, ISO, focal length | yes | — | Missing | remaining EXIF in Photo Info |
-| GPS coordinates | yes | — | Missing | with Places |
+| Lens, exposure, ISO, focal length | yes | yes (with full-frame equivalent and flash, Beta 10) | Shipped | — |
+| GPS coordinates | yes | yes, clickable link to OpenStreetMap or Google Maps (Beta 10) | Shipped | — |
 | Histogram in the edit view | yes | — | Missing | with the editor |
 
 ## L. Platform and reliability
@@ -465,14 +465,14 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 | H Creative projects | 6 | 1 | 0 | 5 | 17% |
 | I File formats | 10 | 7 | 0 | 3 | 70% |
 | J Geotagging | 4 | 1 | 0 | 3 | 25% |
-| K Photo information | 6 | 3 | 0 | 3 | 50% |
+| K Photo information | 6 | 5 | 0 | 1 | 83% |
 | L Platform and reliability | 8 | 7 | 1 | 0 | 94% |
-| **In-scope total** | **143** | **70** | **7** | **66** | **51%** |
+| **In-scope total** | **143** | **72** | **7** | **64** | **53%** |
 | Must-have organizing | 35 | 28 | 2 | 5 | 83% |
 | Beyond Picasa | 24 | — | — | — | not in the % |
 | Cloud n/a | 8 | — | — | — | not in the % |
 
-Arithmetic: `(70 + 7 × 0.5) / 143 = 73.5 / 143 ≈ 51.4%`, reported as **51%**.
+Arithmetic: `(72 + 7 × 0.5) / 143 = 75.5 / 143 ≈ 52.8%`, reported as **53%**.
 
 ---
 

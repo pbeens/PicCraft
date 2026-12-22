@@ -34,7 +34,9 @@ PicCraft changes what's on your drive only when you ask:
 | Delete a photo | It goes to the Recycle Bin or Trash, after you confirm |
 | [Export](export.qmd) a smaller copy | A new file is made. The original stays |
 
-Do your renaming and moving in PicCraft, so each photo's notes stay with it. PicCraft can't follow changes made in another program.
+Do your renaming and moving in PicCraft, so each photo's notes and any `.xmp` sidecar stay with it (moving, renaming or deleting a photo takes its `.xmp` sidecar along, while leaving shared sidecars intact). PicCraft also reads keywords, star ratings, Pick/Reject flags and captions updated in another program — inside the photo or in its `.xmp` sidecar — and asks which to keep if both sides changed.
+
+To remove entries left in `.piccraft.json` for photos that are no longer in their folder, choose **Tools → Clean Up .piccraft.json Files**. It lists what it found, asks first, and sends any changed file to the Recycle Bin or Trash before updating or removing it.
 
 ## What's coming {#coming}
 

@@ -1,6 +1,6 @@
 ---
 pagetitle: "PicCraft and Picasa"
-description: "How close the PicCraft beta is to Picasa 3.9: about 51% of the desktop features, 83% of everyday organizing."
+description: "How close the PicCraft beta is to Picasa 3.9: about 53% of the desktop features, 83% of everyday organizing."
 ---
 
 ::: {.page-head}
@@ -21,13 +21,13 @@ Picasa's old online albums, Google+ buttons and similar cloud tools are left out
 
 ::::: {.scores}
 ::: {.score}
-<p class="score-n">51%</p>
+<p class="score-n">53%</p>
 
 ### Feature breadth
 
-69 shipped and 7 partial of 143 Picasa desktop features. A partial feature counts as half.
+72 shipped and 7 partial of 143 Picasa desktop features. A partial feature counts as half.
 
-<div class="bar" aria-hidden="true"><span style="width: 51%"></span></div>
+<div class="bar" aria-hidden="true"><span style="width: 53%"></span></div>
 :::
 
 ::: {.score}
@@ -71,7 +71,7 @@ If you mainly browsed folders, tagged and searched in Picasa, you can already do
 |---|---|---|
 | Folders, tags, albums, search and export | ≈ 68% | Camera import, writing tags into files, smart albums |
 | That, plus people and light edits | ≈ 45% | Naming new faces, crop / straighten / red-eye |
-| The full Picasa 3.9 desktop app | ≈ 45% (51% breadth) | Editing, People detection, creative projects, map, RAW, video, print |
+| The full Picasa 3.9 desktop app | ≈ 45% (53% breadth) | Editing, People detection, creative projects, map, RAW, video, print |
 
 :::
 
@@ -143,9 +143,9 @@ Jump to an area, or read the tables in order.
 | [Creative projects](#creative) | 17% | ≈ 15% | 1 | 0 | 5 |
 | [File formats](#formats) | 70% | ≈ 55% | 7 | 0 | 3 |
 | [Geotagging](#map) | 25% | 0% | 1 | 0 | 3 |
-| [Photo information](#info) | 50% | — | 3 | 0 | 3 |
+| [Photo information](#info) | 83% | — | 5 | 0 | 1 |
 | [Platform and reliability](#platform) | 94% | — | 7 | 1 | 0 |
-| **All in-scope features** | **51%** | **≈ 45%** | **70** | **7** | **66** |
+| **All in-scope features** | **53%** | **≈ 45%** | **72** | **7** | **64** |
 
 :::
 
@@ -394,7 +394,7 @@ PicCraft also opens Snagit `.snagx` captures, which Picasa did not. See [Snagit 
 
 ## Photo information {#info}
 
-**50% breadth.**
+**83% breadth.**
 
 ::: {.compare}
 
@@ -403,8 +403,8 @@ PicCraft also opens Snagit `.snagx` captures, which Picasa did not. See [Snagit 
 | Filename, path, size, dimensions, modified date | Shipped | yes | — |
 | Date taken | Shipped | yes, and used by the Dates panel | — |
 | Camera make and model | Shipped | yes | — |
-| Lens, exposure, ISO, focal length | Missing | — | remaining EXIF |
-| GPS coordinates | Missing | — | with Places |
+| Lens, exposure, ISO, focal length | Shipped | yes, with full-frame equivalent and flash | — |
+| GPS coordinates | Shipped | yes, clickable link to OpenStreetMap or Google Maps | — |
 | Histogram in the edit view | Missing | — | with the editor |
 
 :::

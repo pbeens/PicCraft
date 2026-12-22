@@ -1,6 +1,6 @@
 ---
 pagetitle: "What's new in PicCraft beta 10"
-description: "What's new in PicCraft Beta 10 (version 0.10.0)."
+description: "Search alt text, open photos in other apps, see camera details and GPS on a map, read changes from other programs and .xmp sidecars, scale the interface, and strip location on export."
 ---
 
 ::: {.page-head}
@@ -8,7 +8,7 @@ description: "What's new in PicCraft Beta 10 (version 0.10.0)."
 
 # What's new in beta 10
 
-[Beta 10 is ready for testing.]{.lead-line}
+[Search alt text, open photos in other apps, inspect full camera details and GPS maps, and read metadata changes from other programs.]{.lead-line}
 
 [0.10.0 · December 22, 2026]{.revision-date}
 
@@ -21,48 +21,55 @@ Beta 10 is version **0.10.0**. Betas 1 to 9 were numbered 0.1.0-beta.1 to 0.1.0-
 
 You don't need to do anything. The releases are still called Beta 10, Beta 11 and so on, and PicCraft's update check knows that 0.10.0 is newer than Beta 9.
 
-## Search alt text {#alt-search}
+## Search alt text and Search Shortcuts {#alt-search}
 
 Alt text is now searchable when you ask for it. Use `alt:word` or a quoted phrase such as `alt:"red bridge"`; use `has:alt` or `missing:alt` to find photos with or without meaningful alt text. Ordinary searches do not include alt text unless **Alt text** is selected in Search Options.
 
 Alt-text presence is derived from the existing sidecar content. Missing, null, empty and whitespace-only values count as missing, so programs such as Strata can continue writing normal `.piccraft.json` files without maintaining another status field.
 
+Choose **Help → Search Shortcuts...** for a quick reference window with examples of every search prefix (`file:`, `folder:`, `path:`, `tag:`, `people:`, `caption:`, `alt:`, `has:alt`, `missing:alt`, `type:`, `date:`). They are also listed on the [Search page](../features/search.qmd#prefixes).
+
 ## Open photos with another application {#open-with}
 
 Choose **Tools → Open With Options...** to add an application name and executable path. A photo's right-click menu then offers the configured applications under **Open with**. PicCraft passes each selected photo as a separate full-path argument, so editors and viewers such as Fiji, darktable, Photoshop or Lightroom can open them.
 
-## Choose your interface size {#interface-size}
+## Camera details and GPS map links {#camera-details}
 
-**View > Interface Size** makes everything larger or smaller, with a custom size too, and `Ctrl` with `+`, `-` or `0` does the same from the keyboard. PicCraft now remembers it.
+Selecting a photo now shows its lens, exposure (shutter speed, aperture and ISO), focal length (with the full-frame equivalent), whether the flash fired, and where it was taken in the Inspector.
 
-## Share copies without your location {#export-location}
-
-Tick **Remove location from copies** in the Tools menu or the Export menu, and exported copies are saved without the GPS position or place names. Your originals keep them. The setting stays on until you untick it.
+Click a photo's GPS position to open it on a map: OpenStreetMap (Shortbread layer, with clearer labels) or Google Maps, chosen under **Tools → Show GPS Locations On**. After updating, a one-time background scan fills in these details for photos already in the cache, using the existing scan banner with Pause and Resume.
 
 ## Changes made in other programs {#outside-changes}
 
 PicCraft now notices what another program, such as Lightroom, changes about your photos:
 
-- **Keywords, stars, Pick and Reject** are read from the photo and from its `.xmp` sidecar file, the small file some programs keep beside a photo.
-- Photos are checked when you view them, open their folder, or switch back to PicCraft. Only files that changed are read again.
-- Editing one photo no longer makes PicCraft rescan all your folders.
-- **What you set in PicCraft stays.** Stars and flags from a file fill in what you haven't set, and follow later changes in the file.
-- **Captions, stars and flags:** if you and another program both changed one, PicCraft asks which to keep. Tick **Always do this** to stop being asked. Keywords from both are combined.
-- **Moving, renaming or deleting** a photo takes its `.xmp` file along. A file that another photo also uses is kept for that photo.
+- **Keywords, stars, Pick, Reject and captions** are read from the photo and from its `.xmp` sidecar file, the small file some programs keep beside a photo. Camera boilerplate such as `OLYMPUS DIGITAL CAMERA` is ignored.
+- Photos are checked when you view them, open their folder, or switch back to PicCraft. Only files whose size or date changed are read again.
+- Editing one photo or sidecar no longer makes PicCraft rescan all your folders.
+- **What you set in PicCraft stays.** Values from a file fill in what you haven't set, and follow later changes in the file.
+- **Captions, stars and flags:** if you and another program both changed one, PicCraft asks which to keep. Tick **Always** to stop being asked (change or reset this under **Tools → When Files Differ**). Keywords from both are combined.
+- **Moving, renaming or deleting** a photo takes its `.xmp` file along. A sidecar that another photo also uses is copied when moving and left behind when deleting.
 
 PicCraft reads these files. It does not change your photos or their sidecars.
 
+## Choose your interface size {#interface-size}
+
+**View → Interface Size** makes everything larger or smaller, with a custom size too, and `Ctrl`/`Command` with `+`, `-` or `0` does the same from the keyboard. PicCraft remembers your choice, and in the Photo Viewer and Compare those keys no longer zoom the photo as well.
+
+## Share copies without your location {#export-location}
+
+Tick **Remove location from copies** in the **Tools** menu or the **Export** menu, and exported copies are saved without the GPS position or place names. Your originals keep them. Off unless you turn it on.
+
+## Safer maintenance and cache backups {#maintenance}
+
+- **Tools → Clean Up .piccraft.json Files:** removes entries for photos that are no longer in their folder and deletes any `.piccraft.json` file that ends up empty. It shows progress, lists what it found by folder and asks before changing anything (folders whose photo names also exist elsewhere start unticked), and sends each changed file to the Recycle Bin or Trash first.
+- **Back Up Cache:** adds an **Include thumbnails and previews** option with a live size estimate, includes `file-metadata.json`, and remembers the folder you last backed up to.
+
 ## Search and library fixes {#fixes}
 
-- Clearing a search keeps the selected photo's containing folder active and shows that folder's contents.
-- Newly tagged photos appear in search results immediately after tagging.
+- Clearing a search after selecting a result now keeps that photo's containing folder active and shows its contents.
+- Newly tagged photos appear in search results immediately after tagging, even if an earlier background search was still finishing.
 - External sidecar additions, edits and removals update searchable metadata without restarting PicCraft or rescanning unchanged folders.
-
-## Other improvements {#other}
-
-- **View → Interface Size** is remembered.
-- Exported copies can omit location metadata while originals retain it.
-- Cache backups and cleanup of stale sidecars are safer and more predictable.
 
 ## Why some photos have a separate .xmp file {#signed-photos}
 

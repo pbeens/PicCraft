@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-22T16:51:45-05:00 — Document all search shortcuts on the website and under Help
+
+Environment: macOS | Agent: Antigravity
+
+Goal: Make all search prefixes (including `alt:`, `has:alt`, and `missing:alt`) easy to find on the website and inside PicCraft's Help menu.
+
+Prompt summary: Asked to document the alt-text search shortcuts and all other search shortcuts on the website and under Help, and reported Beta 10 checklist verification results.
+
 ## 2026-12-22T15:00:00-05:00 — Prepare Beta 10 release documentation and installer
 
 Environment: XPS-8950 | Agent: Codex

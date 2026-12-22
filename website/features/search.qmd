@@ -21,17 +21,17 @@ To get all your photos back, clear the search box, or click the amber **FILTERED
 
 ![Searching for a tag, with a star filter on.](../assets/images/filtered.webp){fig-alt="Search results for tag:night with a 4+ stars filter, showing 4 of 41 photos and an amber FILTERED label."}
 
-## Search one thing {#prefixes}
+## Search shortcuts {#prefixes}
 
-Put one of these in front of a word, with no space:
+Put one of these in front of a word, with no space (also listed in PicCraft under **Help → Search Shortcuts...**):
 
 | Type | To search |
 | --- | --- |
-| `file:` | File names |
+| `file:` (or `filename:`) | File names |
 | `folder:` | Folder names |
 | `path:` | The full folder path |
-| `tag:` | Tags and keywords |
-| `people:` | [People's names](people.qmd) |
+| `tag:` (or `tags:`) | Tags, keywords and people |
+| `people:` (or `person:`) | [People's names](people.qmd) |
 | `caption:` | Captions |
 | `alt:` | Alt text |
 | `has:alt` | Photos with alt text |
