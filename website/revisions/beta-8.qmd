@@ -13,6 +13,8 @@ description: "A fullscreen slideshow, keyboard moves, drag to select, a bigger C
 [0.1.0-beta.8, released December 17, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.8)]{.revision-date}
 :::
 
+{{< video https://youtu.be/Slph4iZe_Yo title="What's new in PicCraft beta 8" >}}
+
 ## Play a slideshow {#slideshow}
 
 Choose **View → Slideshow** to play the photos fullscreen: the ones you have selected if there are two or more, otherwise every photo in the folder you are looking at. It starts at five seconds a photo; pick 3, 5, 8 or 10 seconds, and turn **Loop** on or off. Photos you have rejected are skipped.

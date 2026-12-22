@@ -13,6 +13,8 @@ description: "Show photos from a range of dates, export into one folder, and a f
 [0.1.0-beta.7, released December 16, 2026. [Downloads and release notes on GitHub](https://github.com/pbeens/PicCraft/releases/tag/v0.1.0-beta.7)]{.revision-date}
 :::
 
+{{< video https://youtu.be/g2R040EvvdM title="What's new in PicCraft beta 7" >}}
+
 ## Tutorials show you how {#tutorials}
 
 **Help → Tutorials** has four short animations: adding your photo folders, and rating, rejecting and picking photos. Each explains why first, then shows the steps, at normal or half speed. [Watch them on this website](../tutorials/index.qmd).

@@ -14,6 +14,8 @@ description: "Every version of PicCraft, newest first, with the main changes and
 
 [0.1.0-beta.9 · December 20, 2026]{.revision-date}
 
+[Watch the video](https://youtu.be/fz-wjA1OWSQ)
+
 [Give feedback on Beta 9 on GitHub](https://github.com/pbeens/PicCraft/issues/1)
 
 **New**
@@ -53,6 +55,8 @@ description: "Every version of PicCraft, newest first, with the main changes and
 
 [0.1.0-beta.8 · December 17, 2026]{.revision-date}
 
+[Watch the video](https://youtu.be/Slph4iZe_Yo)
+
 **New**
 
 - Fullscreen slideshow
@@ -79,6 +83,8 @@ description: "Every version of PicCraft, newest first, with the main changes and
 
 [0.1.0-beta.7 · December 16, 2026]{.revision-date}
 
+[Watch the video](https://youtu.be/g2R040EvvdM)
+
 **New**
 
 - Animated tutorials under Help, and on this website
@@ -101,6 +107,8 @@ description: "Every version of PicCraft, newest first, with the main changes and
 ## [Beta 6](beta-6.qmd) {#beta-6}
 
 [0.1.0-beta.6 · December 14, 2026]{.revision-date}
+
+[Watch the video](https://www.youtube.com/watch?v=8SYQ0Pqt9aA)
 
 **New**
 

@@ -15,6 +15,8 @@ description: "Open a photo from your files, rate inside Compare, delete a folder
 Trying this beta? [Tell us how it went in the Beta 9 issue on GitHub](https://github.com/pbeens/PicCraft/issues/1).
 :::
 
+{{< video https://youtu.be/fz-wjA1OWSQ title="What's new in PicCraft beta 9" >}}
+
 ## Open a photo from your files {#open}
 
 Right-click a photo in Finder or File Explorer and choose **Open With → PicCraft**, or run `piccraft` followed by the photo's path. On a Mac you can also drop the photo on PicCraft's Dock icon. PicCraft never makes itself the default app.

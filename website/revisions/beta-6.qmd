@@ -15,6 +15,8 @@ description: "Rename and export your photos, see your Snagit captures, and choos
 [Click a picture to enlarge it.]{.revision-date}
 :::
 
+{{< video https://www.youtube.com/watch?v=8SYQ0Pqt9aA title="What's new in PicCraft beta 6" >}}
+
 ## Rename photos {#rename}
 
 Right-click a photo and choose **Rename...**, choose **File → Rename Photo...** from the main menu, or press `F2` (`Fn+F2` on a Mac). Type the new name and press Enter. The ending, such as `.jpg`, stays the same.
