@@ -6,7 +6,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
-## [0.10.0] - 2026-12-22
+## [0.10.0] - 2026-12-23
 
 ### Fixed
 

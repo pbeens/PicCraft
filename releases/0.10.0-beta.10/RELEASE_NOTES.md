@@ -1,6 +1,6 @@
 # PicCraft 0.10.0 (Beta 10)
 
-**Release date:** December 22, 2026
+**Release date:** December 23, 2026
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source
 **Status:** Beta release candidate
 
@@ -21,7 +21,7 @@ PicCraft's update check knows 0.10.0 is newer than 0.1.0-beta.9, so Beta 9 users
 - **Repository:** `pbeens/PicCraft`
 - **Release title:** `PicCraft Beta 10 (0.10.0)`
 - **Tag:** `v0.10.0`
-- **Target:** `Beta10`
+- **Target:** `main`
 - **Release page:** https://github.com/pbeens/PicCraft/releases/tag/v0.10.0
 - **Assets to upload:** `PicCraft-0.10.0-setup.exe` (Windows) and `PicCraft-0.10.0-macos.dmg` (macOS)
 
