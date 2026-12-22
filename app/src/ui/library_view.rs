@@ -1,6 +1,6 @@
 use crate::disk_cache::ImageTier;
 use crate::image_loader::{ImageCache, LoadPriority, TextureLookup};
-use crate::model::{FolderSection, PhotoItem, PhotoSource, SearchOptions, SortField};
+use crate::model::{FolderSection, OpenWithApp, PhotoItem, PhotoSource, SearchOptions, SortField};
 use crate::platform;
 use crate::tags::{MarksFilter, PhotoFlag, TagStore};
 use crate::theme::{metrics, palette};
@@ -43,6 +43,7 @@ pub enum LibraryAction {
     // Image right-click context menu actions
     ShowPhotoInFileManager(String),
     OpenPhotoWithDefaultApp(String),
+    OpenPhotoWithApp { app: OpenWithApp, keys: Vec<String> },
     OpenPhotoOsProperties(String),
     CopyPhotoPath(String),
     /// Put the photo itself on the clipboard.
@@ -146,6 +147,7 @@ pub struct LibraryViewParams<'a> {
     pub folder_title: &'a str,
     pub folder_subtitle: &'a str,
     pub photos: &'a [&'a PhotoItem],
+    pub open_with_apps: &'a [OpenWithApp],
     pub empty_reason: EmptyViewReason,
     pub selected_photo_key: &'a Option<String>,
     pub selected_photo_keys: &'a HashSet<String>,
@@ -1482,6 +1484,19 @@ fn photo_interaction(
                 *action =
                     Some(LibraryAction::OpenPhotoWithDefaultApp(photo_key.clone()));
                 ui.close_menu();
+            }
+            if !params.open_with_apps.is_empty() {
+                ui.menu_button("Open with", |ui| {
+                    for app in params.open_with_apps {
+                        if ui.button(&app.name).clicked() {
+                            *action = Some(LibraryAction::OpenPhotoWithApp {
+                                app: app.clone(),
+                                keys: marks_keys.clone(),
+                            });
+                            ui.close_menu();
+                        }
+                    }
+                });
             }
             let copy_lbl = if multi_selected {
                 format!("Copy {} File Paths", selected_count)

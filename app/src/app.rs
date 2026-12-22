@@ -12,7 +12,7 @@ use crate::model::{FileChoice, INTERFACE_SIZES,
     build_flat_folders_with_extra, build_folder_tree_with_extra_folders, canonical_folder_key,
     canonical_key_in_view, canonical_key_is_within, common_ancestor_key, expand_ancestors_of_folder,
     folder_key_is_within, folder_keys_equal, format_bytes, merge_watched_folders,
-    sort_folder_views, FolderSort, normalize_folder_key, reconcile_tree_state, AppConfig, FlatFolderEntry, FolderNode, PhotoItem,
+    sort_folder_views, FolderSort, normalize_folder_key, reconcile_tree_state, AppConfig, FlatFolderEntry, FolderNode, OpenWithApp, PhotoItem,
     FolderSection, PhotoSource, SearchFolderVisibility, SearchOptions, SortField, TreeViewMode, ViewMode,
     WatchMode,
 };
@@ -29,7 +29,7 @@ use crate::search_engine::{AsyncSearchWorker, SearchIndexSnapshot, SearchRequest
 use crate::tags::{
     canonical_tag_key, preload_sidecars_for_photos, AutocompleteSuggestion, CoOccurrenceIndex,
     FlagFilter, MarksFilter, PhotoFlag, PreloadedSidecarBatch, RecommendationContext, TagRecommendation, TagStore,
-    TagSummary,
+    TagSummary, SIDECAR_FILENAME,
 };
 use crate::theme::{apply_piccraft_style, metrics, palette};
 use crate::ui::folder_manager::{FolderManagerAction, FolderManagerDialog};
@@ -301,6 +301,13 @@ struct AltTextWindow {
     focus_requested: bool,
 }
 
+/// Editor state for the user-configured applications shown under a photo's Open with menu.
+struct OpenWithDialog {
+    editing: Option<usize>,
+    name: String,
+    path: String,
+}
+
 /// Draws the alt text window. Returns `Some(true)` to save and close, `Some(false)` to discard.
 fn alt_text_window_ui(ctx: &egui::Context, win: &mut AltTextWindow) -> Option<bool> {
     let mut decision = None;
@@ -471,6 +478,7 @@ pub struct PicCraftApp {
     caption_edit: crate::ui::right_panel::CaptionEditState,
     alt_text_edit: crate::ui::right_panel::AltTextEditState,
     alt_text_window: Option<AltTextWindow>,
+    open_with_dialog: Option<OpenWithDialog>,
     sidebar_renaming_tag: Option<String>,
     sidebar_rename_buf: String,
     pending_remove_watch_folder: Option<String>,
@@ -921,6 +929,7 @@ impl PicCraftApp {
             caption_edit: Default::default(),
             alt_text_edit: Default::default(),
             alt_text_window: None,
+            open_with_dialog: None,
             sidebar_renaming_tag: None,
             sidebar_rename_buf: String::new(),
             pending_remove_watch_folder: None,
@@ -2028,6 +2037,146 @@ impl PicCraftApp {
         if let (Some(dlg), Some(edge)) = (dlg, decision) {
             self.last_custom_edge = Some(edge);
             self.export_photos(&dlg.keys, edge, ctx);
+        }
+    }
+
+    fn open_with_options(&mut self) {
+        self.open_with_dialog = Some(OpenWithDialog {
+            editing: None,
+            name: String::new(),
+            path: String::new(),
+        });
+    }
+
+    fn show_open_with_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut dialog) = self.open_with_dialog.take() else {
+            return;
+        };
+        let mut close = false;
+        let mut browse = false;
+        let mut save = false;
+        let mut new_entry = false;
+        let mut edit = None;
+        let mut remove = None;
+
+        egui::Window::new("Open With Applications")
+            .title_bar(false)
+            .frame(crate::theme::window_frame(&ctx.style()))
+            .collapsible(false)
+            .resizable(true)
+            .default_width(560.0)
+            .show(ctx, |ui| {
+                if crate::theme::window_title_bar(ui, "Open With Applications") {
+                    close = true;
+                }
+                crate::theme::window_body(ui, |ui| {
+                    ui.label("Choose applications that should receive a photo path when you use Open with.");
+                    ui.add_space(6.0);
+                    if self.config.open_with_apps.is_empty() {
+                        ui.label("No applications configured yet.");
+                    } else {
+                        for (index, app) in self.config.open_with_apps.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(&app.name).strong());
+                                ui.label(egui::RichText::new(app.path.display().to_string()).size(10.5));
+                                if ui.small_button("Edit").clicked() {
+                                    edit = Some(index);
+                                }
+                                if ui.small_button("Remove").clicked() {
+                                    remove = Some(index);
+                                }
+                            });
+                        }
+                    }
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if ui.button("New application").clicked() {
+                            new_entry = true;
+                        }
+                    });
+                    ui.add_space(4.0);
+                    ui.label("Application name:");
+                    ui.text_edit_singleline(&mut dialog.name);
+                    ui.label("Application or executable path:");
+                    ui.horizontal(|ui| {
+                        ui.text_edit_singleline(&mut dialog.path);
+                        if ui.button("Browse...").clicked() {
+                            browse = true;
+                        }
+                    });
+                    ui.label(
+                        egui::RichText::new("PicCraft passes each selected photo as a separate command-line argument.")
+                            .size(10.5)
+                            .color(palette::TEXT_MUTED),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        let ready = !dialog.name.trim().is_empty() && !dialog.path.trim().is_empty();
+                        if ui.add_enabled(ready, egui::Button::new("Save application")).clicked() {
+                            save = true;
+                        }
+                        if ui.button("Done").clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            });
+
+        if new_entry {
+            dialog.editing = None;
+            dialog.name.clear();
+            dialog.path.clear();
+        }
+        if let Some(index) = edit {
+            if let Some(app) = self.config.open_with_apps.get(index) {
+                dialog.editing = Some(index);
+                dialog.name = app.name.clone();
+                dialog.path = app.path.display().to_string();
+            }
+        }
+        if let Some(index) = remove {
+            if index < self.config.open_with_apps.len() {
+                self.config.open_with_apps.remove(index);
+                self.save_config_if_normal();
+                if dialog.editing == Some(index) {
+                    dialog.editing = None;
+                    dialog.name.clear();
+                    dialog.path.clear();
+                }
+            }
+        }
+        if browse {
+            if let Some(path) = crate::freeze_log::while_waiting(|| rfd::FileDialog::new().pick_file()) {
+                dialog.path = path.display().to_string();
+                if dialog.name.trim().is_empty() {
+                    dialog.name = path
+                        .file_stem()
+                        .or_else(|| path.file_name())
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string();
+                }
+            }
+        }
+        if save {
+            let app = OpenWithApp {
+                name: dialog.name.trim().to_string(),
+                path: PathBuf::from(dialog.path.trim()),
+            };
+            if let Some(index) = dialog.editing {
+                if let Some(existing) = self.config.open_with_apps.get_mut(index) {
+                    *existing = app;
+                }
+            } else {
+                self.config.open_with_apps.push(app);
+            }
+            self.save_config_if_normal();
+            dialog.editing = None;
+            dialog.name.clear();
+            dialog.path.clear();
+        }
+        if !close {
+            self.open_with_dialog = Some(dialog);
         }
     }
 
@@ -3165,6 +3314,20 @@ impl PicCraftApp {
         self.image_cache.check_photo_files(in_folder);
     }
 
+    /// Drops a loaded folder sidecar when its file changed outside PicCraft, then lets the normal
+    /// background hydration path reread it without blocking the UI thread.
+    fn refresh_external_sidecar(&mut self, folder: &std::path::Path) {
+        if !self.tag_store.sidecar_changed(folder) {
+            return;
+        }
+        self.tag_store.forget_sidecar_folder(folder);
+        self.needs_hydration = true;
+        self.hydration_force_reload = false;
+        if self.startup_cache_init_done && !self.hydration_in_flight {
+            self.start_async_hydration();
+        }
+    }
+
     fn check_selected_file(&self) {
         let selected = self.selected_photo_key.as_deref();
         if let Some(&i) = selected.and_then(|k| self.photo_index_by_key.get(k)) {
@@ -3175,6 +3338,9 @@ impl PicCraftApp {
     /// Looks again at the photo being viewed when the selection moves to it, and at it and the
     /// open folder when the person comes back to PicCraft from another program.
     fn check_files_on_view(&mut self, ctx: &egui::Context) {
+        if let Some(folder) = self.selected_folder_key.clone() {
+            self.refresh_external_sidecar(std::path::Path::new(&folder));
+        }
         if self.checked_photo_key != self.selected_photo_key {
             self.checked_photo_key = self.selected_photo_key.clone();
             self.check_selected_file();
@@ -3523,8 +3689,15 @@ impl PicCraftApp {
                 self.search_snapshot_building_gen = None;
                 if pg == self.photos_generation && tg == self.tag_store.generation {
                     self.search_snapshot = Some(snap);
-                    // Force pending large-library search to re-submit now that the snapshot is ready.
+                    // Force any result produced against the older snapshot to be discarded and
+                    // re-submit now that the current snapshot is ready. Merely clearing
+                    // pending_search_key is insufficient: an old-snapshot result may already
+                    // have populated filter_cache_key before this builder completed.
+                    self.pending_search_epoch = None;
+                    self.pending_search_submitted_at = None;
                     self.pending_search_key = None;
+                    self.filter_cache_key = None;
+                    self.search_counts_cache_key = None;
                     ctx.request_repaint();
                     return true;
                 }
@@ -3921,6 +4094,28 @@ impl PicCraftApp {
         if !std::mem::replace(&mut self.folder_list_was_narrowed, narrowed) || narrowed {
             return;
         }
+        // This also covers clearing the query by editing it manually rather than using the
+        // toolbar's X or Escape. A selected search result is the user's intended folder anchor.
+        let selected_result_folder = self
+            .selected_photo_key
+            .as_deref()
+            .and_then(|key| self.photo_index_by_key.get(key).copied())
+            .and_then(|idx| self.photos.get(idx))
+            .map(|photo| canonical_folder_key(&photo.folder_key));
+        if let Some(folder) = selected_result_folder {
+            let already_selected = self
+                .selected_folder_key
+                .as_deref()
+                .map(|current| canonical_folder_key(current) == folder)
+                .unwrap_or(false);
+            if !already_selected {
+                self.update_selected_folder(Some(folder.clone()));
+            }
+            expand_ancestors_of_folder(&self.tree_roots, &folder, &mut self.expanded_keys);
+            crate::ui::tree_panel::request_scroll_to_selected_folder();
+            self.schedule_state_save();
+            return;
+        }
         if let Some(folder) = self.selected_folder_key.as_deref() {
             expand_ancestors_of_folder(&self.tree_roots, folder, &mut self.expanded_keys);
             crate::ui::tree_panel::request_scroll_to_selected_folder();
@@ -4008,6 +4203,34 @@ impl PicCraftApp {
         self.image_cache.notify_user_interaction(now);
         self.image_cache
             .set_active_photo_focus(self.selected_photo_key.as_deref());
+    }
+
+    /// Clears the text search and, when a search result is selected, makes that photo's folder
+    /// the active folder. Search-result clicks outline the containing folder while the search is
+    /// active; once the search is cleared, that outline becomes the folder being shown.
+    fn clear_search_preserving_selected_folder(&mut self) {
+        let was_active = !self.search_query.trim().is_empty();
+        self.search_query.clear();
+        if !was_active {
+            return;
+        }
+        let Some(photo_key) = self.selected_photo_key.as_deref() else {
+            return;
+        };
+        let Some(&idx) = self.photo_index_by_key.get(photo_key) else {
+            return;
+        };
+        let folder = canonical_folder_key(&self.photos[idx].folder_key);
+        let already_selected = self
+            .selected_folder_key
+            .as_deref()
+            .map(|current| canonical_folder_key(current) == folder)
+            .unwrap_or(false);
+        if !already_selected {
+            self.update_selected_folder(Some(folder.clone()));
+        }
+        expand_ancestors_of_folder(&self.tree_roots, &folder, &mut self.expanded_keys);
+        crate::ui::tree_panel::request_scroll_to_selected_folder();
     }
 
     fn handle_library_photo_selection(&mut self, key: String, ctrl: bool, shift: bool) {
@@ -5478,8 +5701,23 @@ impl PicCraftApp {
                 let mut paths = std::mem::take(&mut self.watch_paths);
                 paths.sort();
                 paths.dedup();
+                let sidecar_folders: Vec<PathBuf> = paths
+                    .iter()
+                    .filter(|path| {
+                        path.file_name()
+                            .is_some_and(|name| name.eq_ignore_ascii_case(SIDECAR_FILENAME))
+                    })
+                    .filter_map(|path| path.parent().map(PathBuf::from))
+                    .collect();
+                for folder in &sidecar_folders {
+                    self.refresh_external_sidecar(folder);
+                }
+                paths.retain(|path| {
+                    !path.file_name()
+                        .is_some_and(|name| name.eq_ignore_ascii_case(SIDECAR_FILENAME))
+                });
                 // An edit rereads just that photo; anything else needs the folders scanned.
-                match self.photos_edited(&paths) {
+                match if paths.is_empty() { Some(Vec::new()) } else { self.photos_edited(&paths) } {
                     Some(edited) => self.image_cache.check_photo_files(edited),
                     None => watch_fired = true,
                 }
@@ -5834,6 +6072,10 @@ impl PicCraftApp {
                         if ui.button("Folder Manager...").clicked() {
                             ui.close_menu();
                             self.folder_manager.open = true;
+                        }
+                        if ui.button("Open With Options...").clicked() {
+                            ui.close_menu();
+                            self.open_with_options();
                         }
                         if ui.button("Ignored Folders...").clicked() {
                             ui.close_menu();
@@ -6389,7 +6631,7 @@ impl PicCraftApp {
                             .on_hover_text("Clear search")
                             .clicked()
                         {
-                            self.search_query.clear();
+                            self.clear_search_preserving_selected_folder();
                         }
 
                         // Compact scope indicator button showing active search fields & folder-visibility mode.
@@ -6484,7 +6726,7 @@ impl PicCraftApp {
                         }
                         if search_escape {
                             self.search_options_open = false;
-                            self.search_query.clear();
+                            self.clear_search_preserving_selected_folder();
                             ui_state_mutated = Some("clear_search");
                         }
                         if search_enter {
@@ -6729,6 +6971,8 @@ impl PicCraftApp {
                                         opts_changed |=
                                             ui.checkbox(&mut o.captions, "Captions").changed();
                                         opts_changed |=
+                                            ui.checkbox(&mut o.alt_text, "Alt text").changed();
+                                        opts_changed |=
                                             ui.checkbox(&mut o.file_type, "File type / extension").changed();
                                         opts_changed |=
                                             ui.checkbox(&mut o.date_metadata, "Date metadata (Taken / Modified)").changed();
@@ -6761,6 +7005,7 @@ impl PicCraftApp {
                                                 ("tag:", "tags / keywords"),
                                                 ("people:", "person tags"),
                                                 ("caption:", "captions"),
+                                                ("alt:", "alt text"),
                                                 ("type:", "extension, e.g. jpg"),
                                                 ("date:", "date metadata"),
                                             ] {
@@ -6771,7 +7016,7 @@ impl PicCraftApp {
                                             }
                                             ui.add_space(2.0);
                                             ui.label(
-                                                egui::RichText::new("Example: tag:waterfall type:jpg caption:\"golden gate\"\nTerms combine with AND.")
+                                                egui::RichText::new("Example: tag:waterfall type:jpg alt:\"golden gate\"\nTerms combine with AND.")
                                                     .size(10.5)
                                                     .italics(),
                                             );
@@ -8120,6 +8365,7 @@ impl PicCraftApp {
                             sample_gallery_only: self.config.sample_gallery_only,
                             list_view: self.list_view,
                             sort_field: self.sort_field,
+                            open_with_apps: &self.config.open_with_apps,
                             sort_reverse: self.sort_reverse,
                             deleting: &self.deleting_photo_keys,
                             tag_order: matches!(self.sort_field, SortField::TagsAlpha | SortField::TagsPopular)
@@ -8224,13 +8470,13 @@ impl PicCraftApp {
                     self.selected_tag_key = None;
                 }
                 LibraryAction::ClearAllFilters => {
-                    self.search_query.clear();
+                    self.clear_search_preserving_selected_folder();
                     self.selected_tag_key = None;
                     self.marks_filter = MarksFilter::default();
                     self.date_range.clear();
                 }
                 LibraryAction::ClearSearch => {
-                    self.search_query.clear();
+                    self.clear_search_preserving_selected_folder();
                 }
                 LibraryAction::ResetSearchOptions => {
                     self.config.search_options = SearchOptions::default();
@@ -8261,6 +8507,15 @@ impl PicCraftApp {
                         if let Err(err) = platform::open_with_default_app(&path) {
                             self.status_message = err;
                         }
+                    }
+                }
+                LibraryAction::OpenPhotoWithApp { app, keys } => {
+                    let paths: Vec<PathBuf> = keys
+                        .iter()
+                        .filter_map(|key| self.photo_disk_path(key))
+                        .collect();
+                    if let Err(err) = platform::open_with_application(&app.path, &paths) {
+                        self.status_message = err;
                     }
                 }
                 LibraryAction::OpenPhotoOsProperties(key) => {
@@ -9962,6 +10217,7 @@ impl PicCraftApp {
 
         self.show_alt_text_window(ctx);
         self.show_custom_export_dialog(ctx);
+        self.show_open_with_dialog(ctx);
 
         // 9y. Album name dialog and delete confirmation
         if self.album_dialog.is_some() {
@@ -10978,6 +11234,12 @@ fn photo_matches_search_and_tag(
                     let cap = tag_store.caption_for_photo(p).to_lowercase();
                     !cap.is_empty() && if exact { cap == text } else { cap.contains(text) }
                 }
+                Some(F::Alt) => {
+                    let alt = tag_store.alt_text_for_photo(p).trim().to_lowercase();
+                    !alt.is_empty() && if exact { alt == text } else { alt.contains(text) }
+                }
+                Some(F::Has) => text == "alt" && !tag_store.alt_text_for_photo(p).trim().is_empty(),
+                Some(F::Missing) => text == "alt" && tag_store.alt_text_for_photo(p).trim().is_empty(),
                 Some(F::Type) => photo_matches_file_type(p, text),
                 Some(F::Date) => photo_matches_date_metadata(p, text, date_taken_map),
             }
@@ -11039,6 +11301,18 @@ fn photo_matches_search_and_tag(
                     cap == raw_query
                 } else {
                     cap.contains(raw_query)
+                }
+            {
+                return true;
+            }
+        }
+        if search_options.alt_text {
+            let alt = tag_store.alt_text_for_photo(p).trim().to_lowercase();
+            if !alt.is_empty()
+                && if search_options.exact_match {
+                    alt == raw_query
+                } else {
+                    alt.contains(raw_query)
                 }
             {
                 return true;

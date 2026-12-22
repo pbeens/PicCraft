@@ -6,7 +6,9 @@
 //!
 //! - `file:` file name, `folder:` folder name, `path:` full folder path
 //! - `tag:` tags and keywords (and people), `people:` people names
-//! - `caption:` caption text, `type:` file type or extension, `date:` taken or modified date
+//! - `caption:` caption text, `alt:` accessibility text, `type:` file type or extension,
+//!   `date:` taken or modified date
+//! - `has:alt` and `missing:alt` filter by whether accessibility text is present
 //!
 //! Wrap a value in double quotes to include spaces (`caption:"golden gate"`). Plain words with no
 //! prefix are searched in the fields ticked in the search options, like a normal search.
@@ -20,6 +22,9 @@ pub enum SearchField {
     Tag,
     People,
     Caption,
+    Alt,
+    Has,
+    Missing,
     Type,
     Date,
 }
@@ -33,6 +38,9 @@ impl SearchField {
             "tag" | "tags" => SearchField::Tag,
             "people" | "person" => SearchField::People,
             "caption" => SearchField::Caption,
+            "alt" => SearchField::Alt,
+            "has" => SearchField::Has,
+            "missing" => SearchField::Missing,
             "type" => SearchField::Type,
             "date" => SearchField::Date,
             _ => return None,
@@ -166,6 +174,9 @@ mod tests {
             ("people", SearchField::People),
             ("person", SearchField::People),
             ("caption", SearchField::Caption),
+            ("alt", SearchField::Alt),
+            ("has", SearchField::Has),
+            ("missing", SearchField::Missing),
             ("type", SearchField::Type),
             ("date", SearchField::Date),
         ] {

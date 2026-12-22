@@ -2,6 +2,9 @@
 
 This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained for Craft Anything implementation tracking inside the application area.
 
+- [x] Fixed clearing a search to activate the selected result's folder, and fixed stale search snapshots after immediate tag edits.
+- [x] Added user-configurable Open with applications for launching selected photos in external editors/viewers.
+
 ## Product positioning and public documentation
 
 - [x] **Picasa comparison and percent-capability scoreboard (2026-12-17):** `PICASA_PARITY.md` in the repo root, and the public page `website/picasa.qmd` (navbar **Picasa**). Tracks 142 in-scope Picasa 3.9 desktop features against the current PicCraft beta (partial counts as half). Headline: about **48%** feature breadth, **80%** of everyday organizing must-haves, about **45%** ready to replace Picasa for a typical user (organizing plus people, light edits, slideshow) and about **68%** for an organizer-only user. Includes PicCraft-only features and a roadmap of what would move the numbers. Recalculate both files when a compared feature ships.
@@ -260,6 +263,8 @@ Reviewed [kbarni/AlbumCraft](https://github.com/kbarni/AlbumCraft/tree/main) sou
 - [ ] Release Beta 10: finish `releases/0.10.0-beta.10/RELEASE_NOTES.md` and `website/revisions/beta-10.qmd`, then follow the release checklist.
 
 ### Beta 10 priority: photo metadata with `craft-metadata`
+
+- [x] **Explicit alt-text search (2026-12-22):** `alt:` searches normalized sidecar text without changing ordinary search behavior; `has:alt` and `missing:alt` derive presence directly from the existing `alt_text` content. External `.piccraft.json` additions, edits and removals refresh the in-memory search snapshot. Native benchmarks based on `D:\Pictures\2023` met the one-million-photo latency target with `Option<Box<str>>`; no persistent index or status field was added.
 
 `craft-metadata` (from `storytold/craft-libs`, same commit as `craft-atomic`; MIT or Apache-2.0) reads EXIF, IPTC and XMP from JPEG, PNG, WebP, TIFF and some raw files, and can write EXIF and XMP and merge into other programs' XMP. It adds five small crates (`craft-metadata`, `craft-tiff`, `quick-xml` 0.41, `brotli-decompressor`, `alloc-stdlib`/`alloc-no-stdlib`) and no UI code. Works the same on Windows and Mac: develop on either, and run `cargo test` on both.
 

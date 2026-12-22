@@ -1,7 +1,8 @@
 use crate::model::{
     canonical_folder_key, canonical_key_is_within, normalize_folder_key, PhotoItem, PhotoSource,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::cell::{Cell, RefCell};
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -311,7 +312,11 @@ pub struct PhotoSidecarEntry {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub caption: String,
     /// Description of the picture for people who can't see it. Any length; omitted when empty.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_alt_text",
+        skip_serializing_if = "String::is_empty"
+    )]
     pub alt_text: String,
     /// Star rating `1..=5`; `0` (the default) means unrated and is never written.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -333,6 +338,17 @@ pub struct PhotoSidecarEntry {
     pub edits: Option<serde_json::Value>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// Accepts Strata's missing, null, empty and string alt-text forms without making an otherwise
+/// valid sidecar unreadable. Non-string values are treated as missing rather than becoming a
+/// persistent status field or leaking into search.
+fn deserialize_alt_text<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_str().unwrap_or_default().to_string())
 }
 
 impl PhotoSidecarEntry {
@@ -377,6 +393,12 @@ pub struct FolderSidecar {
     pub photos: BTreeMap<String, PhotoSidecarEntry>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+    /// Transient case-insensitive filename lookup, never serialized. Negative entries prevent a
+    /// sparse sidecar from scanning every existing entry for each photo without metadata.
+    #[serde(skip)]
+    casefolded_photo_keys: RefCell<HashMap<String, Option<String>>>,
+    #[serde(skip)]
+    casefolded_photo_keys_built: Cell<bool>,
 }
 
 impl Default for FolderSidecar {
@@ -386,6 +408,8 @@ impl Default for FolderSidecar {
             folder: FolderMetadata::default(),
             photos: BTreeMap::new(),
             extra: BTreeMap::new(),
+            casefolded_photo_keys: RefCell::new(HashMap::new()),
+            casefolded_photo_keys_built: Cell::new(false),
         }
     }
 }
@@ -398,6 +422,8 @@ impl FolderSidecar {
     /// Sanitizes bare filename keys (never allowing directory separators inside sidecar keys)
     /// and deduplicates all photo tag lists.
     pub fn sanitize(&mut self) {
+        self.casefolded_photo_keys.get_mut().clear();
+        self.casefolded_photo_keys_built.set(false);
         let mut sanitized_photos = BTreeMap::new();
         for (raw_name, mut entry) in std::mem::take(&mut self.photos) {
             let bare = bare_filename_only(&raw_name);
@@ -1286,6 +1312,7 @@ pub struct LoadedFolderSidecar {
 pub struct PreloadedSidecarBatch {
     pub loaded: HashMap<String, LoadedFolderSidecar>,
     pub malformed: Vec<(PathBuf, String)>,
+    pub stamps: HashMap<String, Option<crate::file_meta::Stamp>>,
 }
 
 /// Scans and parses `<folder>/.piccraft.json` files for all unique disk folders in `photos` on a
@@ -1315,6 +1342,9 @@ pub fn preload_sidecars_for_photos(
             return PreloadedSidecarBatch::default();
         }
         let sidecar_path = folder_path.join(SIDECAR_FILENAME);
+        batch
+            .stamps
+            .insert(canon.clone(), crate::file_meta::Stamp::of(&sidecar_path));
         if !sidecar_path.is_file() {
             continue;
         }
@@ -1365,6 +1395,9 @@ pub struct PeopleImportStats {
 pub struct TagStore {
     /// Keyed by `canonical_folder_key(&folder_path)` for disk folders.
     folders: HashMap<String, LoadedFolderSidecar>,
+    /// File stamps for loaded `.piccraft.json` files. This lets focus and watcher checks detect
+    /// external sidecar edits without rereading JSON on every frame or every search.
+    sidecar_stamps: HashMap<String, Option<crate::file_meta::Stamp>>,
     /// Increments whenever any rating or flag changes (used by the Library marks filter).
     pub marks_generation: u64,
     /// Read-only embedded XMP/IPTC/EXIF keywords extracted during thumbnail/preview generation
@@ -1417,9 +1450,37 @@ impl TagStore {
         Self::with_registry_path(persist_to_disk, reg)
     }
 
+    #[cfg(test)]
+    pub(crate) fn seed_alt_text_for_benchmark(
+        &mut self,
+        folder: &Path,
+        entries: impl IntoIterator<Item = (String, String)>,
+    ) {
+        let canon = canonical_folder_key(&normalize_folder_key(folder));
+        let mut sidecar = FolderSidecar::default();
+        for (filename, alt_text) in entries {
+            sidecar.photos.insert(
+                filename,
+                PhotoSidecarEntry {
+                    alt_text,
+                    ..PhotoSidecarEntry::default()
+                },
+            );
+        }
+        self.folders.insert(
+            canon,
+            LoadedFolderSidecar {
+                folder_path: folder.to_path_buf(),
+                sidecar,
+                newer_schema_version: None,
+            },
+        );
+    }
+
     pub fn with_registry_path(persist_to_disk: bool, registry_path: Option<PathBuf>) -> Self {
         let mut store = Self {
             folders: HashMap::new(),
+            sidecar_stamps: HashMap::new(),
             marks_generation: 0,
             embedded_keywords: HashMap::new(),
             imported_people: HashMap::new(),
@@ -1846,6 +1907,8 @@ impl TagStore {
         let root = canonical_folder_key(&normalize_folder_key(root));
         self.folders
             .retain(|canon, _| !crate::model::canonical_key_is_within(canon, &root));
+        self.sidecar_stamps
+            .retain(|canon, _| !crate::model::canonical_key_is_within(canon, &root));
         self.generation = self.generation.wrapping_add(1);
         self.marks_generation = self.marks_generation.wrapping_add(1);
         self.bump_user_generation();
@@ -1856,6 +1919,8 @@ impl TagStore {
     pub fn forget_folders_outside(&mut self, root: &Path) {
         let root = canonical_folder_key(&normalize_folder_key(root));
         self.folders
+            .retain(|canon, _| crate::model::canonical_key_is_within(canon, &root));
+        self.sidecar_stamps
             .retain(|canon, _| crate::model::canonical_key_is_within(canon, &root));
         self.generation = self.generation.wrapping_add(1);
         self.marks_generation = self.marks_generation.wrapping_add(1);
@@ -1892,6 +1957,7 @@ impl TagStore {
                 if force_reload {
                     self.folders.remove(&canon);
                 }
+                self.sidecar_stamps.insert(canon, None);
                 continue;
             }
             match fs::read_to_string(&sidecar_path) {
@@ -1912,13 +1978,15 @@ impl TagStore {
                             }
                         }
                         self.folders.insert(
-                            canon,
+                            canon.clone(),
                             LoadedFolderSidecar {
                                 folder_path,
                                 sidecar,
                                 newer_schema_version,
                             },
                         );
+                        self.sidecar_stamps
+                            .insert(canon.clone(), crate::file_meta::Stamp::of(&sidecar_path));
                         loaded_any = true;
                     }
                     Err(err) => {
@@ -1949,6 +2017,9 @@ impl TagStore {
             self.malformed_sidecars.clear();
         }
         self.malformed_sidecars.extend(batch.malformed);
+        for (canon, stamp) in batch.stamps {
+            self.sidecar_stamps.insert(canon, stamp);
+        }
         let mut loaded_any = false;
         for (canon, loaded) in batch.loaded {
             if !force_reload && self.folders.contains_key(&canon) {
@@ -1964,6 +2035,8 @@ impl TagStore {
                     }
                 }
             }
+            let stamp = crate::file_meta::Stamp::of(&loaded.folder_path.join(SIDECAR_FILENAME));
+            self.sidecar_stamps.insert(canon.clone(), stamp);
             self.folders.insert(canon, loaded);
             loaded_any = true;
         }
@@ -1975,6 +2048,28 @@ impl TagStore {
             }
             self.bump_user_generation();
         }
+    }
+
+    /// Returns true when a loaded folder's `.piccraft.json` has changed outside PicCraft. The
+    /// comparison uses only file metadata; JSON is reread later by background hydration.
+    pub fn sidecar_changed(&self, folder: &Path) -> bool {
+        let canon = canonical_folder_key(&normalize_folder_key(folder));
+        let Some(previous) = self.sidecar_stamps.get(&canon) else {
+            return false;
+        };
+        let current = crate::file_meta::Stamp::of(&folder.join(SIDECAR_FILENAME));
+        &current != previous
+    }
+
+    /// Drops exactly one loaded folder sidecar after an external edit. The next background
+    /// hydration reloads it and bumps the normal search generation through the usual load path.
+    pub fn forget_sidecar_folder(&mut self, folder: &Path) {
+        let canon = canonical_folder_key(&normalize_folder_key(folder));
+        self.folders.remove(&canon);
+        self.sidecar_stamps.remove(&canon);
+        self.generation = self.generation.wrapping_add(1);
+        self.marks_generation = self.marks_generation.wrapping_add(1);
+        self.bump_user_generation();
     }
 
     /// Migrates a single moved photo's `.piccraft.json` sidecar entry (tags, hidden_tags,
@@ -2162,6 +2257,8 @@ impl TagStore {
                         newer_schema_version,
                     },
                 );
+                self.sidecar_stamps
+                    .insert(canon.to_string(), crate::file_meta::Stamp::of(&sidecar_path));
             }
         }
     }
@@ -2194,6 +2291,7 @@ impl TagStore {
         };
 
         let old_folders = std::mem::take(&mut self.folders);
+        let old_stamps = std::mem::take(&mut self.sidecar_stamps);
         for (canon, mut loaded) in old_folders {
             if let Some(new_p) = remap_path(&loaded.folder_path) {
                 let nc = canonical_folder_key(&normalize_folder_key(&new_p));
@@ -2202,6 +2300,13 @@ impl TagStore {
             } else {
                 self.folders.insert(canon, loaded);
             }
+        }
+        for (canon, stamp) in old_stamps {
+            let path = PathBuf::from(&canon.replace('/', std::path::MAIN_SEPARATOR_STR));
+            let remapped = remap_path(&path)
+                .map(|p| canonical_folder_key(&normalize_folder_key(&p)))
+                .unwrap_or(canon);
+            self.sidecar_stamps.insert(remapped, stamp);
         }
 
         let remap_key_map = |map: &mut HashMap<String, Vec<String>>| {
@@ -2374,7 +2479,12 @@ impl TagStore {
     /// Sets (or, when blank, clears) a photo's alt text and persists the folder sidecar.
     /// Returns `true` if it changed. There is no length limit.
     pub fn set_alt_text(&mut self, photo: &PhotoItem, alt_text: &str) -> bool {
-        self.set_entry_text(photo, alt_text, |e| &mut e.alt_text)
+        let changed = self.set_entry_text(photo, alt_text, |e| &mut e.alt_text);
+        if changed {
+            // Alt text is searchable, but remains separate from ordinary tag generation.
+            self.generation = self.generation.wrapping_add(1);
+        }
+        changed
     }
 
     fn entry_text(&self, photo: &PhotoItem, field: fn(&PhotoSidecarEntry) -> &String) -> String {
@@ -3307,12 +3417,18 @@ impl TagStore {
             if sidecar_path.exists() {
                 let _ = fs::remove_file(&sidecar_path);
             }
+            self.sidecar_stamps.insert(canon_folder.to_string(), None);
             return Ok(());
         }
 
         let json = serde_json::to_string_pretty(&loaded.sidecar)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        atomic_write_text(&sidecar_path, &json)
+        let result = atomic_write_text(&sidecar_path, &json);
+        if result.is_ok() {
+            self.sidecar_stamps
+                .insert(canon_folder.to_string(), crate::file_meta::Stamp::of(&sidecar_path));
+        }
+        result
     }
 }
 
@@ -3394,12 +3510,7 @@ fn find_filename_key(sidecar: &FolderSidecar, filename: &str) -> Option<String> 
     if sidecar.photos.contains_key(&bare) {
         return Some(bare);
     }
-    let lower = bare.to_lowercase();
-    sidecar
-        .photos
-        .keys()
-        .find(|k| k.to_lowercase() == lower)
-        .cloned()
+    find_casefolded_photo_key(sidecar, &bare)
 }
 
 fn resolve_or_insert_filename_key(sidecar: &FolderSidecar, filename: &str) -> String {
@@ -3411,12 +3522,25 @@ fn find_photo_entry<'a>(sidecar: &'a FolderSidecar, filename: &str) -> Option<&'
     if let Some(e) = sidecar.photos.get(&bare) {
         return Some(e);
     }
+    find_casefolded_photo_key(sidecar, &bare).and_then(|key| sidecar.photos.get(&key))
+}
+
+fn find_casefolded_photo_key(sidecar: &FolderSidecar, bare: &str) -> Option<String> {
     let lower = bare.to_lowercase();
+    if !sidecar.casefolded_photo_keys_built.get() {
+        let mut lookup = sidecar.casefolded_photo_keys.borrow_mut();
+        lookup.clear();
+        for key in sidecar.photos.keys() {
+            lookup.entry(key.to_lowercase()).or_insert_with(|| Some(key.clone()));
+        }
+        sidecar.casefolded_photo_keys_built.set(true);
+    }
     sidecar
-        .photos
-        .iter()
-        .find(|(k, _)| k.to_lowercase() == lower)
-        .map(|(_, v)| v)
+        .casefolded_photo_keys
+        .borrow()
+        .get(&lower)
+        .cloned()
+        .flatten()
 }
 
 #[cfg(test)]
@@ -3523,6 +3647,63 @@ mod tests {
 
         // Original photo file bytes must never be touched.
         assert_eq!(fs::read(dir.join("p1.jpg")).unwrap(), b"original-image-bytes");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn alt_text_accepts_null_and_external_add_modify_remove_is_detected() {
+        let dir = temp_test_dir("external_alt");
+        let photo = make_disk_photo(&dir, "photo.jpg");
+        let sidecar = dir.join(SIDECAR_FILENAME);
+        let mut store = TagStore::new(false);
+        store.load_for_photos(std::slice::from_ref(&photo), false);
+        assert!(store.alt_text_for_photo(&photo).is_empty());
+
+        fs::write(
+            &sidecar,
+            r#"{"version":1,"photos":{"photo.jpg":{"alt_text":"A red motorcycle"}}}"#,
+        )
+        .unwrap();
+        assert!(store.sidecar_changed(&dir));
+        store.forget_sidecar_folder(&dir);
+        store.load_for_photos(std::slice::from_ref(&photo), false);
+        assert_eq!(store.alt_text_for_photo(&photo), "A red motorcycle");
+
+        fs::write(
+            &sidecar,
+            r#"{"version":1,"photos":{"photo.jpg":{"alt_text":"A blue car"}}}"#,
+        )
+        .unwrap();
+        assert!(store.sidecar_changed(&dir));
+        store.forget_sidecar_folder(&dir);
+        store.load_for_photos(std::slice::from_ref(&photo), false);
+        assert_eq!(store.alt_text_for_photo(&photo), "A blue car");
+
+        fs::write(
+            &sidecar,
+            r#"{"version":1,"photos":{"photo.jpg":{"alt_text":null}}}"#,
+        )
+        .unwrap();
+        assert!(store.sidecar_changed(&dir));
+        store.forget_sidecar_folder(&dir);
+        store.load_for_photos(std::slice::from_ref(&photo), false);
+        assert!(store.alt_text_for_photo(&photo).is_empty());
+
+        fs::write(
+            &sidecar,
+            r#"{"version":1,"photos":{"photo.jpg":{"alt_text":"   "}}}"#,
+        )
+        .unwrap();
+        assert!(store.sidecar_changed(&dir));
+        store.forget_sidecar_folder(&dir);
+        store.load_for_photos(std::slice::from_ref(&photo), false);
+        assert!(store.alt_text_for_photo(&photo).trim().is_empty());
+
+        fs::remove_file(&sidecar).unwrap();
+        assert!(store.sidecar_changed(&dir));
+        store.forget_sidecar_folder(&dir);
+        store.load_for_photos(std::slice::from_ref(&photo), false);
+        assert!(store.alt_text_for_photo(&photo).is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 

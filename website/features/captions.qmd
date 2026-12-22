@@ -69,4 +69,6 @@ PicCraft saves captions and alt text in one small file in each folder, not in yo
 
 Both go along when you move, rename or [export](export.qmd) the photo in PicCraft.
 
+To find descriptions, type `alt:word` in the search box. PicCraft also supports quoted phrases, such as `alt:"red motorcycle"`, and the filters `has:alt` and `missing:alt`. Ordinary searches do not search alt text unless the **Alt text** field is enabled in Search Options.
+
 See also: [Tags and suggestions](tags.qmd) and [Export smaller copies](export.qmd).

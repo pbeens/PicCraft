@@ -2,6 +2,54 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-22T14:10:00-05:00 — Add configurable Open with applications
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Let users configure external photo applications and open selected photos with them from PicCraft.
+
+Prompt summary: Asked to add a right-click Open with menu and Tools configuration for applications such as Fiji, darktable, Photoshop, and Lightroom, passing each image's full path as an argument.
+
+## 2026-12-22T13:35:00-05:00 — Fix search folder and tag-refresh bugs
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Preserve the selected photo's folder when clearing a search and make newly tagged photos appear immediately without restarting PicCraft.
+
+Prompt summary: Asked to investigate both reported search bugs, verify the fixes in the app, and add regression tests where practical.
+
+## 2026-12-22T13:20:00-05:00 — Make alt text selectable in Search Options
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Expose alt text as a selectable ordinary-search field while keeping it excluded from the default search scope.
+
+Prompt summary: Reported that alt text was missing from the selectable searchable fields and clarified that choosing the default search scope must not include alt text.
+
+## 2026-12-22T13:00:00-05:00 — Implement and benchmark native alt-text search
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Implement the agreed alt-text search architecture on a separate branch and validate its performance without modifying the real photo library or Beta 10.
+
+Prompt summary: Asked to resolve the Git directory issue, create a development branch, implement native Rust alt-text search and presence filters, preserve Strata sidecar compatibility and external change detection, and benchmark actual Rust snapshots using distributions based on `D:\Pictures\2023`.
+
+## 2026-12-22T12:35:00-05:00 — Benchmark alt-text search feasibility
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Establish real-library statistics and a synthetic performance baseline for explicit alt-text search without changing Beta 10.
+
+Prompt summary: Approved a read-only benchmark using `D:\Pictures\2023`, with synthetic datasets at 0%, 10%, 25%, 50% and 100% alt-text coverage and sizes up to one million photographs.
+
+## 2026-12-22T12:07:11-05:00 — Review current beta readiness
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Review the latest beta and identify outstanding work that should be included in this version.
+
+Prompt summary: Asked for a review of the project's current beta status and any outstanding items to include in the release.
+
 ## 2026-12-21T13:50:00-05:00 — Library check issue and the chrono note
 
 Environment: XPS-8950 | Agent: Claude Code

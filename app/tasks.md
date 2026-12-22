@@ -6,6 +6,9 @@ This roadmap organizes every major feature from our target desktop photo organiz
 
 ## Completed in Milestone 1 (Current Build)
 
+- [x] Fixed search-result folder restoration when clearing a search, and invalidated stale asynchronous search results after tag edits so newly tagged photos appear immediately.
+- [x] Added configurable Open with applications: persistent application paths, Tools editor, and photo context-menu launching for selected files.
+
 - [x] **Core Desktop Shell**: Classic light-toned top menu bar (`File`, `View`, `Folder`, `Tools`, `Help`), primary toolbar, resizable left sidebar, center canvas, and bottom status bar with thumbnail size slider.
 - [x] **Folder Tree View**: Hierarchical `Tree View`, `Flat Folder View`, and `Simplified Tree` modes with expand/collapse folders and live photo counts.
 - [x] **Watch List & Folder Manager**: Add folders via native OS folder picker or path input, choose **Scan Always** (live filesystem watching) or **Scan Once**, remove folders safely without deleting disk files, and persist the watch list automatically.
@@ -17,6 +20,7 @@ This roadmap organizes every major feature from our target desktop photo organiz
 
 ## Completed User-Requested Enhancements & Refinements
 
+- [x] **Explicit alt-text search:** `alt:` uses case-insensitive substring and quoted-phrase matching, while `has:alt` / `missing:alt` derive presence from the existing `.piccraft.json` text. Sidecar additions, edits, clearing and deletion are detected without a persistent status field. The native snapshot benchmark uses the `D:\Pictures\2023` distribution (8.32% coverage) through 1,000,000 synthetic photos; the simple `Option<Box<str>>` representation met the search target, so no inverted index was added.
 - [x] **Select Failed/Unreadable Files from Diagnostics**: Clicking a diagnostic path now clears conflicting search/tag filters, selects and highlights the matching photo in the PicCraft library, navigates to its folder, and reveals/selects the file in the native file manager where supported.
 - [x] **Do Not Reopen Blocking Preparation After Initial Completion**: Treat `Finish library preparation before browsing` as an initial-library gate only. Once the first preparation run completes, later watched-folder rescans—including the sidecar filesystem event caused by adding or changing a tag—leave the normal browsing UI available.
 - [x] **First Public Beta Package (`0.1.0-beta.1`)**: Locked the first beta version, updated public status and changelog documentation, built the optimized Windows executable, prepared release notes and tester email copy, and included a per-user Inno Setup definition targeting `%LocalAppData%\\Programs\\PicCraft`. A compiled setup binary remains pending because no Inno Setup compiler is installed in the development environment.
