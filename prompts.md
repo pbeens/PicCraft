@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-22T15:30:00-05:00 — Plan Include Raw thumbnail-view behavior
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Record the future RAW-reading thumbnail-view requirement without implementing it yet.
+
+Prompt summary: Requested a visible **Include Raw** button and precise viewport anchoring when adding RAW thumbnails, including ROI redraws and a selected-row fallback when the selected image is displaced.
+
 ## 2026-12-20T16:20:00-05:00 — Merge Beta 9 into main and build the Windows installer
 
 Environment: XPS-8950 | Agent: Claude Code
