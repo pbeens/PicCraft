@@ -27,14 +27,13 @@ PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by G
 
 ## New in {{< var beta >}} {#new}
 
-- **Open a photo from your files**, with **Open With** or the command line.
-- **Rate and flag inside Compare**, and open it with `C`. Each photo shows its subfolder.
-- **Delete a folder**, after seeing what is inside.
-- **See very large pictures**, and the reason when a photo can't be shown.
-- **Export at any size** you type, and **choose which folder names to ignore**.
-- **Three more tutorials**, eleven in all, with larger text.
+- **Search alt text** with `alt:`, `has:alt` and `missing:alt`, while keeping it out of ordinary searches by default.
+- **Open selected photos with configurable external applications** from the right-click menu.
+- **Read changes from other programs**, including keywords, ratings, Pick/Reject flags, captions and XMP sidecars.
+- **Keep folders and search results in sync** after clearing a search or adding tags.
+- **Choose an interface size**, remove location metadata from exported copies, and recover cache backups more easily.
 
-[See everything in {{< var beta >}}](revisions/beta-9.qmd), or look back at [earlier revisions](revisions/index.qmd).
+[See everything in {{< var beta >}}](revisions/beta-10.qmd), or look back at [earlier revisions](revisions/index.qmd).
 
 ## Screenshots {#screenshots}
 
@@ -76,7 +75,7 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 ### Find
 
 - Show photos from a [range of dates](features/dates.qmd).
-- [Search](features/search.qmd) by name, folder, tag, person, caption, type or date.
+- [Search](features/search.qmd) by name, folder, tag, person, caption, alt text, type or date.
 - [Filter](features/filters.qmd) by stars and flags.
 - Find [people you named in Picasa](features/people.qmd).
 :::
@@ -94,9 +93,9 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 
 ## Your photos stay as they are {#your-photos}
 
-At this stage of the beta, PicCraft never changes the pictures themselves. Tags, ratings, captions and rotation are saved beside your photos in a small text file. Later, PicCraft will save some of these details inside the photo files, and editing will keep your originals. [What's coming](features/your-photos.qmd#coming).
+At this stage of the beta, PicCraft never changes the pictures themselves. Tags, ratings, captions, alt text and rotation are saved beside your photos in a small text file. Later, PicCraft will save some of these details inside the photo files, and editing will keep your originals. [What's coming](features/your-photos.qmd#coming).
 
-**One small file per folder.** Many photo programs add an extra file for every photo. PicCraft keeps its notes for a whole folder in a single file called `.piccraft.json`. That means less clutter, and when you copy or back up a folder, its tags and captions go too.
+**One small file per folder.** Many photo programs add an extra file for every photo. PicCraft keeps its notes for a whole folder in a single file called `.piccraft.json`. That means less clutter, and when you copy or back up a folder, its tags, captions and alt text go too.
 
 Rename and move photos in PicCraft, so their notes stay with them. Other programs can't read this file yet. If you delete it, you lose PicCraft's notes but your photos are untouched.
 

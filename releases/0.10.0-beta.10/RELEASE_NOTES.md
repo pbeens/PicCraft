@@ -1,12 +1,13 @@
 # PicCraft 0.10.0 (Beta 10)
 
-**Release date:** not set (put it here, in `CHANGELOG.md` and on the website)  
-**Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source  
-**Status:** Draft
+**Release date:** December 22, 2026
+**Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source
+**Status:** Beta release candidate
 
 > **Build status**
 >
-> - **Windows:** not built. Build with `PICCRAFT_RELEASE=1 cargo build --release`, then compile `PicCraft-0.10.0.iss` with Inno Setup 6.
+> - **Windows:** built locally with `PICCRAFT_RELEASE=1 cargo build --release` and Inno Setup 6. The installer is unsigned; see the SHA-256 checksum beside it.
+> - **Windows installer:** 8.05 MiB (`8,446,101` bytes), SHA-256 `9ff7ff656abc11138efc8a23dcfad7192505a4c831615c7beab20067495f02df`.
 > - **macOS:** not built. Use `scripts/package-macos.sh`.
 
 ## Version numbers
@@ -20,7 +21,7 @@ PicCraft's update check knows 0.10.0 is newer than 0.1.0-beta.9, so Beta 9 users
 - **Repository:** `pbeens/PicCraft`
 - **Release title:** `PicCraft Beta 10 (0.10.0)`
 - **Tag:** `v0.10.0`
-- **Target:** `main`
+- **Target:** `Beta10`
 - **Release page:** https://github.com/pbeens/PicCraft/releases/tag/v0.10.0
 - **Assets to upload:** `PicCraft-0.10.0-setup.exe` (Windows) and `PicCraft-0.10.0-macos.dmg` (macOS)
 
@@ -38,14 +39,26 @@ This release is intended for beta testing and feedback. It is not production-rea
 
 ### Highlights
 
-- (to come)
+- Explicit alt-text search: `alt:`, quoted phrases, `has:alt` and `missing:alt`. Alt text remains excluded from ordinary searches unless selected in Search Options.
+- Configurable **Open with** applications under **Tools → Open With Options...**, with selected photo paths passed as arguments to external editors and viewers.
+- Metadata import and change detection for keywords, ratings, Pick/Reject flags, captions and `.xmp` sidecars, compatible with external writers such as Strata.
+- Remembered interface size, optional location removal from exported copies, and safer cache/sidecar maintenance.
 
 ### Fixes
 
-- (to come)
+- Clearing a search now keeps the selected photo's containing folder active and shows its contents.
+- Newly tagged photos now appear in search results immediately without restarting PicCraft.
+- External sidecar additions, modifications and removals refresh searchable metadata without rereading unchanged folders.
 
 ### A note on version numbers
 
 This beta is version 0.10.0 rather than 0.1.0-beta.10. The middle number now counts the betas, so Beta 11 will be 0.11.0. Nothing else changes.
 
 **⬆️ STOP COPYING ABOVE THIS LINE ⬆️**
+
+## Verification
+
+- `cargo build --release --locked` completed without warnings.
+- `python scripts/third_party_notices.py --check` reports 261 crates and an up-to-date notice file.
+- The Rust test suite had 320 passing tests, 2 known Windows-environment failures, and 11 ignored tests in the release verification run.
+- A macOS DMG was not built on Windows. Build it on the Mac with `scripts/package-macos.sh`.

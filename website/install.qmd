@@ -37,7 +37,7 @@ You need a 64-bit version of Windows.
 
 ![The two steps of the Windows warning. These show an early beta, so you'll see a newer file name.](assets/images/install/windows-warning.webp){fig-alt="Two Windows protected your PC messages. The first has only a Don't run button, and a callout on the More info link reads: First click More info. The second shows the app's name and a Run anyway button, and a callout reads: Then click Run anyway."}
 
-PicCraft is then in your **Start** menu and on your desktop. From Beta 9, you can also right-click a photo and choose **Open with → PicCraft**. It doesn't become the default app unless you make it so.
+PicCraft is then in your **Start** menu and on your desktop. From Beta 9, you can right-click a photo and choose **Open with → PicCraft**. In Beta 10, you can also configure external applications under **Tools → Open With Options...** and launch selected photos from PicCraft. It doesn't become the default app unless you make it so.
 
 ## Mac {#mac}
 

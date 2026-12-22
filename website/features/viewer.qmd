@@ -15,7 +15,7 @@ description: "Make thumbnails any size, then zoom, pan and rotate photos in the 
 
 ## Open a photo from your files {#open}
 
-You can open a single photo without starting in PicCraft. New in Beta 9.
+You can open a single photo without starting in PicCraft. Beta 10 also lets you configure other applications to open selected photos from PicCraft's right-click menu.
 
 | On | Do this |
 | --- | --- |
@@ -29,6 +29,8 @@ To open photos by double-clicking, set PicCraft as the app for that kind of file
 If the photo's folder is in your Watch List, you can step through the folder as usual. If it isn't, PicCraft asks whether to add that folder, or one above it. Choose **Not now** to see the photo on its own; you can still rate, tag and caption it.
 
 Only one copy of PicCraft runs at a time, so another photo opens in the window you already have. [Watch the tutorial](../tutorials/open-a-photo.qmd).
+
+To configure an external editor or viewer, choose **Tools -> Open With Options...**, add its name and application path, then choose it under **Open with** in a photo's right-click menu. PicCraft passes each selected photo as a separate path argument.
 
 ## Set the thumbnail size {#size}
 

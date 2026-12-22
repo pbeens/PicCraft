@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-22T15:00:00-05:00 — Prepare Beta 10 release documentation and installer
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Bring Beta 10 documentation up to date and create the Windows setup file for Mac testing of the branch.
+
+Prompt summary: Asked to update the Beta 10 release documentation and create the setup file; noted that Inno Setup had been working in Claude Code.
+
 ## 2026-12-22T14:10:00-05:00 — Add configurable Open with applications
 
 Environment: XPS-8950 | Agent: Codex

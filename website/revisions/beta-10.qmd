@@ -8,9 +8,9 @@ description: "What's new in PicCraft Beta 10 (version 0.10.0)."
 
 # What's new in beta 10
 
-[Beta 10 is in development.]{.lead-line}
+[Beta 10 is ready for testing.]{.lead-line}
 
-[0.10.0, not yet released]{.revision-date}
+[0.10.0 · December 22, 2026]{.revision-date}
 
 Trying this beta? [Tell us how it went on GitHub](https://github.com/pbeens/PicCraft/issues).
 :::
@@ -20,6 +20,16 @@ Trying this beta? [Tell us how it went on GitHub](https://github.com/pbeens/PicC
 Beta 10 is version **0.10.0**. Betas 1 to 9 were numbered 0.1.0-beta.1 to 0.1.0-beta.9, which never moved past 0.1.0. Now the middle number is the beta number, so Beta 11 will be 0.11.0. A quick fix to Beta 10 would be 0.10.1, and 1.0.0 will be the first finished release.
 
 You don't need to do anything. The releases are still called Beta 10, Beta 11 and so on, and PicCraft's update check knows that 0.10.0 is newer than Beta 9.
+
+## Search alt text {#alt-search}
+
+Alt text is now searchable when you ask for it. Use `alt:word` or a quoted phrase such as `alt:"red bridge"`; use `has:alt` or `missing:alt` to find photos with or without meaningful alt text. Ordinary searches do not include alt text unless **Alt text** is selected in Search Options.
+
+Alt-text presence is derived from the existing sidecar content. Missing, null, empty and whitespace-only values count as missing, so programs such as Strata can continue writing normal `.piccraft.json` files without maintaining another status field.
+
+## Open photos with another application {#open-with}
+
+Choose **Tools → Open With Options...** to add an application name and executable path. A photo's right-click menu then offers the configured applications under **Open with**. PicCraft passes each selected photo as a separate full-path argument, so editors and viewers such as Fiji, darktable, Photoshop or Lightroom can open them.
 
 ## Choose your interface size {#interface-size}
 
@@ -41,6 +51,18 @@ PicCraft now notices what another program, such as Lightroom, changes about your
 - **Moving, renaming or deleting** a photo takes its `.xmp` file along. A file that another photo also uses is kept for that photo.
 
 PicCraft reads these files. It does not change your photos or their sidecars.
+
+## Search and library fixes {#fixes}
+
+- Clearing a search keeps the selected photo's containing folder active and shows that folder's contents.
+- Newly tagged photos appear in search results immediately after tagging.
+- External sidecar additions, edits and removals update searchable metadata without restarting PicCraft or rescanning unchanged folders.
+
+## Other improvements {#other}
+
+- **View → Interface Size** is remembered.
+- Exported copies can omit location metadata while originals retain it.
+- Cache backups and cleanup of stale sidecars are safer and more predictable.
 
 ## Why some photos have a separate .xmp file {#signed-photos}
 
