@@ -6,6 +6,9 @@ This roadmap organizes every major feature from our target desktop photo organiz
 
 ## Completed in Milestone 1 (Current Build)
 
+- [x] Fixed search-result folder restoration when clearing a search, and invalidated stale asynchronous search results after tag edits so newly tagged photos appear immediately.
+- [x] Added configurable Open with applications: persistent application paths, Tools editor, and photo context-menu launching for selected files.
+
 - [x] **Core Desktop Shell**: Classic light-toned top menu bar (`File`, `View`, `Folder`, `Tools`, `Help`), primary toolbar, resizable left sidebar, center canvas, and bottom status bar with thumbnail size slider.
 - [x] **Folder Tree View**: Hierarchical `Tree View`, `Flat Folder View`, and `Simplified Tree` modes with expand/collapse folders and live photo counts.
 - [x] **Watch List & Folder Manager**: Add folders via native OS folder picker or path input, choose **Scan Always** (live filesystem watching) or **Scan Once**, remove folders safely without deleting disk files, and persist the watch list automatically.
@@ -17,6 +20,7 @@ This roadmap organizes every major feature from our target desktop photo organiz
 
 ## Completed User-Requested Enhancements & Refinements
 
+- [x] **Explicit alt-text search:** `alt:` uses case-insensitive substring and quoted-phrase matching, while `has:alt` / `missing:alt` derive presence from the existing `.piccraft.json` text. Sidecar additions, edits, clearing and deletion are detected without a persistent status field. The native snapshot benchmark uses the `D:\Pictures\2023` distribution (8.32% coverage) through 1,000,000 synthetic photos; the simple `Option<Box<str>>` representation met the search target, so no inverted index was added.
 - [x] **Select Failed/Unreadable Files from Diagnostics**: Clicking a diagnostic path now clears conflicting search/tag filters, selects and highlights the matching photo in the PicCraft library, navigates to its folder, and reveals/selects the file in the native file manager where supported.
 - [x] **Do Not Reopen Blocking Preparation After Initial Completion**: Treat `Finish library preparation before browsing` as an initial-library gate only. Once the first preparation run completes, later watched-folder rescans—including the sidecar filesystem event caused by adding or changing a tag—leave the normal browsing UI available.
 - [x] **First Public Beta Package (`0.1.0-beta.1`)**: Locked the first beta version, updated public status and changelog documentation, built the optimized Windows executable, prepared release notes and tester email copy, and included a per-user Inno Setup definition targeting `%LocalAppData%\\Programs\\PicCraft`. A compiled setup binary remains pending because no Inno Setup compiler is installed in the development environment.
@@ -52,7 +56,7 @@ This roadmap organizes every major feature from our target desktop photo organiz
 - [x] **Version 0.1.0-beta.3 installers built**: macOS DMG built on the Mac; Windows setup (`PicCraft-0.1.0-beta.3-setup.exe`, 7.2 MB) built with Inno Setup on 2026-12-12 after a passing release test run. Size and SHA-256 recorded in `releases/0.1.0-beta.3/RELEASE_NOTES.md`. Remaining: create the `v0.1.0-beta.3` GitHub Release and upload both installers.
 - [x] **Captions (step 2 of 2)**: Caption box in the right-hand Inspector under Photo Info (saved on blur, stored in the existing `caption` sidecar field) and a caption overlay in the Photo Viewer. Grid thumbnails keep filenames by user decision. Awaiting user testing. Open follow-ups: search over caption text. Date range filter and slideshow are explicitly deferred.
 - [x] **Filter by rating/flag**: Toolbar **Marks** menu (minimum rating and flag filter, session-only) applied as a post-filter on the filtered list (`MarksFilter`, `apply_marks_filter`), refreshed on returning to the grid. Sort by rating is done (`SortField::Rating`, layered after the normal sort). Open: sidebar folder/tag counts ignore the filter.
-- [x] **Camera in Photo Info**: EXIF IFD0 Make/Model parsed in `embedded_keywords.rs` (`combine_camera_make_model`), delivered by the same background header read as Date Taken (`ImageCache::camera_for_photo`) and shown as a **Camera** row. Open: lens, exposure, ISO, and focal length rows.
+- [x] **Camera in Photo Info**: EXIF IFD0 Make/Model parsed in `embedded_keywords.rs` (`combine_camera_make_model`), delivered by the same background header read as Date Taken (`ImageCache::camera_for_photo`) and shown as a **Camera** row. Lens, Exposure (shutter, aperture, ISO), Focal Length, Flash and GPS rows added for Beta 10 with `craft-metadata` (`photo_details.rs`); see the Beta 10 section of the root `tasks.md`.
 - [ ] **Investigate slow startup on huge watch lists**: Observed with the whole 2 TB external drive watched (about 975,000 files, 42,000 photos, 19 MB `library-index.json`) in a debug build. Recommend release builds; consider the warm-start catalogue (see AlbumCraft review) and a "watching an entire drive" hint in Folder Manager.
 - [ ] **Viewer Fit too tall on some photos**: Reported by the user; geometry code looks correct, needs a reproducing photo (orientation, size, window layout).
 - [x] **Failed/Unreadable Files under Tools** (done in 0.1.0-beta.3: Tools → Failed Files, per-file Retry, live list, ignore-too-large option): Move the corrupted-file handling to a clear entry in the Tools menu (alongside Cache Maintenance) with per-file actions: reveal in file manager, retry, and exclude the containing folder from the Watch List.
@@ -265,7 +269,7 @@ Features that elevate PicCraft from a fast organizer to a full creative studio.
     - Visual chronological timeline organized by year and month using EXIF Date Taken.
 17. **Photo Tray / Selection Basket**
     - Bottom-left holding tray to gather photos from multiple folders for batch export, album creation, or collage building.
-18. **RAW & Video Thumbnail Support**
+18. **RAW & Video Thumbnail Support** (RAW is planned for Beta 11; plan and decisions in the root `tasks.md`, **Reading DNG and other RAW files**)
     - Preview common camera RAW formats (`.CR2`, `.NEF`, `.ARW`, `.DNG`, `.ORF`, `.RAF`) and video thumbnails (`.MP4`, `.MOV`, `.AVI`).
 19. **Import Wizard**
     - Import photos from SD cards, cameras, or external drives with duplicate detection and automatic date-based subfolder naming.

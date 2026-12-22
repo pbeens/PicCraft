@@ -31,9 +31,11 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa.
 ## Organization conventions
 
 - Use `app/src/` for Rust source and `app/tests/` only if a separate integration-test directory becomes necessary.
+- `.github/workflows/library-check.yml` runs `scripts/check_libraries.py` every Monday and posts news about the libraries PicCraft uses as a GitHub issue. It reads the libraries from `app/Cargo.toml` and `app/Cargo.lock`, so no list needs updating.
 - Keep reusable utilities in `scripts/` only when a concrete shared utility is needed; do not create that folder speculatively.
 - **Keep the website's revisions pages current; the owner considers them essential.** `website/revisions/index.qmd` lists every release, newest first, with a short summary of additions and fixes. Each release has its own page (`beta-N.qmd`) with the full changes and annotated screenshots from development. A release is not ready until both are done. See `website/README.md`.
-- When a visible feature is finished, save a clean double-size screenshot of it in `releases/<version>/screenshots/` for the website's release page. Use only the Sample Gallery, with no personal albums, folders or paths showing. Annotate it with `scripts/annotate_screenshot.py` (arrows, callouts, boxes and zoomed-in insets); do this for every significant change that a picture can show. Beta 6's folder is the model.
+- When a visible feature is finished, save a clean double-size screenshot of it in the release folder's `screenshots/` for the website's release page. Use only the Sample Gallery, with no personal albums, folders or paths showing. Annotate it with `scripts/annotate_screenshot.py` (arrows, callouts, boxes and zoomed-in insets); do this for every significant change that a picture can show. Beta 6's folder is the model.
+- Version numbers: from Beta 10, beta N is version `0.N.0` (fixes `0.N.1`; `1.0.0` is the first finished release), set in `app/Cargo.toml`; its release folder is `releases/0.N.0-beta.N/`. Call releases "Beta N" in public text. See `releases/README.md`.
 - Put reusable agent workflows in `skills/` only when a recurring workflow justifies one.
 - Keep documentation beside the project area it describes, with root-level navigation documents linking to it.
 - Use versioned, portable JSON for PicCraft-generated application data, caches, indexes, albums, and per-folder metadata unless an explicit decision changes this rule.

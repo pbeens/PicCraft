@@ -578,6 +578,72 @@ pub fn move_file_preserving_timestamps(src: &Path, dst: &Path) -> Result<(), Str
     Ok(())
 }
 
+/// Takes a moved photo's `.xmp` files along: `photo.jpg.xmp`, and `photo.xmp` when it belongs to
+/// this photo. A `photo.xmp` that a file left behind also uses is copied instead. Nothing
+/// is ever replaced. Returns what could not be taken.
+fn move_sidecars(old: &Path, new: &Path) -> Vec<(PathBuf, String)> {
+    use crate::file_meta::{
+        bare_sidecar_for, full_name_xmp, has_raw_sibling, named_type, shares_sidecar,
+    };
+    let mut problems = Vec::new();
+
+    let full = full_name_xmp(old);
+    if full.is_file() {
+        let target = full_name_xmp(new);
+        if let Err(reason) = place_sidecar(&full, &target, false) {
+            problems.push((full, format!("The photo moved without its .xmp file: {reason}")));
+        }
+    }
+
+    let usual_old = old.with_extension("xmp");
+    let owned = bare_sidecar_for(old);
+    // An unmarked `photo.xmp` beside a RAW of the same name is taken to be both files'.
+    let with_raw = owned.is_none()
+        && usual_old.is_file()
+        && has_raw_sibling(old)
+        && named_type(&usual_old).is_none();
+    if let Some(bare) = owned.or_else(|| with_raw.then_some(usual_old)) {
+        let shared = with_raw || shares_sidecar(old, &bare, &[]);
+        let usual = new.with_extension("xmp");
+        let target = if usual.exists() {
+            if same_contents(&bare, &usual) { usual } else { full_name_xmp(new) }
+        } else if named_type(&bare).is_some() || !has_raw_sibling(new) {
+            usual
+        } else {
+            // Beside a RAW, an unmarked `photo.xmp` would be taken for the RAW's.
+            full_name_xmp(new)
+        };
+        if let Err(reason) = place_sidecar(&bare, &target, shared) {
+            problems.push((bare, format!("The photo moved without its .xmp file: {reason}")));
+        }
+    }
+    problems
+}
+
+fn place_sidecar(from: &Path, to: &Path, keep: bool) -> Result<(), String> {
+    if from == to {
+        return Ok(());
+    }
+    // Already there, as when undoing the move of a photo whose sidecar was copied.
+    if !is_case_only_rename(from, to) && same_contents(from, to) {
+        if keep {
+            return Ok(());
+        }
+        return fs::remove_file(from).map_err(|e| e.to_string());
+    }
+    if !keep {
+        return move_file_preserving_timestamps(from, to);
+    }
+    if to.exists() {
+        return Err(format!("{} already exists", to.display()));
+    }
+    fs::copy(from, to).map(|_| ()).map_err(|e| e.to_string())
+}
+
+fn same_contents(a: &Path, b: &Path) -> bool {
+    matches!((fs::read(a), fs::read(b)), (Ok(a), Ok(b)) if a == b)
+}
+
 /// Phase 2 of the transactional move workflow: executes each planned file move in order,
 /// reporting every succeeded, skipped, and failed file cleanly.
 pub fn execute_photo_move_batch(plan: &MovePlan) -> MoveBatchReport {
@@ -592,6 +658,7 @@ pub fn execute_photo_move_batch(plan: &MovePlan) -> MoveBatchReport {
         }
         match move_file_preserving_timestamps(&item.source_path, &item.dest_path) {
             Ok(()) => {
+                report.failed.extend(move_sidecars(&item.source_path, &item.dest_path));
                 report.succeeded.push(CompletedPhotoMove {
                     old_key: item.source_key.clone(),
                     old_path: item.source_path.clone(),
@@ -629,6 +696,7 @@ pub fn undo_photo_move_batch(moves: &[CompletedPhotoMove]) -> MoveBatchReport {
         }
         match move_file_preserving_timestamps(&mv.new_path, &mv.old_path) {
             Ok(()) => {
+                report.failed.extend(move_sidecars(&mv.new_path, &mv.old_path));
                 report.succeeded.push(CompletedPhotoMove {
                     old_key: mv.new_path.to_string_lossy().to_string(),
                     old_path: mv.new_path.clone(),
@@ -648,6 +716,47 @@ pub fn undo_photo_move_batch(moves: &[CompletedPhotoMove]) -> MoveBatchReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidecars_go_with_their_photo_and_a_shared_one_is_copied() {
+        let dir = temp_dir("xmp");
+        let other = dir.join("other");
+        fs::create_dir_all(&other).unwrap();
+        for name in ["a.jpg", "a.jpg.xmp", "a.png", "a.xmp"] {
+            fs::write(dir.join(name), name).unwrap();
+        }
+        // a.png also reads a.xmp, so moving a.jpg leaves it a copy.
+        fs::rename(dir.join("a.jpg"), other.join("b.jpg")).unwrap();
+        assert!(move_sidecars(&dir.join("a.jpg"), &other.join("b.jpg")).is_empty());
+        assert!(other.join("b.jpg.xmp").is_file() && !dir.join("a.jpg.xmp").exists());
+        assert!(other.join("b.xmp").is_file() && dir.join("a.xmp").is_file(), "copied");
+
+        // Undone: nothing is left behind or doubled.
+        fs::rename(other.join("b.jpg"), dir.join("a.jpg")).unwrap();
+        assert!(move_sidecars(&other.join("b.jpg"), &dir.join("a.jpg")).is_empty());
+        assert!(dir.join("a.jpg.xmp").is_file() && dir.join("a.xmp").is_file());
+        assert!(!other.join("b.xmp").exists() && !other.join("b.jpg.xmp").exists());
+
+        // Someone else's b.xmp is never replaced.
+        fs::write(other.join("b.xmp"), "theirs").unwrap();
+        fs::remove_file(dir.join("a.jpg.xmp")).unwrap();
+        fs::rename(dir.join("a.png"), other.join("b.png")).unwrap();
+        assert!(move_sidecars(&dir.join("a.png"), &other.join("b.png")).is_empty());
+        assert_eq!(fs::read_to_string(other.join("b.xmp")).unwrap(), "theirs");
+        assert!(other.join("b.png.xmp").is_file());
+
+        // A RAW's and a JPEG's: the JPEG gets a copy, and undoing removes it again.
+        for name in ["r.jpg", "r.nef", "r.xmp"] {
+            fs::write(dir.join(name), "r").unwrap();
+        }
+        fs::rename(dir.join("r.jpg"), other.join("r.jpg")).unwrap();
+        assert!(move_sidecars(&dir.join("r.jpg"), &other.join("r.jpg")).is_empty());
+        assert!(dir.join("r.xmp").is_file() && other.join("r.xmp").is_file());
+        fs::rename(other.join("r.jpg"), dir.join("r.jpg")).unwrap();
+        assert!(move_sidecars(&other.join("r.jpg"), &dir.join("r.jpg")).is_empty());
+        assert!(!other.join("r.xmp").exists() && !dir.join("r.jpg.xmp").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn renaming_photos_keeps_extensions_numbers_batches_and_never_replaces_a_file() {

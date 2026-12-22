@@ -21,7 +21,7 @@ If you'd rather let it finish before you start, choose **Tools → Performance �
 
 ## Saved copies {#cache}
 
-The small pictures are saved in your computer's cache folder, not beside your photos. They can always be made again, so there's no need to back them up.
+The small pictures are saved in your computer's cache folder, not beside your photos. They can always be made again, so there's no need to back them up. If you do want a copy — for example before moving to a new computer — **Tools → Cache Maintenance → Back Up Cache...** saves a verified backup, with an **Include thumbnails and previews** option to keep the archive small, and remembers the folder you last used.
 
 The larger copies used by the Photo Viewer are limited to 1 GB to begin with. The ones you haven't opened for the longest are removed first. Change the limit under **Tools → Cache Maintenance → Preview Cache Limit**.
 

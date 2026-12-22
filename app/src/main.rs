@@ -8,6 +8,7 @@ mod diagnostics;
 mod disk_cache;
 mod embedded_keywords;
 mod export;
+mod file_meta;
 mod file_ops;
 mod freeze_log;
 mod icon;
@@ -17,6 +18,7 @@ mod mac_open;
 mod model;
 #[cfg(windows)]
 mod open_with;
+mod photo_details;
 mod platform;
 mod sample_gallery;
 mod scanner;

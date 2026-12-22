@@ -41,6 +41,8 @@ PicCraft strictly separates four persistence categories using OS-native `Project
 | **3. Virtual Album & Tag Vocabulary Data** | `albums.json`, `tags.json` | `ProjectDirs::data_local_dir()` | No (user collections & tag registry) | **P1 — Item 7 (`albums.json`)**, **Item 12 (`tags.json`, Implemented)** |
 | **4. Per-Folder Metadata & Photo-Edit Sidecars** | `<photo_folder>/.piccraft.json` | Inside each photo folder | No (travels with photos) | **P0 — Item 3 (stars)**, **P1 — Items 8–10, 12 (edits, tags, captions)** |
 
+`file-metadata.json` (version 2), also in the cache folder, remembers what each checked photo and its `.xmp` sidecar said (keywords, caption, rating, flag, sizes and dates) and which file caption was last dealt with, so only changed files are read again. It is safe to delete; see `app/src/file_meta.rs`.
+
 ---
 
 ## 4. Portable Path Rules (Windows, macOS, Linux)

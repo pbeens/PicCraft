@@ -74,6 +74,29 @@ pub fn open_folder_label() -> &'static str {
     PlatformKind::current().open_folder_label()
 }
 
+/// Opens one or more photo files with a user-configured application.
+///
+/// The configured application receives each photo as a separate argument, so paths containing
+/// spaces and other punctuation do not need shell quoting. macOS application bundles are opened
+/// through the system `open` command; Windows and Linux launch the configured executable directly.
+pub fn open_with_application(application: &Path, photos: &[PathBuf]) -> Result<(), String> {
+    if photos.is_empty() {
+        return Err("No photo files are selected.".to_string());
+    }
+    let mut command = if cfg!(target_os = "macos") && application.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("app")) {
+        let mut command = std::process::Command::new("open");
+        command.arg("-a").arg(application).arg("--");
+        command
+    } else {
+        std::process::Command::new(application)
+    };
+    let status = command.args(photos).spawn().map_err(|err| {
+        format!("Could not start {}: {err}", application.display())
+    })?;
+    drop(status);
+    Ok(())
+}
+
 /// Name of the system's recoverable-delete place, for menus and dialogs.
 pub fn trash_name() -> &'static str {
     if cfg!(target_os = "windows") {

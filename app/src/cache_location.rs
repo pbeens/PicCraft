@@ -74,7 +74,7 @@ pub fn move_cache(
     done: &AtomicU64,
     total: &AtomicU64,
 ) -> Result<u64, String> {
-    let files = collect_backup_files(src);
+    let files = collect_backup_files(src, true);
     total.store(files.iter().map(|f| f.2).sum(), Ordering::Release);
     done.store(0, Ordering::Release);
     let mut copied: Vec<PathBuf> = Vec::new();

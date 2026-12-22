@@ -353,7 +353,6 @@ fn is_ignorable_watch_file_name(name: &str) -> bool {
     lower == ".ds_store"
         || lower == "thumbs.db"
         || lower == "desktop.ini"
-        || lower == ".piccraft.json"
         || lower == ".picasa.ini"
         || lower == ".localized"
         || lower.starts_with("._")
@@ -367,7 +366,7 @@ fn is_ignorable_watch_file_name(name: &str) -> bool {
 /// Decides whether a filesystem event can change the set of photos/folders PicCraft shows.
 ///
 /// Ignored: access and metadata-only changes (reading a photo updates its access time),
-/// housekeeping files such as `.DS_Store` or PicCraft's own sidecars, and anything inside a
+/// housekeeping files such as `.DS_Store` or `.picasa.ini`, and anything inside a
 /// folder the user excluded. Relevant: supported image files being created, removed,
 /// renamed, or rewritten, and folders (paths without an extension) being created, removed,
 /// or renamed.
@@ -410,7 +409,7 @@ pub fn is_relevant_watch_event(event: &Event, scopes: &[WatchScope]) -> bool {
             return false;
         }
         if path.extension().is_some() {
-            is_supported_image(path)
+            is_supported_image(path) || is_xmp(path) || is_piccraft_sidecar(path)
         } else {
             // A path without an extension is either a folder or an extension-less file (lock
             // files, caches, shell history...). Only a folder that now exists can add photos, so
@@ -422,6 +421,15 @@ pub fn is_relevant_watch_event(event: &Event, scopes: &[WatchScope]) -> bool {
             is_structural && creates_or_renames && !is_excluded_dir(name) && path.is_dir()
         }
     })
+}
+
+pub fn is_xmp(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xmp"))
+}
+
+pub fn is_piccraft_sidecar(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case(crate::tags::SIDECAR_FILENAME))
 }
 
 /// One live-watched folder (its key) with the sub-folders excluded from it.
@@ -515,8 +523,9 @@ pub struct FolderWatchService {
     watched_paths: Vec<PathBuf>,
     excluded_keys: Arc<RwLock<Vec<WatchScope>>>,
     own_changes: Arc<Mutex<OwnChanges>>,
-    pub event_rx: Receiver<()>,
-    event_tx: Sender<()>,
+    /// The paths a change was reported for; an empty list asks for a full rescan.
+    pub event_rx: Receiver<Vec<PathBuf>>,
+    event_tx: Sender<Vec<PathBuf>>,
 }
 
 impl FolderWatchService {
@@ -544,7 +553,7 @@ impl FolderWatchService {
                             event.paths.iter().take(2).collect::<Vec<_>>()
                         )
                     });
-                    let _ = tx_clone.send(());
+                    let _ = tx_clone.send(event.paths.clone());
                     if let Some(ctx) = &repaint {
                         ctx.request_repaint();
                     }
@@ -609,7 +618,7 @@ impl FolderWatchService {
 
     #[allow(dead_code)]
     pub fn trigger_manual_signal(&self) {
-        let _ = self.event_tx.send(());
+        let _ = self.event_tx.send(Vec::new());
     }
 }
 
@@ -946,7 +955,9 @@ mod tests {
         assert!(!is_relevant_watch_event(&ev(EventKind::Access(AccessKind::Any), "/p/a.jpg"), &none));
         assert!(!is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any)), "/p/a.jpg"), &none));
         assert!(!is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/.DS_Store"), &none));
-        assert!(!is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Any), "/p/.piccraft.json"), &none));
+        // PicCraft sidecars are relevant metadata changes, but are handled by background sidecar
+        // hydration rather than a photo-library rescan.
+        assert!(is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Any), "/p/.piccraft.json"), &none));
         assert!(!is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Any), "/p/Thumbs.db"), &none));
         assert!(!is_relevant_watch_event(&ev(EventKind::Create(CreateKind::File), "/p/notes.txt"), &none));
         assert!(!is_relevant_watch_event(&ev(EventKind::Modify(ModifyKind::Any), "/p/SubFolder"), &none));

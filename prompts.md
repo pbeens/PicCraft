@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-22T16:51:45-05:00 — Document all search shortcuts on the website and under Help
+
+Environment: macOS | Agent: Antigravity
+
+Goal: Make all search prefixes (including `alt:`, `has:alt`, and `missing:alt`) easy to find on the website and inside PicCraft's Help menu.
+
+Prompt summary: Asked to document the alt-text search shortcuts and all other search shortcuts on the website and under Help, and reported Beta 10 checklist verification results.
+
 ## 2026-12-22T15:30:00-05:00 — Plan Include Raw thumbnail-view behavior
 
 Environment: XPS-8950 | Agent: Codex
@@ -9,6 +17,358 @@ Environment: XPS-8950 | Agent: Codex
 Goal: Record the future RAW-reading thumbnail-view requirement without implementing it yet.
 
 Prompt summary: Requested a visible **Include Raw** button and precise viewport anchoring when adding RAW thumbnails, including ROI redraws and a selected-row fallback when the selected image is displaced.
+
+## 2026-12-22T15:00:00-05:00 — Prepare Beta 10 release documentation and installer
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Bring Beta 10 documentation up to date and create the Windows setup file for Mac testing of the branch.
+
+Prompt summary: Asked to update the Beta 10 release documentation and create the setup file; noted that Inno Setup had been working in Claude Code.
+
+## 2026-12-22T14:10:00-05:00 — Add configurable Open with applications
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Let users configure external photo applications and open selected photos with them from PicCraft.
+
+Prompt summary: Asked to add a right-click Open with menu and Tools configuration for applications such as Fiji, darktable, Photoshop, and Lightroom, passing each image's full path as an argument.
+
+## 2026-12-22T13:35:00-05:00 — Fix search folder and tag-refresh bugs
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Preserve the selected photo's folder when clearing a search and make newly tagged photos appear immediately without restarting PicCraft.
+
+Prompt summary: Asked to investigate both reported search bugs, verify the fixes in the app, and add regression tests where practical.
+
+## 2026-12-22T13:20:00-05:00 — Make alt text selectable in Search Options
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Expose alt text as a selectable ordinary-search field while keeping it excluded from the default search scope.
+
+Prompt summary: Reported that alt text was missing from the selectable searchable fields and clarified that choosing the default search scope must not include alt text.
+
+## 2026-12-22T13:00:00-05:00 — Implement and benchmark native alt-text search
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Implement the agreed alt-text search architecture on a separate branch and validate its performance without modifying the real photo library or Beta 10.
+
+Prompt summary: Asked to resolve the Git directory issue, create a development branch, implement native Rust alt-text search and presence filters, preserve Strata sidecar compatibility and external change detection, and benchmark actual Rust snapshots using distributions based on `D:\Pictures\2023`.
+
+## 2026-12-22T12:35:00-05:00 — Benchmark alt-text search feasibility
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Establish real-library statistics and a synthetic performance baseline for explicit alt-text search without changing Beta 10.
+
+Prompt summary: Approved a read-only benchmark using `D:\Pictures\2023`, with synthetic datasets at 0%, 10%, 25%, 50% and 100% alt-text coverage and sizes up to one million photographs.
+
+## 2026-12-22T12:07:11-05:00 — Review current beta readiness
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Review the latest beta and identify outstanding work that should be included in this version.
+
+Prompt summary: Asked for a review of the project's current beta status and any outstanding items to include in the release.
+
+## 2026-12-21T13:50:00-05:00 — Library check issue and the chrono note
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Review the first weekly library check report and record the one item worth tracking.
+
+Prompt summary: Shared the first library check issue from GitHub. Asked for a note about the `chrono` unmaintained notice and said they would close the issue.
+
+## 2026-12-21T13:35:00-05:00 — Commit and push the Beta 11 notes
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have the outstanding work and RAW plans saved on GitHub.
+
+Prompt summary: Asked to make sure everything discussed is documented, then commit and push.
+
+## 2026-12-21T13:25:00-05:00 — Meaning of "Include RAWs"
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Settle what unticking the box hides.
+
+Prompt summary: Kept the label "Include RAWs" and asked for a hover explanation. Confirmed that only RAW files with a JPEG partner are hidden when unticked; a RAW on its own always shows.
+
+## 2026-12-21T13:15:00-05:00 — RAW and JPEG pairs, and RAW thumbnails
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record how RAW files should appear once supported.
+
+Prompt summary: Wants a setting to treat RAW and JPEG pairs together or separately, in the Tools menu and as a prominent "Include RAWs" tick box in thumbnail views. Expects RAW and JPEG to look different and each to need a thumbnail, and asked whether those come from previews stored in the RAW files.
+
+## 2026-12-21T13:00:00-05:00 — RAW file support planned for Beta 11
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Put DNG and RAW reading in the Beta 11 plan.
+
+Prompt summary: Decided to add DNG and RAW support in Beta 11 and asked for it to be noted along with the issues identified.
+
+## 2026-12-21T12:45:00-05:00 — Record outstanding work; what reading DNG and RAW would take
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have everything left to do and test written down, and size up raw file support.
+
+Prompt summary: Asked to document everything outstanding, including testing, in the PicCraft repository on the Beta10 branch (not the notes repository). Asked what reading DNG files would involve and whether the library in use also reads other raw formats.
+
+## 2026-12-21T12:30:00-05:00 — Commit, document, and list what is left for Beta 10
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Leave Beta 10 documented and committed.
+
+Prompt summary: Reported that the revised cleanup worked and that the backup folders were no longer listed. Asked to commit the changes, bring the documentation up to date with the status, record what remains before locking Beta 10, and say what is next.
+
+## 2026-12-21T12:15:00-05:00 — JSON cleanup offered the wrong entries; show progress
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the cleanup safe and show how far it has got.
+
+Prompt summary: Reported that the `.piccraft.json` cleanup appeared to offer removing entries for photos that still exist, asked for a double check, and asked for a progress bar while it reviews the folders.
+
+## 2026-12-21T11:50:00-05:00 — Interface size setting, shortcuts, and backup folder
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the interface size a remembered preference and remember where backups go.
+
+Prompt summary: Asked whether the backup location is remembered, including a newly made folder. Approved remembering the interface size, a View > Interface Size menu with the offered sizes plus a custom one, starting at 100%, listing the shortcuts in the Keyboard Shortcuts window and on the website, and having Ctrl keys change only the window size while plain plus and minus zoom the photo.
+
+## 2026-12-21T11:35:00-05:00 — Interface zoom shortcuts
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the whole-window zoom discoverable and comfortable.
+
+Prompt summary: Asked whether the help or documentation mentions that Ctrl with plus and minus zooms the interface and Ctrl+0 restores it, noting that the default size feels a little small.
+
+## 2026-12-21T11:10:00-05:00 — Clean up .piccraft.json files, and backups without thumbnails
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let the owner tidy leftover data and make small backups.
+
+Prompt summary: Decided to keep `.piccraft.json` behind on delete, and asked for a Tools cleanup that removes entries for files that no longer exist, deleting the JSON file when the last entry goes. Also asked for an "Include thumbnails" option in the cache backup, with the estimated size updating to match.
+
+## 2026-12-21T10:45:00-05:00 — Sidecar tests, pasting photos, leftover data after deleting
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Report test results before locking down Beta 10.
+
+Prompt summary: Noted that photos can be copied but not pasted. Confirmed that moving, renaming and deleting a photo take its `.xmp` file along, but reported that deleting leaves the old data in `.piccraft.json`, even for the only photo in the folder.
+
+## 2026-12-21T06:20:00-05:00 — Option to remove location from exports
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let people share copies without revealing where photos were taken.
+
+Prompt summary: Asked to add, right away, an option to remove the location from exported copies, in the Tools menu settings and perhaps also in the right-click Export menu.
+
+## 2026-12-21T05:40:00-05:00 — Treat stars and flags like captions, and handle sidecars on delete
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: One consistent way to handle differences and sidecar files.
+
+Prompt summary: Asked whether PicCraft checks a folder when the person changes a photo or folder; wanted a copy of a sidecar shared by a RAW and a JPEG when one is moved; asked for ratings and flags to be handled like differing captions, assuming keywords always merge; confirmed that deleting a photo deletes its sidecar unless another photo uses it; and was undecided about a one-time scan, suggesting checking a folder when it is opened, while noting that a top-level folder can hold over 18,000 photos.
+
+## 2026-12-21T05:00:00-05:00 — Keep sidecars with photos, ask about differing captions
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Never lose a sidecar, and let the owner choose between two captions.
+
+Prompt summary: Reported that outside star, keyword and Pick changes now show. Asked whether a manual rescan reads all embedded and sidecar information; required that moving or renaming a photo take its sidecar along, with a concern about one sidecar serving two photos; asked for a pop-up now to choose between PicCraft's caption and the outside one, perhaps with "Always"; and asked whether upgraders should get a one-time scan, and how long it would take.
+
+## 2026-12-21T04:29:00-05:00 — Read outside metadata, explain signed photos, add address lookup
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show in PicCraft what other programs save, efficiently.
+
+Prompt summary: Asked to start reading XMP from sidecars and files, to explain on the website why some JPEGs get embedded metadata and others don't, and to add a task for looking up addresses from GPS positions, perhaps from a right-click, and saving them with the photo.
+
+## 2026-12-21T04:20:00-05:00 — Sidecars, signed photos and originals
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Settle how PicCraft should treat sidecars and signed JPEGs.
+
+Prompt summary: Confirmed that stars, flags and sidecars should be read and that one edit must not rescan the library. Asked which file a Pixel sidecar belongs to, whether one sidecar can cover two images, why a signed JPEG gets a sidecar, whether signed files can ever be written, how other programs handle it, and said an edited signed photo's original would move to the originals folder.
+
+## 2026-12-21T04:06:00-05:00 — Notice changes made by other programs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep PicCraft current with outside edits without slowing it down.
+
+Prompt summary: Lightroom changes do not appear in PicCraft, even in the viewer. Asked for an efficient way to notice and reread changed files, for Beta 10.
+
+## 2026-12-21T04:03:00-05:00 — Check what Lightroom saves on its own
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Learn when Lightroom writes metadata into files.
+
+Prompt summary: Added tags, ratings and a Pick flag in Lightroom without saving metadata, and asked whether the changes stay in Lightroom or reach the files right away.
+
+## 2026-12-21T03:58:00-05:00 — Study the Lightroom test files
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Learn what Lightroom writes for RAW and JPEG pairs.
+
+Prompt summary: Provided a test folder with RAW and JPEG pairs from a Nikon camera, a Ricoh GR IV and, as found on inspection, a Pixel phone, edited differently in Lightroom.
+
+## 2026-12-21T03:49:00-05:00 — Build a weekly library check
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Report dependency news reliably every week.
+
+Prompt summary: Approved building a GitHub Actions check for the libraries PicCraft uses, noting little familiarity with GitHub Actions.
+
+## 2026-12-21T03:36:00-05:00 — Improve the weekly library check
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the scheduled dependency report complete.
+
+Prompt summary: Shared the first report from the weekly library check, which could not read the `craft-libs` history or most dependency release notes, and asked to revise the instructions.
+
+## 2026-12-21T03:29:00-05:00 — Weekly check of the libraries PicCraft uses
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep track of changes in PicCraft's dependencies.
+
+Prompt summary: Confirmed the rebuild and better startup. Asked for a prompt for a weekly scheduled AI task that reports significant news and feature changes for a specific list of the libraries PicCraft uses.
+
+## 2026-12-21T02:58:00-05:00 — DNG previews, darktable sidecars and a Lightroom test
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Prepare for reading sidecars and collect test samples.
+
+Prompt summary: Asked whether a DNG's embedded preview includes edits, whether to delete the darktable sidecars (left from an experiment) before importing, and whether to make a JPEG and RAW test with separate Lightroom edits to study the saved XMP.
+
+## 2026-12-21T02:53:00-05:00 — Review a sample folder; scope JPEG writing and DNG
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Decide what belongs in Beta 10 for XMP, writing into JPEGs and DNG.
+
+Prompt summary: Asked for a review of a sample folder of airshow photos. Wants to write metadata into JPEG files eventually, in Beta 10 if worthwhile. Asked whether DNG support is something to add, whether a `craft-libs` library handles it, and whether it belongs in this release.
+
+## 2026-12-21T02:49:00-05:00 — Keep RAW and JPEG metadata apart in XMP
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Refine the XMP sidecar plan for RAW+JPEG pairs.
+
+Prompt summary: Asked why a RAW file's sidecar would never be written. RAW and JPEG versions of a shot can develop differently, for example with a film recipe baked into the JPEG and recorded as a keyword. Asked how to tell whether `photo.xmp` or `photo.jpg.xmp` applies.
+
+## 2026-12-21T02:38:00-05:00 — Investigate and plan XMP sidecar support
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Plan XMP support with `craft-metadata` for Beta 10, without writing code until approved.
+
+Prompt summary: Reopened XMP sidecar support. `.piccraft.json` stays the master record and writing XMP is optional. Asked what the library preserves or changes, how to read and write sidecars on a library of about 213,000 photos, how to resolve conflicts, how the setting should work, which samples are needed, and whether the Snagit details-scan fix worked. Hidden PicCraft originals folders are to be recorded for later.
+
+## 2026-12-21T02:45:00-05:00 — Plan the next step: writing XMP
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Continue the craft-metadata work in a new session, starting with XMP.
+
+Prompt summary: Asked for a prompt to continue with the new library's capabilities, especially XMP, and in particular writing XMP files. Writing them should be an option for users who want it, probably as a supplement: PicCraft's JSON files are always written, and hidden PicCraft originals folders are intended later.
+
+## 2026-12-21T02:20:00-05:00 — Commit Beta 10 work; name the release folder with the beta
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Save the Beta 10 work so far and make release folders match how releases are named.
+
+Prompt summary: Approved committing the Beta 10 work so far. Asked why the release folder doesn't end in the beta number, since releases are called Beta 10 even though the version's 10 says the same, and noted that older release folders put a period between "beta" and the number.
+
+## 2026-12-21T02:15:00-05:00 — Check the new scan log
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find why some photos are never marked as read by the details scan.
+
+Prompt summary: Reported that the banner said all details had been read without showing a count, then installed the build that logs why each photo in the scan ends, and asked for the log to be checked.
+
+## 2026-12-21T02:05:00-05:00 — Why the details scan ran again briefly
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Understand a second, short details scan after the new build was installed.
+
+Prompt summary: Reported that the new version scanned for about 30 seconds and then showed "All photo details have been read" again, and asked why, and whether it was trying to re-read the bad files.
+
+## 2026-12-21T01:45:00-05:00 — Choose the map for GPS links
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let people choose between Google Maps and OpenStreetMap for a photo's GPS position.
+
+Prompt summary: Reported that the details scan finished and that no photos are known to have captions. Asked for a setting to choose Google Maps or OpenStreetMap for the Inspector's GPS link, and asked what OpenStreetMap's Shortbread layer is, since its labels are easier to read than the standard layer's small text, and whether to link to it with `layers=S`.
+
+## 2026-12-20T20:17:00-05:00 — Scan progress has no time estimate
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Know how far the one-time details scan has got and when it will finish.
+
+Prompt summary: Reported that the scan had started but the banner gives no estimate of the time left, so the owner can't say how long it took and won't be there when it finishes. Asked whether its start time and progress can be seen.
+
+## 2026-12-20T18:00:00-05:00 — Store details, import captions, check files on access
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have a build that reads every photo's details and captions while the owner is out.
+
+Prompt summary: Asked for titles and captions to be checked whenever a photo or its folder is opened, so every file in an opened folder is checked and updated, since people may also use Lightroom or other programs and XMP may come later. For now PicCraft reads everything in; conflicts, perhaps a pop-up with arrows to choose the direction, come after the first pass. Wants to start the run before dinner.
+
+## 2026-12-20T17:30:00-05:00 — Camera details and location, and storing them for search
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Start Beta 10's craft-metadata work and plan where the data lives.
+
+Prompt summary: Approved starting with camera details and the photo's location in the Inspector, and asked for the whole process to be documented in a clear Beta 10 section of the task list so the work can continue on the PC or the Mac. Asked whether the details are stored or read each time; whether they can be stored in PicCraft's database for searching by camera, lens and so on; and whether that needs a one-time scan of every file, noting that no thumbnails are made and that EXIF sits at the start of a file. Decided that a title or caption read from a file replaces the one stored in PicCraft, since very few photos have one stored.
+
+## 2026-12-20T17:00:00-05:00 — craft-metadata for Beta 10
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Decide how Beta 10 can start using the craft-metadata library.
+
+Prompt summary: Named the craft-metadata library (EXIF, IPTC, XMP and GPS) as a Beta 10 priority, and asked first how feasible it is to adopt and then how PicCraft could use it specifically.
+
+## 2026-12-20T16:40:00-05:00 — Version 0.10.0 for Beta 10
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Replace the 0.1.0-beta.N numbering with one that moves forward.
+
+Prompt summary: Questioned the point of the 0.1.0-beta.N version numbers, then decided that Beta 10 is version 0.10.0 and Beta 11 will be 0.11.0, while releases are still called Beta 10 and so on in public. Asked for a Beta 10 branch and a short note about the new numbering in both the release notes and the website's release page.
 
 ## 2026-12-20T16:20:00-05:00 — Merge Beta 9 into main and build the Windows installer
 

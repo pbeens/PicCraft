@@ -1,6 +1,6 @@
 ---
 pagetitle: "Search your photos in PicCraft"
-description: "Search by name, folder, tag, person, caption, file type or date, or just one of them."
+description: "Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them."
 ---
 
 ::: {.page-head}
@@ -15,28 +15,31 @@ description: "Search by name, folder, tag, person, caption, file type or date, o
 
 ## Search everything {#all}
 
-Click the search box at the top, or press `Ctrl+F` (`Cmd+F` on a Mac), and start typing. PicCraft looks at file names, folders, tags, people and captions, and shows the matches as you type.
+Click the search box at the top, or press `Ctrl+F` (`Cmd+F` on a Mac), and start typing. PicCraft looks at file names, folders, tags, people and captions, and shows the matches as you type. Alt text is excluded from ordinary searches unless you enable it in Search Options.
 
 To get all your photos back, clear the search box, or click the amber **FILTERED** label above the thumbnails.
 
 ![Searching for a tag, with a star filter on.](../assets/images/filtered.webp){fig-alt="Search results for tag:night with a 4+ stars filter, showing 4 of 41 photos and an amber FILTERED label."}
 
-## Search one thing {#prefixes}
+## Search shortcuts {#prefixes}
 
-Put one of these in front of a word, with no space:
+Put one of these in front of a word, with no space (also listed in PicCraft under **Help → Search Shortcuts...**):
 
 | Type | To search |
 | --- | --- |
-| `file:` | File names |
+| `file:` (or `filename:`) | File names |
 | `folder:` | Folder names |
 | `path:` | The full folder path |
-| `tag:` | Tags and keywords |
-| `people:` | [People's names](people.qmd) |
+| `tag:` (or `tags:`) | Tags, keywords and people |
+| `people:` (or `person:`) | [People's names](people.qmd) |
 | `caption:` | Captions |
+| `alt:` | Alt text |
+| `has:alt` | Photos with alt text |
+| `missing:alt` | Photos without alt text |
 | `type:` | The kind of file, such as `jpg` or `png` |
 | `date:` | Dates, written as year, month and day |
 
-You can combine them, and a photo has to match them all. For example, `tag:waterfall type:jpg` finds only JPEG photos tagged *waterfall*. Use quotation marks when there's a space: `caption:"golden gate"`.
+You can combine them, and a photo has to match them all. For example, `tag:waterfall type:jpg` finds only JPEG photos tagged *waterfall*. Use quotation marks when there's a space: `caption:"golden gate"` or `alt:"red bridge"`.
 
 `date:2024` finds a year, `date:2024-07` a month and `date:2024-07-01` a day.
 

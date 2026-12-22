@@ -181,6 +181,52 @@ impl TreeViewMode {
     }
 }
 
+/// The smallest and largest interface sizes, in percent.
+pub const INTERFACE_SIZES: std::ops::RangeInclusive<u16> = 50..=300;
+
+fn default_interface_size() -> u16 {
+    100
+}
+
+fn is_default_interface_size(size: &u16) -> bool {
+    *size == default_interface_size()
+}
+
+/// Which caption, stars or flag to keep when PicCraft's and the file's were both changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum FileChoice {
+    #[default]
+    Ask,
+    KeepPicCraft,
+    UseFile,
+}
+
+impl FileChoice {
+    pub fn is_ask(&self) -> bool {
+        *self == Self::Ask
+    }
+}
+
+/// Which website opens when the person clicks a photo's GPS position in the Inspector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MapService {
+    /// OpenStreetMap, on its Shortbread layer, whose labels are sharper and easier to read.
+    #[default]
+    OpenStreetMap,
+    GoogleMaps,
+}
+
+impl MapService {
+    pub const ALL: [MapService; 2] = [MapService::OpenStreetMap, MapService::GoogleMaps];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MapService::OpenStreetMap => "OpenStreetMap",
+            MapService::GoogleMaps => "Google Maps",
+        }
+    }
+}
+
 /// How folders are ordered in the sidebar (Tree, Simplified and Flat views).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum FolderSort {
@@ -414,6 +460,13 @@ pub struct FlatFolderEntry {
     pub watch_mode: Option<WatchMode>,
 }
 
+/// A user-configured application that can open one or more selected photos.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenWithApp {
+    pub name: String,
+    pub path: PathBuf,
+}
+
 /// Independently toggled search fields shown in the search-box options pop-up and
 /// persisted across sessions in `watchedfolders.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -431,6 +484,10 @@ pub struct SearchOptions {
     /// Photo captions (the free-text Caption box in the Inspector).
     #[serde(default = "default_true")]
     pub captions: bool,
+    /// Alt text from the folder's `.piccraft.json` sidecar. Off by default so ordinary
+    /// searches retain their historical scope; `alt:` always searches it explicitly.
+    #[serde(default)]
+    pub alt_text: bool,
     #[serde(default)]
     pub file_type: bool,
     #[serde(default)]
@@ -450,6 +507,7 @@ impl Default for SearchOptions {
             tags_keywords: true,
             people: true,
             captions: true,
+            alt_text: false,
             file_type: false,
             date_metadata: false,
             exact_match: false,
@@ -466,6 +524,7 @@ impl SearchOptions {
             tags_keywords: false,
             people: false,
             captions: false,
+            alt_text: false,
             file_type: false,
             date_metadata: false,
             exact_match: false,
@@ -480,6 +539,7 @@ impl SearchOptions {
             tags_keywords: true,
             people: true,
             captions: true,
+            alt_text: true,
             file_type: true,
             date_metadata: true,
             exact_match: false,
@@ -493,12 +553,13 @@ impl SearchOptions {
             || self.tags_keywords
             || self.people
             || self.captions
+            || self.alt_text
             || self.file_type
             || self.date_metadata
     }
 
     pub fn enabled_field_labels(&self) -> Vec<&'static str> {
-        let mut out = Vec::with_capacity(8);
+        let mut out = Vec::with_capacity(9);
         if self.file_name {
             out.push("File name");
         }
@@ -517,6 +578,9 @@ impl SearchOptions {
         if self.captions {
             out.push("Captions");
         }
+        if self.alt_text {
+            out.push("Alt text");
+        }
         if self.file_type {
             out.push("File type");
         }
@@ -528,7 +592,7 @@ impl SearchOptions {
 
     /// Compact short labels for the visible toolbar scope indicator.
     pub fn short_field_labels(&self) -> Vec<&'static str> {
-        let mut out = Vec::with_capacity(8);
+        let mut out = Vec::with_capacity(9);
         if self.file_name {
             out.push("Name");
         }
@@ -546,6 +610,9 @@ impl SearchOptions {
         }
         if self.captions {
             out.push("Captions");
+        }
+        if self.alt_text {
+            out.push("Alt text");
         }
         if self.file_type {
             out.push("Type");
@@ -568,7 +635,7 @@ impl SearchOptions {
             1 => labels[0].to_string(),
             2 => format!("{}, {}", labels[0], labels[1]),
             3 => format!("{}, {}, {}", labels[0], labels[1], labels[2]),
-            8 => "All (8)".to_string(),
+            9 => "All (9)".to_string(),
             n => format!("{}, {} +{}", labels[0], labels[1], n - 2),
         };
         if self.exact_match {
@@ -773,6 +840,18 @@ pub struct AppConfig {
     /// Ask GitHub once at launch whether a newer PicCraft exists (Help menu switch; on by default).
     #[serde(default = "default_true")]
     pub check_updates_on_startup: bool,
+    /// What to do when a photo's caption, stars or flag was changed both in PicCraft and in its file.
+    #[serde(default, skip_serializing_if = "FileChoice::is_ask")]
+    pub file_conflicts: FileChoice,
+    /// How large everything is drawn, in percent (View > Interface Size, or Ctrl and + or -).
+    #[serde(default = "default_interface_size", skip_serializing_if = "is_default_interface_size")]
+    pub interface_size: u16,
+    /// The folder the cache was last backed up to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_folder: Option<PathBuf>,
+    /// Where a photo's GPS position opens (Tools menu; OpenStreetMap by default).
+    #[serde(default)]
+    pub map_service: MapService,
     /// Most disk space (in MB) the viewer previews may use; the least recently viewed are removed
     /// automatically when it is exceeded. `0` means unlimited. Thumbnails are never removed.
     #[serde(default = "default_preview_cache_limit_mb")]
@@ -785,6 +864,9 @@ pub struct AppConfig {
     // before background thumbnail caching begins so window painting, clicks, and browsing stay instant.
     #[serde(default = "default_startup_grace_secs")]
     pub startup_grace_period_secs: f32,
+    /// Applications shown in photo context menus under Open with.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_with_apps: Vec<OpenWithApp>,
 }
 
 fn default_true() -> bool {
@@ -885,9 +967,14 @@ impl Default for AppConfig {
             scanned_folder_names: Vec::new(),
             ignore_large_images: false,
             check_updates_on_startup: true,
+            file_conflicts: FileChoice::Ask,
+            interface_size: default_interface_size(),
+            backup_folder: None,
+            map_service: MapService::OpenStreetMap,
             preview_cache_limit_mb: default_preview_cache_limit_mb(),
             finish_prep_before_browsing: false,
             startup_grace_period_secs: default_startup_grace_secs(),
+            open_with_apps: Vec::new(),
         }
     }
 }
@@ -2579,6 +2666,22 @@ mod tests {
         off.confirm_delete = false;
         let back: AppConfig = serde_json::from_str(&serde_json::to_string(&off).unwrap()).unwrap();
         assert!(!back.confirm_delete);
+    }
+
+    #[test]
+    fn open_with_apps_round_trip_and_legacy_configs_default_to_empty() {
+        let legacy: AppConfig =
+            serde_json::from_str(r#"{"version": 1, "watched_folders": [], "show_sample_gallery": true}"#)
+                .unwrap();
+        assert!(legacy.open_with_apps.is_empty());
+
+        let mut cfg = AppConfig::default();
+        cfg.open_with_apps.push(OpenWithApp {
+            name: "Fiji".to_string(),
+            path: PathBuf::from(r"C:\Fiji\ImageJ-win64.exe"),
+        });
+        let reloaded: AppConfig = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
+        assert_eq!(reloaded.open_with_apps, cfg.open_with_apps);
     }
 
 }

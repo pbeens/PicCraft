@@ -8,6 +8,14 @@ Installer binaries (`.exe`, `.msi`, `.dmg`, `.pkg`, `.zip`, and similar) are bui
 
 Each release's `screenshots/` folder holds three files per picture: the clean capture (`<feature>-raw.webp`, saved losslessly), the annotations (`<feature>.json`) and the finished picture (`<feature>.webp`). To redraw one, edit the `.json` file and run `python scripts/annotate_screenshot.py <feature>.json`.
 
+## Version numbers
+
+From Beta 10 on, each beta is version `0.N.0`, where N is the beta number: Beta 10 is `0.10.0`, Beta 11 is `0.11.0`. A quick fix to a released beta goes up in the last number (`0.10.1`). Version `1.0.0` will be the first finished release. Publicly, releases are still called Beta 10, Beta 11 and so on.
+
+Betas 1 to 9 were numbered `0.1.0-beta.1` to `0.1.0-beta.9`. That scheme never moved past 0.1.0, and macOS saw every one of them as version 0.1.0. The update check ranks `0.10.0` above `0.1.0-beta.9`.
+
+The version is set in `app/Cargo.toml`. The installer names and Git tag follow it: `PicCraft-0.10.0-setup.exe`, `PicCraft-0.10.0-macos.dmg`, `v0.10.0`. The release folder adds the beta number, as releases are called: `releases/0.10.0-beta.10/` (a fix, `0.10.1`, goes in `releases/0.10.1-beta.10/`). In each new `.iss` file set `MyAppVersion`, `VersionInfoVersion` (`0.N.0.0`) and `OutputBaseFilename`.
+
 ## Windows distribution policy
 
 PicCraft will be distributed as a setup installer, not as a portable application. The initial installer should use a per-user default location:
@@ -69,7 +77,7 @@ python3 scripts/third_party_notices.py
 - [ ] Add the GitHub Release/download URL.
 - [ ] Summarize improvements and known limitations.
 - [ ] List focused tester scenarios and what feedback to report.
-- [ ] Finish the annotated screenshots in `releases/<version>/screenshots/` for every significant change that a picture can show.
+- [ ] Finish the annotated screenshots in the release folder's `screenshots/` for every significant change that a picture can show.
 - [ ] Add the release to the website's Revisions page and write its own page, with those screenshots (see [`website/README.md`](../website/README.md)). Link to that page from the GitHub Release description.
 - [ ] Update the website's Features pages for anything that was added or works differently.
 - [ ] Prepare the tester email using the release page's reusable copy.

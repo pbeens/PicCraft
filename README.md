@@ -10,7 +10,7 @@ For now, at this stage of the beta, PicCraft is completely non-destructive: it d
 
 Everything you do to organize photos is saved beside them in a small, readable text file instead:
 
-- **Tags, star ratings, Picked/Rejected flags, captions and rotation** go in one file per folder, named `.piccraft.json`, which holds PicCraft's notes for every photo in that folder (much like Picasa's `.picasa.ini`). It's plain JSON, it stays with the folder when you copy or back it up, and deleting it simply removes PicCraft's notes; the photos are exactly as they were. (On a Mac, Finder hides files whose names start with a dot.)
+- **Tags, star ratings, Picked/Rejected flags, captions, alt text and rotation** go in one file per folder, named `.piccraft.json`, which holds PicCraft's notes for every photo in that folder (much like Picasa's `.picasa.ini`). It's plain JSON, it stays with the folder when you copy or back it up, and deleting it simply removes PicCraft's notes; the photos are exactly as they were. (On a Mac, Finder hides files whose names start with a dot.)
 - **Albums, your watched-folder list and settings** are kept in PicCraft's own settings folder.
 - **Thumbnails and previews** are copies in a separate cache, which PicCraft can rebuild at any time.
 
@@ -20,13 +20,13 @@ The only time PicCraft touches files on disk is when you ask it to: moving photo
 
 ## Download PicCraft (free)
 
-PicCraft is a free beta for Windows and Mac. Current version: **0.1.0-beta.9**.
+PicCraft is a free beta for Windows and Mac. Current version: **0.10.0**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.1.0-beta.9-setup.exe, about 8 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.9/PicCraft-0.1.0-beta.9-setup.exe)
-- **Mac:** [Download the disk image (PicCraft-0.1.0-beta.9-macos.dmg, about 19 MB)](https://github.com/pbeens/PicCraft/releases/download/v0.1.0-beta.9/PicCraft-0.1.0-beta.9-macos.dmg)
+- **Windows:** [Download the installer (PicCraft-0.10.0-setup.exe)](https://github.com/pbeens/PicCraft/releases/download/v0.10.0/PicCraft-0.10.0-setup.exe)
+- **Mac:** [Download the disk image (PicCraft-0.10.0-macos.dmg)](https://github.com/pbeens/PicCraft/releases/download/v0.10.0/PicCraft-0.10.0-macos.dmg)
 
-Found a problem, or have an idea? [Open an issue on GitHub](https://github.com/pbeens/PicCraft/issues). Testing Beta 9? Use the [Beta 9 feedback issue](https://github.com/pbeens/PicCraft/issues/1).
+Found a problem, or have an idea? [Open an issue on GitHub](https://github.com/pbeens/PicCraft/issues). Testing Beta 10? Please include the version and platform in your report.
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
@@ -48,7 +48,7 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 ## Project status and scope
 
-PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.1.0-beta.9) is intended for evaluation of the browsing, caching, search, folder-management, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.10.0) is intended for evaluation of the browsing, caching, search, folder-management, external-application launch, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
 How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://peter.beens.ca/PicCraft/picasa.html): about 51% of Picasa's desktop features, about 83% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
 
@@ -60,6 +60,7 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 - **Large-library, browsing-first design:** thumbnails and viewer previews are generated through a persistent, prioritized cache so visible photos receive priority while background preparation yields to interaction.
 - **Read-only Picasa people import:** PicCraft can import supported Picasa/XMP people metadata without modifying original photos or Picasa files.
 - **Non-destructive organization:** PicCraft-managed tags and metadata are stored separately from original files, with explicit folder operations, conflict handling, cache maintenance, and move recovery.
+- **Configurable external applications:** add editors or viewers under **Tools → Open With Options...**, then open selected photos with them from the right-click menu.
 
 ### Current limitations
 
@@ -72,7 +73,7 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 
 Because early beta executables are not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **“Windows protected your PC”** when the PicCraft setup installer is run. This warning means Windows cannot yet verify the publisher; it does not by itself indicate that PicCraft contains malware.
 
-Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.1.0-beta.9-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
+Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.10.0-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
 
 The project plans to revisit code signing as distribution matures. Until then, download installers only from the official GitHub Releases page, which also lists a SHA-256 checksum for each file.
 
@@ -143,8 +144,8 @@ The following is the current feature inventory. Items described as planned or in
 
 *The Search Options pop-up: choose which fields plain words search, or type a prefix such as `tag:` or `caption:` to search one field.*
 
-- Power users can limit a term to one field with `file:`, `folder:`, `path:`, `tag:`, `people:`, `caption:`, `type:` or `date:` (for example `tag:waterfall type:jpg caption:"golden gate"`). Terms combine with AND.
-- Search by file name, folder name, full folder path, tags and keywords, people/person tags, file type or extension, and date metadata.
+- Power users can limit a term to one field with `file:`, `folder:`, `path:`, `tag:`, `people:`, `caption:`, `alt:`, `has:alt`, `missing:alt`, `type:` or `date:` (for example `tag:waterfall type:jpg caption:"golden gate"`). Terms combine with AND.
+- Search by file name, folder name, full folder path, tags and keywords, people/person tags, captions, alt text, file type or extension, and date metadata.
 - Use case-insensitive token-aware matching for people, tags, and keywords, so `Andy` does not match `Randy`.
 - Use normal filename and folder-name substring matching or opt into exact matching.
 - Filter results by selecting folders, tags, or people.
@@ -153,7 +154,7 @@ The following is the current feature inventory. Items described as planned or in
 - Keep empty folders, selected folders, newly created folders, and valid drag-and-drop targets available while searching.
 - Search asynchronously on large libraries so filtering does not block the interface.
 - Clear search cleanly and return to the complete library view.
-- Search photo captions (new **Captions** option in the search options).
+- Search photo captions and alt text (with separate **Captions** and **Alt text** options in Search Options; alt text is off by default).
 
 ### Library preparation and caching
 
@@ -304,7 +305,7 @@ On a Mac with the `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets 
 scripts/package-macos.sh
 ```
 
-This builds a universal `PicCraft.app`, signs it (ad-hoc, or with a Developer ID if `SIGN_IDENTITY` is set), and writes `releases/<version>/PicCraft-<version>-macos.dmg` plus a SHA-256 file. See [`releases/README.md`](releases/README.md).
+This builds a universal `PicCraft.app`, signs it (ad-hoc, or with a Developer ID if `SIGN_IDENTITY` is set), and writes `releases/<version>-beta.<N>/PicCraft-<version>-macos.dmg` plus a SHA-256 file. See [`releases/README.md`](releases/README.md).
 
 ## Repository map
 

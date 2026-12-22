@@ -15,7 +15,7 @@ description: "Make thumbnails any size, then zoom, pan and rotate photos in the 
 
 ## Open a photo from your files {#open}
 
-You can open a single photo without starting in PicCraft. New in Beta 9.
+You can open a single photo without starting in PicCraft. Beta 10 also lets you configure other applications to open selected photos from PicCraft's right-click menu.
 
 | On | Do this |
 | --- | --- |
@@ -29,6 +29,8 @@ To open photos by double-clicking, set PicCraft as the app for that kind of file
 If the photo's folder is in your Watch List, you can step through the folder as usual. If it isn't, PicCraft asks whether to add that folder, or one above it. Choose **Not now** to see the photo on its own; you can still rate, tag and caption it.
 
 Only one copy of PicCraft runs at a time, so another photo opens in the window you already have. [Watch the tutorial](../tutorials/open-a-photo.qmd).
+
+To configure an external editor or viewer, choose **Tools -> Open With Options...**, add its name and application path, then choose it under **Open with** in a photo's right-click menu. PicCraft passes each selected photo as a separate path argument.
 
 ## Set the thumbnail size {#size}
 
@@ -76,6 +78,10 @@ Double-click a photo, or select it and press Enter. Press Esc to go back.
 | Move around a zoomed photo | Drag it |
 | Turn it | **Rot L** or **Rot R** |
 
+## Make everything larger or smaller {#interface-size}
+
+Choose **View > Interface Size**, or press `Ctrl` and `+` or `-` (`Command` on a Mac). `Ctrl` and `0` goes back to 100%. PicCraft remembers the size you choose. This changes the whole window; `+` and `-` on their own zoom the photo.
+
 Turning a photo is remembered, and the file itself isn't changed. Stars and flags are along the bottom; see [Ratings and flags](ratings.qmd#viewer).
 
 ## Full quality {#original}
@@ -84,7 +90,7 @@ To open quickly, the viewer shows a prepared copy of each photo. Click **Inspect
 
 ## Good to know {#notes}
 
-- **Inspector** shows the tags, caption, camera and date taken.
+- **Inspector** shows tags, caption, alt text, date taken, camera, lens, exposure (shutter speed, aperture and ISO), focal length, flash, and GPS location. Click the GPS coordinates to open them on OpenStreetMap or Google Maps (**Tools → Show GPS Locations On**).
 - Drag the top edge of the filmstrip to make it taller.
 - Press Delete to move a photo to the Recycle Bin or Trash. PicCraft asks first.
 

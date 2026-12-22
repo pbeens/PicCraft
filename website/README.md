@@ -29,7 +29,7 @@ quarto render    # build the site and update ../docs
 | `features/index.qmd` | The Features page: every main feature, in five groups. A feature gets a link once it has its own page |
 | `features/<feature>.qmd` | One page per main feature: how to use it, pictures, and anything worth knowing |
 | `assets/images/features/` | Pictures for those pages. `cards/` has the Features page's small ones: 640 x 400, cropped from clean captures |
-| `assets/images/revisions/` | The finished screenshots for those pages, copied from `releases/<version>/screenshots/` |
+| `assets/images/revisions/` | The finished screenshots for those pages, copied from the release folder's `screenshots/` |
 | `_variables.yml` | Version, beta name and release date, used on the home page and in the download links |
 | `_quarto.yml` | Site settings, navigation and footer |
 | `light.scss`, `dark.scss`, `styles.css` | Theme colours and layout |
@@ -41,7 +41,7 @@ quarto render    # build the site and update ../docs
 2. Write the release's revision pages, which are a required part of every release:
    - Add the release at the top of `revisions/index.qmd`: version, date, the main additions and fixes in a few short lines, and a link to its page.
    - Create `revisions/beta-N.qmd` with all the changes, using `beta-6.qmd` as the model. Show every significant change that a picture can explain.
-   - Make those pictures with `scripts/annotate_screenshot.py` from the clean captures in `releases/<version>/screenshots/`, and copy the finished `.webp` files to `assets/images/revisions/beta-N/`. Give each one a caption and `fig-alt` text. Pages show them 720 pixels wide and enlarge them on a click, so crop each one (`"crop"` in its `.json` file) close enough that its callouts are readable at that size.
+   - Make those pictures with `scripts/annotate_screenshot.py` from the clean captures in the release folder's `screenshots/`, and copy the finished `.webp` files to `assets/images/revisions/beta-N/`. Give each one a caption and `fig-alt` text. Pages show them 720 pixels wide and enlarge them on a click, so crop each one (`"crop"` in its `.json` file) close enough that its callouts are readable at that size.
    - Write for people who use PicCraft, not developers, and keep the claims in line with the release notes.
 3. Update the Features pages. They describe what PicCraft does now, while the revisions pages describe what changed. Change the page of any feature that works differently, and add new main features to `features/index.qmd`. Use `features/rename.qmd` as the model, and fold small features into the page they belong to.
 4. In `index.qmd`, update **New in...**, the file sizes, the features and limitations, and **What's planned**. Keep them in line with the root `README.md` and `CHANGELOG.md`. If a Picasa-comparable feature shipped, update `picasa.qmd` to match `PICASA_PARITY.md`.

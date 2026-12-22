@@ -237,8 +237,8 @@ impl CompareState {
             .map(|(_, f)| (None, Some(f)));
             (
                 i.key_pressed(Key::Escape) || (i.modifiers.is_none() && i.key_pressed(Key::C)),
-                i.key_pressed(Key::Plus) || i.key_pressed(Key::Equals),
-                i.key_pressed(Key::Minus),
+                pressed(Key::Plus) || pressed(Key::Equals),
+                pressed(Key::Minus),
                 pressed(Key::F),
                 i32::from(pressed(Key::ArrowRight)) - i32::from(pressed(Key::ArrowLeft)),
                 rating.or(flag),

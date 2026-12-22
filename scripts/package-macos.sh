@@ -2,7 +2,7 @@
 # Builds a universal (Apple Silicon + Intel) PicCraft.app and a distributable DMG.
 #
 # Usage:   scripts/package-macos.sh
-# Output:  releases/<version>/PicCraft-<version>-macos.dmg  (+ .sha256)
+# Output:  releases/<version>-beta.<N>/PicCraft-<version>-macos.dmg  (+ .sha256)
 #          Set OUT_DIR to write somewhere else, for example for a test build.
 #
 # Requirements: macOS, Python 3, Rust with targets aarch64-apple-darwin and x86_64-apple-darwin
@@ -18,7 +18,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/app"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$APP_DIR/Cargo.toml" | head -1)"
-OUT_DIR="${OUT_DIR:-$ROOT/releases/$VERSION}"
+BETA="$(echo "$VERSION" | cut -d. -f2)"
+OUT_DIR="${OUT_DIR:-$ROOT/releases/$VERSION-beta.$BETA}"
 WORK="$ROOT/app/target/macos-package"
 APP="$WORK/PicCraft.app"
 DMG_NAME="PicCraft-$VERSION-macos.dmg"

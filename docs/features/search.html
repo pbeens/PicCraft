@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Search by name, folder, tag, person, caption, file type or date, or just one of them.">
+<meta name="description" content="Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them.">
 
 <title>Search your photos in PicCraft – PicCraft</title>
 <style>
@@ -82,12 +82,12 @@ ul.task-list li input[type="checkbox"] {
 
 <link rel="stylesheet" href="../styles.css">
 <meta property="og:title" content="Search your photos in PicCraft">
-<meta property="og:description" content="Search by name, folder, tag, person, caption, file type or date, or just one of them.">
+<meta property="og:description" content="Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them.">
 <meta property="og:image" content="https://peter.beens.ca/PicCraft/features/assets/images/social-card.png">
 <meta property="og:site_name" content="PicCraft">
 <meta property="og:image:alt" content="The PicCraft library view with folders, tags and photo thumbnails">
 <meta name="twitter:title" content="Search your photos in PicCraft">
-<meta name="twitter:description" content="Search by name, folder, tag, person, caption, file type or date, or just one of them.">
+<meta name="twitter:description" content="Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them.">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 
@@ -349,7 +349,7 @@ ul.task-list li input[type="checkbox"] {
 </div>
 <section id="all" class="level2">
 <h2 data-anchor-id="all">Search everything</h2>
-<p>Click the search box at the top, or press <code>Ctrl+F</code> (<code>Cmd+F</code> on a Mac), and start typing. PicCraft looks at file names, folders, tags, people and captions, and shows the matches as you type.</p>
+<p>Click the search box at the top, or press <code>Ctrl+F</code> (<code>Cmd+F</code> on a Mac), and start typing. PicCraft looks at file names, folders, tags, people and captions, and shows the matches as you type. Alt text is excluded from ordinary searches unless you enable it in Search Options.</p>
 <p>To get all your photos back, clear the search box, or click the amber <strong>FILTERED</strong> label above the thumbnails.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
@@ -359,8 +359,8 @@ ul.task-list li input[type="checkbox"] {
 </div>
 </section>
 <section id="prefixes" class="level2">
-<h2 data-anchor-id="prefixes">Search one thing</h2>
-<p>Put one of these in front of a word, with no space:</p>
+<h2 data-anchor-id="prefixes">Search shortcuts</h2>
+<p>Put one of these in front of a word, with no space (also listed in PicCraft under <strong>Help → Search Shortcuts…</strong>):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -370,7 +370,7 @@ ul.task-list li input[type="checkbox"] {
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>file:</code></td>
+<td><code>file:</code> (or <code>filename:</code>)</td>
 <td>File names</td>
 </tr>
 <tr class="even">
@@ -382,11 +382,11 @@ ul.task-list li input[type="checkbox"] {
 <td>The full folder path</td>
 </tr>
 <tr class="even">
-<td><code>tag:</code></td>
-<td>Tags and keywords</td>
+<td><code>tag:</code> (or <code>tags:</code>)</td>
+<td>Tags, keywords and people</td>
 </tr>
 <tr class="odd">
-<td><code>people:</code></td>
+<td><code>people:</code> (or <code>person:</code>)</td>
 <td><a href="../features/people.html">People’s names</a></td>
 </tr>
 <tr class="even">
@@ -394,16 +394,28 @@ ul.task-list li input[type="checkbox"] {
 <td>Captions</td>
 </tr>
 <tr class="odd">
+<td><code>alt:</code></td>
+<td>Alt text</td>
+</tr>
+<tr class="even">
+<td><code>has:alt</code></td>
+<td>Photos with alt text</td>
+</tr>
+<tr class="odd">
+<td><code>missing:alt</code></td>
+<td>Photos without alt text</td>
+</tr>
+<tr class="even">
 <td><code>type:</code></td>
 <td>The kind of file, such as <code>jpg</code> or <code>png</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>date:</code></td>
 <td>Dates, written as year, month and day</td>
 </tr>
 </tbody>
 </table>
-<p>You can combine them, and a photo has to match them all. For example, <code>tag:waterfall type:jpg</code> finds only JPEG photos tagged <em>waterfall</em>. Use quotation marks when there’s a space: <code>caption:"golden gate"</code>.</p>
+<p>You can combine them, and a photo has to match them all. For example, <code>tag:waterfall type:jpg</code> finds only JPEG photos tagged <em>waterfall</em>. Use quotation marks when there’s a space: <code>caption:"golden gate"</code> or <code>alt:"red bridge"</code>.</p>
 <p><code>date:2024</code> finds a year, <code>date:2024-07</code> a month and <code>date:2024-07-01</code> a day.</p>
 </section>
 <section id="options" class="level2">

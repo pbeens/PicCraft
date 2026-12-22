@@ -19,6 +19,10 @@ pub struct SinglePhotoInfo<'a> {
     pub date_taken: Option<String>,
     /// Camera make and model from EXIF, when the file has them.
     pub camera: Option<String>,
+    /// Lens, exposure, focal length, flash and GPS position, once read.
+    pub details: Option<crate::photo_details::PhotoDetails>,
+    /// Where the GPS position opens when clicked.
+    pub map_service: crate::model::MapService,
     pub display_tier_label: Option<String>,
     /// Stored caption for the photo (empty when none).
     pub caption: String,
@@ -114,6 +118,8 @@ pub struct RightPanelOutcome {
     pub layout_changed: bool,
     /// Photo key whose Location was clicked, to show it in the system file manager.
     pub reveal_photo: Option<String>,
+    /// Map address to open in the browser, when the GPS position was clicked.
+    pub open_map: Option<String>,
     /// Album id the user clicked in the "Add to Albums" section.
     pub add_to_album: Option<String>,
 }
@@ -776,6 +782,26 @@ fn render_photo_info_body(
                 if let Some(cam) = &info.camera {
                     info_row(ui, "Camera", cam);
                 }
+                if let Some(details) = &info.details {
+                    if let Some(lens) = &details.lens {
+                        info_row(ui, "Lens", lens);
+                    }
+                    if let Some(exposure) = &details.exposure {
+                        info_row(ui, "Exposure", exposure);
+                    }
+                    if let Some(focal) = &details.focal_length {
+                        info_row(ui, "Focal Length", focal);
+                    }
+                    if let Some(flash) = &details.flash {
+                        info_row(ui, "Flash", flash);
+                    }
+                    if let Some(gps) = &details.gps {
+                        let hover = format!("Show on {}", info.map_service.label());
+                        if link_row(ui, "GPS", &gps.label(), &hover) {
+                            outcome.open_map = Some(gps.map_url(info.map_service));
+                        }
+                    }
+                }
                 info_row(ui, "Modified", &info.photo.display_date());
                 info_row(ui, "Folder", &info.photo.folder_name);
                 if link_row(ui, "Location", &location, crate::platform::reveal_file_label()) {
@@ -944,6 +970,8 @@ mod tests {
                         dimensions_label: "1600 × 1200 px".into(),
                         date_taken: None,
                         camera: None,
+                        details: None,
+                        map_service: crate::model::MapService::default(),
                         display_tier_label: None,
                         caption: String::new(),
                         alt_text: String::new(),

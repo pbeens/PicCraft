@@ -30,6 +30,10 @@ pub struct SearchPhotoRecord {
     pub people_tags: Vec<(String, String)>,
     /// Pre-lowercased caption text (empty when the photo has no caption).
     pub caption_lower: String,
+    /// Pre-lowercased, trimmed alt text (empty when missing, null, blank or whitespace-only).
+    /// Alt text is deliberately excluded from ordinary searches and is used only by `alt:` and
+    /// the `has:alt` / `missing:alt` filters.
+    pub alt_text_lower: Option<Box<str>>,
     pub modified_secs: i64,
     pub file_size: u64,
 }
@@ -101,6 +105,11 @@ impl SearchIndexSnapshot {
             };
 
             let caption_lower = tag_store.caption_for_photo(p).to_lowercase();
+            let alt_text_lower = tag_store
+                .alt_text_for_photo(p)
+                .trim()
+                .to_lowercase()
+                .into_boxed_str();
 
             records.push(SearchPhotoRecord {
                 photo_idx: i,
@@ -113,6 +122,7 @@ impl SearchIndexSnapshot {
                 ordinary_tags,
                 people_tags,
                 caption_lower,
+                alt_text_lower: (!alt_text_lower.is_empty()).then_some(alt_text_lower),
                 modified_secs: p.modified_secs,
                 file_size: p.file_size,
             });
@@ -191,6 +201,7 @@ fn caption_matches(caption_lower: &str, raw_query: &str, exact_match: bool) -> b
     }
 }
 
+#[cfg(test)]
 fn record_matches_query(
     rec: &SearchPhotoRecord,
     selected_tag_key: Option<&str>,
@@ -198,18 +209,38 @@ fn record_matches_query(
     tag_only_query: Option<&str>,
     opts: SearchOptions,
 ) -> bool {
+    let power_terms = crate::search_query::parse_power_query(raw_query);
+    record_matches_query_parsed(
+        rec,
+        selected_tag_key,
+        raw_query,
+        tag_only_query,
+        opts,
+        power_terms.as_deref(),
+    )
+}
+
+fn record_matches_query_parsed(
+    rec: &SearchPhotoRecord,
+    selected_tag_key: Option<&str>,
+    raw_query: &str,
+    tag_only_query: Option<&str>,
+    opts: SearchOptions,
+    power_terms: Option<&[crate::search_query::QueryTerm]>,
+) -> bool {
     if let Some(sel_tag) = selected_tag_key {
         if !record_has_tag(rec, sel_tag) {
             return false;
         }
     }
-    // Power-user `field:text` terms (file:, folder:, path:, tag:, people:, caption:, type:, date:).
-    if let Some(terms) = crate::search_query::parse_power_query(raw_query) {
+    // Power-user `field:text` terms (file:, folder:, path:, tag:, people:, caption:, alt:, type:,
+    // date:, plus has:alt and missing:alt).
+    if let Some(terms) = power_terms {
         return crate::search_query::all_terms_match(&terms, |field, text| {
             use crate::search_query::SearchField as F;
             let exact = opts.exact_match;
             match field {
-                None => record_matches_query(rec, None, text, None, opts),
+                None => record_matches_query_parsed(rec, None, text, None, opts, None),
                 Some(F::File) => filename_matches(&rec.filename_lower, text, exact),
                 Some(F::Folder) => {
                     if exact {
@@ -236,6 +267,9 @@ fn record_matches_query(
                     .iter()
                     .any(|(ck, _)| token_aware_matches(ck, text, exact)),
                 Some(F::Caption) => caption_matches(&rec.caption_lower, text, exact),
+                Some(F::Alt) => caption_matches(rec.alt_text_lower.as_deref().unwrap_or(""), text, exact),
+                Some(F::Has) => text == "alt" && rec.alt_text_lower.is_some(),
+                Some(F::Missing) => text == "alt" && rec.alt_text_lower.is_none(),
                 Some(F::Type) => {
                     let q = text.trim_start_matches('.');
                     !q.is_empty() && rec.file_type_lower.contains(q)
@@ -298,6 +332,11 @@ fn record_matches_query(
         return true;
     }
     if opts.captions && caption_matches(&rec.caption_lower, raw_query, opts.exact_match) {
+        return true;
+    }
+    if opts.alt_text
+        && caption_matches(rec.alt_text_lower.as_deref().unwrap_or(""), raw_query, opts.exact_match)
+    {
         return true;
     }
     if opts.tags_keywords
@@ -389,6 +428,7 @@ pub fn execute_search(
         .strip_prefix("tag:")
         .map(|s| s.trim())
         .filter(|s| !s.is_empty());
+    let power_terms = crate::search_query::parse_power_query(&raw_query);
     let sel_canon = req.selected_folder_key.as_deref().map(canonical_folder_key);
     let sel_tag = req.selected_tag_key.as_deref();
 
@@ -422,8 +462,14 @@ pub fn execute_search(
 
         if search_active {
             // Evaluate search query without folder filter so folder counts & tag summaries update coherently.
-            let matches_query_no_tag =
-                record_matches_query(rec, None, &raw_query, tag_only_query, req.search_options);
+            let matches_query_no_tag = record_matches_query_parsed(
+                rec,
+                None,
+                &raw_query,
+                tag_only_query,
+                req.search_options,
+                power_terms.as_deref(),
+            );
             if matches_query_no_tag {
                 tag_all_matches.push(rec);
                 if sel_canon.is_some() && in_selected_folder {
@@ -610,7 +656,9 @@ impl Drop for AsyncSearchWorker {
 mod tests {
     use super::*;
     use crate::model::{build_folder_tree, normalize_folder_key, PhotoSource, WatchMode, WatchedFolder};
-    use std::path::PathBuf;
+    use crate::tags::SIDECAR_FILENAME;
+    use std::fs;
+    use std::path::{Path, PathBuf};
     use std::time::Duration;
 
     fn make_photo(folder: &str, fname: &str, fmt: &str, mtime: i64) -> PhotoItem {
@@ -768,6 +816,281 @@ mod tests {
         let snap2 = SearchIndexSnapshot::build(&photos, &canons, &store, None, 2, store.generation);
         assert_eq!(hits("lake", only, &snap2), vec![0, 1]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn search_finds_alt_text_only_when_explicit_and_supports_presence_filters() {
+        let dir = std::env::temp_dir().join(format!("piccraft_alt_search_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let folder = dir.to_string_lossy().to_string();
+        let p1 = make_photo(&folder, "IMG_001.jpg", "JPG", 1_718_452_800);
+        let p2 = make_photo(&folder, "IMG_002.jpg", "JPG", 1_686_830_400);
+        let p3 = make_photo(&folder, "IMG_003.jpg", "JPG", 1_686_830_401);
+        let photos = vec![p1.clone(), p2.clone(), p3.clone()];
+        let canons: Vec<String> = photos.iter().map(|p| canonical_folder_key(&p.folder_key)).collect();
+        let mut store = TagStore::new(true);
+        assert!(store.set_alt_text(&p1, "A red motorcycle beside a lake"));
+        assert!(store.set_alt_text(&p2, "A blue car in a garage"));
+        assert!(!store.set_alt_text(&p3, "   "));
+        let snap = SearchIndexSnapshot::build(&photos, &canons, &store, None, 1, store.generation);
+        let opts = SearchOptions::default();
+        let hits = |query: &str| {
+            snap.records
+                .iter()
+                .filter(|r| record_matches_query(r, None, query, None, opts))
+                .map(|r| r.photo_idx)
+                .collect::<Vec<_>>()
+        };
+
+        assert!(hits("motorcycle").is_empty(), "ordinary search must exclude alt text");
+        assert_eq!(hits("alt:moto"), vec![0]);
+        assert_eq!(hits("alt:\"red motorcycle\""), vec![0]);
+        assert_eq!(hits("alt:red alt:motorcycle"), vec![0]);
+        assert_eq!(hits("has:alt"), vec![0, 1]);
+        assert_eq!(hits("missing:alt"), vec![2]);
+        assert_eq!(hits("alt:blue tag:missing"), Vec::<usize>::new());
+        assert_eq!(hits("alt:garage"), vec![1]);
+
+        let mut exact = SearchOptions::default();
+        exact.exact_match = true;
+        assert!(record_matches_query(&snap.records[0], None, "alt:moto", None, exact) == false);
+        assert!(record_matches_query(
+            &snap.records[0],
+            None,
+            "alt:\"a red motorcycle beside a lake\"",
+            None,
+            exact
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rebuilt_snapshot_includes_tags_added_after_the_previous_snapshot() {
+        let folder = "/snapshot-tags";
+        let photo = make_photo(folder, "photo.jpg", "JPG", 1_718_452_800);
+        let photos = vec![photo.clone()];
+        let canons = vec![canonical_folder_key(folder)];
+        let mut store = TagStore::new(false);
+        let first = SearchIndexSnapshot::build(&photos, &canons, &store, None, 1, store.generation);
+        assert!(!record_matches_query(
+            &first.records[0],
+            None,
+            "sunrise",
+            None,
+            SearchOptions::default(),
+        ));
+
+        store.add_tags_to_photos(&[&photo], &["sunrise".to_string()]);
+        let rebuilt =
+            SearchIndexSnapshot::build(&photos, &canons, &store, None, 1, store.generation);
+        assert!(record_matches_query(
+            &rebuilt.records[0],
+            None,
+            "sunrise",
+            None,
+            SearchOptions::default(),
+        ));
+    }
+
+    /// Reproducible native benchmark. Run with:
+    /// `PICCRAFT_ALT_BENCH_ROOT=D:\Pictures\2023 cargo test --release alt_text_snapshot_benchmark -- --ignored --nocapture`
+    ///
+    /// `PICCRAFT_ALT_BENCH_SIZES` may limit the run, for example `100000,500000`. Synthetic
+    /// sidecars are written only below the system temporary directory and are removed afterward.
+    #[test]
+    #[ignore = "long-running native benchmark"]
+    fn alt_text_snapshot_benchmark() {
+        let root = std::env::var_os("PICCRAFT_ALT_BENCH_ROOT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"D:\Pictures\2023"));
+        let distribution = collect_benchmark_alt_texts(&root);
+        assert!(!distribution.is_empty(), "no alt text found below {}", root.display());
+        let sizes = std::env::var("PICCRAFT_ALT_BENCH_SIZES")
+            .ok()
+            .map(|raw| raw.split(',').filter_map(|v| v.trim().parse().ok()).collect::<Vec<usize>>())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| vec![100_000, 500_000, 1_000_000]);
+        let coverages = std::env::var("PICCRAFT_ALT_BENCH_COVERAGES")
+            .ok()
+            .map(|raw| raw.split(',').filter_map(|v| v.trim().parse().ok()).collect::<Vec<usize>>())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| vec![0, 10, 25, 50, 100]);
+        println!("alt_text_samples={}", distribution.len());
+        println!("photos,coverage,seed_ms,build_ms,rebuild_ms,ordinary_ms,alt_common_ms,alt_rare_ms,alt_none_ms,working_set_mib,coexist_delta_mib");
+
+        for size in sizes {
+            for &coverage in &coverages {
+                let dir = std::env::temp_dir().join(format!(
+                    "piccraft_alt_benchmark_{}_{}_{}",
+                    std::process::id(), size, coverage
+                ));
+                let _ = fs::remove_dir_all(&dir);
+                fs::create_dir_all(&dir).unwrap();
+                let folder = dir.to_string_lossy().to_string();
+                let count_with_alt = size * coverage / 100;
+                let mut seeded_entries = Vec::with_capacity(count_with_alt);
+                for i in 0..count_with_alt {
+                    seeded_entries.push((
+                        format!("photo{i:07}.jpg"),
+                        distribution[i % distribution.len()].clone(),
+                    ));
+                }
+
+                let photos: Vec<PhotoItem> = (0..size)
+                    .map(|i| make_photo(&folder, &format!("photo{i:07}.jpg"), "JPG", i as i64))
+                    .collect();
+                let canons: Vec<String> = photos
+                    .iter()
+                    .map(|p| canonical_folder_key(&p.folder_key))
+                    .collect();
+                let mut store = crate::tags::TagStore::new(false);
+                let started = Instant::now();
+                store.seed_alt_text_for_benchmark(&dir, seeded_entries);
+                let seed_ms = started.elapsed().as_secs_f64() * 1000.0;
+                let before_build = working_set_bytes();
+                let started = Instant::now();
+                let first = Arc::new(SearchIndexSnapshot::build(
+                    &photos, &canons, &store, None, 1, store.generation,
+                ));
+                let build_ms = started.elapsed().as_secs_f64() * 1000.0;
+                let started = Instant::now();
+                let second = Arc::new(SearchIndexSnapshot::build(
+                    &photos, &canons, &store, None, 2, store.generation,
+                ));
+                let rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
+                let after_build = working_set_bytes();
+                let coexist_delta_mib = memory_delta_mib(before_build, after_build);
+                let options = SearchOptions::default();
+                let ordinary_ms = benchmark_snapshot_search(&first, "photo", options, 3);
+                let common_ms = benchmark_snapshot_search(&first, "alt:white", options, 3);
+                let rare_ms = benchmark_snapshot_search(&first, "alt:ontario", options, 3);
+                let none_ms = benchmark_snapshot_search(&first, "alt:__no_such_term__", options, 3);
+                let working_set_mib = working_set_bytes()
+                    .map(|b| b as f64 / (1024.0 * 1024.0))
+                    .unwrap_or(-1.0);
+                println!(
+                    "{size},{coverage},{seed_ms:.1},{build_ms:.1},{rebuild_ms:.1},{ordinary_ms:.1},{common_ms:.1},{rare_ms:.1},{none_ms:.1},{working_set_mib:.1},{coexist_delta_mib:.1}"
+                );
+                drop(second);
+                drop(first);
+                drop(store);
+                drop(photos);
+                drop(canons);
+                let _ = fs::remove_dir_all(&dir);
+            }
+        }
+    }
+
+    fn collect_benchmark_alt_texts(root: &Path) -> Vec<String> {
+        let mut values = Vec::new();
+        for entry in walkdir::WalkDir::new(root).into_iter().filter_map(Result::ok) {
+            if !entry.file_type().is_file()
+                || entry.file_name().to_string_lossy() != SIDECAR_FILENAME
+            {
+                continue;
+            }
+            let Ok(raw) = fs::read_to_string(entry.path()) else { continue };
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { continue };
+            let Some(photos) = value.get("photos").and_then(serde_json::Value::as_object) else {
+                continue;
+            };
+            for photo in photos.values() {
+                if let Some(text) = photo.get("alt_text").and_then(serde_json::Value::as_str) {
+                    let text = text.trim().to_lowercase();
+                    if !text.is_empty() {
+                        values.push(text);
+                    }
+                }
+            }
+        }
+        values
+    }
+
+    fn benchmark_snapshot_search(
+        snapshot: &SearchIndexSnapshot,
+        query: &str,
+        options: SearchOptions,
+        repetitions: usize,
+    ) -> f64 {
+        let power_terms = crate::search_query::parse_power_query(query);
+        let started = Instant::now();
+        let mut hits = 0usize;
+        for _ in 0..repetitions {
+            hits = snapshot
+                .records
+                .iter()
+                .filter(|record| {
+                    record_matches_query_parsed(
+                        record,
+                        None,
+                        query,
+                        None,
+                        options,
+                        power_terms.as_deref(),
+                    )
+                })
+                .count();
+        }
+        std::hint::black_box(hits);
+        started.elapsed().as_secs_f64() * 1000.0 / repetitions as f64
+    }
+
+    #[cfg(windows)]
+    fn working_set_bytes() -> Option<usize> {
+        #[repr(C)]
+        struct Counters {
+            cb: u32,
+            page_fault_count: u32,
+            peak_working_set_size: usize,
+            working_set_size: usize,
+            quota_peak_paged_pool_usage: usize,
+            quota_paged_pool_usage: usize,
+            quota_peak_non_paged_pool_usage: usize,
+            quota_non_paged_pool_usage: usize,
+            pagefile_usage: usize,
+            peak_pagefile_usage: usize,
+        }
+        unsafe extern "system" {
+            fn GetCurrentProcess() -> *mut std::ffi::c_void;
+            fn GetProcessMemoryInfo(
+                process: *mut std::ffi::c_void,
+                counters: *mut Counters,
+                size: u32,
+            ) -> i32;
+        }
+        let mut counters = Counters {
+            cb: std::mem::size_of::<Counters>() as u32,
+            page_fault_count: 0,
+            peak_working_set_size: 0,
+            working_set_size: 0,
+            quota_peak_paged_pool_usage: 0,
+            quota_paged_pool_usage: 0,
+            quota_peak_non_paged_pool_usage: 0,
+            quota_non_paged_pool_usage: 0,
+            pagefile_usage: 0,
+            peak_pagefile_usage: 0,
+        };
+        let ok = unsafe {
+            GetProcessMemoryInfo(
+                GetCurrentProcess(),
+                &mut counters,
+                std::mem::size_of::<Counters>() as u32,
+            )
+        };
+        (ok != 0).then_some(counters.working_set_size)
+    }
+
+    #[cfg(not(windows))]
+    fn working_set_bytes() -> Option<usize> {
+        None
+    }
+
+    fn memory_delta_mib(before: Option<usize>, after: Option<usize>) -> f64 {
+        match (before, after) {
+            (Some(before), Some(after)) => (after as f64 - before as f64) / (1024.0 * 1024.0),
+            _ => -1.0,
+        }
     }
 
     #[test]

@@ -45,6 +45,9 @@ pub struct ExportFolders {
     /// Save copies in the photo's own folder, beside the original, instead of in a subfolder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beside: bool,
+    /// Leave GPS positions and place names out of exported copies.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remove_location: bool,
 }
 
 /// A change to the export folder list, made from a menu.
@@ -55,6 +58,7 @@ pub enum FolderChange {
     Beside,
     Add(String),
     Remove(String),
+    RemoveLocation(bool),
 }
 
 impl ExportFolders {
@@ -94,6 +98,7 @@ impl ExportFolders {
     /// Applies a change. A name that isn't a valid folder name is refused with a message.
     pub fn apply(&mut self, change: FolderChange) -> Result<(), String> {
         match change {
+            FolderChange::RemoveLocation(remove) => self.remove_location = remove,
             FolderChange::Beside => self.beside = true,
             FolderChange::Use(name) => {
                 self.beside = false;
@@ -139,6 +144,8 @@ pub struct ExportJob {
     pub data: PhotoSidecarEntry,
     /// Keywords and people's names PicCraft imported for this photo, including from Picasa.
     pub imported: Vec<String>,
+    /// Leave the GPS position and place names out of the copy.
+    pub remove_location: bool,
 }
 
 /// A saved copy and the data PicCraft should store for it.
@@ -149,6 +156,8 @@ pub struct ExportReport {
     pub saved: Vec<PathBuf>,
     /// How many saved photos were already small enough, so were not resized.
     pub kept_small: usize,
+    /// The copies were saved without location details.
+    pub location_removed: bool,
     /// File name and reason.
     pub failed: Vec<(String, String)>,
 }
@@ -174,6 +183,9 @@ impl ExportReport {
             }
         }
         out.push('.');
+        if self.location_removed && n > 0 {
+            out.push_str(" Location details were left out.");
+        }
         if self.kept_small > 0 {
             out.push_str(&format!(" {} kept at original size (not enlarged).", self.kept_small));
         }
@@ -192,7 +204,10 @@ pub fn export_photos(
     folder_name: &str,
     mut progress: impl FnMut(usize, Option<ExportedCopy>),
 ) -> ExportReport {
-    let mut report = ExportReport::default();
+    let mut report = ExportReport {
+        location_removed: jobs.iter().any(|job| job.remove_location),
+        ..ExportReport::default()
+    };
     let mut picasa = HashMap::new();
     for (i, job) in jobs.iter().enumerate() {
         let mut copy = None;
@@ -242,7 +257,10 @@ fn export_one(
 
     // Full size with nothing to bake in (no rotation, no edits): the copy is the original file,
     // byte for byte, so nothing is lost. Snagit captures are archives and must be drawn out.
+    // Removing the location needs a fresh copy too: the original bytes can hold it in places
+    // PicCraft doesn't edit, such as a phone's motion-photo video.
     let untouched = edge == FULL_SIZE
+        && !job.remove_location
         && job.rotation % 4 == 0
         && picasa_steps % 4 == 0
         && !crate::snagit::is_snagx(&job.path);
@@ -267,8 +285,17 @@ fn export_one(
 
     let as_png = source.format == Some(ImageFormat::Png) || img.color().has_alpha();
     let quality = if edge == FULL_SIZE { FULL_SIZE_JPEG_QUALITY } else { JPEG_QUALITY };
-    let bytes = encode(&img, as_png, quality, source.icc_profile, source.exif.and_then(upright_exif))?;
-    let bytes = embed_text_metadata(bytes, as_png, source.xmp.map(upright_xmp), source.iptc.as_deref());
+    // Only these three blocks reach the copy, so these are all that need cleaning.
+    let mut exif = source.exif.and_then(upright_exif);
+    let mut xmp = source.xmp.map(upright_xmp);
+    let mut iptc = source.iptc;
+    if job.remove_location {
+        exif = exif.and_then(exif_without_location);
+        xmp = xmp.and_then(xmp_without_location);
+        iptc = iptc.as_deref().and_then(iptc_without_location);
+    }
+    let bytes = encode(&img, as_png, quality, source.icc_profile, exif)?;
+    let bytes = embed_text_metadata(bytes, as_png, xmp, iptc.as_deref());
 
     let mut data = job.data.clone();
     let imported = job.imported.iter().chain(&source.embedded_tags);
@@ -507,6 +534,133 @@ fn upright_xmp(mut xmp: Vec<u8>) -> Vec<u8> {
     xmp
 }
 
+/// Removes the GPS position from EXIF, and any XMP or IPTC block stored inside it, blanking the
+/// bytes. `None`, dropping the whole block, when it can't be read well enough to be sure.
+fn exif_without_location(mut exif: Vec<u8>) -> Option<Vec<u8>> {
+    /// GPS, XMP, IPTC and Photoshop resources.
+    const UNWANTED: [u16; 4] = [0x8825, 0x02BC, 0x83BB, 0x8649];
+    let little = match exif.get(0..4)? {
+        [0x49, 0x49, 42, 0] => true,
+        [0x4D, 0x4D, 0, 42] => false,
+        _ => return None,
+    };
+    let u16_at = |data: &[u8], at: usize| -> Option<u16> {
+        let b: [u8; 2] = data.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(if little { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+    };
+    let u32_at = |data: &[u8], at: usize| -> Option<usize> {
+        let b: [u8; 4] = data.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        Some(if little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) } as usize)
+    };
+    // Blanks what an entry points at, when its value is too long to sit in the entry.
+    let blank_value = |data: &mut Vec<u8>, entry: usize| -> Option<()> {
+        let size = match u16_at(data, entry + 2)? {
+            1 | 2 | 6 | 7 => 1,
+            3 | 8 => 2,
+            4 | 9 | 11 => 4,
+            5 | 10 | 12 => 8,
+            _ => return None,
+        };
+        let length = u32_at(data, entry + 4)?.checked_mul(size)?;
+        if length > 4 {
+            let at = u32_at(data, entry + 8)?;
+            data.get_mut(at..at.checked_add(length)?)?.fill(0);
+        }
+        Some(())
+    };
+
+    let ifd = u32_at(&exif, 4)?;
+    let mut entries = u16_at(&exif, ifd)? as usize;
+    let first = ifd.checked_add(2)?;
+    let mut i = 0;
+    while i < entries {
+        let entry = first + i * 12;
+        let tag = u16_at(&exif, entry)?;
+        if !UNWANTED.contains(&tag) {
+            i += 1;
+            continue;
+        }
+        if tag == 0x8825 {
+            let gps = u32_at(&exif, entry + 8)?;
+            let count = u16_at(&exif, gps)? as usize;
+            for j in 0..count {
+                blank_value(&mut exif, gps + 2 + j * 12)?;
+            }
+            exif.get_mut(gps..gps + 2 + count * 12)?.fill(0);
+        } else {
+            blank_value(&mut exif, entry)?;
+        }
+        // Close the gap: the later entries and the link to the next block move up.
+        let end = first + entries * 12 + 4;
+        if end > exif.len() {
+            return None;
+        }
+        exif.copy_within(entry + 12..end, entry);
+        exif[end - 12..end].fill(0);
+        entries -= 1;
+        let count = entries as u16;
+        let count = if little { count.to_le_bytes() } else { count.to_be_bytes() };
+        exif.get_mut(ifd..ifd + 2)?.copy_from_slice(&count);
+    }
+    Some(exif)
+}
+
+/// Removes GPS and place names from an XMP packet, keeping the rest. `None`, dropping the whole
+/// packet, when that can't be confirmed.
+fn xmp_without_location(xmp: Vec<u8>) -> Option<Vec<u8>> {
+    const LOCATION: &[&str] = &[
+        "exif:GPS*",
+        "exifEX:GPS*",
+        "photoshop:City",
+        "photoshop:State",
+        "photoshop:Country",
+        "Iptc4xmpCore:Location",
+        "Iptc4xmpCore:CountryCode",
+        "Iptc4xmpExt:LocationShown",
+        "Iptc4xmpExt:LocationCreated",
+    ];
+    const NOTHING: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about=""/></rdf:RDF></x:xmpmeta>"#;
+    let text = String::from_utf8(xmp).ok()?;
+    let rules = craft_metadata::MergeRules { owned: LOCATION, ..Default::default() };
+    let cleaned = craft_metadata::merge_xmp(&text, NOTHING, rules).ok()?;
+    let left = craft_metadata::parse_xmp(&cleaned).ok()?;
+    (!left.has_location_metadata()).then(|| cleaned.into_bytes())
+}
+
+/// Removes the place names from IPTC, given and returned as Photoshop resources. `None`,
+/// dropping the block, when it can't be read.
+fn iptc_without_location(resources: &[u8]) -> Option<Vec<u8>> {
+    /// Content location code and name, city, sublocation, state, country code and country.
+    const PLACES: [u8; 7] = [26, 27, 90, 92, 95, 100, 101];
+    let resource = iptc_resource(resources)?;
+    let data_at = 6 + ((*resource.get(6)? as usize + 2) & !1) + 4;
+    let mut rest = resource.get(data_at..)?;
+    let mut kept = Vec::new();
+    while let [0x1C, record, dataset, high, low, ..] = *rest {
+        let length = u16::from_be_bytes([high, low]);
+        if length & 0x8000 != 0 {
+            return None;
+        }
+        let end = 5 + length as usize;
+        let whole = rest.get(..end)?;
+        if record != 2 || !PLACES.contains(&dataset) {
+            kept.extend_from_slice(whole);
+        }
+        rest = &rest[end..];
+    }
+    // Anything but padding here means the block wasn't understood.
+    if rest.iter().any(|&b| b != 0) {
+        return None;
+    }
+    let mut out = resource.get(..data_at - 4)?.to_vec();
+    out.extend_from_slice(&(kept.len() as u32).to_be_bytes());
+    out.extend_from_slice(&kept);
+    if kept.len() % 2 == 1 {
+        out.push(0);
+    }
+    Some(out)
+}
+
 fn png_crc(data: &[u8]) -> u32 {
     !data.iter().fold(!0u32, |crc, &byte| {
         (0..8).fold(crc ^ byte as u32, |c, _| (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg()))
@@ -587,7 +741,77 @@ mod tests {
             rotation,
             data: PhotoSidecarEntry::default(),
             imported: Vec::new(),
+            remove_location: false,
         }
+    }
+
+    /// EXIF with a camera make and a GPS latitude, as a camera writes them.
+    fn exif_with_gps() -> Vec<u8> {
+        let mut e = vec![0x49, 0x49, 42, 0, 8, 0, 0, 0, 2, 0];
+        // Make, stored after the two blocks.
+        e.extend([0x0F, 0x01, 2, 0, 6, 0, 0, 0, 80, 0, 0, 0]);
+        e.extend([0x25, 0x88, 4, 0, 1, 0, 0, 0, 38, 0, 0, 0]);
+        e.extend([0, 0, 0, 0]);
+        // At 38: the GPS block, with latitude as three fractions at 56.
+        e.extend([1, 0, 2, 0, 5, 0, 3, 0, 0, 0, 56, 0, 0, 0, 0, 0, 0, 0]);
+        for part in [43u32, 1, 39, 1, 7, 1] {
+            e.extend(part.to_le_bytes());
+        }
+        e.extend(b"Nikon\0");
+        e
+    }
+
+    #[test]
+    fn a_full_size_copy_without_location_has_none() {
+        let dir = TempDir::new("no_location");
+        let path = dir.0.join("p.jpg");
+        let mut file = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 90);
+        set_metadata(&mut encoder, None, Some(exif_with_gps()));
+        encoder.encode_image(&RgbImage::from_pixel(8, 8, Rgb([10, 20, 30]))).unwrap();
+        // Phones can add a video after the picture, with its own position.
+        file.extend_from_slice(b"motion video at 43.6N");
+        fs::write(&path, &file).unwrap();
+
+        let mut wanted = job(&path, 0);
+        wanted.remove_location = true;
+        let report = export_photos(&[wanted], FULL_SIZE, "exports", |_, _| {});
+        let copy = fs::read(&report.saved[0]).unwrap();
+        let exif = craft_metadata::embedded(&copy).exif.unwrap();
+        assert!(craft_metadata::read_exif(&exif).gps.is_none());
+        assert!(!copy.windows(5).any(|w| w == b"43.6N"), "nothing after the picture is carried");
+        assert!(report.summary(FULL_SIZE).contains("Location details were left out"));
+    }
+
+    #[test]
+    fn removing_the_location_keeps_everything_else() {
+        let exif = exif_with_gps();
+        assert!(craft_metadata::read_exif(&exif).gps.is_some() || exif.len() == 86);
+        let cleaned = exif_without_location(exif).unwrap();
+        let read = craft_metadata::read_exif(&cleaned);
+        assert!(read.gps.is_none());
+        assert_eq!(read.make.as_deref(), Some("Nikon"));
+        assert!(cleaned[38..80].iter().all(|&b| b == 0), "the position's bytes are blanked");
+        assert_eq!(exif_without_location(b"junk".to_vec()), None);
+
+        let xmp = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about=""
+ xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:exif="http://ns.adobe.com/exif/1.0/"
+ xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" exif:GPSLatitude="43,39.1N" photoshop:City="Toronto">
+<exif:GPSLongitude>79,23.0W</exif:GPSLongitude><dc:subject><rdf:Bag><rdf:li>Dog</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+        let cleaned = String::from_utf8(xmp_without_location(xmp.into()).unwrap()).unwrap();
+        assert!(cleaned.contains("Dog"), "{cleaned}");
+        for gone in ["GPSL", "Toronto", "43,39", "79,23"] {
+            assert!(!cleaned.contains(gone), "{gone} in {cleaned}");
+        }
+
+        let mut iptc = b"8BIM\x04\x04\0\0\0\0\0\x15".to_vec();
+        iptc.extend(b"\x1C\x02\x19\0\x03Dog\x1C\x02\x5A\0\x07Toronto\x1C\0\0");
+        let size = iptc.len() as u8 - 3 - 12;
+        iptc[11] = size;
+        iptc.truncate(12 + size as usize);
+        let cleaned = iptc_without_location(&iptc).unwrap();
+        assert!(cleaned.windows(3).any(|w| w == b"Dog"));
+        assert!(!cleaned.windows(7).any(|w| w == b"Toronto"));
     }
 
     /// Little-endian EXIF with an orientation, and a link to a (pretend) thumbnail block.
