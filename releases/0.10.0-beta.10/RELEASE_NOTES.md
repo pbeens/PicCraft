@@ -8,7 +8,8 @@
 >
 > - **Windows:** built locally with `PICCRAFT_RELEASE=1 cargo build --release` and Inno Setup 6. The installer is unsigned; see the SHA-256 checksum beside it.
 > - **Windows installer:** 8.05 MiB (`8,441,095` bytes), SHA-256 `e3aa1f26c896b7bacbc9db96d3aefd3d07134762bd786aeaf870ed161ae9273a`.
-> - **macOS:** not built. Use `scripts/package-macos.sh`.
+> - **macOS:** built with `scripts/package-macos.sh` (universal Apple Silicon + Intel), signed with Developer ID Application, notarized by Apple, and stapled.
+> - **macOS DMG:** 19.50 MiB (`20,448,999` bytes), SHA-256 `b2854048c97975fcf9fefa1ae0ab22695ab9d12901791f8752bca6e5ef5d05ef`.
 
 ## Version numbers
 
@@ -62,4 +63,4 @@ This beta is version 0.10.0 rather than 0.1.0-beta.10. The middle number now cou
 - `cargo build --release --locked` completed without warnings.
 - `python scripts/third_party_notices.py --check` reports 261 crates and an up-to-date notice file.
 - The Rust test suite had 320 passing tests, 2 known Windows-environment failures, and 11 ignored tests in the release verification run.
-- A macOS DMG was not built on Windows. Build it on the Mac with `scripts/package-macos.sh`.
+- Universal macOS DMG built, signed, notarized (`status: Accepted`), stapled, and verified (`spctl`: `source=Notarized Developer ID`) via `scripts/package-macos.sh`.
