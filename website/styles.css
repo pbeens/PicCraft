@@ -73,6 +73,18 @@ html {
   max-width: 1168px;
   margin: 0 auto;
   padding: 0 24px;
+  align-items: center;
+}
+
+/* Keep wrapped navigation rows vertically centered on tablets and narrow windows. */
+.navbar .navbar-nav {
+  align-items: center;
+  align-content: center;
+}
+
+.navbar .nav-link {
+  display: flex;
+  align-items: center;
 }
 
 .nav-footer {

@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-23T09:30:00-05:00 — Center wrapped navigation on narrow screens
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep website navigation titles vertically centered when the navbar wraps on a tablet or narrow browser window.
+
+Prompt summary: Reported that narrow layouts top-align the navbar titles instead of vertically centering them, and asked whether this could be fixed.
+
 ## 2026-12-22T15:45:00-05:00 — Update the website hero caption
 
 Environment: XPS-8950 | Agent: Codex
