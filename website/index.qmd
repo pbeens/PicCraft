@@ -6,10 +6,10 @@ resources:
 
 :::: {.hero}
 
-# Organize your photos without changing them
+# Organize, edit and rediscover your photos
 
 ::: {.lead}
-PicCraft is a free photo organizer and viewer for Windows and Mac, inspired by Google's Picasa. It works with the folders you already have.
+PicCraft is a free, open-source photo organizer and viewer inspired by Picasa. Organize, search, tag, rate, caption, compare and export your photos today; editing is coming.
 :::
 
 ::: {.actions}

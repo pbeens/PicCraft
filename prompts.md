@@ -2,6 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-22T15:45:00-05:00 — Update the website hero caption
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Replace the non-destructive-only website headline with an editing-ready message and explain the current Beta 10 capabilities.
+
+Prompt summary: Approved **Organize, edit and rediscover your photos** with a subtitle describing PicCraft's current organizing, search, metadata, comparison and export features while noting that editing is coming.
+
 ## 2026-12-22T17:46:08-05:00 — Switch website domain to piccraft.dev
 
 Environment: macOS | Agent: Antigravity
