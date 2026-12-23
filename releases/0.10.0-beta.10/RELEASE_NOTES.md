@@ -7,7 +7,7 @@
 > **Build status**
 >
 > - **Windows:** built locally with `PICCRAFT_RELEASE=1 cargo build --release` and Inno Setup 6. The installer is unsigned; see the SHA-256 checksum beside it.
-> - **Windows installer:** 8.05 MiB (`8,446,101` bytes), SHA-256 `9ff7ff656abc11138efc8a23dcfad7192505a4c831615c7beab20067495f02df`.
+> - **Windows installer:** 8.05 MiB (`8,441,095` bytes), SHA-256 `e3aa1f26c896b7bacbc9db96d3aefd3d07134762bd786aeaf870ed161ae9273a`.
 > - **macOS:** not built. Use `scripts/package-macos.sh`.
 
 ## Version numbers
