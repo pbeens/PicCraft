@@ -33,7 +33,7 @@ Copy everything between the **START** and **STOP** lines below (not the lines th
 
 PicCraft Beta 10 (version 0.10.0) is the tenth public beta of an independent, Picasa-inspired photo organizer and viewer for Windows and macOS.
 
-**[See what's new](https://peter.beens.ca/PicCraft/revisions/beta-10.html)** · **[Watch the tutorials](https://peter.beens.ca/PicCraft/tutorials/)** · **[Give feedback](https://github.com/pbeens/PicCraft/issues)**
+**[See what's new](https://piccraft.dev/revisions/beta-10.html)** · **[Watch the tutorials](https://piccraft.dev/tutorials/)** · **[Give feedback](https://github.com/pbeens/PicCraft/issues)**
 
 This release is intended for beta testing and feedback. It is not production-ready software. Keep your original photo library and normal backups, and do not treat PicCraft's cache as a backup.
 

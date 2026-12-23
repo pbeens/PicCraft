@@ -1,1 +1,1 @@
-Sitemap: https://peter.beens.ca/PicCraft/sitemap.xml
+Sitemap: https://piccraft.dev/sitemap.xml

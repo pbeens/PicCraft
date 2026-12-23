@@ -10,7 +10,7 @@ use std::time::Duration;
 const RELEASES_URL: &str = "https://api.github.com/repos/pbeens/PicCraft/releases?per_page=10";
 
 /// Linux has no download, so its update button opens the build-from-source steps instead.
-pub const LINUX_UPDATE_URL: &str = "https://peter.beens.ca/PicCraft/install-linux.html#update";
+pub const LINUX_UPDATE_URL: &str = "https://piccraft.dev/install-linux.html#update";
 
 /// What the newest published release looks like.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -3,13 +3,14 @@ project:
   post-render: publish-to-docs.ts
   resources:
     - .nojekyll
+    - CNAME
     - assets/fonts/*
     - assets/tutorials/*
 
 website:
   title: "PicCraft"
   description: "A free photo organizer and viewer for Windows and Mac, inspired by Picasa."
-  site-url: https://peter.beens.ca/PicCraft/
+  site-url: https://piccraft.dev/
   favicon: assets/images/piccraft-icon.png
   open-graph:
     image: assets/images/social-card.png

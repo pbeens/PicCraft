@@ -6,7 +6,7 @@
 
 How close PicCraft is to the Picasa desktop app that inspired it. Use the headline numbers as a capability snapshot, and the tables as a roadmap. Status and roadmap labels are defined in [Legend](#legend). Recalculate the percentages when a row changes status.
 
-The public version of this page is [PicCraft and Picasa](https://peter.beens.ca/PicCraft/picasa.html) (`website/picasa.qmd`). When a compared feature ships, update this file first, then the website page.
+The public version of this page is [PicCraft and Picasa](https://piccraft.dev/picasa.html) (`website/picasa.qmd`). When a compared feature ships, update this file first, then the website page.
 
 PicCraft is an independent project. It is not affiliated with Google or Picasa.
 

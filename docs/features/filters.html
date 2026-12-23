@@ -83,12 +83,12 @@ ul.task-list li input[type="checkbox"] {
 <link rel="stylesheet" href="../styles.css">
 <meta property="og:title" content="Filters and counts in PicCraft">
 <meta property="og:description" content="Show only your best photos, or one tag, and see how many are in each folder and album.">
-<meta property="og:image" content="https://peter.beens.ca/PicCraft/features/assets/images/social-card.png">
+<meta property="og:image" content="https://piccraft.dev/features/assets/images/social-card.png">
 <meta property="og:site_name" content="PicCraft">
 <meta property="og:image:alt" content="The PicCraft library view with folders, tags and photo thumbnails">
 <meta name="twitter:title" content="Filters and counts in PicCraft">
 <meta name="twitter:description" content="Show only your best photos, or one tag, and see how many are in each folder and album.">
-<meta name="twitter:image" content="https://peter.beens.ca/PicCraft/assets/images/features/ratings-menu.webp">
+<meta name="twitter:image" content="https://piccraft.dev/assets/images/features/ratings-menu.webp">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image:alt" content="The Ratings &amp; Flags menu, with a minimum rating from any to 5 stars, Unrated (no stars), an Only this rating, not higher box, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, or Unrated; New: tick for just that rating, such as 1 star only; and Only your picks.">
 </head>
@@ -493,7 +493,7 @@ ul.task-list li input[type="checkbox"] {
     }
       var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
       var mailtoRegex = new RegExp(/^mailto:/);
-        var filterRegex = new RegExp("https:\/\/peter\.beens\.ca\/PicCraft\/");
+        var filterRegex = new RegExp("https:\/\/piccraft\.dev\/");
       var isInternal = (href) => {
           return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
       }

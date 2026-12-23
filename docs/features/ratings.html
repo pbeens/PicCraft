@@ -83,12 +83,12 @@ ul.task-list li input[type="checkbox"] {
 <link rel="stylesheet" href="../styles.css">
 <meta property="og:title" content="Rate and flag photos in PicCraft">
 <meta property="og:description" content="Give photos stars, pick your favourites and reject the rest, then find them again by stars or flags.">
-<meta property="og:image" content="https://peter.beens.ca/PicCraft/features/assets/images/social-card.png">
+<meta property="og:image" content="https://piccraft.dev/features/assets/images/social-card.png">
 <meta property="og:site_name" content="PicCraft">
 <meta property="og:image:alt" content="The PicCraft library view with folders, tags and photo thumbnails">
 <meta name="twitter:title" content="Rate and flag photos in PicCraft">
 <meta name="twitter:description" content="Give photos stars, pick your favourites and reject the rest, then find them again by stars or flags.">
-<meta name="twitter:image" content="https://peter.beens.ca/PicCraft/assets/images/features/rating-bar.webp">
+<meta name="twitter:image" content="https://piccraft.dev/assets/images/features/rating-bar.webp">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image:alt" content="The bottom of the Photo Viewer, with five stars, then Pick, Reject and Unflag buttons, and an Auto-advance checkbox. Callouts read: Click a star, or press 1 to 5, and Pick or reject.">
 </head>
@@ -569,7 +569,7 @@ ul.task-list li input[type="checkbox"] {
     }
       var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
       var mailtoRegex = new RegExp(/^mailto:/);
-        var filterRegex = new RegExp("https:\/\/peter\.beens\.ca\/PicCraft\/");
+        var filterRegex = new RegExp("https:\/\/piccraft\.dev\/");
       var isInternal = (href) => {
           return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
       }

@@ -10507,8 +10507,8 @@ impl PicCraftApp {
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        ui.hyperlink_to("PicCraft website", "https://peter.beens.ca/PicCraft/")
-                            .on_hover_text("https://peter.beens.ca/PicCraft/");
+                        ui.hyperlink_to("PicCraft website", "https://piccraft.dev/")
+                            .on_hover_text("https://piccraft.dev/");
                         ui.add_space(8.0);
                         if ui.button("Licences").clicked() {
                             self.show_licences = true;

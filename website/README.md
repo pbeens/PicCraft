@@ -50,4 +50,4 @@ quarto render    # build the site and update ../docs
 
 ## Hosting
 
-The site is live on GitHub Pages, deployed from `main` and `/docs` (the repository's **Settings → Pages**). `site-url` in `_quarto.yml` is set to `https://peter.beens.ca/PicCraft/`, where `pbeens.github.io` redirects.
+The site is live on GitHub Pages, deployed from `main` and `/docs` (the repository's **Settings → Pages**). `site-url` in `_quarto.yml` is set to `https://piccraft.dev/`, and `website/CNAME` is copied to `docs/CNAME` on every render.

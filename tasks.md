@@ -11,7 +11,7 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 
 - [x] **Document PicCraft's differentiators and limitations**: Updated the root README to identify PicCraft as active-development alpha software, describe the transparent Library Preparation banner, search-aware folder-tree visibility, browsing-first large-library cache, read-only Picasa people import, and non-destructive organization workflows, and state current limitations including performance work, regenerable cache behavior, unsupported proprietary Picasa databases, incomplete editing/album/video/export features, and Windows-focused verification (superseded: macOS build now ships; see CHANGELOG).
 - [x] **One-page Quarto website (2026-12-13):** source in `website/`, rendered to `docs/`, covering beta 5 with screenshots, features, install steps and plans. Keep its claims aligned with the README and `CHANGELOG.md` at each release (checklist in `website/README.md`).
-- [x] GitHub Pages is on (`main`, `/docs`): https://peter.beens.ca/PicCraft/
+- [x] GitHub Pages is on (`main`, `/docs`): https://piccraft.dev/ (moved from `peter.beens.ca/PicCraft/` via `website/CNAME`)
 - [x] Add the website address to the GitHub repository page. Done by the owner (2026-12-14).
 - [ ] **Keep real albums out of `--screenshot` runs:** they load the real `albums.json`, so album names appear in captures, and the folder tree shows the temporary folder's full path, including the user name.
 - [x] **Website: Revisions page and a page for each release (2026-12-14):** `website/revisions/`, covering betas 1 to 6, with annotated screenshots for beta 6. Every later release needs the same; the steps are in `website/README.md` and the rule is in `AGENTS.md`.
@@ -148,7 +148,7 @@ Left for Beta 11: writing stars, keywords and captions into files and exports; d
 
 ## Preview release program
 
-- [x] **Beta 7: link to the website from the About box** (**Help → About PicCraft**): https://peter.beens.ca/PicCraft/. Added 2026-12-14, with a **Licences** button beside it.
+- [x] **Beta 7: link to the website from the About box** (**Help → About PicCraft**): https://piccraft.dev/. Added 2026-12-14, with a **Licences** button beside it.
 - [ ] **Beta 7: date range (designed 2026-12-14; panel approved 2026-12-15; scan built 2026-12-15, needs a real-library test).**
   - **Date used for each photo, first found wins:** ISO date in the file name (`2024-07-12`, `20240712`, or `1975-06` for a whole month; it must be a real date, so `IMG_2041` doesn't count); the date inside the photo; ISO date in the folder name; the file's modified date.
   - **Built:** the **Dates** panel and filtering; reading the date inside the photo (EXIF Date Taken, else XMP created date) into `library-index.json` as `taken` / `taken_scanned`; the one-time scan, run by the existing background metadata pass, with real progress, Pause/Resume and a finished notice; dates recorded as new thumbnails are made.

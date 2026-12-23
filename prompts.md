@@ -2,15 +2,14 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
-<<<<<<< HEAD
-## 2026-12-22T15:30:00-05:00 — Plan Include Raw thumbnail-view behavior
+## 2026-12-22T17:46:08-05:00 — Switch website domain to piccraft.dev
 
-Environment: XPS-8950 | Agent: Codex
+Environment: macOS | Agent: Antigravity
 
-Goal: Record the future RAW-reading thumbnail-view requirement without implementing it yet.
+Goal: Update all PicCraft app, website, and release references from `peter.beens.ca/PicCraft` to `https://piccraft.dev/`, preserve `docs/CNAME` across Quarto renders, and provide a checklist of uploaded YouTube videos to update.
 
-Prompt summary: Requested a visible **Include Raw** button and precise viewport anchoring when adding RAW thumbnails, including ROI redraws and a selected-row fallback when the selected image is displaced.
-=======
+Prompt summary: Announced the new domain `piccraft.dev` and asked to update all references in the project and list all uploaded YouTube videos so their descriptions can be updated too.
+
 ## 2026-12-22T16:51:45-05:00 — Document all search shortcuts on the website and under Help
 
 Environment: macOS | Agent: Antigravity
@@ -18,6 +17,14 @@ Environment: macOS | Agent: Antigravity
 Goal: Make all search prefixes (including `alt:`, `has:alt`, and `missing:alt`) easy to find on the website and inside PicCraft's Help menu.
 
 Prompt summary: Asked to document the alt-text search shortcuts and all other search shortcuts on the website and under Help, and reported Beta 10 checklist verification results.
+
+## 2026-12-22T15:30:00-05:00 — Plan Include Raw thumbnail-view behavior
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Record the future RAW-reading thumbnail-view requirement without implementing it yet.
+
+Prompt summary: Requested a visible **Include Raw** button and precise viewport anchoring when adding RAW thumbnails, including ROI redraws and a selected-row fallback when the selected image is displaced.
 
 ## 2026-12-22T15:00:00-05:00 — Prepare Beta 10 release documentation and installer
 
@@ -370,7 +377,6 @@ Environment: XPS-8950 | Agent: Claude Code
 Goal: Replace the 0.1.0-beta.N numbering with one that moves forward.
 
 Prompt summary: Questioned the point of the 0.1.0-beta.N version numbers, then decided that Beta 10 is version 0.10.0 and Beta 11 will be 0.11.0, while releases are still called Beta 10 and so on in public. Asked for a Beta 10 branch and a short note about the new numbering in both the release notes and the website's release page.
->>>>>>> Beta10
 
 ## 2026-12-20T16:20:00-05:00 — Merge Beta 9 into main and build the Windows installer
 

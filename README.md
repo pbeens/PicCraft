@@ -2,7 +2,7 @@
 
 PicCraft is a cross-platform Rust photo organizer and viewer for Windows and macOS (Linux builds from source) inspired by Google Picasa and the broader ArtCraft family of open-source creative tools.
 
-**Website: [peter.beens.ca/PicCraft](https://peter.beens.ca/PicCraft/)**, with [screenshots](https://peter.beens.ca/PicCraft/#screenshots), [features](https://peter.beens.ca/PicCraft/features/), [install help](https://peter.beens.ca/PicCraft/install.html) and [what's new in each version](https://peter.beens.ca/PicCraft/revisions/).
+**Website: [piccraft.dev](https://piccraft.dev/)**, with [screenshots](https://piccraft.dev/#screenshots), [features](https://piccraft.dev/features/), [install help](https://piccraft.dev/install.html) and [what's new in each version](https://piccraft.dev/revisions/).
 
 ## Your photos are not changed
 
@@ -44,13 +44,13 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 ![PicCraft tagging four photos in an album, with the Inspector open](website/assets/images/tagging.webp)
 
-*Tagging several photos at once in the Sample Gallery. Tags are saved in the folder's `.piccraft.json` file. [See what's new in each version](https://peter.beens.ca/PicCraft/revisions/).*
+*Tagging several photos at once in the Sample Gallery. Tags are saved in the folder's `.piccraft.json` file. [See what's new in each version](https://piccraft.dev/revisions/).*
 
 ## Project status and scope
 
 PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.10.0) is intended for evaluation of the browsing, caching, search, folder-management, external-application launch, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
-How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://peter.beens.ca/PicCraft/picasa.html): about 51% of Picasa's desktop features, about 83% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
+How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://piccraft.dev/picasa.html): about 53% of Picasa's desktop features, about 83% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
 
 ### What makes PicCraft distinctive
 
@@ -67,7 +67,7 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 - The application is still beta software.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
 - Photo editing, smart albums, timeline/GPS views, video support, and advanced face analysis are incomplete or planned.
-- There is no Linux installer yet. Linux users need to build PicCraft from the source code; see [Install PicCraft on Linux](https://peter.beens.ca/PicCraft/install-linux.html).
+- There is no Linux installer yet. Linux users need to build PicCraft from the source code; see [Install PicCraft on Linux](https://piccraft.dev/install-linux.html).
 
 ### Windows SmartScreen warning
 
@@ -173,7 +173,7 @@ The following is the current feature inventory. Items described as planned or in
 - Practise on the built-in **Sample Gallery**: 46 original pictures drawn by PicCraft itself, in nested folders, with tags, star ratings, picks, rejects, captions and dates already set, plus untagged photos to organise and one photo stored sideways to rotate. From 0.1.0-beta.5 they are real files in a **PicCraft Sample Gallery** folder in your home folder, so you can delete, move and rename them like your own. **Tools → Sample Gallery** can show only the samples (for demonstrations), hide them, or reset them to how they started.
 - Show photos from a range of dates with the **Dates** button.
 - Compare photos side by side (as many as your screen has room for, up to twelve), zoom in on all of them together to look for differences, and rate, flag or delete from there. Press `C` to open it.
-- Learn the basics from animated tutorials under **Help → Tutorials** ([also on the website](https://peter.beens.ca/PicCraft/tutorials/)).
+- Learn the basics from animated tutorials under **Help → Tutorials** ([also on the website](https://piccraft.dev/tutorials/)).
 - Export copies into an `exports` folder (or a name of your own), at a chosen size, a size you type, or 100%.
 - See when a view is narrowed: an amber **FILTERED** pill names the search, Ratings & Flags or tag filter and clears them all when clicked.
 - List sidebar tags by popularity or A-Z, and click a photo's **Location** in the Inspector to show it in Finder / File Explorer.
