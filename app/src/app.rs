@@ -35,8 +35,8 @@ use crate::theme::{apply_piccraft_style, metrics, palette};
 use crate::ui::folder_manager::{FolderManagerAction, FolderManagerDialog};
 use crate::ui::ignored_folders::{IgnoredFoldersChange, IgnoredFoldersDialog};
 use crate::ui::library_view::{
-    manual_album_targets, show_library_view, tag_rank, EmptyViewReason, LibraryAction,
-    LibraryViewParams, TagRank,
+    manual_album_targets, show_library_view, tag_rank, EmptyViewReason, FilterChip, FilterChipKind,
+    LibraryAction, LibraryViewParams, TagRank,
 };
 use crate::ui::photo_viewer::{show_photo_viewer, ViewerAction, ViewerState};
 use crate::ui::right_panel::{show_right_panel, RightPanelState, SinglePhotoInfo};
@@ -45,6 +45,7 @@ use crate::ui::tree_panel::{
     show_tree_panel, FolderSearchCounts, TreeAction, TreePanelState,
 };
 use egui::{Color32, Rounding, Stroke, Vec2, ViewportCommand};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -98,6 +99,8 @@ struct SearchCountsCacheKey {
 
 /// The Marks filter and rating generation that cached sidebar counts were computed with.
 type MarksKey = Option<(MarksFilter, u64, Option<(crate::ui::date_range::Range, u64)>)>;
+
+type SmartAlbumCacheEntry = (u64, u64, u64, u64, String, Arc<HashSet<String>>);
 
 #[derive(Clone, PartialEq, Eq)]
 struct TagSummaryCacheKey {
@@ -424,6 +427,9 @@ pub struct PicCraftApp {
     cached_search_counts: Option<FolderSearchCounts>,
     /// Matches per album for `cached_search_counts`, keyed also by `albums.generation`.
     cached_album_matches: Option<(SearchCountsCacheKey, u64, HashMap<String, usize>)>,
+    /// Smart-album memberships are expensive to derive. Keep them until the photo list,
+    /// metadata, marks, or album rules change instead of rebuilding them every sidebar frame.
+    cached_smart_album_members: RefCell<HashMap<String, SmartAlbumCacheEntry>>,
     /// Cached sidebar tag summaries so 50,000+ photos are never re-scanned every UI frame.
     cached_tag_summaries: Vec<TagSummary>,
     cached_tag_counts_map: HashMap<String, usize>,
@@ -878,6 +884,7 @@ impl PicCraftApp {
             search_counts_cache_key: None,
             cached_search_counts: None,
             cached_album_matches: None,
+            cached_smart_album_members: RefCell::new(HashMap::new()),
             cached_tag_summaries: initial_tag_summaries,
             cached_tag_counts_map: initial_tag_counts_map,
             cached_tag_summaries_key: TagSummaryCacheKey {
@@ -2492,6 +2499,27 @@ impl PicCraftApp {
         self.newly_created_folder_keys.insert(canon);
     }
 
+    /// Reveals a folder that already exists on disk but was not present in the photo-derived tree.
+    /// This is especially useful when a create-folder attempt reports a collision with an empty
+    /// directory: the directory is a valid move target even though it has no photo entries yet.
+    fn reveal_existing_folder(&mut self, folder: &std::path::Path) {
+        if !folder.is_dir() {
+            return;
+        }
+        let canon = canonical_folder_key(&normalize_folder_key(folder));
+        if !self.selected_disk_subfolders.iter().any(|p| {
+            canonical_folder_key(&normalize_folder_key(p)) == canon
+        }) {
+            self.selected_disk_subfolders.push(folder.to_path_buf());
+            self.selected_disk_subfolders.sort();
+        }
+        self.rebuild_tree_structures();
+        let key = normalize_folder_key(folder);
+        expand_ancestors_of_folder(&self.tree_roots, &key, &mut self.expanded_keys);
+        self.expanded_keys.insert(canon);
+        self.update_selected_folder(Some(key));
+    }
+
     fn execute_folder_op(&mut self, dialog: &FolderOpDialog) -> Result<PathBuf, String> {
         match &dialog.kind {
             FolderOpKind::NewSibling(ref_path) => {
@@ -3851,8 +3879,28 @@ impl PicCraftApp {
     }
 
     /// Drops photos that do not satisfy the Library rating/flag filter from the filtered list.
-    fn smart_album_members(&self, id: &str) -> Option<HashSet<String>> {
+    fn smart_album_members(&self, id: &str) -> Option<Arc<HashSet<String>>> {
         let query = self.album_store.smart_query(id)?.trim().to_ascii_lowercase();
+        let cache_key = (
+            self.photos_generation,
+            self.tag_store.generation,
+            self.tag_store.marks_generation,
+            self.album_store.generation,
+            query.clone(),
+        );
+        if let Some((photos_gen, tags_gen, marks_gen, albums_gen, cached_query, members)) =
+            self.cached_smart_album_members.borrow().get(id)
+        {
+            if (*photos_gen, *tags_gen, *marks_gen, *albums_gen, cached_query) == (
+                cache_key.0,
+                cache_key.1,
+                cache_key.2,
+                cache_key.3,
+                &cache_key.4,
+            ) {
+                return Some(Arc::clone(members));
+            }
+        }
         let mut members = HashSet::new();
         if let Some(min) = query.strip_prefix("rating:").and_then(|v| v.strip_suffix('+').or(Some(v))).and_then(|v| v.parse::<u8>().ok()) {
             for photo in &self.photos {
@@ -3860,6 +3908,18 @@ impl PicCraftApp {
                     members.insert(photo.key.clone());
                 }
             }
+            let members = Arc::new(members);
+            self.cached_smart_album_members.borrow_mut().insert(
+                id.to_string(),
+                (
+                    cache_key.0,
+                    cache_key.1,
+                    cache_key.2,
+                    cache_key.3,
+                    cache_key.4,
+                    Arc::clone(&members),
+                ),
+            );
             return Some(members);
         }
         let indices = filter_and_sort_indices_fast(
@@ -3880,6 +3940,18 @@ impl PicCraftApp {
                 members.insert(photo.key.clone());
             }
         }
+        let members = Arc::new(members);
+        self.cached_smart_album_members.borrow_mut().insert(
+            id.to_string(),
+            (
+                cache_key.0,
+                cache_key.1,
+                cache_key.2,
+                cache_key.3,
+                cache_key.4,
+                Arc::clone(&members),
+            ),
+        );
         Some(members)
     }
 
@@ -4718,8 +4790,29 @@ impl PicCraftApp {
     }
 
     fn select_sidebar_tag(&mut self, tag_opt: Option<String>) {
-        self.selected_tag_key = tag_opt.clone();
-        if let Some(tag_key) = tag_opt {
+        let combined = match tag_opt {
+            None => None,
+            Some(tag_key) => {
+                let mut keys: Vec<String> = self
+                    .selected_tag_key
+                    .as_deref()
+                    .into_iter()
+                    .flat_map(|value| value.split(crate::search_engine::TAG_FILTER_SEPARATOR))
+                    .filter(|key| !key.is_empty())
+                    .map(str::to_string)
+                    .collect();
+                if let Some(pos) = keys.iter().position(|key| key == &tag_key) {
+                    keys.remove(pos);
+                } else {
+                    keys.push(tag_key);
+                }
+                (!keys.is_empty()).then(|| {
+                    keys.join(&crate::search_engine::TAG_FILTER_SEPARATOR.to_string())
+                })
+            }
+        };
+        self.selected_tag_key = combined.clone();
+        if let Some(tag_filter) = combined {
             if let Some(sel_folder) = self.selected_folder_key.as_deref() {
                 let raw_query = self.search_query.trim().to_ascii_lowercase();
                 let tag_only_query = raw_query
@@ -4728,7 +4821,7 @@ impl PicCraftApp {
                     .filter(|s| !s.is_empty());
                 let sel_canon = canonical_folder_key(sel_folder);
                 let include_subfolders = self.config.include_subfolders();
-                let tag_filter = Some(tag_key);
+                let tag_filter = Some(tag_filter);
                 let any_in_folder = self.photos.iter().enumerate().any(|(i, p)| {
                     photo_in_view(p, self.photo_canon_folders.get(i), &sel_canon, include_subfolders)
                         && photo_matches_search_and_tag(
@@ -4749,6 +4842,21 @@ impl PicCraftApp {
             }
         }
         self.view_mode = ViewMode::Library;
+    }
+
+    fn replace_active_tag_filter(&mut self, old_key: &str, new_key: Option<&str>) {
+        let Some(current) = self.selected_tag_key.as_deref() else {
+            return;
+        };
+        let keys: Vec<&str> = current
+            .split(crate::search_engine::TAG_FILTER_SEPARATOR)
+            .filter_map(|key| {
+                if key == old_key { new_key } else { Some(key) }
+            })
+            .collect();
+        self.selected_tag_key = (!keys.is_empty()).then(|| {
+            keys.join(&crate::search_engine::TAG_FILTER_SEPARATOR.to_string())
+        });
     }
 
     fn apply_tag_edit_action(&mut self, act: TagEditAction, target_keys: &[String]) {
@@ -4791,9 +4899,7 @@ impl PicCraftApp {
                 let changed =
                     self.tag_store
                         .rename_tag_across_library(&self.photos, &old_key, &new_name);
-                if self.selected_tag_key.as_deref() == Some(old_key.as_str()) {
-                    self.selected_tag_key = new_ck;
-                }
+                self.replace_active_tag_filter(&old_key, new_ck.as_deref());
                 if changed > 0 {
                     self.status_message = format!(
                         "Renamed tag to \"{}\" across {} photo{}.",
@@ -7834,13 +7940,11 @@ impl PicCraftApp {
                 TreeAction::SelectAll => {
                     crate::ui::tree_panel::set_focus_folder(None);
                     self.selected_album_id = None;
-                    self.selected_tag_key = None;
                     self.update_selected_folder(None);
                 }
                 TreeAction::SelectFolder(key) => {
                     crate::ui::tree_panel::set_focus_folder(None);
                     self.selected_album_id = None;
-                    self.selected_tag_key = None;
                     self.update_selected_folder(Some(key));
                 }
                 TreeAction::SelectTag(tag_opt) => {
@@ -7851,9 +7955,7 @@ impl PicCraftApp {
                     let changed =
                         self.tag_store
                             .rename_tag_across_library(&self.photos, &old_key, &new_name);
-                    if self.selected_tag_key.as_deref() == Some(old_key.as_str()) {
-                        self.selected_tag_key = new_ck;
-                    }
+                    self.replace_active_tag_filter(&old_key, new_ck.as_deref());
                     self.refresh_tag_summaries_if_needed(true);
                     if changed > 0 {
                         self.status_message = format!(
@@ -7868,9 +7970,7 @@ impl PicCraftApp {
                     let changed = self
                         .tag_store
                         .delete_tag_across_library(&self.photos, &tag_key);
-                    if self.selected_tag_key.as_deref() == Some(tag_key.as_str()) {
-                        self.selected_tag_key = None;
-                    }
+                    self.replace_active_tag_filter(&tag_key, None);
                     self.refresh_tag_summaries_if_needed(true);
                     if changed > 0 {
                         self.status_message = format!(
@@ -8346,10 +8446,12 @@ impl PicCraftApp {
         let mut library_action: Option<LibraryAction> = None;
         let mut viewer_action: Option<ViewerAction> = None;
         let (folder_title, folder_subtitle) = self.current_folder_header();
-        let active_tag_display = self
-            .selected_tag_key
-            .as_deref()
-            .map(|k| self.tag_store.display_name_for_key(k));
+        let active_tag_display = self.selected_tag_key.as_deref().map(|keys| {
+            keys.split(crate::search_engine::TAG_FILTER_SEPARATOR)
+                .map(|key| self.tag_store.display_name_for_key(key))
+                .collect::<Vec<_>>()
+                .join(" + ")
+        });
 
         let empty_view_reason = if self.selected_album_id.is_some() {
             EmptyViewReason::FolderEmpty {
@@ -8519,8 +8621,36 @@ impl PicCraftApp {
                     &self.marks_filter,
                     active_tag_display.as_deref(),
                 );
+                let mut filter_chips = Vec::new();
+                if !self.search_query.trim().is_empty() {
+                    filter_chips.push(FilterChip {
+                        kind: FilterChipKind::Search,
+                        label: format!("\u{201C}{}\u{201D}", self.search_query.trim()),
+                    });
+                }
+                if self.marks_filter.is_active() {
+                    filter_chips.push(FilterChip {
+                        kind: FilterChipKind::Marks,
+                        label: self.marks_filter.summary(),
+                    });
+                }
+                if let Some(tag_keys) = self.selected_tag_key.as_deref() {
+                    for tag_key in tag_keys.split(crate::search_engine::TAG_FILTER_SEPARATOR) {
+                        filter_chips.push(FilterChip {
+                            kind: FilterChipKind::Tag(tag_key.to_string()),
+                            label: format!(
+                                "Tag: {}",
+                                self.tag_store.display_name_for_key(tag_key)
+                            ),
+                        });
+                    }
+                }
                 if let Some(dates) = self.date_range.summary() {
                     let dates = format!("Dates: {dates}");
+                    filter_chips.push(FilterChip {
+                        kind: FilterChipKind::Dates,
+                        label: dates.clone(),
+                    });
                     filter_summary = Some(match filter_summary {
                         Some(other) => format!("{other}  \u{00B7}  {dates}"),
                         None => dates,
@@ -8563,6 +8693,7 @@ impl PicCraftApp {
                             selected_photo_keys: &self.selected_photo_keys,
                             tag_store: &self.tag_store,
                             filter_summary: filter_summary.as_deref(),
+                            filter_chips: &filter_chips,
                             unfiltered_count,
                             include_subfolders: self
                                 .selected_folder_key
@@ -8645,6 +8776,12 @@ impl PicCraftApp {
                 LibraryAction::ClearTagFilter => {
                     self.selected_tag_key = None;
                 }
+                LibraryAction::ClearFilter(kind) => match kind {
+                    FilterChipKind::Search => self.clear_search_preserving_selected_folder(),
+                    FilterChipKind::Marks => self.marks_filter = MarksFilter::default(),
+                    FilterChipKind::Tag(tag) => self.replace_active_tag_filter(&tag, None),
+                    FilterChipKind::Dates => self.date_range.clear(),
+                },
                 LibraryAction::ClearAllFilters => {
                     self.clear_search_preserving_selected_folder();
                     self.selected_tag_key = None;
@@ -9232,6 +9369,11 @@ impl PicCraftApp {
                         ui_state_mutated = Some("folder_op_completed");
                     }
                     Err(err) => {
+                        if err.contains("already exists") {
+                            if let Ok(target) = &preview_result {
+                                self.reveal_existing_folder(target);
+                            }
+                        }
                         dlg.error = Some(err);
                         self.folder_op_dialog = Some(dlg);
                     }
@@ -11423,7 +11565,10 @@ fn photo_matches_search_and_tag(
     tag_store: &TagStore,
 ) -> bool {
     if let Some(sel_tag) = selected_tag_key {
-        if !tag_store.photo_has_tag(p, sel_tag) {
+        if !sel_tag
+            .split(crate::search_engine::TAG_FILTER_SEPARATOR)
+            .all(|tag| tag_store.photo_has_tag(p, tag))
+        {
             return false;
         }
     }
@@ -12815,6 +12960,112 @@ mod tests {
             &store,
         );
         assert_eq!(prefix_snow.len(), 2);
+    }
+
+    #[test]
+    fn tag_filter_survives_search_clear_and_folder_navigation() {
+        let make_photo = |folder: &str, file: &str| PhotoItem {
+            key: format!("{}\\{}", folder, file),
+            source: PhotoSource::Disk(PathBuf::from(format!("{folder}/{file}"))),
+            filename: file.to_string(),
+            folder_key: folder.to_string(),
+            folder_name: folder.rsplit('\\').next().unwrap().to_string(),
+            file_size: 1024,
+            modified_secs: 1000,
+            format_label: "JPG".to_string(),
+            dimensions: None,
+        };
+        let first = make_photo(r"D:\Pictures\20260108", "negative-film.jpg");
+        let second = make_photo(r"D:\Pictures\Later", "negative-film-2.jpg");
+        let other = make_photo(r"D:\Pictures\Later", "ordinary.jpg");
+        let photos = vec![first.clone(), second.clone(), other.clone()];
+        let mut store = TagStore::new(false);
+        store.add_tags_to_photos(
+            &[&first, &second],
+            &["Negative Film recipe".to_string()],
+        );
+        let canons: Vec<String> = photos
+            .iter()
+            .map(|p| canonical_folder_key(&p.folder_key))
+            .collect();
+        let tag = Some("negative film recipe".to_string());
+
+        // The initial filename/date search can be cleared without losing the active tag.
+        let initial = filter_and_sort_indices_fast(
+            &photos,
+            &canons,
+            &Some(r"D:\Pictures\20260108".to_string()),
+            true,
+            &tag,
+            "20260108",
+            SearchOptions::default(),
+            None,
+            SortField::Name,
+            false,
+            &store,
+        );
+        assert_eq!(initial, vec![0]);
+
+        // Navigating to another folder changes scope only; the tag filter remains active.
+        let later = filter_and_sort_indices_fast(
+            &photos,
+            &canons,
+            &Some(r"D:\Pictures\Later".to_string()),
+            true,
+            &tag,
+            "",
+            SearchOptions::default(),
+            None,
+            SortField::Name,
+            false,
+            &store,
+        );
+        assert_eq!(later, vec![1]);
+    }
+
+    #[test]
+    fn multiple_tag_filters_intersect_instead_of_replacing_each_other() {
+        let make_photo = |file: &str| PhotoItem {
+            key: format!(r"D:\Pictures\{file}"),
+            source: PhotoSource::Disk(PathBuf::from(format!(r"D:\Pictures\{file}"))),
+            filename: file.to_string(),
+            folder_key: r"D:\Pictures".to_string(),
+            folder_name: "Pictures".to_string(),
+            file_size: 1024,
+            modified_secs: 1000,
+            format_label: "JPG".to_string(),
+            dimensions: None,
+        };
+        let gr4_only = make_photo("gr4.jpg");
+        let both = make_photo("both.jpg");
+        let recipe_only = make_photo("recipe.jpg");
+        let photos = vec![gr4_only.clone(), both.clone(), recipe_only.clone()];
+        let mut store = TagStore::new(false);
+        store.add_tags_to_photos(&[&gr4_only, &both], &["GR4".to_string()]);
+        store.add_tags_to_photos(
+            &[&both, &recipe_only],
+            &["High Contrast Black and White film recipe".to_string()],
+        );
+        let canons = vec![canonical_folder_key(r"D:\Pictures"); 3];
+        let combined = format!(
+            "gr4{}high contrast black and white film recipe",
+            crate::search_engine::TAG_FILTER_SEPARATOR
+        );
+
+        let hits = filter_and_sort_indices_fast(
+            &photos,
+            &canons,
+            &None,
+            true,
+            &Some(combined),
+            "",
+            SearchOptions::default(),
+            None,
+            SortField::Name,
+            false,
+            &store,
+        );
+        assert_eq!(hits, vec![1], "both active tag filters must intersect");
     }
 
     #[test]

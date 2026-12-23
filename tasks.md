@@ -27,6 +27,14 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
   - Offer **Remove**, **Keep**, and **Always remove when photos stop matching**, with a setting to revisit the choice later.
   - Remove only export files PicCraft created and tracks in its manifest; never delete unrelated files from a user-selected cloud folder. Keep export work in a background job and handle collisions, missing/offline destinations and application restarts safely.
 
+## Beta 12 planning — Non-destructive frames and framed export
+
+- [ ] **Add a first non-destructive frame edit.** Let the user open a photo in the future editing view, choose a frame, and keep the original file untouched. Store the frame parameters with PicCraft's edit metadata so the pending edit survives closing and reopening the app, while leaving the storage format open for design and owner approval. The design should remain compatible with a future XMP sidecar for formats where that is appropriate, but must not require writing into the source image.
+  - Show the frame in the photo viewer and regenerate the derived thumbnail/preview when the frame changes, without replacing the original source or confusing the cache with a new source file.
+  - Apply the frame automatically when exporting. A framed export must be newly encoded at the requested size/format; an export that is only copying the original cannot be used when a frame is active. Preserve the original's metadata as far as the chosen output format allows.
+  - Provide undo/revert/clear for the pending frame and define how frame application composes with rotation and later edits. Decide the initial frame controls (style, colour, width, inset and transparency), whether the frame is visible in the viewer by default, and whether a frame can be applied in batch.
+  - Add tests for persistence without source-file changes, thumbnail/preview invalidation, export output, rotation/resize ordering, and clearing the edit. This is planned for Beta 12 after the Beta 11 work; do not render the website until Beta 11 is complete.
+
 ## Product positioning and public documentation
 
 - [x] **Picasa comparison and percent-capability scoreboard (2026-12-17):** `PICASA_PARITY.md` in the repo root, and the public page `website/picasa.qmd` (navbar **Picasa**). Tracks 142 in-scope Picasa 3.9 desktop features against the current PicCraft beta (partial counts as half). Headline: about **48%** feature breadth, **80%** of everyday organizing must-haves, about **45%** ready to replace Picasa for a typical user (organizing plus people, light edits, slideshow) and about **68%** for an organizer-only user. Includes PicCraft-only features and a roadmap of what would move the numbers. Recalculate both files when a compared feature ships.

@@ -6,6 +6,18 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Planned for Beta 12
+
+- Planned the first non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. Storage format and the initial frame controls remain design decisions for Beta 12 implementation.
+
+### Fixed
+
+- Smart album membership is now cached between relevant library changes instead of rescanning the entire library on every sidebar frame during imports.
+- An existing empty folder that blocks a new-folder operation is now revealed and selected as a move target instead of remaining hidden in the folder tree.
+- Active search, rating/flag, tag, and date filters are now separate removable chips; clicking one removes only that filter.
+- Switching folders no longer clears an active tag filter.
+- Multiple tag filters now combine as an intersection; selecting a second tag keeps the first active and shows photos carrying both tags.
+
 ## [0.10.0] - 2026-12-23
 
 ### Fixed

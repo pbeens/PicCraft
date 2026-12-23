@@ -2,6 +2,96 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-23T14:45:53-05:00 - Plan non-destructive frames for Beta 12
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Add frame editing that leaves originals untouched, updates the thumbnail/preview, and applies the frame automatically on export.
+
+Prompt summary: Requested this as Beta 12 work because Beta 11 already has a large scope, with Picasa/Lightroom-style pending edit tracking.
+
+Decision: Record the frame as the first Beta 12 non-destructive edit milestone. Keep the persistence format open for design and approval, require viewer/thumbnail preview updates, and make framed exports newly encoded copies. Defer website work until Beta 11 is complete.
+
+## 2026-12-23T14:20:47-05:00 - Combine multiple tag filters
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep an existing tag filter active when selecting an additional tag filter and show only photos matching all selected tags.
+
+Prompt summary: Reported that selecting the High Contrast Black and White film recipe cleared the existing GR4 filter and requested a regression test.
+
+Decision: Store multiple active tag keys, match them as an intersection, expose each as a removable chip, and add a regression test for two-tag filtering.
+
+## 2026-12-23T14:20:47-05:00 - Copy the project logo to the repository root
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Place a copy of the existing PicCraft project logo in the repository root.
+
+Prompt summary: Asked to copy the logo and name it `project-logo` using the repository's underscore convention if appropriate.
+
+Decision: Copied `website/assets/images/piccraft-icon.png` to `project-logo.png`; the original remains unchanged.
+
+## 2026-12-23T14:20:47-05:00 - Preserve tag filters during folder navigation
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep an active tag filter when the user clears a filename/date search and navigates to another folder.
+
+Prompt summary: Reported that switching folders unexpectedly removed the active Negative Film recipe tag filter and requested a regression test.
+
+Decision: Folder navigation now changes only the folder scope, while the active tag filter remains; added a regression test for search clear plus navigation.
+
+## 2026-12-23T13:57:03-05:00 - Categorize Beta 11 documentation changes
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Record Beta 11 changes in the website documentation under Performance fixes, UI improvements, and Bug fixes.
+
+Prompt summary: Asked to document the smart-album performance fix, individual filter removal, and empty-folder fix by category.
+
+Decision: Added a Beta 11 revision page and newest-first revisions-index entry marked In development.
+
+## 2026-12-23T13:55:08-05:00 - Remove individual active filters
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Allow each filter shown above the photo grid to be removed without clearing the other active filters.
+
+Prompt summary: Requested individually removable filters when multiple filters are active.
+
+Decision: Replaced the single composite filter button with separately clickable Search, Marks, Tag, and Dates chips while retaining clear-all behavior.
+
+## 2026-12-23T13:42:19-05:00 - Reveal an existing empty folder after a create collision
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make an existing empty subfolder visible and usable as a move target when creating a same-named folder reports that it already exists.
+
+Prompt summary: Reported that a subfolder was hidden despite Show All Folders being enabled and needed to move files into it.
+
+Decision: Reveal the exact existing directory on collision, expand its ancestors, select it, and retain the normal collision error.
+
+## 2026-12-23T13:40:44-05:00 - Cache smart album membership during imports
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Remove the repeated full-library smart-album scans that made photo importing extremely slow.
+
+Prompt summary: Asked whether the identified smart-album regression could be fixed easily.
+
+Decision: Added generation-keyed in-memory membership caching and verified the application compiles; the existing unrelated Windows test failures remain.
+
+## 2026-12-23T13:36:48-05:00 - Diagnose very slow photo importing
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Find out why importing photos has become dramatically slower, especially since smart albums were added.
+
+Prompt summary: Asked for an investigation after observing import throughput below two images per second.
+
+Decision: Investigation only for this turn; identify the responsible import, smart-album, thumbnail, or metadata path before changing code.
+
 ## 2026-12-23T12:16:00-05:00 - Create a stronger Beta 10 social image
 
 Environment: XPS-8950 | Agent: Codex

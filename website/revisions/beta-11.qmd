@@ -1,0 +1,42 @@
+---
+pagetitle: "What's new in PicCraft beta 11"
+description: "Performance fixes for smart albums, removable filter chips, and empty-folder fixes in PicCraft Beta 11."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 11
+
+[A faster import path, clearer filter controls, and a better way to find existing empty folders.]{.lead-line}
+
+[0.11.0 · In development]{.revision-date}
+:::
+
+## Performance fixes {#performance}
+
+### Smart albums no longer slow down importing
+
+Smart albums used to recalculate their membership by walking the entire photo library every time the sidebar was drawn. During an import, the photo list grows continuously, so the same photos could be checked over and over while the scan was still running.
+
+PicCraft now caches each smart album's membership and shares that result between frames. It recalculates only when the photo list, imported metadata, ratings or flags, or the smart-album rule changes. Imports no longer pay for repeated full-library smart-album scans.
+
+## UI improvements {#ui}
+
+### Remove filters one at a time
+
+When several filters are active, the header now shows separate chips for:
+
+- Search text
+- Ratings and Pick/Reject flags
+- Tags
+- Date ranges
+
+Click a chip to remove only that filter. The other filters stay active, and the existing clear-all option is still available when you want to start over.
+
+## Bug fixes {#bug-fixes}
+
+### Existing empty folders are revealed
+
+If you tried to create a folder whose name already belonged to an existing empty directory, PicCraft could report the collision while leaving that directory out of the visible tree. PicCraft now reveals the existing folder, expands its parent folders, and selects it so it can immediately be used as a destination for moving photos.
+

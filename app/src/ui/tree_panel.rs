@@ -916,7 +916,10 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                         let is_selected = state
                             .selected_tag_key
                             .as_deref()
-                            .map(|k| k == tag.canonical_key)
+                            .map(|keys| {
+                                keys.split(crate::search_engine::TAG_FILTER_SEPARATOR)
+                                    .any(|key| key == tag.canonical_key)
+                            })
                             .unwrap_or(false);
 
                         if state.renaming_tag_key.as_deref() == Some(tag.canonical_key.as_str()) {
@@ -966,11 +969,8 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             resp.scroll_to_me(Some(egui::Align::TOP));
                         }
                         if resp.clicked() {
-                            if is_selected {
-                                action = Some(TreeAction::SelectTag(None));
-                            } else {
-                                action = Some(TreeAction::SelectTag(Some(tag.canonical_key.clone())));
-                            }
+                            // The app toggles this one tag, preserving any other active tags.
+                            action = Some(TreeAction::SelectTag(Some(tag.canonical_key.clone())));
                         }
                         resp.context_menu(|ui| {
                             if ui
@@ -981,11 +981,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 })
                                 .clicked()
                             {
-                                action = Some(TreeAction::SelectTag(if is_selected {
-                                    None
-                                } else {
-                                    Some(tag.canonical_key.clone())
-                                }));
+                                action = Some(TreeAction::SelectTag(Some(tag.canonical_key.clone())));
                                 ui.close_menu();
                             }
                             ui.separator();

@@ -4,6 +4,13 @@ This roadmap organizes every major feature from our target desktop photo organiz
 
 ---
 
+## Beta 12 planned work
+
+- [ ] **Non-destructive frames and framed export:** add the first pending edit in the future Photo Viewer editing panel. Keep the source image untouched and persist frame parameters as PicCraft edit metadata, with the exact sidecar representation to be designed before implementation. Render the frame in the viewer and regenerate the derived thumbnail/preview; when exporting, encode a new copy with the frame automatically applied. Include undo/revert/clear, rotation and resize ordering, metadata preservation, and regression tests proving that the source file is unchanged.
+- [ ] **Frame design decisions before implementation:** choose the initial frame styles and controls, decide whether frames are viewer-visible immediately or only on preview/export, define batch behavior, and decide how the edit record can later interoperate with XMP without making source-file writes mandatory.
+
+---
+
 ## Completed in Milestone 1 (Current Build)
 
 - [x] Fixed search-result folder restoration when clearing a search, and invalidated stale asynchronous search results after tag edits so newly tagged photos appear immediately.

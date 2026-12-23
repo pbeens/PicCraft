@@ -30,6 +30,8 @@ pub enum LibraryAction {
     OpenFolderManager,
     Refresh,
     ClearTagFilter,
+    /// Clear one specific active filter from the header chips.
+    ClearFilter(FilterChipKind),
     /// Clear the search text, Marks filter and tag filter together.
     ClearAllFilters,
     ClearSearch,
@@ -76,6 +78,19 @@ pub enum LibraryAction {
     NewAlbumWith(Vec<String>),
     /// Take these photos out of the album being viewed (the files are not touched).
     RemoveFromAlbum(Vec<String>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FilterChipKind {
+    Search,
+    Marks,
+    Tag(String),
+    Dates,
+}
+
+pub struct FilterChip {
+    pub kind: FilterChipKind,
+    pub label: String,
 }
 
 /// Distinct empty-view states so the library clearly explains why zero thumbnails are shown.
@@ -154,6 +169,8 @@ pub struct LibraryViewParams<'a> {
     pub tag_store: &'a TagStore,
     /// What is narrowing the view (see `filter_summary`), or `None` when nothing is.
     pub filter_summary: Option<&'a str>,
+    /// Individual removable filters shown in the header.
+    pub filter_chips: &'a [FilterChip],
     /// Photos in the folder or album being viewed before any filter.
     pub unfiltered_count: usize,
     /// State of the "Include subfolders" checkbox, or `None` when no folder is selected.
@@ -498,8 +515,8 @@ pub fn show_library_view(
         pills_left += width + 8.0;
     }
 
-    // Amber "FILTERED" pill beside the title, so a narrowed view is hard to miss.
-    if let Some(summary) = params.filter_summary {
+    // Amber filter chips beside the title, so each active filter can be removed independently.
+    if !params.filter_chips.is_empty() {
         let left = pills_left;
         // Stop short of the header buttons; long summaries are cut off with an ellipsis.
         let pill_area = Rect::from_min_max(
@@ -507,23 +524,32 @@ pub fn show_library_view(
             Pos2::new((header_rect.right() - buttons_width).max(left + 110.0), header_rect.top() + 33.0),
         );
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(pill_area), |ui| {
-            let pill = egui::Button::new(
-                egui::RichText::new(format!("\u{00D7}   FILTERED:  {summary}"))
-                    .size(12.0)
-                    .strong()
-                    .color(Color32::from_rgb(0x2D, 0x21, 0x00)),
-            )
-            .fill(Color32::from_rgb(0xFF, 0xC1, 0x07))
-            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xC4, 0x8C, 0x00)))
-            .rounding(Rounding::same(11.0))
-            .wrap_mode(egui::TextWrapMode::Truncate);
-            if ui
-                .add(pill)
-                .on_hover_text(format!("{summary}\nClick to clear all filters"))
-                .clicked()
-            {
-                action = Some(LibraryAction::ClearAllFilters);
-            }
+            egui::ScrollArea::horizontal()
+                .id_salt("active_filter_chips")
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for chip in params.filter_chips {
+                            let pill = egui::Button::new(
+                                egui::RichText::new(format!("\u{00D7} {}", chip.label))
+                                    .size(11.5)
+                                    .strong()
+                                    .color(Color32::from_rgb(0x2D, 0x21, 0x00)),
+                            )
+                            .fill(Color32::from_rgb(0xFF, 0xC1, 0x07))
+                            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xC4, 0x8C, 0x00)))
+                            .rounding(Rounding::same(11.0))
+                            .wrap_mode(egui::TextWrapMode::Truncate);
+                            if ui
+                                .add(pill)
+                                .on_hover_text(format!("Remove {} filter", chip.label))
+                                .clicked()
+                            {
+                                action = Some(LibraryAction::ClearFilter(chip.kind.clone()));
+                            }
+                        }
+                    });
+                });
         });
     }
 

@@ -26,7 +26,7 @@
   </url>
   <url>
     <loc>https://piccraft.dev/revisions/index.html</loc>
-    <lastmod>2026-12-22T22:51:49.889Z</lastmod>
+    <lastmod>2026-12-23T18:57:50.047Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/revisions/beta-8.html</loc>
@@ -45,19 +45,79 @@
     <lastmod>2026-12-14T17:33:42.068Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/revisions/beta-1.html</loc>
-    <lastmod>2026-12-14T17:33:42.069Z</lastmod>
+    <loc>https://piccraft.dev/revisions/beta-10.html</loc>
+    <lastmod>2026-12-22T22:51:49.888Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/install.html</loc>
-    <lastmod>2026-12-22T22:51:49.886Z</lastmod>
+    <loc>https://piccraft.dev/picasa.html</loc>
+    <lastmod>2026-12-22T22:51:49.887Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/index.html</loc>
-    <lastmod>2026-12-23T04:52:13.093Z</lastmod>
+    <loc>https://piccraft.dev/install-linux.html</loc>
+    <lastmod>2026-12-20T21:21:32.915Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/features/viewer.html</loc>
+    <loc>https://piccraft.dev/features/your-photos.html</loc>
+    <lastmod>2026-12-22T22:51:49.885Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/tags.html</loc>
+    <lastmod>2026-12-14T18:02:18.290Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/snagit.html</loc>
+    <lastmod>2026-12-16T05:05:09.220Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/sample-gallery.html</loc>
+    <lastmod>2026-12-18T03:58:07.718Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/ratings.html</loc>
+    <lastmod>2026-12-18T03:58:07.718Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/large-libraries.html</loc>
+    <lastmod>2026-12-22T22:51:49.883Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/folders.html</loc>
+    <lastmod>2026-12-20T21:21:32.910Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/export.html</loc>
+    <lastmod>2026-12-22T22:51:49.882Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/captions.html</loc>
+    <lastmod>2026-12-22T22:51:49.882Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/albums.html</loc>
+    <lastmod>2026-12-16T05:05:09.203Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/dates.html</loc>
+    <lastmod>2026-12-16T05:05:09.203Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/filters.html</loc>
+    <lastmod>2026-12-18T03:58:07.568Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/index.html</loc>
+    <lastmod>2026-12-22T22:51:49.883Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/people.html</loc>
+    <lastmod>2026-12-18T03:58:07.669Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/rename.html</loc>
+    <lastmod>2026-12-14T18:28:54.023Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/features/search.html</loc>
     <lastmod>2026-12-22T22:51:49.884Z</lastmod>
   </url>
   <url>
@@ -65,80 +125,24 @@
     <lastmod>2026-12-14T18:19:40.185Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/features/search.html</loc>
+    <loc>https://piccraft.dev/features/viewer.html</loc>
     <lastmod>2026-12-22T22:51:49.884Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/features/rename.html</loc>
-    <lastmod>2026-12-14T18:28:54.023Z</lastmod>
+    <loc>https://piccraft.dev/index.html</loc>
+    <lastmod>2026-12-23T04:52:13.093Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/features/people.html</loc>
-    <lastmod>2026-12-18T03:58:07.669Z</lastmod>
+    <loc>https://piccraft.dev/install.html</loc>
+    <lastmod>2026-12-22T22:51:49.886Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/features/index.html</loc>
-    <lastmod>2026-12-22T22:51:49.883Z</lastmod>
+    <loc>https://piccraft.dev/revisions/beta-1.html</loc>
+    <lastmod>2026-12-14T17:33:42.069Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/features/filters.html</loc>
-    <lastmod>2026-12-18T03:58:07.568Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/dates.html</loc>
-    <lastmod>2026-12-16T05:05:09.203Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/albums.html</loc>
-    <lastmod>2026-12-16T05:05:09.203Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/captions.html</loc>
-    <lastmod>2026-12-22T22:51:49.882Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/export.html</loc>
-    <lastmod>2026-12-22T22:51:49.882Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/folders.html</loc>
-    <lastmod>2026-12-20T21:21:32.910Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/large-libraries.html</loc>
-    <lastmod>2026-12-22T22:51:49.883Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/ratings.html</loc>
-    <lastmod>2026-12-18T03:58:07.718Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/sample-gallery.html</loc>
-    <lastmod>2026-12-18T03:58:07.718Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/snagit.html</loc>
-    <lastmod>2026-12-16T05:05:09.220Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/tags.html</loc>
-    <lastmod>2026-12-14T18:02:18.290Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/features/your-photos.html</loc>
-    <lastmod>2026-12-22T22:51:49.885Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/install-linux.html</loc>
-    <lastmod>2026-12-20T21:21:32.915Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/picasa.html</loc>
-    <lastmod>2026-12-22T22:51:49.887Z</lastmod>
-  </url>
-  <url>
-    <loc>https://piccraft.dev/revisions/beta-10.html</loc>
-    <lastmod>2026-12-22T22:51:49.888Z</lastmod>
+    <loc>https://piccraft.dev/revisions/beta-11.html</loc>
+    <lastmod>2026-12-23T18:57:50.180Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/revisions/beta-3.html</loc>
