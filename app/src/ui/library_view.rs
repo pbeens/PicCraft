@@ -208,6 +208,11 @@ pub enum AlbumChoice {
     New,
 }
 
+/// Smart albums are rule-driven views, so they are never valid targets for manual additions.
+pub fn manual_album_targets(albums: &[crate::albums::AlbumSummary]) -> Vec<crate::albums::AlbumSummary> {
+    albums.iter().filter(|album| !album.smart).cloned().collect()
+}
+
 /// The "Add to Album" submenu: the most recently used albums first, about six visible at a time
 /// with a scroll bar for the rest, and a "New Album..." entry that stays visible below the list.
 /// `albums` must already be ordered newest first.
@@ -236,6 +241,24 @@ pub fn album_pick_menu(ui: &mut Ui, albums: &[crate::albums::AlbumSummary]) -> O
         }
     });
     choice
+}
+
+#[cfg(test)]
+mod album_menu_tests {
+    use super::manual_album_targets;
+    use crate::albums::AlbumSummary;
+
+    #[test]
+    fn smart_albums_are_not_manual_add_targets() {
+        let albums = vec![
+            AlbumSummary { id: "manual".into(), name: "Manual".into(), count: 0, pinned: false, modified_secs: 0, smart: false },
+            AlbumSummary { id: "smart".into(), name: "5 Stars".into(), count: 0, pinned: false, modified_secs: 0, smart: true },
+        ];
+
+        let targets = manual_album_targets(&albums);
+
+        assert_eq!(targets.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), vec!["manual"]);
+    }
 }
 
 pub enum ExportChoice {

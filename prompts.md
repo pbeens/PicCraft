@@ -2,6 +2,242 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-23T12:16:00-05:00 - Create a stronger Beta 10 social image
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Replace the generic Beta 10 social card with a composite that shows the Inspector's GPS and camera details alongside the new Tools menu.
+
+Prompt summary: Asked whether a composite could include the Inspector, GPS/lens data and new tool menus in one image.
+
+Decision: Added a screenshot-only demo fixture for synthetic camera/GPS details, hid the filesystem location in that mode, captured the Inspector and Tools menu from the Sample Gallery, and assembled exact UI crops into a 1200x628 composite for the social post.
+
+## 2026-12-23T12:06:00-05:00 - Reuse the social posting format for Beta 10
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Inspect the previous Beta 9 video post and use its established per-platform copy, intent links and terminal-launch format for the Beta 10 release announcement.
+
+Prompt summary: Asked to look at `PicCraft-notes/social/2026-12-22-beta-9-video/post.md` and create any reusable skills or scripts needed for the same posting workflow.
+
+Decision: Reused the existing Markdown posting template and created the Beta 10 release post with short and long copy, image alt text, platform-specific links and Mac/Windows launch snippets; no new skill or script was needed.
+
+## 2026-12-23T12:01:45-05:00 - Announce PicCraft Beta 10 on social platforms
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Create tailored Beta 10 (0.10.0) announcement posts for all configured social platforms, using the Beta 10 page as the main link and attaching the social-card image where supported.
+
+Prompt summary: Requested first-person, plain and friendly Canadian-spelling posts focused on reading keywords, ratings, Pick/Reject flags and captions from photos and `.xmp` sidecars, with the supplied limitations and links accurately represented.
+
+Decision: Publishing could not start because the available social scheduler connectors are not installed or connected in this workspace; Upload-Post was identified as the broadest matching option.
+
+## 2026-12-23T11:25:00-05:00 - Improve URL visibility and placement
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the lower-right `piccraft.dev` URL easier to see and move it closer to the bottom edge.
+
+Prompt summary: Reported that the URL had low contrast and sat too high.
+
+Decision: Rebuilt both banner sizes from the clean artwork, adding one ivory URL on a subtle dark translucent badge with stronger contrast and a smaller bottom margin.
+
+## 2026-12-23T11:20:00-05:00 - Add website URL to subreddit banners
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Add `piccraft.dev` to the lower-right corner of the approved Reddit banner.
+
+Prompt summary: Requested the URL in a contrasting, readable color.
+
+Decision: Added warm ivory `piccraft.dev` with a subtle dark shadow to both the 2160x256 and 1080x128 final banner variants.
+
+## 2026-12-23T11:15:00-05:00 - Correct banner wordmark and export exact sizes
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep the layered scrapbook banner while correcting the slanted-looking PicCraft wordmark and unsupported dimensions.
+
+Prompt summary: Requested an upright, non-italic-looking P and exact 2160x256 / 1080x128 banner sizes.
+
+Decision: Reworked the wordmark as upright black Pic plus orange-red Craft, preserved the collage, and saved both exact-size variants without changing the earlier files.
+
+## 2026-12-23T11:10:00-05:00 - Apply layered scrapbook style to subreddit banner
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Carry the style of a layered photo-album collage into the PicCraft Reddit banner.
+
+Prompt summary: Supplied a reference showing overlapping cream-bordered landscape prints, textured paper, sage and terracotta accents, and botanical details, and asked to incorporate that style into the banner.
+
+Decision: Generated and saved a new full-bleed 2160x256 banner with the layered scrapbook treatment, four landscape scenes, and the PicCraft wordmark; kept the earlier refined banner unchanged.
+
+## 2026-12-23T11:08:23-05:00 — Recreate the Reddit banner direction
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Resume work on the PicCraft subreddit banner after the previous thread was closed.
+
+Prompt summary: Pointed to `social-media\\piccraft-subreddit-banner-2160x256.png` as the available banner and asked to incorporate the preferred visual direction from the earlier draft.
+
+Decision: Preserved the warm landscape photo collage, cream paper panel, and PicCraft wordmark; generated a refined sibling banner and cropped it to the required 2160×256 dimensions without overwriting the original.
+
+## 2026-12-23T13:40:00-05:00 — Move wordmark off photo-frame divider
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Preserve the overlapping landscape-photo collage while giving the PicCraft wordmark clean breathing room.
+
+Prompt summary: Approved the collage direction but noted that the wordmark was nearly sitting on one of the image-divider lines.
+
+Decision: Kept the collage and moved the smaller wordmark fully into the open paper area between the overlapping photos.
+
+## 2026-12-23T13:25:00-05:00 — Restore photo collage to subreddit banner
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep the banner visually rich without duplicating Reddit's community icon.
+
+Prompt summary: Approved omitting the extra right-side icon, but requested that the earlier landscape/photo collage return instead of the plain wave background.
+
+Decision: Generated a new full-width landscape photo collage, overlaid the properly spaced PicCraft wordmark in the open left-center area, and saved new 2160×256 and 1080×128 variants.
+
+## 2026-12-23T13:10:00-05:00 — Refine subreddit banner wordmark placement
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the Reddit banner work with Reddit's overlaid community icon and tighten the PicCraft wordmark.
+
+Prompt summary: Supplied a Reddit screenshot showing the banner logo underneath the community icon and an unwanted gap between “Pic” and “Craft.”
+
+Decision: Removed the duplicate banner logo, shifted the wordmark away from the avatar area, and corrected the typographic spacing between the black and orange wordmark segments.
+
+## 2026-12-23T13:00:00-05:00 — Preserve banner proportions
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the Reddit banner fill the available width without vertically distorting the PicCraft logo or wordmark.
+
+Prompt summary: Reported that the full-bleed shallow banner looked squished in Reddit's desktop header.
+
+Decision: Rebuilt the shallow variants with an undistorted circular logo, naturally proportioned PicCraft wordmark, and decorative full-width background rather than stretching the previous artwork.
+
+## 2026-12-23T12:50:00-05:00 — Make Reddit banner full bleed
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Remove the blank side margins visible when the Reddit community banner is displayed.
+
+Prompt summary: Reported that the shallow banner fit the height but was too narrow because the artwork was surrounded by blank margins.
+
+Decision: Rebuilt the 2160×256 and 1080×128 variants as full-bleed images spanning the entire canvas width.
+
+## 2026-12-23T12:40:00-05:00 — Create a Reddit-safe PicCraft banner
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Provide a subreddit banner that remains visible in Reddit's shallow desktop community-banner area.
+
+Prompt summary: Reported that the 1920×384 banner fit the width but was cropped incorrectly in the desktop display.
+
+Decision: Added 2160×256 and 1080×128 banner variants using Reddit's current recommended shallow-banner proportion, while retaining the original 1920×384 version.
+
+## 2026-12-23T12:20:00-05:00 — Label smart-album editing as Save
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the smart-album edit dialog clearly indicate that its rule and export settings are being saved.
+
+Prompt summary: Reported that editing a smart album incorrectly displayed “Rename Album” and a “Rename” button.
+
+Decision: Smart-album editing now displays “Edit Smart Album” with a “Save” button; ordinary album renaming retains its existing labels.
+
+## 2026-12-23T12:10:00-05:00 — Remove smart-album pinning command
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep smart albums out of the manual Add to Albums workflow everywhere in the UI.
+
+Prompt summary: Pointed out that the smart-album sidebar context menu still offered “Show in Add to Albums panel” after smart albums had been removed from the add destinations.
+
+Decision: Hide the pin/show-in-Add-to-Albums command for smart albums; retain it for ordinary albums.
+
+## 2026-12-23T12:00:00-05:00 — Keep smart albums out of manual album additions
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent rule-driven smart albums from appearing as destinations in the Add to Album controls.
+
+Prompt summary: Asked that smart albums not be offered in the Add to Album option.
+
+Decision: Filter smart albums from the library and viewer Add to Album menus and from the pinned Add to Albums inspector panel; smart albums remain available in the sidebar and retain their automatic membership and export behavior.
+
+## 2026-12-23T11:45:00-05:00 — Fix smart-album counts, export and editing
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make smart albums usable after first-draft testing.
+
+Prompt summary: Reported zero smart-album counts, missing automatic exports and no edit action; requested clarification of whether the album name is appended to the selected export folder.
+
+Decision: smart-album counts are live; creating or saving an export-enabled smart album starts a background export; **Edit Smart Album...** is available from the context menu; exports go directly into the selected folder and the album name is not appended.
+
+## 2026-12-23T11:30:00-05:00 — Add export-folder browsing to smart albums
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the optional smart-album export folder easier to configure.
+
+Prompt summary: Asked for a Browse button beside the export-folder field in the New Smart Album dialog.
+
+## 2026-12-23T11:15:00-05:00 — Show folder size before deletion
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Include the total disk space being moved to the Recycle Bin or Trash in the Delete Folder confirmation.
+
+Prompt summary: Asked to show the total size in an appropriate unit such as KB or MB alongside the existing photo, file and subfolder counts.
+
+## 2026-12-23T11:00:00-05:00 — Implement the first smart-album draft
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Begin implementing Beta 11 smart albums with saved rules and managed export folders.
+
+Prompt summary: Approved the first smart-album draft and clarified that OneDrive and Google Drive should be treated as ordinary local folders, without service APIs.
+
+## 2026-12-23T10:45:00-05:00 — Record synchronized smart albums
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Add smart albums with automatically synchronized export folders to the Beta 11 notes.
+
+Prompt summary: Requested that photos leaving a smart album, such as a 5-star photo changed to 4 stars, be removed from its associated export folder with per-photo or grouped confirmation and safe deletion limited to PicCraft-managed files.
+
+## 2026-12-23T10:30:00-05:00 — Deprioritize JPEG XL for Beta 11
+
+Environment: XPS-8950 | Agent: Codex GPT-5.6 Luna
+
+Goal: Remove JPEG XL from the Beta 11 priority scope because Windows lacks built-in support.
+
+Prompt summary: Asked to deprioritize JPEG XL and retain it as a later optional investigation rather than a Beta 11 export requirement.
+
+## 2026-12-23T10:15:00-05:00 — Note JPEG XL platform recommendations
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Record the recommended Windows JPEG XL extension and the unresolved macOS support question.
+
+Prompt summary: Supplied Microsoft's JPEG XL Image Extension link and asked that it be recommended if JPEG XL is incorporated, with macOS support investigated separately.
+
+## 2026-12-23T10:00:00-05:00 — Define Beta 11 priorities for RAW and export
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Establish a clear Beta 11 checklist led by RAW reading and format-specific export.
+
+Prompt summary: Made RAW reading the top priority, requested XMP colour/development metadata handling, RAW/JPEG pairing rules, TIFF/JPEG/RAW-to-JPEG export with PNG and GIF preserved, and asked for the current JPEG XL decision.
+
 ## 2026-12-23T09:30:00-05:00 — Center wrapped navigation on narrow screens
 
 Environment: XPS-8950 | Agent: Codex

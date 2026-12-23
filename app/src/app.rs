@@ -35,7 +35,8 @@ use crate::theme::{apply_piccraft_style, metrics, palette};
 use crate::ui::folder_manager::{FolderManagerAction, FolderManagerDialog};
 use crate::ui::ignored_folders::{IgnoredFoldersChange, IgnoredFoldersDialog};
 use crate::ui::library_view::{
-    show_library_view, tag_rank, EmptyViewReason, LibraryAction, LibraryViewParams, TagRank,
+    manual_album_targets, show_library_view, tag_rank, EmptyViewReason, LibraryAction,
+    LibraryViewParams, TagRank,
 };
 use crate::ui::photo_viewer::{show_photo_viewer, ViewerAction, ViewerState};
 use crate::ui::right_panel::{show_right_panel, RightPanelState, SinglePhotoInfo};
@@ -223,6 +224,10 @@ struct AlbumDialog {
     name_buf: String,
     error: Option<String>,
     focus_requested: bool,
+    smart: bool,
+    rule_buf: String,
+    export_folder_buf: String,
+    sync_removals: bool,
 }
 
 /// Asks for an export size that is not in the menu.
@@ -2021,6 +2026,46 @@ impl PicCraftApp {
         });
     }
 
+    fn sync_smart_album(&mut self, album_id: &str, ctx: &egui::Context) {
+        if self.export_run.is_some() {
+            self.status_message = "An export is already in progress.".to_string();
+            return;
+        }
+        let Some(export) = self.album_store.smart_export(album_id).cloned() else {
+            self.status_message = "This smart album has no export folder configured.".to_string();
+            return;
+        };
+        let Some(members) = self.smart_album_members(album_id) else { return; };
+        let remove_location = self.config.export_folders.remove_location;
+        let mut jobs = Vec::new();
+        for photo in &self.photos {
+            if !members.contains(&photo.key) { continue; }
+            let PhotoSource::Disk(path) = &photo.source;
+            let (data, imported) = self.tag_store.data_for_copy(photo);
+            jobs.push(crate::export::ExportJob {
+                path: path.clone(),
+                rotation: self.tag_store.rotation_for_photo(photo),
+                data,
+                imported,
+                remove_location,
+            });
+        }
+        let total = jobs.len();
+        let destination = export.folder;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.export_run = Some(ExportRun { rx, edge: crate::export::FULL_SIZE, total, copies: Vec::new() });
+        self.status_message = format!("Syncing smart album: 0 of {total}...");
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let report = crate::export::export_photos_to_directory(&jobs, crate::export::FULL_SIZE, &destination, |done, copy| {
+                let _ = tx.send(ExportMsg::Progress(done, copy));
+                repaint.request_repaint();
+            });
+            let _ = tx.send(ExportMsg::Done(report));
+            repaint.request_repaint();
+        });
+    }
+
     fn open_custom_export_dialog(&mut self, keys: Vec<String>) {
         self.custom_export_dialog = Some(CustomExportDialog {
             keys,
@@ -2308,6 +2353,10 @@ impl PicCraftApp {
             name_buf: String::new(),
             error: None,
             focus_requested: true,
+            smart: false,
+            rule_buf: String::new(),
+            export_folder_buf: String::new(),
+            sync_removals: false,
         });
     }
 
@@ -3802,12 +3851,48 @@ impl PicCraftApp {
     }
 
     /// Drops photos that do not satisfy the Library rating/flag filter from the filtered list.
+    fn smart_album_members(&self, id: &str) -> Option<HashSet<String>> {
+        let query = self.album_store.smart_query(id)?.trim().to_ascii_lowercase();
+        let mut members = HashSet::new();
+        if let Some(min) = query.strip_prefix("rating:").and_then(|v| v.strip_suffix('+').or(Some(v))).and_then(|v| v.parse::<u8>().ok()) {
+            for photo in &self.photos {
+                if self.tag_store.rating_and_flag(photo).0 >= min {
+                    members.insert(photo.key.clone());
+                }
+            }
+            return Some(members);
+        }
+        let indices = filter_and_sort_indices_fast(
+            &self.photos,
+            &self.photo_canon_folders,
+            &None,
+            true,
+            &None,
+            &query,
+            SearchOptions::default(),
+            Some(self.image_cache.date_taken_map()),
+            SortField::Name,
+            false,
+            &self.tag_store,
+        );
+        for idx in indices {
+            if let Some(photo) = self.photos.get(idx) {
+                members.insert(photo.key.clone());
+            }
+        }
+        Some(members)
+    }
+
     fn apply_marks_filter(&mut self) {
         if let Some(id) = self.selected_album_id.as_deref() {
+            let smart_members = self.smart_album_members(id);
             let members = self.album_store.photo_set(id).unwrap_or_default();
             let photos = &self.photos;
             self.cached_filtered_indices
-                .retain(|&idx| members.contains(photos[idx].key.as_str()));
+                .retain(|&idx| smart_members.as_ref().map_or_else(
+                    || members.contains(photos[idx].key.as_str()),
+                    |set| set.contains(&photos[idx].key),
+                ));
         }
         if let Some(dated) = self.date_range.mask(&self.photos, self.photos_generation, &self.image_cache) {
             self.cached_filtered_indices
@@ -4187,11 +4272,27 @@ impl PicCraftApp {
         if matches!(&self.cached_album_matches, Some((k, g, _)) if k == key && *g == generation) {
             return;
         }
-        let per_album = album_match_counts(
+        let mut per_album = album_match_counts(
             &self.album_store,
             &self.photo_index_by_key,
             &counts.matched,
         );
+        // Smart-album membership is derived from the current metadata, rather than the
+        // manual membership set used by ordinary albums. Recompute its matched count here
+        // as well so the sidebar remains correct while a search or marks filter is active.
+        for album in self.album_store.summaries().into_iter().filter(|a| a.smart) {
+            let count = self
+                .smart_album_members(&album.id)
+                .unwrap_or_default()
+                .iter()
+                .filter(|key| {
+                    self.photo_index_by_key
+                        .get(*key)
+                        .is_some_and(|index| counts.matched.contains(index))
+                })
+                .count();
+            per_album.insert(album.id, count);
+        }
         self.cached_album_matches = Some((key.clone(), generation, per_album));
     }
 
@@ -4717,6 +4818,9 @@ impl PicCraftApp {
     /// Photos in the folder or album being viewed, ignoring search, Marks and tag filters.
     fn unfiltered_photo_count(&self) -> usize {
         if let Some(id) = self.selected_album_id.as_deref() {
+            if let Some(members) = self.smart_album_members(id) {
+                return self.photos.iter().filter(|p| members.contains(&p.key)).count();
+            }
             let members = self.album_store.photo_set(id).unwrap_or_default();
             return self
                 .photos
@@ -4966,6 +5070,11 @@ impl PicCraftApp {
         &self,
         mut albums: Vec<crate::albums::AlbumSummary>,
     ) -> Vec<crate::albums::AlbumSummary> {
+        for album in &mut albums {
+            if album.smart {
+                album.count = self.smart_album_members(&album.id).map_or(0, |m| m.len());
+            }
+        }
         if self.config.sample_gallery_only {
             match crate::sample_gallery::gallery_dir() {
                 Some(root) => albums.retain(|a| {
@@ -7658,7 +7767,12 @@ impl PicCraftApp {
             sidebar_watched.retain(|wf| !wf.hidden);
         }
         let album_pinned: Vec<crate::albums::AlbumSummary> =
-            album_recent.iter().filter(|a| a.pinned).cloned().collect();
+            album_recent
+                .iter()
+                .filter(|a| a.pinned && !a.smart)
+                .cloned()
+                .collect();
+        let album_add_targets = manual_album_targets(&album_recent);
         let step = crate::freeze_log::step("drawing the sidebar");
         egui::SidePanel::left("folder_tree_panel")
             .resizable(true)
@@ -7854,6 +7968,36 @@ impl PicCraftApp {
                     let selected = self.visible_selected_keys();
                     self.open_album_dialog(None, selected);
                 }
+                TreeAction::NewSmartAlbum => {
+                    self.album_dialog = Some(AlbumDialog {
+                        rename_id: None,
+                        add_keys: Vec::new(),
+                        name_buf: String::new(),
+                        error: None,
+                        focus_requested: true,
+                        smart: true,
+                        rule_buf: "rating:5".to_string(),
+                        export_folder_buf: String::new(),
+                        sync_removals: true,
+                    });
+                }
+                TreeAction::SyncSmartAlbum(id) => {
+                    self.sync_smart_album(&id, ctx);
+                }
+                TreeAction::EditSmartAlbum(id) => {
+                    let current = self.album_store.name_of(&id).unwrap_or_default().to_string();
+                    self.album_dialog = Some(AlbumDialog {
+                        rename_id: Some(id.clone()),
+                        add_keys: Vec::new(),
+                        name_buf: current,
+                        error: None,
+                        focus_requested: true,
+                        smart: true,
+                        rule_buf: self.album_store.smart_query(&id).unwrap_or_default().to_string(),
+                        export_folder_buf: self.album_store.smart_export(&id).map(|e| e.folder.display().to_string()).unwrap_or_default(),
+                        sync_removals: self.album_store.smart_export(&id).is_some_and(|e| e.remove_when_unmatched),
+                    });
+                }
                 TreeAction::TogglePinAlbum(id) => {
                     let now_pinned = !self.album_store.summaries().iter().any(|a| a.id == id && a.pinned);
                     self.album_store.set_pinned(&id, now_pinned);
@@ -7861,11 +8005,15 @@ impl PicCraftApp {
                 TreeAction::RenameAlbum(id) => {
                     let current = self.album_store.name_of(&id).unwrap_or_default().to_string();
                     self.album_dialog = Some(AlbumDialog {
-                        rename_id: Some(id),
+                        rename_id: Some(id.clone()),
                         add_keys: Vec::new(),
                         name_buf: current,
                         error: None,
                         focus_requested: true,
+                        smart: self.album_store.smart_query(&id).is_some(),
+                        rule_buf: self.album_store.smart_query(&id).unwrap_or_default().to_string(),
+                        export_folder_buf: self.album_store.smart_export(&id).map(|e| e.folder.display().to_string()).unwrap_or_default(),
+                        sync_removals: self.album_store.smart_export(&id).is_some_and(|e| e.remove_when_unmatched),
                     });
                 }
                 TreeAction::DeleteAlbum(id) => {
@@ -8053,11 +8201,28 @@ impl PicCraftApp {
                     .image_cache
                     .date_taken_for_photo(p)
                     .map(|s| s.to_string());
-                let camera = self
+                let mut camera = self
                     .image_cache
                     .camera_for_photo(p)
                     .map(|s| s.to_string());
-                let details = self.image_cache.details_for_photo(p).cloned();
+                let mut details = self.image_cache.details_for_photo(p).cloned();
+                let mut date_taken = date_taken;
+                let screenshot_photo_details = self.demo_shot.as_deref() == Some("photo-details")
+                    && p.filename.starts_with("Alpine_Sunrise");
+                if screenshot_photo_details {
+                    camera = Some("Canon EOS R5".to_string());
+                    date_taken = Some("2023-06-14 05:42".to_string());
+                    details = Some(crate::photo_details::PhotoDetails {
+                        lens: Some("RF24-105mm F4 L IS USM".to_string()),
+                        exposure: Some("1/250 s · f/2.8 · ISO 400".to_string()),
+                        focal_length: Some("50 mm".to_string()),
+                        flash: Some("Did not fire".to_string()),
+                        gps: Some(crate::photo_details::GpsPosition {
+                            latitude: 43.6532,
+                            longitude: -79.3832,
+                        }),
+                    });
+                }
                 let display_tier_label = if self.view_mode == ViewMode::Viewer {
                     Some(if self.viewer.inspect_original {
                         "Original (Full Resolution)".to_string()
@@ -8078,6 +8243,7 @@ impl PicCraftApp {
                     details,
                     map_service: self.config.map_service,
                     display_tier_label,
+                    hide_location: screenshot_photo_details,
                     caption: self.tag_store.caption_for_photo(p),
                     alt_text: self.tag_store.alt_text_for_photo(p),
                 }
@@ -8410,7 +8576,7 @@ impl PicCraftApp {
                             tag_panel_open: self.config.right_panel_open,
                             thumb_size: metrics::thumb_size_from_slider(self.thumb_slider),
                             show_captions: self.show_captions,
-                            albums: &album_recent,
+                            albums: &album_add_targets,
                             current_album_id: self.selected_album_id.as_deref(),
                         };
                         library_action = show_library_view(ui, &params, &mut self.image_cache);
@@ -8438,7 +8604,7 @@ impl PicCraftApp {
                                 .map(|p| self.tag_store.rating_and_flag(p))
                                 .unwrap_or((0, PhotoFlag::None)),
                             &viewer_caption,
-                            &album_recent,
+                            &album_add_targets,
                             &self.config.export_folders,
                         );
                         frame_sample.filmstrip_render_ms +=
@@ -10234,7 +10400,14 @@ impl PicCraftApp {
             let mut submit = false;
             let mut cancel = false;
             if let Some(dlg) = self.album_dialog.as_mut() {
-                let title = if dlg.rename_id.is_some() { "Rename Album" } else { "New Album" };
+                let editing_smart = dlg.rename_id.is_some() && dlg.smart;
+                let title = if editing_smart {
+                    "Edit Smart Album"
+                } else if dlg.rename_id.is_some() {
+                    "Rename Album"
+                } else {
+                    "New Album"
+                };
                 egui::Window::new(title)
                     .title_bar(false)
                     .frame(crate::theme::window_frame(&ctx.style()))
@@ -10255,6 +10428,24 @@ impl PicCraftApp {
                                 resp.request_focus();
                                 dlg.focus_requested = false;
                             }
+                            if dlg.rename_id.is_none() || dlg.smart {
+                                ui.checkbox(&mut dlg.smart, "Smart album (saved rule)");
+                                if dlg.smart {
+                                    ui.label("Rule (for example, rating:5 or tag:family):");
+                                    ui.add(egui::TextEdit::singleline(&mut dlg.rule_buf).desired_width(320.0));
+                                    ui.label("Automatic export folder (optional):");
+                                    ui.horizontal(|ui| {
+                                        ui.add(egui::TextEdit::singleline(&mut dlg.export_folder_buf).desired_width(240.0));
+                                        if ui.button("Browse...").clicked() {
+                                            if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                                                dlg.export_folder_buf = path.display().to_string();
+                                            }
+                                        }
+                                    });
+                                    ui.label("Exports go directly into this folder; the album name is not appended.");
+                                    ui.checkbox(&mut dlg.sync_removals, "Ask before removing photos that stop matching");
+                                }
+                            }
                             if let Some(err) = &dlg.error {
                                 ui.colored_label(Color32::from_rgb(0xA6, 0x3A, 0x33), err);
                             }
@@ -10269,7 +10460,14 @@ impl PicCraftApp {
                             ui.horizontal(|ui| {
                                 let enter = resp.lost_focus()
                                     && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                if ui.button(if dlg.rename_id.is_some() { "Rename" } else { "Create" }).clicked()
+                                let action_label = if editing_smart {
+                                    "Save"
+                                } else if dlg.rename_id.is_some() {
+                                    "Rename"
+                                } else {
+                                    "Create"
+                                };
+                                if ui.button(action_label).clicked()
                                     || enter
                                 {
                                     submit = true;
@@ -10284,11 +10482,28 @@ impl PicCraftApp {
             if submit {
                 if let Some(dlg) = self.album_dialog.take() {
                     let result = match &dlg.rename_id {
+                        Some(id) if dlg.smart => {
+                            let export = (!dlg.export_folder_buf.trim().is_empty()).then(|| crate::albums::SmartAlbumExport {
+                                folder: PathBuf::from(dlg.export_folder_buf.trim()),
+                                remove_when_unmatched: dlg.sync_removals,
+                            });
+                            self.album_store.update_smart(id, &dlg.name_buf, &dlg.rule_buf, export).map(|_| id.clone())
+                        }
                         Some(id) => self.album_store.rename(id, &dlg.name_buf).map(|_| id.clone()),
+                        None if dlg.smart => {
+                            let export = (!dlg.export_folder_buf.trim().is_empty()).then(|| crate::albums::SmartAlbumExport {
+                                folder: PathBuf::from(dlg.export_folder_buf.trim()),
+                                remove_when_unmatched: dlg.sync_removals,
+                            });
+                            self.album_store.create_smart(&dlg.name_buf, &dlg.rule_buf, export)
+                        }
                         None => self.album_store.create(&dlg.name_buf),
                     };
                     match result {
                         Ok(id) => {
+                            if dlg.smart && self.album_store.smart_export(&id).is_some() {
+                                self.sync_smart_album(&id, ctx);
+                            }
                             if !dlg.add_keys.is_empty() {
                                 self.add_photos_to_album(&id, &dlg.add_keys);
                             } else {

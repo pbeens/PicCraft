@@ -5,6 +5,28 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [x] Fixed clearing a search to activate the selected result's folder, and fixed stale search snapshots after immediate tag edits.
 - [x] Added user-configurable Open with applications for launching selected photos in external editors/viewers.
 
+## Beta 11 priority checklist
+
+The first Beta 11 milestone is RAW-aware browsing and predictable format conversion. Keep the original files read-only throughout.
+
+- [ ] **P1.1 — Read RAW files from their embedded previews.** Add `craft-raw` and support DNG, NEF/NRW, CR2/CR3/CRW, ARW, RW2, RAF, ORF, PEF, SRW, Hasselblad, MRW, ERF, MEF and Kodak DCS where the library can read them. Use the camera/program-written preview for thumbnails, the viewer and export; do not develop sensor data yet and never write into a RAW file.
+  - Read orientation, colour space, camera details and date from the RAW and its metadata, with tests for CR3 and RAF.
+  - Inspect XMP adjustment metadata, including Lightroom/Camera Raw colour and development settings (`crs:`), and preserve it. Apply those corrections only where a supported RAW-development path exists; otherwise use the embedded preview and clearly document that the adjustment was not applied. Do not silently discard or overwrite XMP adjustments.
+  - Verify behaviour for soft previews, Nikon High Efficiency NEF and previews rewritten by another program.
+- [ ] **P1.2 — Define RAW/JPEG pairing and inclusion.** Add a very visible **Include RAWs** control in the Tools menu and every thumbnail view. Unticked hides only a RAW with a matching JPEG; a RAW without a JPEG remains visible. Define tolerant pairing for names such as `RAW-01.jpg` and `RAW-02.ORIGINAL.dng`, keep each file's metadata separate, and specify what tagging, moving and deleting do to a hidden pair.
+  - When the visible set changes, preserve the top-left visible thumbnail as the viewport anchor and redraw its ROIs. If the selected photo is displaced, move its row to the top of the visible area.
+- [ ] **P1.3 — Make export format rules explicit.** Export TIFF, JPEG and RAW photos as JPEG at every size, including 100%; export PNG as PNG and GIF as GIF. Add tests for 100%, resized and rotated exports, including transparency and animated GIF decisions. Originals remain untouched.
+- [ ] **P1.4 — Measure the RAW-library cost.** Test representative files and a large mixed library before release: first-run scan time, background thumbnail time, cache/index growth, memory use, viewer quality and sidecar change detection. Keep RAW work off the UI thread.
+- [ ] **Later — Reconsider JPEG XL export and viewing support.** Deprioritized from Beta 11 because Windows does not support JPEG XL out of the box. Do not add JPEG XL export or make it a required dependency until its platform and interoperability costs are justified. If reconsidered, compare it with JPEG, WebP and AVIF for quality, file size, encode/decode time, platform/library support and compatibility with common photo programs.
+  - **Windows reference:** Microsoft's [JPEG XL Image Extension](https://apps.microsoft.com/detail/9mzprth5c0tb?hl=en-US&gl=US) may be recommended if support is eventually offered.
+  - **macOS follow-up:** identify a native or trusted third-party JPEG XL viewer/codec before documenting cross-platform support. Do not assume the Microsoft extension has a Mac equivalent.
+
+- [ ] **P1.5 — Smart albums with synchronized export folders.** Add saved, automatically reevaluated albums based on existing search rules, then allow each smart album to maintain a designated export folder (for example, all 5-star photos in a OneDrive or Google Drive folder).
+  - Start with rules such as rating equals 5, rating 4 or higher, tag contains a value, folder, date, Pick/Reject, and combinations using AND/OR semantics. A visual rule builder should produce the same saved query language as the search box.
+  - When a photo stops matching—for example, a 5-star photo is changed to 4 stars—remove it from the smart album and ask: **Remove `filename` from the 5-Star Photos export folder?** For several changes, use one grouped confirmation.
+  - Offer **Remove**, **Keep**, and **Always remove when photos stop matching**, with a setting to revisit the choice later.
+  - Remove only export files PicCraft created and tracks in its manifest; never delete unrelated files from a user-selected cloud folder. Keep export work in a background job and handle collisions, missing/offline destinations and application restarts safely.
+
 ## Product positioning and public documentation
 
 - [x] **Picasa comparison and percent-capability scoreboard (2026-12-17):** `PICASA_PARITY.md` in the repo root, and the public page `website/picasa.qmd` (navbar **Picasa**). Tracks 142 in-scope Picasa 3.9 desktop features against the current PicCraft beta (partial counts as half). Headline: about **48%** feature breadth, **80%** of everyday organizing must-haves, about **45%** ready to replace Picasa for a typical user (organizing plus people, light edits, slideshow) and about **68%** for an organizer-only user. Includes PicCraft-only features and a roadmap of what would move the numbers. Recalculate both files when a compared feature ships.

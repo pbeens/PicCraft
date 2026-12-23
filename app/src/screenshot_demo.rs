@@ -60,7 +60,7 @@ impl PicCraftApp {
 
         self.tree_mode = TreeViewMode::SimplifiedTreeView;
         self.rebuild_tree_structures();
-        self.update_selected_folder(Some(gallery_key));
+        self.update_selected_folder(Some(gallery_key.clone()));
         match shot.as_str() {
             "tagging" => {
                 self.selected_album_id = night;
@@ -156,6 +156,11 @@ impl PicCraftApp {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
             }
+            "beta10-tools" => {
+                self.set_sample_gallery_only(true);
+                self.config.right_panel_open = false;
+                self.update_selected_folder(Some(gallery_key));
+            }
             "list-view" | "list-click" | "list-resize" | "list-tag" | "list-tag-far" => {
                 self.list_view = true;
                 self.sort_field = SortField::Rating;
@@ -187,6 +192,23 @@ impl PicCraftApp {
 
     /// Opens the Ratings & Flags menu by clicking it.
     pub(super) fn screenshot_demo_input(&self, input: &mut egui::RawInput) {
+        if self.demo_shot.as_deref() == Some("beta10-tools") {
+            let at = egui::Pos2::new(132.0, 10.0);
+            let click = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            match (self.frame_count as usize).checked_sub(CLICK_FRAME) {
+                Some(0) => input.events.push(egui::Event::PointerMoved(at)),
+                Some(2) => input.events.push(click(true)),
+                Some(3) => input.events.push(click(false)),
+                Some(5) => input.events.push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
+                _ => {}
+            }
+            return;
+        }
         if matches!(self.demo_shot.as_deref(), Some("list-resize" | "list-tag" | "list-tag-far")) {
             let resize = self.demo_shot.as_deref() == Some("list-resize");
             // Resize: drag the line between Name and Tags to the left. Tag: click the first tag.

@@ -43,6 +43,9 @@ pub enum TreeAction {
     // Albums
     SelectAlbum(String),
     NewAlbum,
+    NewSmartAlbum,
+    SyncSmartAlbum(String),
+    EditSmartAlbum(String),
     TogglePinAlbum(String),
     RenameAlbum(String),
     DeleteAlbum(String),
@@ -1031,13 +1034,22 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 egui::Frame::none()
                     .inner_margin(egui::Margin::symmetric(8.0, 2.0))
                     .show(ui, |ui| {
-                        if ui
-                            .small_button("+ New Album...")
-                            .on_hover_text("Group photos from any folder without moving them")
-                            .clicked()
-                        {
-                            action = Some(TreeAction::NewAlbum);
-                        }
+                        ui.horizontal(|ui| {
+                            if ui
+                                .small_button("+ New Album...")
+                                .on_hover_text("Group photos from any folder without moving them")
+                                .clicked()
+                            {
+                                action = Some(TreeAction::NewAlbum);
+                            }
+                            if ui
+                                .small_button("New Smart...")
+                                .on_hover_text("Save a rule that automatically finds matching photos")
+                                .clicked()
+                            {
+                                action = Some(TreeAction::NewSmartAlbum);
+                            }
+                        });
                     });
                 for album in state.albums {
                     let is_selected = state.selected_album_id.as_deref() == Some(album.id.as_str());
@@ -1049,7 +1061,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                         album.count,
                         matches.is_some(),
                     );
-                    let resp = draw_tag_row(ui, "\u{2022}", &album.name, &count_label, is_selected);
+                    let resp = draw_tag_row(ui, if album.smart { "★" } else { "\u{2022}" }, &album.name, &count_label, is_selected);
                     let hovering_drop = state.is_dragging_photos
                         && resp.rect.contains(
                             ui.input(|i| i.pointer.hover_pos())
@@ -1068,17 +1080,30 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                         action = Some(TreeAction::SelectAlbum(album.id.clone()));
                     }
                     resp.context_menu(|ui| {
-                        if ui
-                            .button(if album.pinned {
-                                "Remove from Add to Albums panel"
-                            } else {
-                                "Show in Add to Albums panel"
-                            })
-                            .on_hover_text("The Inspector on the right gets a one-click button for this album")
-                            .clicked()
-                        {
-                            action = Some(TreeAction::TogglePinAlbum(album.id.clone()));
-                            ui.close_menu();
+                        if album.smart {
+                            if ui.button("Edit Smart Album...").clicked() {
+                                action = Some(TreeAction::EditSmartAlbum(album.id.clone()));
+                                ui.close_menu();
+                            }
+                            if ui.button("Sync Export Folder Now").clicked() {
+                                action = Some(TreeAction::SyncSmartAlbum(album.id.clone()));
+                                ui.close_menu();
+                            }
+                            ui.separator();
+                        }
+                        if !album.smart {
+                            if ui
+                                .button(if album.pinned {
+                                    "Remove from Add to Albums panel"
+                                } else {
+                                    "Show in Add to Albums panel"
+                                })
+                                .on_hover_text("The Inspector on the right gets a one-click button for this album")
+                                .clicked()
+                            {
+                                action = Some(TreeAction::TogglePinAlbum(album.id.clone()));
+                                ui.close_menu();
+                            }
                         }
                         ui.separator();
                         if ui.button("Rename Album...").clicked() {

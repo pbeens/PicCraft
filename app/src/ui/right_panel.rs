@@ -24,6 +24,8 @@ pub struct SinglePhotoInfo<'a> {
     /// Where the GPS position opens when clicked.
     pub map_service: crate::model::MapService,
     pub display_tier_label: Option<String>,
+    /// Hide the filesystem location in privacy-safe screenshot demos.
+    pub hide_location: bool,
     /// Stored caption for the photo (empty when none).
     pub caption: String,
     /// Stored alt text for the photo (empty when none).
@@ -804,8 +806,10 @@ fn render_photo_info_body(
                 }
                 info_row(ui, "Modified", &info.photo.display_date());
                 info_row(ui, "Folder", &info.photo.folder_name);
-                if link_row(ui, "Location", &location, crate::platform::reveal_file_label()) {
-                    outcome.reveal_photo = Some(info.photo.key.clone());
+                if !info.hide_location {
+                    if link_row(ui, "Location", &location, crate::platform::reveal_file_label()) {
+                        outcome.reveal_photo = Some(info.photo.key.clone());
+                    }
                 }
             });
     } else if selected_count > 1 {
@@ -973,6 +977,7 @@ mod tests {
                         details: None,
                         map_service: crate::model::MapService::default(),
                         display_tier_label: None,
+                        hide_location: false,
                         caption: String::new(),
                         alt_text: String::new(),
                     }),

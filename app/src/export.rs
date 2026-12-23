@@ -202,6 +202,27 @@ pub fn export_photos(
     jobs: &[ExportJob],
     edge: u32,
     folder_name: &str,
+    progress: impl FnMut(usize, Option<ExportedCopy>),
+) -> ExportReport {
+    export_photos_at(jobs, edge, folder_name, None, progress)
+}
+
+/// Exports into one explicit managed directory. Used by smart albums; unlike the normal export
+/// menu this does not create a folder beside each source photo.
+pub fn export_photos_to_directory(
+    jobs: &[ExportJob],
+    edge: u32,
+    destination: &Path,
+    progress: impl FnMut(usize, Option<ExportedCopy>),
+) -> ExportReport {
+    export_photos_at(jobs, edge, "", Some(destination), progress)
+}
+
+fn export_photos_at(
+    jobs: &[ExportJob],
+    edge: u32,
+    folder_name: &str,
+    destination: Option<&Path>,
     mut progress: impl FnMut(usize, Option<ExportedCopy>),
 ) -> ExportReport {
     let mut report = ExportReport {
@@ -211,7 +232,7 @@ pub fn export_photos(
     let mut picasa = HashMap::new();
     for (i, job) in jobs.iter().enumerate() {
         let mut copy = None;
-        match export_one(job, edge, folder_name, &mut picasa) {
+        match export_one(job, edge, folder_name, destination, &mut picasa) {
             Ok((path, data, resized)) => {
                 report.saved.push(path.clone());
                 copy = Some((path, data));
@@ -234,6 +255,7 @@ fn export_one(
     job: &ExportJob,
     edge: u32,
     folder_name: &str,
+    destination: Option<&Path>,
     picasa: &mut HashMap<PathBuf, HashMap<String, u8>>,
 ) -> Result<(PathBuf, PhotoSidecarEntry, bool), String> {
     let folder = job.path.parent().ok_or("The photo has no folder")?;
@@ -248,7 +270,9 @@ fn export_one(
     let in_export_folder = folder
         .file_name()
         .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(folder_name));
-    let dest = if in_export_folder || folder_name.is_empty() {
+    let dest = if let Some(destination) = destination {
+        destination.to_path_buf()
+    } else if in_export_folder || folder_name.is_empty() {
         folder.to_path_buf()
     } else {
         folder.join(folder_name)
