@@ -1,6 +1,6 @@
 ---
 pagetitle: "What's new in PicCraft beta 11"
-description: "Performance fixes for smart albums, removable filter chips, and empty-folder fixes in PicCraft Beta 11."
+description: "See your RAW files, show each RAW and its JPEG as one photo, delete the RAWs you don't need, and make albums that fill themselves."
 ---
 
 ::: {.page-head}
@@ -8,35 +8,102 @@ description: "Performance fixes for smart albums, removable filter chips, and em
 
 # What's new in beta 11
 
-[A faster import path, clearer filter controls, and a better way to find existing empty folders.]{.lead-line}
+[See your RAW files, keep each one with its JPEG, and make albums that fill themselves.]{.lead-line}
 
-[0.11.0 · In development]{.revision-date}
+[0.11.0 · {{< var released >}} · Click a picture to enlarge it.]{.revision-date}
+
+::: {.jump}
+[RAW files](#raw) [Pairs](#pair) [Delete RAWs](#review) [Smart albums](#smart-albums) [Quicker starts](#startup) [Filters](#filters) [Fixes](#fixes)
+:::
 :::
 
-## Performance fixes {#performance}
+::: {.panel}
+**Adding RAW files takes time, like importing into Lightroom.** PicCraft has to read every RAW file and make its preview. A folder with thousands can take a long time, and you can't use PicCraft until the scan ends. Start with one shoot. You wait once, because PicCraft remembers the result.
+:::
 
-### Smart albums no longer slow down importing
+## See your RAW files {#raw}
 
-Smart albums used to recalculate their membership by walking the entire photo library every time the sidebar was drawn. During an import, the photo list grows continuously, so the same photos could be checked over and over while the scan was still running.
+PicCraft now shows RAW files from most cameras, including CR2, CR3, NEF, ARW, RAF and DNG. [See which files work](../features/raw.qmd#compatibility).
 
-PicCraft now caches each smart album's membership and shares that result between frames. It recalculates only when the photo list, imported metadata, ratings or flags, or the smart-album rule changes. Imports no longer pay for repeated full-library smart-album scans.
+RAW files are left out until you ask, so your ordinary photos still appear quickly. To add them, right-click a folder and choose **Scan for RAW**.
 
-## UI improvements {#ui}
+![Scan for RAW in a folder's right-click menu.](../assets/images/revisions/beta-11/scan-for-raw.webp){fig-alt="The right-click menu of a folder, with Scan for RAW outlined. A callout reads: Takes time, like a Lightroom import."}
 
-### Remove filters one at a time
+If the folder you're looking at has RAW files that aren't in PicCraft yet, there's a button above the thumbnails too.
 
-When several filters are active, the header now shows separate chips for:
+![The button above the thumbnails.](../assets/images/revisions/beta-11/scan-for-raw-button.webp){fig-alt="The bar above the thumbnails, with a Scan for RAW button outlined. A callout reads: This folder has RAW files to add."}
 
-- Search text
-- Ratings and Pick/Reject flags
-- Tags
-- Date ranges
+PicCraft remembers the folder, so you do this once. **Stop Including RAW** in the same menu takes the RAW files out again, without deleting them. PicCraft never changes a RAW file.
 
-Click a chip to remove only that filter. The other filters stay active, and the existing clear-all option is still available when you want to start over.
+**Tools → RAW Settings...** sets how each type looks: developed by PicCraft, or the picture your camera saved inside the file.
 
-## Bug fixes {#bug-fixes}
+![The RAW Settings window.](../assets/images/revisions/beta-11/raw-settings.webp){fig-alt="The RAW Settings window, with Sensor chosen for DNG and Camera chosen for NEF."}
 
-### Existing empty folders are revealed
+You can also [export RAW files](../features/raw.qmd#export). They're saved as JPEGs, so anyone can open them.
 
-If you tried to create a folder whose name already belonged to an existing empty directory, PicCraft could report the collision while leaving that directory out of the visible tree. PicCraft now reveals the existing folder, expands its parent folders, and selects it so it can immediately be used as a destination for moving photos.
+[Everything about RAW files](../features/raw.qmd) · [Watch the tutorial](../tutorials/add-raw-files.qmd)
 
+## Show a RAW and its JPEG as one photo {#pair}
+
+If your camera saves both, tick **Pair RAW/JPEG** above the thumbnails. Each pair becomes one thumbnail, marked **J+RAW**.
+
+![The Pair RAW/JPEG checkbox.](../assets/images/revisions/beta-11/pair-raw-jpeg.webp){fig-alt="The bar above the thumbnails, with the Pair RAW/JPEG checkbox shown enlarged."}
+
+Tags, stars, flags, renaming, moving and deleting then apply to both files. PicCraft always asks before it deletes a pair. In the Photo Viewer and Compare, the name shows that both are included.
+
+![A pair in the Photo Viewer.](../assets/images/revisions/beta-11/paired-name.webp){fig-alt="The Photo Viewer with Alpine_Sunrise.jpg / DNG as the name at the top and in the Inspector. A callout reads: The JPEG is showing, and the DNG is included."}
+
+Compare treats a pair as one photo too, so you can clear out similar shots quickly.
+
+[More about pairs](../features/raw.qmd#pair)
+
+## Delete the RAWs you don't need {#review}
+
+Right-click a folder and choose **Review RAW/JPEG Pairs...** to see each JPEG beside its RAW. Press `X` to mark a RAW and go to the next pair, then delete all the marked ones together. The JPEGs always stay.
+
+![Going through the pairs.](../assets/images/revisions/beta-11/review-raw-jpeg-pairs.webp){fig-alt="The Review RAW/JPEG Pairs window with a JPEG on the left, labelled Always kept, and its RAW on the right, labelled Developed from the RAW and marked for delete. Below are the buttons Remove Mark, Delete RAW and Delete 2 Marked RAWs."}
+
+The RAWs go to the Recycle Bin or Trash. The space is freed when you empty it.
+
+[More about reviewing pairs](../features/raw.qmd#review) · [Watch the tutorial](../tutorials/review-raw-pairs.qmd)
+
+## Albums that fill themselves {#smart-albums}
+
+Click **New Smart...** under **Albums** and type a rule, such as `rating:5` or `tag:family`. Photos that match are in the album, and they leave when they stop matching.
+
+A smart album can also save copies of its photos in a folder you choose, for example one that your other computer can see. The copies are made when you save the album, and when you choose **Sync Export Folder Now**.
+
+[More about smart albums](../features/albums.qmd#smart)
+
+## Quicker starts {#startup}
+
+- PicCraft now lists your photos right away when it starts, and checks for changes in the background.
+- **Rescan Folder**, and adding a folder, check only that folder instead of your whole library.
+- Exporting, deleting and saving Snagit captures no longer start a scan of every folder.
+
+## Clearer filters {#filters}
+
+Search, ratings and flags, tags and dates each have their own button above the thumbnails when they're in use. Click one to remove just that filter.
+
+A tag filter now stays on when you switch folders. Click a second tag to see only photos that have both.
+
+## Smaller improvements {#small}
+
+- The filmstrip in the Photo Viewer shows each photo's stars and flag.
+- Exports show their progress, even for one large photo.
+- The Photo Viewer and Compare show a badge while a sharper picture is loading.
+- Zooming in Compare with the wheel or trackpad is smoother.
+
+## Fixes {#fixes}
+
+- The photo no longer jumps in size when the full-size picture finishes loading in the Photo Viewer.
+- Zooming with the mouse wheel in the Photo Viewer is smooth, with no flicker around 100%.
+- A photo you delete just after PicCraft starts no longer comes back as "Can't open this file".
+- If you make a folder whose name belongs to an empty folder that wasn't listed, PicCraft now shows that folder and selects it.
+
+## Good to know {#limits}
+
+- A RAW scan can't be paused, and you can't use PicCraft while it runs.
+- PicCraft can't develop Nikon **High Efficiency** NEFs. It shows the full-size picture the camera saved in the file instead.
+- Some NEFs look too dark when PicCraft develops them. If yours do, choose **Camera** for NEF in **Tools → RAW Settings...**.
+- So far, only NEF, NRW and DNG have been tested with real photos. [Tell us on GitHub](https://github.com/pbeens/PicCraft/issues) how your camera's files work.

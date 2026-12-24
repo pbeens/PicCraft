@@ -635,17 +635,8 @@ pub fn show_library_view(
             }
             use crate::raw_probe::RawControl;
             match params.raw_control {
-                RawControl::Scan => {
-                    if ui
-                        .add(egui::Button::new("Scan for RAW").fill(Color32::WHITE)
-                            .stroke(Stroke::new(1.0_f32, palette::TEXT_MUTED)))
-                        .on_hover_text("This folder has RAW files that PicCraft hasn't added yet. Click to add them, including those in its subfolders.")
-                        .clicked()
-                    {
-                        action = Some(LibraryAction::ScanForRaw);
-                    }
-                }
-                RawControl::Pair => {
+                RawControl::Scan => {}
+                RawControl::Pair | RawControl::PairAndScan => {
                     if pairing_control(ui, params.pair_raw_jpeg) {
                         action = Some(LibraryAction::TogglePairing);
                     }
@@ -654,6 +645,17 @@ pub fn show_library_view(
                     let mut on = params.pair_raw_jpeg;
                     ui.add_enabled(false, egui::Checkbox::new(&mut on, "Pair RAW/JPEG"))
                         .on_disabled_hover_text("No RAW files are listed here.");
+                }
+            }
+            // After the checkbox, so that it doesn't move when the look for RAW files ends.
+            if matches!(params.raw_control, RawControl::Scan | RawControl::PairAndScan) {
+                if ui
+                    .add(egui::Button::new("Scan for RAW").fill(Color32::WHITE)
+                        .stroke(Stroke::new(1.0_f32, palette::TEXT_MUTED)))
+                    .on_hover_text("This folder or its subfolders have RAW files that PicCraft hasn't added yet. Click to add them, including those in its subfolders. Like a Lightroom import, this takes time, and a large folder can take a long time.")
+                    .clicked()
+                {
+                    action = Some(LibraryAction::ScanForRaw);
                 }
             }
             // One click to compare while photos are selected. With more than the screen has
@@ -1229,53 +1231,10 @@ pub fn show_library_view(
 
                         // Rating / pick / reject marks in the top-left corner of the thumbnail
                         let (mark_rating, mark_flag) = params.tag_store.rating_and_flag(photo);
-                        if mark_rating > 0 || mark_flag != crate::tags::PhotoFlag::None {
-                            let mut x = img_area.left() + 5.0;
-                            let top = img_area.top() + 5.0;
-                            if mark_flag != crate::tags::PhotoFlag::None {
-                                let (letter, col) = if mark_flag == crate::tags::PhotoFlag::Picked {
-                                    ("P", Color32::from_rgb(0x2E, 0x8B, 0x57))
-                                } else {
-                                    ("X", Color32::from_rgb(0xB0, 0x3A, 0x33))
-                                };
-                                let chip = Rect::from_min_size(Pos2::new(x, top), Vec2::splat(15.0));
-                                painter.rect_filled(chip, Rounding::same(3.0), col);
-                                painter.text(
-                                    chip.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    letter,
-                                    egui::FontId::proportional(10.0),
-                                    Color32::WHITE,
-                                );
-                                x += 18.0;
-                            }
-                            if mark_rating > 0 {
-                                let chip = Rect::from_min_size(Pos2::new(x, top), Vec2::new(30.0, 15.0));
-                                painter.rect_filled(
-                                    chip,
-                                    Rounding::same(3.0),
-                                    Color32::from_rgba_unmultiplied(0x1E, 0x20, 0x24, 200),
-                                );
-                                crate::ui::photo_viewer::paint_star(
-                                    &painter,
-                                    Pos2::new(chip.left() + 8.5, chip.center().y),
-                                    5.5,
-                                    Color32::from_rgb(0xF2, 0xB7, 0x2D),
-                                );
-                                painter.text(
-                                    Pos2::new(chip.left() + 16.0, chip.center().y),
-                                    egui::Align2::LEFT_CENTER,
-                                    format!("{}", mark_rating),
-                                    egui::FontId::proportional(10.0),
-                                    Color32::WHITE,
-                                );
-                            }
-                        }
+                        let marks_end = crate::ui::draw_photo_marks(painter, img_area, mark_rating, mark_flag);
 
                         if params.pairs.contains_key(&photo.key) {
-                            let badge = Rect::from_center_size(
-                                Pos2::new(img_area.center().x, img_area.top() + 31.0),
-                                Vec2::new(44.0, 16.0));
+                            let badge = pair_badge_rect(img_area, marks_end);
                             painter.rect_filled(badge, Rounding::same(3.0), Color32::from_rgb(28, 83, 109));
                             painter.text(badge.center(), egui::Align2::CENTER_CENTER, "J+RAW",
                                 egui::FontId::proportional(10.0), Color32::WHITE);
@@ -1357,7 +1316,7 @@ pub fn show_library_view(
                             )
                         };
                         let hover_text = if let Some(raw) = params.pairs.get(&photo.key) {
-                            format!("{hover_text}\nPaired with {raw}\nTags, ratings, flags and deletion affect both files.")
+                            format!("{hover_text}\nPaired with {raw}\nTags, ratings, flags, moving, renaming and deleting apply to both files.")
                         } else { hover_text };
                         let resp = resp.on_hover_text(hover_text);
 
@@ -2547,9 +2506,38 @@ pub fn fit_rect_inside(bounds: Rect, content_size: Vec2) -> Rect {
     Rect::from_center_size(bounds.center(), size)
 }
 
+/// Where the J+RAW badge goes: along the top edge, in the middle, or just after the rating and flag
+/// if they reach that far. On thumbnails too narrow for both, it goes below them.
+fn pair_badge_rect(img_area: Rect, marks_end: f32) -> Rect {
+    let size = Vec2::new(44.0, 15.0);
+    let left = (img_area.center().x - size.x / 2.0).max(marks_end + 3.0);
+    if left + size.x + 2.0 <= img_area.right() {
+        Rect::from_min_size(Pos2::new(left, img_area.top() + 5.0), size)
+    } else {
+        Rect::from_min_size(Pos2::new(img_area.left() + 5.0, img_area.top() + 23.0), size)
+    }
+}
+
 #[cfg(test)]
 mod fit_all_tests {
     use super::*;
+
+    #[test]
+    fn the_pair_badge_stays_at_the_top_and_clear_of_the_marks() {
+        let image = |w: f32| Rect::from_min_size(Pos2::ZERO, Vec2::new(w, w * 0.7));
+        // Nothing, stars only, and a flag with stars.
+        for marks_end in [0.0, 35.0, 53.0] {
+            for w in [66.0, 100.0, 140.0, 280.0, 570.0] {
+                let badge = pair_badge_rect(image(w), marks_end);
+                assert!(image(w).contains_rect(badge), "{w} {marks_end}");
+                assert!(badge.left() > marks_end || badge.top() >= 20.0, "{w} {marks_end}");
+                if w >= 140.0 {
+                    assert_eq!(badge.top(), 5.0);
+                }
+            }
+        }
+        assert_eq!(pair_badge_rect(image(280.0), 35.0).center().x, 140.0);
+    }
 
     #[test]
     fn fit_all_picks_the_largest_size_that_needs_no_scrolling() {
@@ -2878,7 +2866,7 @@ pub fn pairing_control(ui: &mut egui::Ui, mut enabled: bool) -> bool {
     ui.scope(|ui| {
         header_checkbox_style(ui);
         ui.checkbox(&mut enabled, "Pair RAW/JPEG")
-            .on_hover_text("Show matching files together. Tags, ratings, flags and deletion affect both files.")
+            .on_hover_text("Show matching files together. Tags, ratings, flags, moving, renaming and deleting apply to both files.")
             .changed()
     }).inner
 }

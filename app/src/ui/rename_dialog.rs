@@ -1,13 +1,16 @@
 //! The window for renaming one photo, or several photos with a shared name and a number.
 
-use crate::file_ops::{plan_photo_renames, FolderNames, PlannedPhotoMove};
+use crate::file_ops::{plan_photo_renames, rename_raws_too, FolderNames, PlannedPhotoMove};
 use crate::theme::palette;
 use egui::{Color32, Rounding, Vec2};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 pub struct RenameDialog {
     /// Library key and path of each photo, in the order they are numbered.
     photos: Vec<(String, PathBuf)>,
+    /// The RAW that goes with a photo, by the photo's key. It gets the same new name.
+    raws: HashMap<String, (String, PathBuf)>,
     name: String,
     /// What the name box held when the window opened.
     first_name: String,
@@ -26,7 +29,10 @@ pub enum RenameChoice {
 
 impl RenameDialog {
     /// Returns `None` when there is nothing to rename.
-    pub fn new(photos: Vec<(String, PathBuf)>) -> Option<Self> {
+    pub fn new(
+        photos: Vec<(String, PathBuf)>,
+        raws: HashMap<String, (String, PathBuf)>,
+    ) -> Option<Self> {
         let name = photos.first()?.1.file_stem()?.to_string_lossy().to_string();
         let mut picasa = std::collections::HashMap::new();
         let has_picasa_data = photos.iter().any(|(_, path)| {
@@ -42,6 +48,7 @@ impl RenameDialog {
         Some(Self {
             names_in_use: FolderNames::read(photos.iter().map(|(_, p)| p.as_path())),
             photos,
+            raws,
             first_name: name.clone(),
             name,
             has_picasa_data,
@@ -102,7 +109,11 @@ impl RenameDialog {
                     });
 
                     // After the text box, so it uses what was just typed.
-                    plan = plan_photo_renames(&self.photos, &self.name, &self.names_in_use);
+                    plan = plan_photo_renames(&self.photos, &self.name, &self.names_in_use)
+                        .and_then(|mut items| {
+                            rename_raws_too(&mut items, &self.raws, &self.names_in_use)?;
+                            Ok(items)
+                        });
                     ui.add_space(6.0);
                     match &plan {
                         Ok(items) if count > 1 => {
@@ -118,6 +129,14 @@ impl RenameDialog {
                         Err(reason) => {
                             ui.label(problem(reason));
                         }
+                    }
+                    if !self.raws.is_empty() {
+                        ui.add_space(4.0);
+                        ui.label(note(match (count, self.raws.len()) {
+                            (1, _) => "This is a RAW/JPEG pair. Both files get the new name.".to_string(),
+                            (_, 1) => "One of these is a RAW/JPEG pair. Both its files get the same name.".to_string(),
+                            (_, n) => format!("{n} of these are RAW/JPEG pairs. Both files of each get the same name."),
+                        }));
                     }
                     if self.has_picasa_data {
                         ui.add_space(4.0);

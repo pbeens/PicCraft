@@ -11,6 +11,7 @@ use crate::platform;
 use crate::tags::PhotoFlag;
 use crate::theme::palette;
 use egui::{Color32, Rect, Rounding, Vec2};
+use std::collections::HashMap;
 
 /// Fewest photos the window compares, and the most it ever offers however big the screen.
 pub const MIN_PHOTOS: usize = 2;
@@ -21,10 +22,10 @@ const ABSOLUTE_MAX_PHOTOS: usize = 12;
 const CHROME_ROW: f32 = 125.0;
 const CHROME_FIXED: f32 = 128.0;
 /// Space between photos, and the room each cell adds around its square.
-const GAP: f32 = 8.0;
+pub(crate) const GAP: f32 = 8.0;
 /// The margin `window_body` puts around its contents.
-const BODY_MARGIN: f32 = 10.0;
-const CELL_PAD: f32 = 16.0;
+pub(crate) const BODY_MARGIN: f32 = 10.0;
+pub(crate) const CELL_PAD: f32 = 16.0;
 /// Smallest and largest edge, in points, of the square the largest photo is drawn in.
 const MIN_EDGE: f32 = 220.0;
 const MAX_EDGE: f32 = 900.0;
@@ -53,7 +54,7 @@ pub fn available_space(ctx: &egui::Context) -> Vec2 {
     }
 }
 
-fn edge_for(screen: Vec2, cols: usize, rows: usize) -> f32 {
+pub(crate) fn edge_for(screen: Vec2, cols: usize, rows: usize) -> f32 {
     let (c, r) = (cols.max(1) as f32, rows.max(1) as f32);
     let by_width = (screen.x * 0.94 - 30.0 - (c - 1.0) * GAP) / c - CELL_PAD;
     let by_height = (screen.y * 0.92 - CHROME_FIXED) / r - CHROME_ROW;
@@ -103,6 +104,9 @@ pub struct CompareEntry {
     /// The folder's name, to show before the file name, when the photo is not directly in the folder
     /// being viewed.
     pub subfolder: Option<String>,
+    /// The RAW shown together with this JPEG when Compare was opened, as its key and file size.
+    /// It is kept here because rating a photo can take the pair out of the list behind Compare.
+    pub raw: Option<(String, u64)>,
 }
 
 /// The folder name to show before each photo's file name: for photos that are not directly in
@@ -142,7 +146,19 @@ pub struct CompareState {
     /// Key of the photo the rating and flag keys act on, once one is clicked.
     pub selected: Option<String>,
     /// Edge of the boxes on the last frame, for zooming from the keyboard.
-    edge: f32,
+    pub(crate) edge: f32,
+    /// Review RAW/JPEG Pairs: photos can't be selected, rated or flagged.
+    review: bool,
+    /// Pictures supplied by the review, by photo key, instead of the ones from the cache.
+    pub(crate) own_pictures: HashMap<String, OwnPicture>,
+    /// Key of the photo with the "Marked for delete" badge.
+    pub(crate) marked: Option<String>,
+}
+
+pub(crate) struct OwnPicture {
+    pub texture: Option<egui::TextureHandle>,
+    pub loading: bool,
+    pub failure: Option<String>,
 }
 
 impl CompareState {
@@ -161,15 +177,42 @@ impl CompareState {
             .map(|(photo, subfolder)| {
                 let (dims, taken) = read_details(&photo);
                 let dims = dims.or_else(|| known_dims(&photo.key));
-                CompareEntry { photo, dims, taken, subfolder }
+                CompareEntry { photo, dims, taken, subfolder, raw: None }
             })
             .collect();
-        CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, selected: None, edge: MAX_EDGE }
+        CompareState { entries, ..Self::empty() }
+    }
+
+    fn empty() -> Self {
+        CompareState {
+            entries: Vec::new(),
+            zoom: 1.0,
+            pan: Vec2::ZERO,
+            selected: None,
+            edge: MAX_EDGE,
+            review: false,
+            own_pictures: HashMap::new(),
+            marked: None,
+        }
+    }
+
+    /// For Review RAW/JPEG Pairs, which fills in the photos itself.
+    pub(crate) fn for_review() -> Self {
+        CompareState { review: true, ..Self::empty() }
     }
 
     /// Drops photos that are no longer in the library (for example after they were deleted).
     pub fn retain_existing(&mut self, exists: impl Fn(&str) -> bool) {
         self.entries.retain(|e| exists(&e.photo.key));
+        for entry in &mut self.entries {
+            entry.raw.take_if(|(key, _)| !exists(key));
+        }
+    }
+
+    /// The files an action on this photo reaches: the photo, and its RAW when they are a pair.
+    pub fn files_of(&self, key: &str) -> Vec<String> {
+        let raw = self.entries.iter().find(|e| e.photo.key == key).and_then(|e| e.raw.as_ref());
+        std::iter::once(key.to_owned()).chain(raw.map(|(k, _)| k.clone())).collect()
     }
 
     fn dims(&self) -> Vec<Option<(u32, u32)>> {
@@ -215,12 +258,29 @@ impl CompareState {
         self.selected = self.entries.get(next).map(|e| e.photo.key.clone());
     }
 
+    /// + and - zoom, and F fits the photos.
+    pub(crate) fn zoom_keys(&mut self, ctx: &egui::Context) {
+        use egui::Key;
+        let ppp = ctx.pixels_per_point();
+        let (zoom_in, zoom_out, fit) = ctx.input(|i| {
+            let pressed = |k: Key| !i.modifiers.command && !i.modifiers.alt && i.key_pressed(k);
+            (pressed(Key::Plus) || pressed(Key::Equals), pressed(Key::Minus), pressed(Key::F))
+        });
+        if zoom_in {
+            self.zoom_by(ZOOM_STEP, None, ppp);
+        } else if zoom_out {
+            self.zoom_by(1.0 / ZOOM_STEP, None, ppp);
+        } else if fit {
+            self.fit();
+        }
+    }
+
     /// Handles the Compare keys: + and - zoom, F fits the photos, Left and Right move the
     /// selection, 0 to 5, P, X and U rate or flag the selected photo, and Esc or C closes.
     pub fn handle_keys(&mut self, ctx: &egui::Context) -> Option<CompareAction> {
         use egui::Key;
-        let ppp = ctx.pixels_per_point();
-        let (close, zoom_in, zoom_out, fit, step, mark) = ctx.input(|i| {
+        self.zoom_keys(ctx);
+        let (close, step, mark) = ctx.input(|i| {
             let plain = !i.modifiers.command && !i.modifiers.alt;
             let pressed = |k: Key| plain && i.key_pressed(k);
             let rating = [Key::Num0, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
@@ -237,20 +297,10 @@ impl CompareState {
             .map(|(_, f)| (None, Some(f)));
             (
                 i.key_pressed(Key::Escape) || (i.modifiers.is_none() && i.key_pressed(Key::C)),
-                pressed(Key::Plus) || pressed(Key::Equals),
-                pressed(Key::Minus),
-                pressed(Key::F),
                 i32::from(pressed(Key::ArrowRight)) - i32::from(pressed(Key::ArrowLeft)),
                 rating.or(flag),
             )
         });
-        if zoom_in {
-            self.zoom_by(ZOOM_STEP, None, ppp);
-        } else if zoom_out {
-            self.zoom_by(1.0 / ZOOM_STEP, None, ppp);
-        } else if fit {
-            self.fit();
-        }
         if step != 0 {
             self.step_selection(step as isize);
         }
@@ -332,7 +382,7 @@ fn tier_for(long_side: f32, preview_edge: u32, zoom: f32) -> ImageTier {
     }
 }
 
-fn read_details(photo: &PhotoItem) -> (Option<(u32, u32)>, Option<String>) {
+pub(crate) fn read_details(photo: &PhotoItem) -> (Option<(u32, u32)>, Option<String>) {
     let PhotoSource::Disk(path) = &photo.source;
     let meta = crate::embedded_keywords::extract_embedded_metadata(path);
     let raw = photo.dimensions.or_else(|| {
@@ -420,7 +470,7 @@ pub fn show(
                 action = Some(CompareAction::Close);
             }
             crate::theme::window_body(ui, |ui| {
-                zoom_bar(ui, state, shared, ppp);
+                zoom_bar(ui, state, shared, ppp, NOTE);
                 ui.add_space(6.0);
                 ui.spacing_mut().item_spacing = Vec2::new(0.0, GAP);
                 let count = state.entries.len();
@@ -452,15 +502,19 @@ pub fn show(
                                     ui.add_space(4.0);
                                     details(ui, entry);
                                     ui.add_space(4.0);
+                                    let (label, what) = match entry.raw {
+                                        Some(_) => ("Delete Both", "the JPEG and its RAW"),
+                                        None => ("Delete", "this photo"),
+                                    };
                                     let del = ui.add_enabled(
                                         !trash_busy,
                                         egui::Button::new(
-                                            egui::RichText::new("Delete").color(Color32::WHITE),
+                                            egui::RichText::new(label).color(Color32::WHITE),
                                         )
                                         .fill(Color32::from_rgb(0xB8, 0x3D, 0x35)),
                                     );
                                     if del
-                                        .on_hover_text(format!("Move this photo to the {bin}."))
+                                        .on_hover_text(format!("Move {what} to the {bin}."))
                                         .clicked()
                                     {
                                         action = Some(CompareAction::Delete(entry.photo.key.clone()));
@@ -479,7 +533,7 @@ pub fn show(
 }
 
 /// The note, the zoom buttons and how big the largest photo is shown.
-fn zoom_bar(ui: &mut egui::Ui, state: &mut CompareState, shared: Option<f32>, ppp: f32) {
+pub(crate) fn zoom_bar(ui: &mut egui::Ui, state: &mut CompareState, shared: Option<f32>, ppp: f32, note: &str) {
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
             if ui.button("+").on_hover_text("Zoom in (+)").clicked() {
@@ -512,7 +566,7 @@ fn zoom_bar(ui: &mut egui::Ui, state: &mut CompareState, shared: Option<f32>, pp
             // The note takes the room left of the buttons, wrapping only if it needs to.
             let room = Vec2::new(ui.available_width(), 0.0);
             ui.allocate_ui_with_layout(room, egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(NOTE).size(12.0).color(palette::TEXT_MUTED)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(note).size(12.0).color(palette::TEXT_MUTED)).wrap());
             });
         });
     });
@@ -525,7 +579,7 @@ they all move together. Click a photo, then press 1 to 5 for stars (0 removes th
 /// The picture in a fixed square, so the details line up whatever the size. Scrolling over it
 /// zooms, dragging moves the photos, and a double-click zooms in or back to fit.
 #[allow(clippy::too_many_arguments)]
-fn draw_photo(
+pub(crate) fn draw_photo(
     ui: &mut egui::Ui,
     state: &mut CompareState,
     index: usize,
@@ -553,11 +607,11 @@ fn draw_photo(
         state.pan_by(resp.drag_delta());
     }
     let key = state.entries[index].photo.key.clone();
-    if resp.clicked() || resp.secondary_clicked() {
+    if !state.review && (resp.clicked() || resp.secondary_clicked()) {
         state.selected = Some(key.clone());
     }
     let mut action = None;
-    resp.context_menu(|ui| {
+    if !state.review { resp.context_menu(|ui| {
         let mut choose = |ui: &mut egui::Ui, label: String, rating, flag| {
             if ui.button(label).clicked() {
                 action = Some(CompareAction::Mark { key: key.clone(), rating, flag });
@@ -576,7 +630,7 @@ fn draw_photo(
         ] {
             choose(ui, label.to_string(), None, Some(flag));
         }
-    });
+    }); }
     if resp.double_clicked() {
         if state.zoom > 1.0 {
             state.fit();
@@ -599,10 +653,18 @@ fn draw_photo(
     };
     let tier = tier_for(long_side, cache.preview_max_edge(), state.zoom);
     let mut failure = None;
-    let requested = cache.request_photo(&entry.photo, tier, 0, LoadPriority::Visible);
+    let own = state.own_pictures.get(&entry.photo.key);
+    let requested = match own {
+        Some(own) => {
+            failure = own.failure.clone();
+            if own.loading { TextureLookup::Loading } else { TextureLookup::Failed("") }
+        }
+        None => cache.request_photo(&entry.photo, tier, 0, LoadPriority::Visible),
+    };
     let loading = matches!(&requested, TextureLookup::Loading);
     let tex = match requested {
         TextureLookup::Ready(t) => Some((t.id(), t.size_vec2())),
+        _ if own.is_some() => own.and_then(|o| o.texture.as_ref()).map(|t| (t.id(), t.size_vec2())),
         _ => {
             // Show a less sharp copy while the sharper one loads.
             let lower = [ImageTier::Preview, ImageTier::Thumbnail]
@@ -639,7 +701,7 @@ fn draw_photo(
             );
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
         }
-        decorate(ui, square, entry, is_largest, scale, mark, state.selected.as_ref());
+        decorate(ui, square, entry, is_largest, scale, mark, state.selected.as_ref(), state.marked.as_ref());
         return action;
     };
     let shown = base_size(entry.dims, shared, size, edge) * state.zoom;
@@ -665,7 +727,7 @@ fn draw_photo(
         );
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
     }
-    decorate(ui, square, entry, is_largest, scale, mark, state.selected.as_ref());
+    decorate(ui, square, entry, is_largest, scale, mark, state.selected.as_ref(), state.marked.as_ref());
     action
 }
 
@@ -679,6 +741,7 @@ fn decorate(
     scale: f32,
     (stars, flag): (u8, PhotoFlag),
     selected: Option<&String>,
+    marked: Option<&String>,
 ) {
     corner_labels(ui, square, entry, is_largest, scale);
     if stars > 0 || flag != PhotoFlag::None {
@@ -695,6 +758,17 @@ fn decorate(
         let chip = Rect::from_min_size(min, size);
         ui.painter().rect_filled(chip, Rounding::same(4.0), fill);
         ui.painter().galley(chip.min + Vec2::new(5.0, 2.0), galley, Color32::WHITE);
+    }
+    if marked == Some(&entry.photo.key) {
+        let red = Color32::from_rgb(0xB8, 0x3D, 0x35);
+        let text = ui.painter().layout_no_wrap(
+            "Marked for delete".into(), egui::FontId::proportional(14.0), Color32::WHITE);
+        let size = text.size() + Vec2::new(16.0, 8.0);
+        let chip = Rect::from_min_size(
+            egui::pos2(square.center().x - size.x / 2.0, square.top() + 30.0), size);
+        ui.painter().rect_filled(chip, Rounding::same(4.0), red);
+        ui.painter().galley(chip.min + Vec2::new(8.0, 4.0), text, Color32::WHITE);
+        ui.painter().rect_stroke(square, Rounding::same(3.0), egui::Stroke::new(4.0_f32, red));
     }
     if selected == Some(&entry.photo.key) {
         ui.painter().rect_stroke(
@@ -736,21 +810,25 @@ fn corner_labels(ui: &egui::Ui, square: egui::Rect, entry: &CompareEntry, is_lar
     if let Some(c) = compared {
         chip(c, egui::Align2::RIGHT_TOP, square.right_top() + Vec2::new(-inset, inset));
     }
-    chip(format_bytes(p.file_size), egui::Align2::LEFT_BOTTOM, square.left_bottom() + Vec2::new(inset, -inset));
-    chip(p.format_label.clone(), egui::Align2::RIGHT_BOTTOM, square.right_bottom() - Vec2::splat(inset));
+    // A pair shows what deleting it would free.
+    let bytes = p.file_size + entry.raw.as_ref().map_or(0, |(_, size)| *size);
+    let format = if entry.raw.is_some() { "J+RAW".to_string() } else { p.format_label.clone() };
+    chip(format_bytes(bytes), egui::Align2::LEFT_BOTTOM, square.left_bottom() + Vec2::new(inset, -inset));
+    chip(format, egui::Align2::RIGHT_BOTTOM, square.right_bottom() - Vec2::splat(inset));
 }
 
 /// The text under the picture: the name, the date, and the folder if it isn't with the name.
-fn details(ui: &mut egui::Ui, entry: &CompareEntry) {
+pub(crate) fn details(ui: &mut egui::Ui, entry: &CompareEntry) {
     let p = &entry.photo;
+    let filename = crate::pairing::pair_name(&p.filename, entry.raw.as_ref().map(|(key, _)| key.as_str()));
     let name = match &entry.subfolder {
         // A very long folder name is shortened, so the file name still shows.
         Some(folder) if folder.chars().count() > MAX_SUBFOLDER_CHARS => {
             let start: String = folder.chars().take(MAX_SUBFOLDER_CHARS - 1).collect();
-            format!("{}… / {}", start.trim_end(), p.filename)
+            format!("{}… / {}", start.trim_end(), filename)
         }
-        Some(folder) => format!("{folder} / {}", p.filename),
-        None => p.filename.clone(),
+        Some(folder) => format!("{folder} / {filename}"),
+        None => filename,
     };
     ui.add(egui::Label::new(egui::RichText::new(name).strong().size(12.5)).truncate());
     let date = match &entry.taken {
@@ -803,7 +881,7 @@ mod tests {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     let top = egui::Rect::from_min_size(ui.cursor().min, Vec2::new(width, 400.0));
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(top));
-                    zoom_bar(&mut child, &mut state, Some(1.0), 1.0);
+                    zoom_bar(&mut child, &mut state, Some(1.0), 1.0, NOTE);
                     used = child.min_rect().size();
                 });
             });
@@ -975,9 +1053,10 @@ mod tests {
                 dims: Some(d),
                 taken: None,
                 subfolder: None,
+                raw: None,
             })
             .collect();
-        CompareState { entries, zoom: 1.0, pan: Vec2::ZERO, selected: None, edge: 800.0 }
+        CompareState { entries, edge: 800.0, ..CompareState::empty() }
     }
 
     #[test]

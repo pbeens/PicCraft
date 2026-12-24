@@ -1,43 +1,116 @@
-# PicCraft 0.11.0 (Beta 11): draft
+# PicCraft 0.11.0 (Beta 11)
 
-**Status:** In development. Only the RAW section is written so far. Fill in the rest from `releases/RELEASE_TEMPLATE.md` before release.
+**Release date:** December 2026 (set the day when publishing, here and in `website/_variables.yml` and `CHANGELOG.md`)
+**Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source
+**Status:** Beta release candidate
 
-The text below is for people who use PicCraft. Use it in the GitHub Release description and on the website (see the checklist in the root `tasks.md`).
+> **Build status**
+>
+> - **Windows:** built locally with `PICCRAFT_RELEASE=1 cargo build --release --locked` and Inno Setup 6. The installer is unsigned; see the SHA-256 checksum beside it.
+> - **Windows installer:** 9.18 MiB (`9,646,420` bytes), SHA-256 `ee0ab5b05c892cda2203db0467ccae3801d824dba2bb6cb1190aa7ce0dfc2508`.
+> - **macOS:** not built. Use `scripts/package-macos.sh`.
 
-## RAW files: you choose which folders
+## GitHub Release form values
 
-PicCraft can now show camera RAW files, such as DNG, NEF, CR3 and ARW. It doesn't look for them until you ask. RAW files are large and take longer to check than JPEGs, so leaving them out keeps the first scan of your library quick. You can add RAW files later, one folder at a time.
+- **Repository:** `pbeens/PicCraft`
+- **Release title:** `PicCraft Beta 11 (0.11.0)`
+- **Tag:** `v0.11.0`
+- **Target:** `main`
+- **Release page:** https://github.com/pbeens/PicCraft/releases/tag/v0.11.0
+- **Assets to upload:** `PicCraft-0.11.0-setup.exe` (Windows) and `PicCraft-0.11.0-macos.dmg` (macOS)
 
-### Add the RAW files in a folder
+## GitHub Release description
 
-If you open a folder that has RAW files PicCraft hasn't added yet, a **Scan for RAW** button appears above the thumbnails. Click it.
+Copy everything between the **START** and **STOP** lines below (not the lines themselves) into the GitHub Release description field.
 
-You can also do this for any folder without opening it:
+**⬇️ START COPYING BELOW THIS LINE ⬇️**
 
-1. In the folder list, right-click the folder.
-2. Choose **Scan for RAW**. It's greyed out if the folder and its subfolders have no RAW files.
+PicCraft Beta 11 (version 0.11.0) shows your camera's RAW files. PicCraft is a free, independent photo organizer and viewer for Windows and Mac, inspired by Picasa.
 
-PicCraft checks that folder and its subfolders, and shows its progress. The rest of your library isn't scanned again.
+**[See what's new, with pictures](https://piccraft.dev/revisions/beta-11.html)** · **[Which RAW files work](https://piccraft.dev/features/raw.html#compatibility)** · **[Watch the tutorials](https://piccraft.dev/tutorials/)** · **[Give feedback](https://github.com/pbeens/PicCraft/issues)**
 
-### What happens afterwards
+> **Adding RAW files takes time, like importing into Lightroom.** PicCraft has to read every RAW file and make its preview. A folder with thousands can take a long time, and you can't use PicCraft until the scan ends. That's normal. Start with one shoot, not your whole library. You wait once, because PicCraft remembers the result.
 
-- **PicCraft remembers the folder.** You don't need to repeat this each time you start PicCraft. RAW files that haven't changed aren't read again. If the scan finds no RAW files, there is nothing to remember, and the button appears if you add some later.
-- **New RAW files** added to that folder appear after PicCraft next starts, or when you right-click the folder and choose **Rescan Folder** or **Scan for RAW**.
-- **Other folders** keep showing only ordinary photos until you choose **Scan for RAW** for them.
-- **Your RAW files are never changed** by scanning them.
+This is a beta, so keep your original photos and your normal backups.
 
-### Take RAW files out again
+### New
 
-Right-click the folder and choose **Stop Including RAW**. The RAW files in that folder and its subfolders disappear from PicCraft, which then has fewer files to check and fewer thumbnails to make. The files stay on your computer, and their tags and ratings are kept. Choose **Scan for RAW** to bring them back.
+- **RAW files.** Right-click a folder and choose **Scan for RAW**. RAW files are left out until you ask, so your ordinary photos still appear quickly. PicCraft remembers the folder. **Stop Including RAW** takes them out again without deleting them.
+- **Pair RAW/JPEG.** Tick this above the thumbnails to see each RAW and its JPEG as one photo. Tags, stars, flags, renaming, moving and deleting apply to both files, and PicCraft always asks before it deletes a pair.
+- **Review RAW/JPEG Pairs.** Right-click a folder to go through its pairs side by side, and delete the RAWs you don't need. The JPEGs always stay.
+- **RAW Settings.** For each RAW type, choose the picture PicCraft develops or the one your camera saved.
+- **Export RAW files** as JPEGs, at any size.
+- **Smart albums.** Click **New Smart...** under **Albums** and type a rule, such as `rating:5` or `tag:family`. The album fills itself.
+- **Two new tutorials** about RAW files, under **Help → Tutorials**.
 
-If the command is greyed out, RAW files were added from a folder further up. Hover over the command to see which one, then right-click that folder.
+### Improved
 
-### If a RAW file isn't showing
+- PicCraft lists your photos right away when it starts, and checks for changes in the background.
+- **Rescan Folder**, exporting and deleting no longer check your whole library.
+- Search, ratings and flags, tags and dates each have their own button above the thumbnails. Click one to remove just that filter. Two tags together show the photos that have both.
+- The filmstrip in the Photo Viewer shows each photo's stars and flag.
 
-Its folder probably hasn't been scanned for RAW yet. Right-click the folder and choose **Scan for RAW**.
+### Fixed
 
-### RAW and JPEG versions of the same photo
+- The photo no longer jumps in size when the full-size picture loads in the Photo Viewer.
+- Zooming with the mouse wheel in the Photo Viewer is smooth, with no flicker around 100%.
+- A photo you delete just after PicCraft starts no longer comes back as "Can't open this file".
 
-Turn on **Pair RAW/JPEG** above the thumbnails, or in the **Tools** menu, to show both files as one thumbnail with a **J+RAW** badge. Tags, ratings, flags and deletion then apply to both files, and PicCraft always asks before deleting a pair. A RAW or JPEG without a partner still appears by itself.
+### Good to know
 
-The checkbox is greyed out when no RAW files are listed in the folder. If the folder has some that haven't been added, you'll see the **Scan for RAW** button there instead.
+- A RAW scan can't be paused.
+- So far, only NEF, NRW and DNG have been tested with real photos. Please tell us how your camera's files work.
+- Nikon High Efficiency NEFs show the full-size picture the camera saved, because PicCraft can't develop them.
+- Some NEFs look too dark when PicCraft develops them. If yours do, choose **Camera** for NEF in **Tools → RAW Settings...**.
+- Windows will warn you the first time, because PicCraft isn't yet signed with Microsoft. [Here's what to do](https://piccraft.dev/install.html#windows).
+
+**⬆️ STOP COPYING ABOVE THIS LINE ⬆️**
+
+## What to test
+
+- Scan one folder with RAW files. Is it clear that it takes time, and is the time left about right?
+- RAW files from cameras other than Nikon, and DNGs from phones.
+- With **Pair RAW/JPEG** on: tag, rate, rename, move, undo and delete a pair of copies, and check both files on the drive.
+- **Review RAW/JPEG Pairs** on copies of your photos: mark, delete, and restore from the Recycle Bin or Trash.
+- Export a RAW at 1600 px and at 100%.
+- Start PicCraft a second time with a large library.
+
+## Known limitations
+
+- RAW scans block the window and can't be paused.
+- With a very large library, a full scan, excluding photos or hiding a folder can freeze the window briefly.
+- RAW files moved to a folder that hasn't been scanned for RAW aren't listed after PicCraft restarts, until **Scan for RAW** is used there.
+- Smart album copies are made when the album is saved or synced, not automatically, and aren't removed when a photo stops matching.
+- Kodak KDC and DCR, Sigma X3F, Phase One IIQ and GoPro GPR can't be read.
+- The Windows installer is unsigned.
+
+## Verification
+
+- The Rust test suite: 370 passed, 0 failed, 14 ignored.
+- `PICCRAFT_RELEASE=1 cargo build --release --locked` completed without warnings.
+- `python scripts/third_party_notices.py --check` reports 298 crates and an up-to-date notice file.
+- RAW export was checked with real files from a Nikon Z6 II, Zf (High Efficiency) and D7000, and a Ricoh GR IV.
+- **Not checked:** installing over Beta 10, the macOS build, and deleting a real RAW/JPEG pair (automated tests cover the deletion logic, but no real files were deleted).
+
+## Tester email draft
+
+Subject: PicCraft Beta 11 is ready, with RAW files
+
+Hi [name],
+
+PicCraft Beta 11 can show your camera's RAW files:
+
+https://github.com/pbeens/PicCraft/releases/tag/v0.11.0
+
+Please start with one folder. Adding RAW files is like importing into Lightroom: it takes time, and you can't use PicCraft until it finishes. To begin, right-click a folder and choose Scan for RAW.
+
+I'd most like to know:
+
+- Which camera you use, and whether its RAW files look right.
+- Whether it was clear that you'd have to wait.
+- How Pair RAW/JPEG works for you.
+
+It's still a beta, so keep your backups, and try deleting on copies first. If something goes wrong, tell me what you did, what you expected and what happened. A screenshot helps.
+
+Thanks,
+[sender]

@@ -8,8 +8,10 @@ use std::sync::{mpsc, Arc};
 /// What the thumbnail header shows for RAW files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RawControl {
-    /// RAW files are listed: the Pair RAW/JPEG checkbox.
+    /// Every RAW file is listed: the Pair RAW/JPEG checkbox.
     Pair,
+    /// Some are listed, but others haven't been added, such as in a subfolder: both controls.
+    PairAndScan,
     /// There are RAW files that haven't been added: a Scan for RAW button.
     Scan,
     /// Nothing to pair or scan: the checkbox, greyed out.

@@ -60,6 +60,7 @@ pub enum TreeAction {
     RescanFolder(String),
     ScanForRaw(String),
     StopIncludingRaw(String),
+    ReviewRawPairs(String),
     SetFolderWatchMode(String, WatchMode),
     /// Hide (`true`) or show a watched root folder.
     SetFolderHidden(String, bool),
@@ -113,6 +114,9 @@ pub fn set_raw_folders(ctx: &egui::Context, raw_folders: Vec<String>) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("raw_scan_folders"), std::sync::Arc::new(raw_folders)));
 }
 
+pub const REVIEW_HINT: &str = "Compare each RAW with its JPEG and delete the RAWs you don't need. Includes subfolders.";
+pub const NO_PAIRS_HINT: &str = "No RAW/JPEG pairs are listed here. If the folder has RAW files, choose Scan for RAW first.";
+
 fn open_menu_id() -> egui::Id { egui::Id::new("open_folder_menu") }
 fn without_raw_id() -> egui::Id { egui::Id::new("folder_without_raw") }
 
@@ -124,6 +128,13 @@ pub fn take_open_folder_menu(ctx: &egui::Context) -> Option<String> {
 /// Names the folder known to hold no RAW files, so that its menu can grey out Scan for RAW.
 pub fn set_folder_without_raw(ctx: &egui::Context, folder: Option<String>) {
     ctx.data_mut(|d| d.insert_temp(without_raw_id(), folder));
+}
+
+fn with_pairs_id() -> egui::Id { egui::Id::new("folder_with_raw_pairs") }
+
+/// Names the folder known to list RAW/JPEG pairs, so that its menu can offer to review them.
+pub fn set_folder_with_pairs(ctx: &egui::Context, folder: Option<String>) {
+    ctx.data_mut(|d| d.insert_temp(with_pairs_id(), folder));
 }
 
 static FOCUS_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -1969,7 +1980,7 @@ fn attach_folder_context_menu(
         ui.data_mut(|d| d.insert_temp(open_menu_id(), key.clone()));
         let without_raw: Option<String> = ui.data(|d| d.get_temp(without_raw_id())).flatten();
         if ui.add_enabled(without_raw.as_ref() != Some(&key), egui::Button::new("Scan for RAW"))
-            .on_hover_text("Look for supported camera RAW files in this folder and its subfolders only.")
+            .on_hover_text("Add the camera RAW files in this folder and its subfolders. Like a Lightroom import, this takes time, and a large folder can take a long time.")
             .on_disabled_hover_text("There are no RAW files in this folder or its subfolders.")
             .clicked()
         {
@@ -1994,6 +2005,15 @@ fn attach_folder_context_menu(
                 *action = Some(TreeAction::StopIncludingRaw(key.clone()));
                 ui.close_menu();
             }
+        }
+        let with_pairs: Option<String> = ui.data(|d| d.get_temp(with_pairs_id())).flatten();
+        if ui.add_enabled(with_pairs.as_ref() == Some(&key), egui::Button::new("Review RAW/JPEG Pairs..."))
+            .on_hover_text(REVIEW_HINT)
+            .on_disabled_hover_text(NO_PAIRS_HINT)
+            .clicked()
+        {
+            *action = Some(TreeAction::ReviewRawPairs(key.clone()));
+            ui.close_menu();
         }
         if let Some(props_lbl) = platform::os_properties_label() {
             if ui.button(props_lbl).clicked() {

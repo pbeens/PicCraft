@@ -1,0 +1,42 @@
+{
+  "source": "scan-for-raw-raw.webp",
+  "output": "scan-for-raw-button.webp",
+  "crop": [
+    1290,
+    120,
+    910,
+    270
+  ],
+  "size": 0.65,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1562,
+        154,
+        158,
+        44
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1640,
+        290
+      ],
+      "to": [
+        1640,
+        206
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "label",
+      "text": "This folder has RAW files to add",
+      "at": [
+        1760,
+        320
+      ]
+    }
+  ]
+}

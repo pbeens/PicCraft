@@ -19,6 +19,12 @@ A banner shows how far it has got. Click **Pause Caching** if you need your comp
 
 If you'd rather let it finish before you start, choose **Tools → Performance → Finish library preparation before browsing**.
 
+The next time you start PicCraft, your photos are listed right away, and it checks for changes in the background.
+
+## RAW files take longer {#raw}
+
+Adding RAW files is like importing into Lightroom: PicCraft reads every file, and a folder with thousands can take a long time. That's why RAW files are left out until you ask. Start with one shoot, and add big folders when you can leave the computer to it. You can't use PicCraft until the scan ends. See [RAW files](raw.qmd#time).
+
 ## Saved copies {#cache}
 
 The small pictures are saved in your computer's cache folder, not beside your photos. They can always be made again, so there's no need to back them up. If you do want a copy — for example before moving to a new computer — **Tools → Cache Maintenance → Back Up Cache...** saves a verified backup, with an **Include thumbnails and previews** option to keep the archive small, and remembers the folder you last used.

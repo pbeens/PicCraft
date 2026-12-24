@@ -6,9 +6,23 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Planned for Beta 12
+
+- A Photo Tray, like Picasa's, to hold photos from several folders and then export them or add them to an album.
+- Review RAW/JPEG Pairs will cover only the selected photos when some are selected.
+- Planned the first non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. Storage format and the initial frame controls remain design decisions for Beta 12 implementation.
+
+## [0.11.0] - 2026-12-24
+
 ### Added
 
-- **Pair RAW/JPEG** in the thumbnail toolbar and Tools groups one same-folder RAW and JPEG with a matching stem under the JPEG. The J+RAW badge identifies pairs. Tags, ratings, flags and deletion apply to both. PicCraft always confirms moving a pair to the Trash or Recycle Bin. Ambiguous groups and files shown alone by a filter stay independent.
+- **RAW files.** PicCraft shows RAW files from most cameras. They are added one folder at a time, on request, because **adding them takes time, like a Lightroom import**: every file is read and its preview made. The website, README, release notes, menus and scan window say so. [Compatibility list](https://piccraft.dev/features/raw.html#compatibility).
+- **Review RAW/JPEG Pairs.** Steps through a folder's pairs with the JPEG and the RAW side by side, to delete RAWs you don't need. It's in the **Folder** menu and a folder's right-click menu, and includes subfolders. Left and Right change pairs. **Mark for Delete** (`X`) marks the RAW and goes on, and **Delete Marked RAWs** deletes just those after asking once. **Delete RAW** deletes one now and follows Confirm Before Delete. JPEGs are never deleted here, and the marks are separate from the Reject flag. The RAW is developed from its sensor data; Nikon High Efficiency NEFs show the camera's embedded picture instead.
+- **Ratings and flags in the filmstrip.** Each thumbnail in the Photo Viewer's filmstrip shows its stars and Pick or Reject flag, as in the library.
+- **A pair's name shows both files.** The Photo Viewer, the Inspector and Compare show `IMG_1.JPG / NEF` for a RAW/JPEG pair, and pointing at the name explains what applies to both.
+- **RAW files are exported as JPEG** at every size, including 100%, with the date and camera details.
+- **Two new tutorials:** Add your RAW files, and Delete RAWs you don't need.
+- **Pair RAW/JPEG** in the thumbnail toolbar and Tools groups one same-folder RAW and JPEG with a matching stem under the JPEG. The J+RAW badge, along the top edge of the thumbnail, identifies pairs. Tags, ratings, flags, moving, renaming and deletion apply to both. PicCraft always confirms moving a pair to the Trash or Recycle Bin. Ambiguous groups and files shown alone by a filter stay independent.
 - **Nikon previews.** Tools > RAW Settings can prefer embedded previews for NEF files alone. Other RAWs can keep their sensor rendering. The grid uses a suitable smaller preview and the viewer can use the largest camera rendering, including at 1:1 when the dimensions match.
 
 - **Fast repeat startup.** After a complete scan, PicCraft saves a versioned library inventory in its cache. Later launches show the saved photo listing immediately and reconcile changes in the background, so a full-library scan no longer blocks startup each time. A missing or outdated inventory still triggers the full initial scan.
@@ -24,7 +38,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 - Compare zoom responds to the wheel or trackpad scroll as a single input, with small per-frame steps to avoid jumps around 1:1 and at higher zoom.
 - Photo Viewer and Compare show an animated loading badge while a sharper preview or full-resolution image loads, including when a lower-resolution copy is already visible.
-- The Pair RAW/JPEG checkbox above the thumbnails changes with the folder. When the folder holds RAW files that haven't been added, a **Scan for RAW** button takes its place. When no RAW files are listed, the checkbox is greyed out. The check reads file names only, in the background.
+- The Pair RAW/JPEG checkbox above the thumbnails changes with the folder. When the folder or its subfolders hold RAW files that haven't been added, a **Scan for RAW** button appears. If none of the folder's RAWs are listed yet, the button takes the checkbox's place. If some are, both show, so a checkbox on its own means that every RAW has been added. When no RAW files are listed, the checkbox is greyed out. The check reads file names only, in the background.
+- A photo deleted while PicCraft is still checking the library, such as just after it starts, no longer comes back as "Can't open this file" when the check ends.
 - **Scan for RAW** in the folder menu is greyed out when the folder and its subfolders hold no RAW files.
 - **RAW files are opt-in, folder by folder.** Ordinary scans skip them so that a first scan stays quick. Right-click a folder and choose **Scan for RAW** to add the RAWs in it and its subfolders. PicCraft remembers the folder for later scans. **Stop Including RAW** in the same menu takes them out again without deleting the files, their tags or ratings.
 - **Scan for RAW** scans only the selected folder and updates that folder's entries in the saved inventory. A single full-width modal bar shows the combined photo and RAW file count, elapsed time and a smoothed remaining-time estimate. Folder enumeration and RAW path collection run in the scan worker, and UI message handling is capped per frame so the modal keeps repainting. Ordinary files are skipped before any bytes are read during RAW discovery.
@@ -36,13 +51,15 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **Rescan Folder** now checks only the selected folder. If its file set and signatures are unchanged, PicCraft keeps the saved inventory as-is instead of rewriting the full library snapshot.
 - Adding a single watched folder now scans that folder only; previously it merely prioritized the new folder while rescanning every watched root.
 
-### Planned for Beta 12
-
-- Planned the first non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. Storage format and the initial frame controls remain design decisions for Beta 12 implementation.
-
 ### Fixed
 
+- Zooming the Photo Viewer with the wheel is steady around 100%. One notch no longer jumps through several zoom levels, the zoom no longer springs back slightly after each notch, and the blurry thumbnail no longer flashes up while the full-size picture loads. The full-size picture now starts loading before 100% and stays until the photo fits the window again.
+- Moving or renaming a RAW/JPEG pair now takes the RAW along, and Undo brings both back. If a name is taken in the new folder, both files get the same new one, or both are skipped.
+- Exporting a RAW no longer makes a tiny copy from its thumbnail, or fails for Nikon High Efficiency NEFs.
+- The smart album window no longer offers a checkbox for removing copies that stopped matching, which did nothing. It says when copies are saved. The stored setting is kept.
 - **Scan for RAW** and **Rescan Folder** no longer do work for the whole library when they finish. Before, PicCraft searched every watched folder for empty subfolders, which could freeze the window, and reloaded all tags and the thumbnail index. Now only that folder's changes are applied. A folder where no RAW files are found isn't remembered for later scans.
+- Compare now shows a RAW/JPEG pair as one photo marked **J+RAW**, with the size of both files and a **Delete Both** button. Rating or flagging a photo in Compare while a filter is on no longer separates the pair, which could leave the RAW behind when the JPEG was deleted.
+- Pair RAW/JPEG now matches DNGs named with a `_dng` ending, such as `IMG_1_dng.dng`, to the camera's `IMG_1.jpg`. If a RAW with the JPEG's own name is there too, that one is paired instead.
 - Pair RAW/JPEG now recognises Pixel phone pairs, such as `PXL_1.RAW-01.COVER.jpg` with `PXL_1.RAW-02.ORIGINAL.dng`. Before, only files with identical names were paired.
 - Pair RAW/JPEG now takes effect at once while a search is active in a large library. Before, ticking it started a new background search, which loading tags or thumbnails could keep restarting, so the files stayed separate. Pairing is now applied to the list already on screen.
 - The Pair RAW/JPEG checkbox now has a white fill and dark outline so the unchecked state stays visible in the thumbnail header and Tools menu.
@@ -51,7 +68,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 - Nikon High Efficiency NEFs can now display their embedded camera images automatically when sensor decoding is unsupported. The grid uses a small preview and Compare uses the full camera preview dimensions.
 
-- Scan progress updates as slow RAW files finish. Remaining time uses measured work from the current phase and returns to ?Estimating time? when progress stalls.
+- Scan progress updates as slow RAW files finish. Remaining time uses measured work from the current phase and returns to "Estimating time" when progress stalls.
 
 - Improved sensor preview sizing for RAW files where a 2048-pixel viewer request could receive only 1008 pixels. Corrected double rotation of RAW dimensions in Compare. Removing a paired RAW updates the remaining JPEG locally.
 

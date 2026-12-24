@@ -1,6 +1,6 @@
 ---
 pagetitle: "Albums in PicCraft"
-description: "Group photos from any folder without copying or moving them, and add to your favourite albums with one click."
+description: "Group photos from any folder without copying or moving them, let smart albums fill themselves, and add to your favourite albums with one click."
 ---
 
 ::: {.page-head}
@@ -47,6 +47,26 @@ When you've finished with an album, right-click it and choose **Remove from Add 
 Open the album, select the photos, then right-click and choose **Remove from This Album**. The photos stay in their folders.
 
 To rename or delete an album, right-click it in the sidebar. Deleting an album never deletes its photos.
+
+## Let an album fill itself {#smart}
+
+A **smart album** (new in Beta 11) has a rule instead of a list. Photos that match the rule are in it, and they leave when they stop matching.
+
+1. Click **New Smart...** under **Albums** in the sidebar.
+2. Type a name and a rule.
+3. Click **Create**. Smart albums have a star beside their name.
+
+| Rule | What it finds |
+| --- | ------ |
+| `rating:4` | Photos with 4 stars or more |
+| `tag:family` | Photos with that tag |
+| `tag:family type:jpg` | JPEGs with that tag |
+
+Apart from `rating:`, a rule is written like a [search](search.qmd#prefixes). Use `rating:` by itself.
+
+**To save copies in a folder too,** choose an **Export folder** in the same window, for example one that your other computer can see. Full-size copies are saved when you create or save the album. Later, right-click the album and choose **Sync Export Folder Now** to add new matches. PicCraft doesn't do this by itself, and it doesn't remove copies of photos that no longer match.
+
+To change the rule, right-click the album and choose **Edit Smart Album...**.
 
 ## Good to know {#notes}
 

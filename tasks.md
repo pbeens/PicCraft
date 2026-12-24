@@ -18,14 +18,23 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [x] **Folder-scoped RAW scan:** **Scan for RAW** should enumerate and update only the folder selected in the context menu, preserve all other library entries, and show one scan progress bar. It must not start a full-library rescan or display thumbnail progress alongside scan progress.
 
 - [x] **RAW files stay opt-in, folder by folder (owner, 2026-12-24).** Keep the right-click **Scan for RAW** command as the way to add RAWs, so initial scans stay quick and people add RAWs when they want them. Ordinary scans must not pick up RAWs in other folders.
-- [x] **Scan for RAW button (owner, 2026-12-24):** takes the place of the Pair RAW/JPEG checkbox when the open folder has RAWs that haven't been added. The checkbox shows when some are listed and is greyed out when there are none.
-- [ ] **Document opt-in RAW scanning when Beta 11 and the website are published.** The approved behaviour is written up for users in `releases/0.11.0-beta.11/RELEASE_NOTES.md`. Not done until all of these say how to add RAWs, why they aren't included automatically, that the folder is remembered, and how to stop including them:
-  - [ ] GitHub Release description.
-  - [ ] `website/revisions/beta-11.qmd`, with annotated Sample Gallery screenshots of the right-click menu and the **Scan for RAW** button, and the summary in `website/revisions/index.qmd`.
-  - [ ] A RAW page in `website/features/`, linked from the features front page, `folders.qmd` and `large-libraries.qmd`.
-  - [ ] `website/index.qmd`: RAW is still listed as a future feature.
-  - [ ] `PICASA_PARITY.md` and `website/picasa.qmd`: RAW is still listed as missing; recalculate the percentages.
-  - [ ] Root `README.md`.
+- [x] **Scan for RAW button (owner, 2026-12-24):** takes the place of the Pair RAW/JPEG checkbox when the open folder has RAWs that haven't been added. Both show when only some have been added, such as one scanned subfolder. The checkbox alone means there is nothing left to add, and it is greyed out when there are no RAWs.
+- [x] **Document opt-in RAW scanning when Beta 11 and the website are published.** The approved behaviour is written up for users in `releases/0.11.0-beta.11/RELEASE_NOTES.md`. Not done until all of these say how to add RAWs, why they aren't included automatically, that the folder is remembered, and how to stop including them:
+  - [x] GitHub Release description (written in `RELEASE_NOTES.md`; paste it when publishing).
+  - [x] `website/revisions/beta-11.qmd`, with annotated Sample Gallery screenshots of the right-click menu and the **Scan for RAW** button, and the summary in `website/revisions/index.qmd`.
+  - [x] A RAW page in `website/features/`, linked from the features front page, `folders.qmd` and `large-libraries.qmd`.
+  - [x] **RAW compatibility list (owner, 2026-12-24; required for the Beta 11 website).** Put it on the RAW page, or its own page linked from there, and link it from the features front page and `beta-11.qmd`. By brand: file types, and what doesn't develop. Recheck against `RAW_EXTENSIONS` in `app/src/scanner.rs` and the README of the pinned `craft-raw` before posting. As of 2026-12-24:
+    - **Works:** DNG; Canon CR2, CR3, CRW; Nikon NEF, NRW; Sony ARW; Fujifilm RAF; Panasonic RW2; Olympus/OM System ORF; Pentax PEF; Samsung SRW; Hasselblad 3FR, FFF; Minolta MRW; Epson ERF; Mamiya MEF.
+    - **Limits to state:** Nikon High Efficiency and High Efficiency★ show the camera's picture; Samsung SRW only when uncompressed; no GoPro-compressed DNG; no FinePix RAF from before 2010 without a raw IFD; some compressed ORF, early compressed ARW and rare CR3 and RW2 variants. A listed type doesn't guarantee every camera.
+    - **Tested with real files so far:** NEF, NRW and DNG only. Say so, or test samples of the others first.
+    - **Doesn't work:** Kodak KDC and DCR are in `RAW_EXTENSIONS`, but `craft-raw` can't read them, so they are never listed. Remove them or leave them out of the list. Sigma X3F, Phase One IIQ and GoPro GPR can't be read.
+    - **Could be added after testing samples:** Leica RWL, older Panasonic/Leica RAW, Sony SR2 and SRF. `craft-raw` reads them; PicCraft doesn't look for them.
+  - [x] `website/index.qmd`: RAW is still listed as a future feature.
+  - [x] `PICASA_PARITY.md` and `website/picasa.qmd`: RAW is still listed as missing; recalculate the percentages.
+  - [x] Root `README.md`.
+- [x] **Stress that adding RAW files takes time, like a Lightroom import (owner, 2026-12-24).** Said on the website's home, features, RAW, folders, large libraries and Beta 11 pages, in the README, release notes and tutorial, and in the app's menus and scan window. Keep it in future text about RAW.
+- [ ] **Publish Beta 11 (owner):** build and notarize the Mac DMG; try the Windows installer over Beta 10; set the release date in `website/_variables.yml`, `CHANGELOG.md` and `RELEASE_NOTES.md`, then run `quarto render`; create the GitHub Release `v0.11.0`; merge to `main`. The website's download links work only once the release exists.
+- [ ] **Smart album "remove copies that no longer match":** the setting was saved but did nothing, so the checkbox is hidden. See the export cleanup follow-up below.
 - [x] **Stop Including RAW (owner, 2026-12-24):** the folder menu undoes **Scan for RAW** without deleting anything or rescanning. It is greyed out where a folder above was the one chosen.
 
 The first Beta 11 milestone is RAW-aware browsing and predictable format conversion. Keep the original files read-only throughout.
@@ -38,7 +47,7 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
   - Verify behaviour for soft previews, Nikon High Efficiency NEF and previews rewritten by another program.
 - [ ] **P1.2 — Define RAW/JPEG pairing and inclusion.** Add a very visible **Include RAWs** control in the Tools menu and every thumbnail view. Unticked hides only a RAW with a matching JPEG; a RAW without a JPEG remains visible. Define tolerant pairing for names such as `RAW-01.jpg` and `RAW-02.ORIGINAL.dng`, keep each file's metadata separate, and specify what tagging, moving and deleting do to a hidden pair.
   - When the visible set changes, preserve the top-left visible thumbnail as the viewport anchor and redraw its ROIs. If the selected photo is displaced, move its row to the top of the visible area.
-- [ ] **P1.3 — Make export format rules explicit.** Export TIFF, JPEG and RAW photos as JPEG at every size, including 100%; export PNG as PNG and GIF as GIF. Add tests for 100%, resized and rotated exports, including transparency and animated GIF decisions. Originals remain untouched.
+- [ ] **P1.3 — Make export format rules explicit.** (RAW to JPEG at every size is done; TIFF, GIF and the tests for them remain.) Export TIFF, JPEG and RAW photos as JPEG at every size, including 100%; export PNG as PNG and GIF as GIF. Add tests for 100%, resized and rotated exports, including transparency and animated GIF decisions. Originals remain untouched.
 - [ ] **P1.4 — Measure the RAW-library cost.** Test representative files and a large mixed library before release: first-run scan time, background thumbnail time, cache/index growth, memory use, viewer quality and sidecar change detection. Keep RAW work off the UI thread.
 - [ ] **Later — Reconsider JPEG XL export and viewing support.** Deprioritized from Beta 11 because Windows does not support JPEG XL out of the box. Do not add JPEG XL export or make it a required dependency until its platform and interoperability costs are justified. If reconsidered, compare it with JPEG, WebP and AVIF for quality, file size, encode/decode time, platform/library support and compatibility with common photo programs.
   - **Windows reference:** Microsoft's [JPEG XL Image Extension](https://apps.microsoft.com/detail/9mzprth5c0tb?hl=en-US&gl=US) may be recommended if support is eventually offered.
@@ -46,6 +55,18 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
 
 - [x] **Smart Albums (early Beta 11 delivery).** Saved rule-based albums and optional export folders are implemented. In owner testing, one Smart Album made it easy to target photos for availability on both a Mac and a PC, with separate test locations on each computer. This is a strong Beta 11 video and social story: Smart Albums arrived sooner than expected and simplified cross-computer photo testing.
 - [ ] **Smart album export cleanup follow-up.** When photos stop matching, safely remove PicCraft-managed exports with clear per-photo or grouped confirmation. Keep unrelated files in the chosen folder untouched.
+
+## Beta 12 planning — RAW/JPEG review
+
+- [ ] **Review only the selected RAW/JPEG pairs (owner, 2026-12-24).** When photos are selected, **Review RAW/JPEG Pairs** goes through only the pairs among them, whether or not **Pair RAW/JPEG** is ticked. With nothing selected, it reviews the whole folder and its subfolders, as now.
+
+## Beta 12 planning — Photo Tray
+
+- [ ] **Photo Tray, Picasa's "hold" section (owner, 2026-12-24).** A place in the bottom-left corner to hold photos from several folders, then use them together. The owner chose to build it for Beta 12.
+  - **What Picasa offered for held photos, from the owner's list:** upload to Google Photos, email, print, export, add to album.
+  - **First version:** Hold, Clear, Add to Album and Export. Email and print can join later, as their own tasks. Uploading to an online service is out of scope, because PicCraft stays local.
+  - When it ships, update `PICASA_PARITY.md` and `website/picasa.qmd`, which list it as Missing (P2).
+  - The build item is number 17, **Photo Tray / Selection Basket**, in `app/tasks.md`.
 
 ## Beta 12 planning — Non-destructive frames and framed export
 
@@ -85,7 +106,7 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
   - **Images too large to process:** the usual case is big TIFF scans. PicCraft skips images that unpack to more than an eighth of the computer's memory (512 MB to 4 GB), or over 1,000 megapixels. Make clear that this is not the file size: a compressed TIFF can unpack to far more than it takes on disk, and 16-bit images reach the limit at fewer megapixels. Mention the **Ignore images that are too large to process** checkbox.
   - Say that PicCraft never changes or deletes the files in this list.
 
-## Reading DNG and other RAW files (planned for Beta 11, decided 2026-12-21; nothing built)
+## Reading DNG and other RAW files (planned 2026-12-21; built in Beta 11, see the checklist above)
 
 - [ ] **Show RAW files in Beta 11, using the preview inside each one.** `craft-raw` (same `craft-libs` commit as `craft-metadata`; a new dependency, so it needs approval) reads DNG, NEF/NRW, CR2, CR3, CRW, ARW, RW2, RAF, ORF, PEF, SRW, Hasselblad, MRW, ERF, MEF and Kodak DCS. It does not turn sensor data into a picture; that is `craft-develop`, a much larger step whose colours and look would differ from Lightroom's.
   - **Measured on the owner's PC** (read-only, six files of each type): DNG previews mostly about 1024 px (one 672, one 1280, one full size), so many DNGs would look soft full screen; ARW 1616 px; CR2 1600 px; NRW full size; NEF 1620 px to full size, including High Efficiency NEF, whose sensor data the library cannot decode. Under `D:\Pictures` and the test folder: 36,950 DNG, 26,904 NEF, 906 ARW, 501 CR2, 70 NRW (and 461 HEIC).
@@ -185,6 +206,8 @@ Left for Beta 11: writing stars, keywords and captions into files and exports; d
   - Should work on several selected photos at once, and be easy to change or remove.
   - **To decide:** where to save it (a new `.piccraft.json` field needs approval; writing GPS into photos waits for file writing); which place search and map to use, their usage limits and cost, and how to tell people what is sent online; whether a place name alone, with no exact position, is allowed; and how a location added by hand is marked apart from the camera's.
   - Related: the address lookup below, the map view (Picasa's Places) and geotagging from GPX track logs.
+- [x] **Review RAW/JPEG Pairs (owner, 2026-12-24; built for Beta 11, awaiting the owner's test):** `app/src/ui/raw_review.rs`. Marks belong to one review and never touch the Reject flag. Deletes name exact RAW files and don't go through `trash_targets`, which would add the JPEG. A RAW stays if its JPEG is missing or empty.
+  - [ ] Possible later: an exposure slider on the RAW side, and remembering the pairs chosen to keep.
 - [ ] **Look up a photo's address from its GPS position (owner, 2026-12-21; no target version):** on request, for example a right-click command, and save the result with the photo. OpenStreetMap's Nominatim can do this free, but its usage policy allows about one request a second and no bulk lookups, so it suits one photo or a small selection. The position leaves the computer only when asked for. Save to `.piccraft.json` (a new field; needs approval) and, when writing is on, the XMP location fields (`Iptc4xmpCore:Location`, `photoshop:City`, `State`, `Country`). Check the current policy and alternatives before building.
 
 ## Sample Gallery and learning

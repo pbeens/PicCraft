@@ -79,6 +79,38 @@ impl PicCraftApp {
                 self.config.raw_camera_previews.insert("NEF".into(), true);
                 self.raw_settings = Some(crate::raw_settings::Dialog::open(&self.config, examples.iter()));
             }
+            "raw-review" => {
+                let key = self.demo_add_raws(&gallery);
+                self.open_raw_review(&key, ctx);
+                if let Some(review) = self.raw_review.as_mut() { review.mark_for_demo(); }
+            }
+            // The RAWs are on disk but not listed, so PicCraft offers to scan for them.
+            "raw-scan" => {
+                self.update_selected_folder(Some(normalize_folder_key(&gallery.join("Landscapes"))));
+            }
+            // Pairs in the thumbnails, and two of them in Compare.
+            "raw-pair-grid" | "raw-pair-compare" => {
+                self.demo_add_raws(&gallery);
+                self.config.pair_raw_jpeg = true;
+                self.update_selected_folder(Some(normalize_folder_key(&gallery.join("Landscapes"))));
+                self.ensure_filtered_cache();
+                if shot == "raw-pair-compare" {
+                    let mut pairs: Vec<String> = self.pairs.visible.keys().cloned().collect();
+                    pairs.sort();
+                    pairs.truncate(2);
+                    self.open_compare(ctx, &pairs);
+                }
+            }
+            "raw-pair-viewer" => {
+                self.demo_add_raws(&gallery);
+                self.config.pair_raw_jpeg = true;
+                self.config.right_panel_open = true;
+                self.selected_photo_key = self.photos.iter()
+                    .find(|p| p.filename.eq_ignore_ascii_case("Alpine_Sunrise.jpg")).map(|p| p.key.clone());
+                self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
+            }
             "tagging" => {
                 self.selected_album_id = night;
                 let chosen = keys(
@@ -209,6 +241,35 @@ impl PicCraftApp {
         }
     }
 
+    /// Lists the made-up `.dng` files in the demo copy of the Landscapes folder, which
+    /// `scripts/make_demo_raws.py` puts beside JPEGs of the same name, and shows that folder.
+    fn demo_add_raws(&mut self, gallery: &Path) -> String {
+        let folder = gallery.join("Landscapes");
+        let mut raws = Vec::new();
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let key = path.to_string_lossy().into_owned();
+            // A frame can be drawn in two passes, which runs this twice.
+            if !crate::scanner::is_raw_extension(&path) || self.photos.iter().any(|p| p.key == key) { continue; }
+            let jpeg = path.with_extension("jpg");
+            let Some(partner) = self.photos.iter().find(|p| Path::new(&p.key) == jpeg) else { continue };
+            let mut raw = partner.clone();
+            raw.key = key;
+            raw.filename = entry.file_name().to_string_lossy().into_owned();
+            raw.file_size = entry.metadata().map_or(0, |m| m.len());
+            raw.format_label = "DNG".into();
+            raw.dimensions = None;
+            raw.source = PhotoSource::Disk(path);
+            raws.push(raw);
+        }
+        self.photos.extend(raws);
+        self.refresh_photo_canon_cache();
+        self.photos_generation += 1;
+        let key = normalize_folder_key(&folder);
+        self.update_selected_folder(Some(key.clone()));
+        key
+    }
+
     /// Opens the Ratings & Flags menu by clicking it.
     pub(super) fn screenshot_demo_input(&self, input: &mut egui::RawInput) {
         if self.demo_shot.as_deref() == Some("beta10-tools") {
@@ -226,6 +287,24 @@ impl PicCraftApp {
                 Some(5) => input
                     .events
                     .push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
+                _ => {}
+            }
+            return;
+        }
+        if self.demo_shot.as_deref() == Some("raw-scan") {
+            // Right-click the gallery, then point at Scan for RAW.
+            let (folder, item) = (egui::Pos2::new(150.0, 159.0), egui::Pos2::new(200.0, 433.0));
+            let click = |pressed| egui::Event::PointerButton {
+                pos: folder,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            match (self.frame_count as usize).checked_sub(CLICK_FRAME) {
+                Some(0) => input.events.push(egui::Event::PointerMoved(folder)),
+                Some(2) => input.events.push(click(true)),
+                Some(3) => input.events.push(click(false)),
+                Some(6) => input.events.push(egui::Event::PointerMoved(item)),
                 _ => {}
             }
             return;

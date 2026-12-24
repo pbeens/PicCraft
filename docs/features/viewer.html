@@ -349,7 +349,7 @@ ul.task-list li input[type="checkbox"] {
 </div>
 <section id="open" class="level2">
 <h2 data-anchor-id="open">Open a photo from your files</h2>
-<p>You can open a single photo without starting in PicCraft. Beta 10 also lets you configure other applications to open selected photos from PicCraft’s right-click menu.</p>
+<p>You can open a single photo without starting in PicCraft. You can also <a href="#open-with">open selected photos in another app</a> from PicCraft.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -379,7 +379,10 @@ ul.task-list li input[type="checkbox"] {
 <p>To open photos by double-clicking, set PicCraft as the app for that kind of file in your computer’s settings. PicCraft never makes itself the default.</p>
 <p>If the photo’s folder is in your Watch List, you can step through the folder as usual. If it isn’t, PicCraft asks whether to add that folder, or one above it. Choose <strong>Not now</strong> to see the photo on its own; you can still rate, tag and caption it.</p>
 <p>Only one copy of PicCraft runs at a time, so another photo opens in the window you already have. <a href="../tutorials/open-a-photo.html">Watch the tutorial</a>.</p>
-<p>To configure an external editor or viewer, choose <strong>Tools -&gt; Open With Options…</strong>, add its name and application path, then choose it under <strong>Open with</strong> in a photo’s right-click menu. PicCraft passes each selected photo as a separate path argument.</p>
+<section id="open-with" class="level3">
+<h3 data-anchor-id="open-with">Open photos in another app</h3>
+<p>Choose <strong>Tools → Open With Options…</strong> and add the app’s name and location. Then select photos, right-click and choose the app under <strong>Open with</strong>.</p>
+</section>
 </section>
 <section id="size" class="level2">
 <h2 data-anchor-id="size">Set the thumbnail size</h2>
@@ -478,8 +481,9 @@ ul.task-list li input[type="checkbox"] {
 <section id="notes" class="level2">
 <h2 data-anchor-id="notes">Good to know</h2>
 <ul>
+<li>With <strong>Pair RAW/JPEG</strong> on, a pair’s name shows both types, such as <code>IMG_1.jpg / NEF</code>, and what you do applies to both files. See <a href="../features/raw.html#pair">RAW files</a>.</li>
 <li><strong>Inspector</strong> shows tags, caption, alt text, date taken, camera, lens, exposure (shutter speed, aperture and ISO), focal length, flash, and GPS location. Click the GPS coordinates to open them on OpenStreetMap or Google Maps (<strong>Tools → Show GPS Locations On</strong>).</li>
-<li>Drag the top edge of the filmstrip to make it taller.</li>
+<li>The filmstrip shows each photo’s stars and its Pick or Reject flag. Drag its top edge to make it taller.</li>
 <li>Press Delete to move a photo to the Recycle Bin or Trash. PicCraft asks first.</li>
 </ul>
 </section>
@@ -495,6 +499,7 @@ ul.task-list li input[type="checkbox"] {
 <p>To look for differences, zoom in: scroll over a photo, press <code>+</code> or <code>-</code>, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Once you zoom, PicCraft draws the original files, not the thumbnails, so the detail you compare is real. The percentage at the top is how big the largest photo is shown, where 100% is one screen pixel for each photo pixel. Press <code>F</code> or click <strong>Fit</strong> to see the whole photos again, and <code>C</code> or <code>Esc</code> to close.</p>
 <p>If a photo is in a subfolder of the folder you are viewing, the subfolder’s name comes before the file name, as in <strong>Trip / IMG_0012.jpg</strong>. In All Photos, an album or a tag, you see the folder names when the photos come from different folders.</p>
 <p>You can sort out the keepers without leaving Compare. Click a photo, or move between them with the <code>Left</code> and <code>Right</code> arrows, then press <code>1</code> to <code>5</code> for stars, <code>0</code> to remove them, <code>P</code> to pick, <code>X</code> to reject or <code>U</code> to unflag. Right-clicking a photo offers the same choices.</p>
+<p>With <strong>Pair RAW/JPEG</strong> on, a pair counts as one photo, marked <strong>J+RAW</strong>, and its button says <strong>Delete Both</strong>. To compare each RAW with its JPEG instead, use <a href="../features/raw.html#review">Review RAW/JPEG Pairs</a>.</p>
 <p><a href="../tutorials/compare-keepers.html">Watch the tutorial on choosing keepers</a>. To try it, use the <strong>Compare</strong> folder in the <a href="../features/sample-gallery.html">Sample Gallery</a>.</p>
 <p>See also: <a href="../features/export.html">Export smaller copies</a> and <a href="../features/captions.html">Captions and alt text</a>.</p>
 

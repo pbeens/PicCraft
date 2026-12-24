@@ -523,6 +523,15 @@ impl DecodeError {
     }
 }
 
+/// A RAW developed for Review RAW/JPEG Pairs.
+pub struct DevelopedRaw {
+    pub image: ColorImage,
+    /// Full size, as displayed.
+    pub dims: (u32, u32),
+    /// The sensor data can't be developed, so this is the camera's embedded picture.
+    pub camera_picture: bool,
+}
+
 pub struct DecodedArtifact {
     pub image: Option<ColorImage>,
     pub original_dims: Option<(u32, u32)>,
@@ -1553,6 +1562,19 @@ impl DiskCache {
         folder_data.rotations.get(&fname).copied().unwrap_or(0)
     }
 
+    /// Develops a RAW from its sensor data, whatever RAW Settings says, about `edge` pixels across
+    /// or at full size when `edge` is 0. The result isn't kept in the cache.
+    pub fn develop_raw(&self, path: &Path, edge: u32) -> Result<DevelopedRaw, String> {
+        let mut cfg = CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE);
+        cfg.preview_max_edge = edge;
+        let camera_picture = fs::read(path)
+            .is_ok_and(|bytes| nef_preview_only(path, craft_raw::probe_info(&bytes).as_ref().err()));
+        let (img, dims) = decode_source_safely(path, &cfg, self.picasa_rotation_steps_for(path))
+            .map_err(|e| e.message().to_owned())?;
+        let img = fit_for_screen(img, MAX_TEXTURE_SIDE.load(Ordering::Relaxed));
+        Ok(DevelopedRaw { image: dynamic_to_color_image(img), dims, camera_picture })
+    }
+
     /// Size of the photo at `source_path` as it is displayed, read from the file's header without
     /// decoding any pixels. For photos whose size the cache index does not know.
     pub fn read_original_dims(
@@ -1560,6 +1582,11 @@ impl DiskCache {
         source_path: &Path,
         meta: &crate::embedded_keywords::EmbeddedPhotoMetadata,
     ) -> Option<(u32, u32)> {
+        // A RAW's header gives the size of the tiny picture inside it. Its thumbnail reports the
+        // real one.
+        if crate::scanner::is_raw_extension(source_path) {
+            return None;
+        }
         let (mut decoder_size, mut turned) = if crate::snagit::is_snagx(source_path) {
             let bytes = crate::snagit::read_picture(source_path).ok()?;
             let reader = ImageReader::with_format(Cursor::new(&bytes), image::ImageFormat::Png);
@@ -3534,8 +3561,39 @@ pub(crate) struct ExportSource {
 
 /// Decodes a photo at full resolution for export, within the same safety limits as the viewer.
 /// EXIF/XMP orientation is applied; Picasa and PicCraft rotation are left to the caller.
-pub(crate) fn decode_source_for_export(path: &Path) -> Result<ExportSource, DecodeError> {
+/// `edge` is the longest side the caller needs (0 for all of it). Only RAW files use it.
+pub(crate) fn decode_source_for_export(
+    path: &Path,
+    edge: u32,
+    camera_previews: &crate::raw_settings::CameraPreviews,
+) -> Result<ExportSource, DecodeError> {
     let cfg = &CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE);
+    if crate::scanner::is_raw_extension(path) {
+        // The ordinary decoder would find only the tiny thumbnail stored in the file.
+        let cfg = CacheConfig {
+            preview_max_edge: edge,
+            thumb_max_edge: u32::MAX, // never settle for the grid's small picture
+            camera_previews: camera_previews.clone(),
+            ..cfg.clone()
+        };
+        let (image, _) = decode_source_safely(path, &cfg, 0)?;
+        let bytes = fs::read(path).map_err(|e| DecodeError::Io(format!("Unable to read file: {}", e)))?;
+        let meta = crate::embedded_keywords::extract_embedded_metadata_from_bytes(&bytes);
+        let mut embedded_tags = meta.keywords;
+        embedded_tags.extend(meta.people);
+        // The sizes describe the sensor, not the copy.
+        let mut details = craft_metadata::extract(&bytes);
+        (details.width, details.height) = (None, None);
+        return Ok(ExportSource {
+            image,
+            format: None,
+            icc_profile: None,
+            exif: Some(craft_metadata::write_exif(&details)),
+            xmp: None,
+            iptc: None,
+            embedded_tags,
+        });
+    }
     let bytes = if crate::snagit::is_snagx(path) {
         crate::snagit::read_picture(path).map_err(DecodeError::UnsupportedOrCorrupt)?
     } else {
@@ -3760,7 +3818,7 @@ mod tests {
         assert_eq!(img.to_rgb8().get_pixel(0, 0).0, [255, 0, 0]);
         assert_eq!(decode_source_with_keywords(&good, &cfg, 1).unwrap().1, (36, 48));
         // Exported copies show the finished picture too.
-        let exported = decode_source_for_export(&good).unwrap();
+        let exported = decode_source_for_export(&good, 0, &Default::default()).unwrap();
         assert_eq!(exported.format, Some(image::ImageFormat::Png));
         assert_eq!(exported.image.to_rgb8().dimensions(), (48, 36));
         assert_eq!(exported.image.to_rgb8().get_pixel(0, 0).0, [255, 0, 0]);
@@ -3769,7 +3827,7 @@ mod tests {
         let missing = write("missing.snagx", &[original]);
         assert!(decode_source_safely(&missing, &cfg, 0).is_err());
         assert!(decode_source_with_keywords(&missing, &cfg, 0).is_err());
-        assert!(decode_source_for_export(&missing).is_err());
+        assert!(decode_source_for_export(&missing, 0, &Default::default()).is_err());
 
         let junk = dir.join("junk.snagx");
         fs::write(&junk, b"not an archive").unwrap();

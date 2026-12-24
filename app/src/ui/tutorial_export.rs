@@ -3,6 +3,8 @@
 //! none of the user's photos or settings are read. Needs `ffmpeg`.
 //!
 //! Run from `app/`:  cargo test --release export_tutorials_for_the_website -- --ignored
+//! To make only some videos, name them in PICCRAFT_TUTORIALS, such as `rate,pick`. The pages are
+//! always written.
 
 use super::*;
 use std::io::Write;
@@ -129,19 +131,17 @@ fn rasterize(ctx: &egui::Context, atlas: &mut Atlas, output: egui::FullOutput, s
 }
 
 /// One frame of a tutorial, `t` seconds in, as RGBA bytes.
-fn frame(ctx: &egui::Context, atlas: &mut Atlas, tutorial: Tutorial, t: f32) -> (Vec<u8>, &'static str) {
+fn frame(ctx: &egui::Context, atlas: &mut Atlas, tutorial: Tutorial, t: f32) -> Vec<u8> {
     let size = Vec2::new(STAGE.x, STAGE.y + CAPTION_H);
     let screen = Rect::from_min_size(Pos2::ZERO, size);
     let mut input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
     input.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(SCALE);
-    let mut said = "";
     let output = ctx.run(input, |ctx| {
         let painter = ctx.layer_painter(egui::LayerId::background());
         let stage = Rect::from_min_size(Pos2::ZERO, STAGE);
         painter.rect_filled(screen, Rounding::ZERO, Color32::from_rgb(0xFA, 0xF9, 0xF6));
         let inner = painter.with_clip_rect(stage);
         let (caption, step) = draw_stage(&inner, stage, tutorial, t);
-        said = caption;
         painter.text(
             Pos2::new(10.0, STAGE.y + 16.0),
             Align2::LEFT_CENTER,
@@ -157,7 +157,7 @@ fn frame(ctx: &egui::Context, atlas: &mut Atlas, tutorial: Tutorial, t: f32) -> 
             palette::TEXT_PRIMARY,
         );
     });
-    (rasterize(ctx, atlas, output, size), said)
+    rasterize(ctx, atlas, output, size)
 }
 
 fn ffmpeg(size: (usize, usize), args: &[&str], output: &Path) -> std::process::Child {
@@ -180,6 +180,8 @@ fn slug(tutorial: Tutorial) -> &'static str {
         Tutorial::Slideshow => "slideshow",
         Tutorial::OpenPhoto => "open-a-photo",
         Tutorial::ChooseKeepers => "compare-keepers",
+        Tutorial::AddRawFiles => "add-raw-files",
+        Tutorial::ReviewRawPairs => "review-raw-pairs",
         Tutorial::ExportCopies => "export-copies",
         Tutorial::RatePhotos => "rate",
         Tutorial::RejectPhotos => "reject",
@@ -187,7 +189,27 @@ fn slug(tutorial: Tutorial) -> &'static str {
     }
 }
 
-fn write_video(tutorial: Tutorial, folder: &Path) -> Vec<&'static str> {
+/// The caption of each step, in order.
+fn captions(tutorial: Tutorial) -> Vec<&'static str> {
+    let ctx = egui::Context::default();
+    let mut steps: Vec<&'static str> = Vec::new();
+    for i in 0..=(tutorial.duration() * FPS) as usize + 1 {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            // Fonts are only ready from the second frame.
+            if i > 0 {
+                let stage = Rect::from_min_size(Pos2::ZERO, STAGE);
+                let painter = ctx.layer_painter(egui::LayerId::background());
+                let (caption, _) = draw_stage(&painter, stage, tutorial, (i - 1) as f32 / FPS);
+                if !steps.contains(&caption) {
+                    steps.push(caption);
+                }
+            }
+        });
+    }
+    steps
+}
+
+fn write_video(tutorial: Tutorial, folder: &Path) {
     let ctx = egui::Context::default();
     let mut atlas = Atlas { size: [0, 0], pixels: Vec::new() };
     // Fonts are only ready from the second frame.
@@ -199,24 +221,19 @@ fn write_video(tutorial: Tutorial, folder: &Path) -> Vec<&'static str> {
         &folder.join(format!("{}.mp4", slug(tutorial))),
     );
     let mut pipe = video.stdin.take().expect("a pipe to ffmpeg");
-    let mut steps: Vec<&'static str> = Vec::new();
     let frames = ((tutorial.duration() + END_PAUSE) * FPS) as usize;
     for i in 0..frames {
         let t = (i as f32 / FPS).min(tutorial.duration());
-        let (bytes, caption) = frame(&ctx, &mut atlas, tutorial, t);
-        if !steps.contains(&caption) {
-            steps.push(caption);
-        }
+        let bytes = frame(&ctx, &mut atlas, tutorial, t);
         pipe.write_all(&bytes).expect("ffmpeg stopped reading");
     }
     drop(pipe);
     assert!(video.wait().expect("ffmpeg").success());
 
-    let (bytes, _) = frame(&ctx, &mut atlas, tutorial, 3.0);
+    let bytes = frame(&ctx, &mut atlas, tutorial, 3.0);
     let mut poster = ffmpeg(size, &["-frames:v", "1", "-q:v", "3"], &folder.join(format!("{}.jpg", slug(tutorial))));
     poster.stdin.take().expect("a pipe to ffmpeg").write_all(&bytes).expect("poster");
     assert!(poster.wait().expect("ffmpeg").success());
-    steps
 }
 
 /// One line about each tutorial, for its card and its page's description.
@@ -229,6 +246,8 @@ fn summary(tutorial: Tutorial) -> &'static str {
         Tutorial::Slideshow => "Play selected photos fullscreen, pause, step and change the speed.",
         Tutorial::OpenPhoto => "Open one photo from Finder or File Explorer, and add its folder if you like.",
         Tutorial::ChooseKeepers => "Zoom in on similar photos, then rate the best and reject the worst.",
+        Tutorial::AddRawFiles => "Add a folder's RAW files, which takes time, then pair them with their JPEGs.",
+        Tutorial::ReviewRawPairs => "Look at each RAW beside its JPEG, and delete the RAWs you don't need.",
         Tutorial::ExportCopies => "Make smaller copies at any size, without changing your originals.",
         Tutorial::RatePhotos => "Give photos stars, and move on to the next one automatically.",
         Tutorial::RejectPhotos => "Flag the ones you don't want, check them, then delete them together.",
@@ -238,7 +257,8 @@ fn summary(tutorial: Tutorial) -> &'static str {
 
 /// Text for the page: `>` would start a quotation and `<` a tag.
 fn markdown(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    // Menus are written `Tools > Settings` in the app, and with an arrow on the website.
+    text.replace(" > ", " \u{2192} ").replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 /// The id of a group's heading on the front page.
@@ -265,12 +285,26 @@ fn export_tutorials_for_the_website() {
     const BY: &str = "<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->";
 
     let mut index = format!(
-        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, open and export them, and play a slideshow.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n\n::: {{.jump}}\n{}\n:::\n:::\n",
+        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, add RAW files, open and export photos, and play a slideshow.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n\n::: {{.jump}}\n{}\n:::\n:::\n",
         jump_links(),
     );
+    // Four at a time: each one draws every frame here and keeps ffmpeg busy as well.
+    let only = std::env::var("PICCRAFT_TUTORIALS").ok();
+    let wanted: Vec<Tutorial> = Tutorial::ALL
+        .into_iter()
+        .filter(|t| only.as_ref().map_or(true, |list| list.split(',').any(|name| name == slug(*t))))
+        .collect();
+    for four in wanted.chunks(4) {
+        std::thread::scope(|scope| {
+            for &tutorial in four {
+                let folder = &folder;
+                scope.spawn(move || write_video(tutorial, folder));
+            }
+        });
+    }
     let mut group = "";
     for (number, tutorial) in Tutorial::ALL.into_iter().enumerate() {
-        let steps = write_video(tutorial, &folder);
+        let steps = captions(tutorial);
         let name = slug(tutorial);
         let title = tutorial.title();
         let (lead, details) = tutorial.intro();
@@ -305,7 +339,7 @@ fn export_tutorials_for_the_website() {
         for (i, step) in steps.iter().enumerate() {
             page += &format!("{}. {}\n", i + 1, markdown(step));
         }
-        page += ":::\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.\n\n";
+        page += ":::\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: `Ctrl` on Windows is `Cmd` on a Mac, and the Recycle Bin is the Trash.\n\n";
         if let Some(next) = Tutorial::ALL.get(number + 1) {
             page += &format!("Next: [{}]({}.qmd)\n", next.title(), slug(*next));
         }

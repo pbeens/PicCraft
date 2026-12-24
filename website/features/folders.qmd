@@ -24,6 +24,8 @@ The first scan can take a while if you have a lot of photos, but you can start b
 
 [Watch the tutorial on adding folders](../tutorials/add-folders.qmd).
 
+**RAW files aren't included at first.** To add them, right-click a folder and choose **Scan for RAW**. It takes time, like importing into Lightroom, so do one folder at a time. See [RAW files](raw.qmd#add).
+
 You can also [open a single photo from your files](viewer.qmd#open). If its folder is new to PicCraft, it offers to add it.
 
 ## Choose when PicCraft looks for new photos {#when}
@@ -87,4 +89,4 @@ Click **Folder Manager** at the top to see every folder in one place.
 
 None of these delete anything from your drive.
 
-See also: [Subfolders and grouping](subfolders.qmd) and [Albums](albums.qmd).
+See also: [RAW files](raw.qmd), [Subfolders and grouping](subfolders.qmd) and [Albums](albums.qmd).

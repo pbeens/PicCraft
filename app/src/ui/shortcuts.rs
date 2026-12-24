@@ -103,6 +103,17 @@ const SECTIONS: &[Section] = &[
         ],
     ),
     (
+        "Review RAW/JPEG Pairs",
+        &[
+            ("Left, Right", "Previous or next pair"),
+            ("X", "Mark the RAW for deletion, or remove the mark"),
+            ("Delete", "Delete the RAW now"),
+            ("+, -, scroll, or double-click", "Zoom both pictures"),
+            ("F", "Fit the whole pictures"),
+            ("Esc", "Close the review"),
+        ],
+    ),
+    (
         "Slideshow",
         &[
             ("Space", "Pause or play"),

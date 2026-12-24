@@ -18,15 +18,21 @@ The only time PicCraft touches files on disk is when you ask it to: moving photo
 
 **What's planned.** Once PicCraft has proven itself in use, it will start writing changes into files, in two steps. First, it will save details such as captions, tags, keywords and ratings into the photos themselves, so other programs can see them. That changes the file, and no separate copy of the original is kept just for that. Later, it will add photo editing, and before changing any photo it will keep the original in a hidden folder beside it, as Picasa did, so you can always go back.
 
+## RAW files take time
+
+PicCraft can show your camera's RAW files, but only when you ask. **Adding them is like importing into Lightroom: it takes time.** PicCraft has to read every RAW file and make its preview, and a folder with thousands can take a long time. That's normal, and you wait once, because PicCraft remembers the result.
+
+Right-click a folder and choose **Scan for RAW**. Start with one shoot rather than your whole library, and do big folders when you can leave the computer to it. You can't use PicCraft, or pause, until the scan ends. [More about RAW files, and which ones work](https://piccraft.dev/features/raw.html).
+
 ## Download PicCraft (free)
 
-PicCraft is a free beta for Windows and Mac. Current version: **0.10.0**.
+PicCraft is a free beta for Windows and Mac. Current version: **0.11.0**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.10.0-setup.exe)](https://github.com/pbeens/PicCraft/releases/download/v0.10.0/PicCraft-0.10.0-setup.exe)
-- **Mac:** [Download the disk image (PicCraft-0.10.0-macos.dmg)](https://github.com/pbeens/PicCraft/releases/download/v0.10.0/PicCraft-0.10.0-macos.dmg)
+- **Windows:** [Download the installer (PicCraft-0.11.0-setup.exe)](https://github.com/pbeens/PicCraft/releases/download/v0.11.0/PicCraft-0.11.0-setup.exe)
+- **Mac:** [Download the disk image (PicCraft-0.11.0-macos.dmg)](https://github.com/pbeens/PicCraft/releases/download/v0.11.0/PicCraft-0.11.0-macos.dmg)
 
-Found a problem, or have an idea? [Open an issue on GitHub](https://github.com/pbeens/PicCraft/issues). Testing Beta 10? Please include the version and platform in your report.
+Found a problem, or have an idea? [Open an issue on GitHub](https://github.com/pbeens/PicCraft/issues). Testing Beta 11? Please include the version and platform in your report.
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
@@ -48,9 +54,9 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 ## Project status and scope
 
-PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.10.0) is intended for evaluation of the browsing, caching, search, folder-management, external-application launch, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.11.0) is intended for evaluation of the browsing, caching, search, folder-management, external-application launch, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
-How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://piccraft.dev/picasa.html): about 53% of Picasa's desktop features, about 83% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
+How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://piccraft.dev/picasa.html): about 54% of Picasa's desktop features, about 83% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
 
 ### What makes PicCraft distinctive
 
@@ -65,15 +71,17 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 ### Current limitations
 
 - The application is still beta software.
+- **Adding RAW files is slow**, like a Lightroom import, and the window can't be used until the scan ends. Only NEF, NRW and DNG have been tested with real photos so far. Nikon High Efficiency NEFs show the camera's own picture, because PicCraft can't develop them.
+- Smart album export folders are updated only when you save the album or choose **Sync Export Folder Now**, and copies aren't removed when a photo stops matching.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
-- Photo editing, smart albums, timeline/GPS views, video support, and advanced face analysis are incomplete or planned.
+- Photo editing, timeline/GPS views, video support, and advanced face analysis are incomplete or planned.
 - There is no Linux installer yet. Linux users need to build PicCraft from the source code; see [Install PicCraft on Linux](https://piccraft.dev/install-linux.html).
 
 ### Windows SmartScreen warning
 
 Because early beta executables are not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **“Windows protected your PC”** when the PicCraft setup installer is run. This warning means Windows cannot yet verify the publisher; it does not by itself indicate that PicCraft contains malware.
 
-Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.10.0-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
+Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.11.0-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
 
 The project plans to revisit code signing as distribution matures. Until then, download installers only from the official GitHub Releases page, which also lists a SHA-256 checksum for each file.
 
@@ -134,9 +142,20 @@ The following is the current feature inventory. Items described as planned or in
 - Right-click photos to **Exclude from PicCraft** (hidden, files untouched, restorable in Folder Manager) or **Delete** (moves to the Trash / Recycle Bin; asks first and is recoverable). Delete is also in the File menu and the Photo Viewer's right-click menu.
 - Right-click a folder, or use the **Folder** menu, to **Delete** it: PicCraft shows what is inside, always asks, and moves it to the Trash / Recycle Bin.
 
+### RAW files
+
+- Show RAW files from most cameras: DNG, CR2, CR3, CRW, NEF, NRW, ARW, RAF, RW2, ORF, PEF, SRW, 3FR, FFF, MRW, ERF and MEF ([compatibility list](https://piccraft.dev/features/raw.html#compatibility)).
+- Add them one folder at a time with **Scan for RAW**, in the folder's right-click menu or above the thumbnails. **This takes time, like a Lightroom import**, which is why ordinary scans leave RAW files out. PicCraft remembers the folder, and later reads only RAW files that are new or changed.
+- **Stop Including RAW** takes them out of PicCraft again. The files, their tags and their ratings are kept.
+- **Pair RAW/JPEG** shows a RAW and its JPEG as one thumbnail marked **J+RAW**, named like `IMG_1.jpg / NEF`. Tags, ratings, flags, moving, renaming and deleting apply to both files, and deleting a pair always asks first. Pixel phone names and DNGs ending in `_dng` are matched too.
+- **Review RAW/JPEG Pairs** shows each JPEG beside its RAW, so you can mark and delete the RAWs you don't need. JPEGs are never deleted there.
+- Choose, for each RAW type, whether PicCraft develops the picture or shows the one the camera saved (**Tools → RAW Settings...**).
+- Export RAW files as JPEGs at any size, with their date and camera details. RAW files are never changed.
+
 ### Albums
 
 - Group photos from any folder into named albums without moving or copying files. Add photos by right-clicking and choosing **Add to Album**, or drag them onto an album in the sidebar. Albums are saved in `albums.json` in PicCraft's settings folder.
+- **Smart albums** fill themselves from a rule, such as `rating:5` or `tag:family`. They can also save full-size copies of their photos in a folder you choose.
 
 ### Search and filtering
 
@@ -148,7 +167,8 @@ The following is the current feature inventory. Items described as planned or in
 - Search by file name, folder name, full folder path, tags and keywords, people/person tags, captions, alt text, file type or extension, and date metadata.
 - Use case-insensitive token-aware matching for people, tags, and keywords, so `Andy` does not match `Randy`.
 - Use normal filename and folder-name substring matching or opt into exact matching.
-- Filter results by selecting folders, tags, or people.
+- Filter results by selecting folders, tags, or people. Two tags together show the photos that have both.
+- Remove filters one at a time: search, ratings and flags, tags, and dates each have their own button above the thumbnails.
 - Filter by minimum star rating and by flag (Picked, Rejected, Unflagged, or hide rejected) from the **Ratings & Flags** menu in the toolbar, and sort by rating. The sidebar's folder, album and tag counts follow the filter.
 - Show only folders containing search matches, show the complete folder tree, or show the selected folder and its descendants.
 - Keep empty folders, selected folders, newly created folders, and valid drag-and-drop targets available while searching.
@@ -158,6 +178,7 @@ The following is the current feature inventory. Items described as planned or in
 
 ### Library preparation and caching
 
+- List the saved library right away when PicCraft starts, and check for changes in the background.
 - Show a prominent Library Preparation banner while scanning, caching, or importing metadata.
 - Display queued work, images per second, estimated time remaining, and an updating progress indicator.
 - Pause and resume background preparation manually; manual pause remains active until explicitly resumed.
@@ -194,7 +215,7 @@ The following is the current feature inventory. Items described as planned or in
 - Rate photos 1–5 stars and flag them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each rating or flag. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails; original files are not modified yet.
 - Photo Info shows the camera make and model when the photo has EXIF camera data.
 - Use Fit (F) and 1:1 (Z) keys in the viewer, in addition to the toolbar buttons.
-- Use a virtualized bottom filmstrip with resizable thumbnail height and left/right navigation controls.
+- Use a virtualized bottom filmstrip with resizable thumbnail height, left/right navigation controls, and each photo's stars and flag.
 - Show a progressive cached preview and explicitly inspect the original-resolution file when needed.
 - Choose the viewer-preview long-edge resolution from the available presets: 1600, 2048, or 3072 pixels.
 - Open files with the default operating-system application, reveal them in the file manager, copy their paths, or view native file properties.

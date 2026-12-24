@@ -1,0 +1,63 @@
+{
+  "source": "paired-name-raw.webp",
+  "output": "paired-name.webp",
+  "crop": [
+    450,
+    118,
+    1782,
+    600
+  ],
+  "size": 1.0,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1030,
+        128,
+        276,
+        42
+      ]
+    },
+    {
+      "type": "box",
+      "rect": [
+        1846,
+        438,
+        250,
+        40
+      ]
+    },
+    {
+      "type": "label",
+      "text": "The JPEG is showing, and\nthe DNG is included",
+      "at": [
+        1130,
+        340
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1170,
+        280
+      ],
+      "to": [
+        1170,
+        180
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1610,
+        385
+      ],
+      "to": [
+        1836,
+        456
+      ],
+      "bend": -0.15
+    }
+  ]
+}

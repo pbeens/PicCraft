@@ -1,0 +1,142 @@
+---
+pagetitle: "RAW files in PicCraft"
+description: "Add your camera's RAW files one folder at a time, show each RAW and its JPEG as one photo, and delete the RAWs you don't need. With a list of the cameras' file types that work."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# RAW files
+
+[Add RAW files one folder at a time, keep each RAW with its JPEG, and clear out the ones you don't need.]{.lead-line}
+
+[New in [Beta 11](../revisions/beta-11.qmd). Click a picture to enlarge it.]{.revision-date}
+
+::: {.jump}
+[Time](#time) [Add](#add) [Pair](#pair) [Clear out](#review) [Settings](#settings) [Export](#export) [Which files work](#compatibility)
+:::
+:::
+
+::: {.panel}
+**Adding RAW files takes time, like importing into Lightroom.** PicCraft has to read every RAW file and make its preview. A few files are quick, but a folder with thousands can take a long time. That's normal. You wait once, because PicCraft remembers the result.
+:::
+
+## Allow time for the first scan {#time}
+
+RAW files are much larger than JPEGs, and the picture inside has to be developed. So PicCraft leaves them out until you ask, and your ordinary photos appear without the wait.
+
+- **Start with one shoot**, not your whole library. You'll see how long your computer takes.
+- **Do a big folder when you can leave it.** You can't use PicCraft, or pause, until the scan ends. A bar shows how many files are done and about how long is left.
+- **After the scan, PicCraft makes the thumbnails.** You can browse while it does that.
+- **Files on a slow or network drive take longer.**
+
+The next time you start PicCraft, it reads only RAW files that are new or have changed.
+
+## Add the RAW files in a folder {#add}
+
+1. In the folder list, right-click the folder.
+2. Choose **Scan for RAW**. It's greyed out if the folder and its subfolders have no RAW files.
+
+![Scan for RAW in a folder's right-click menu.](../assets/images/revisions/beta-11/scan-for-raw.webp){fig-alt="The right-click menu of a folder, with Scan for RAW outlined. A callout reads: Takes time, like a Lightroom import."}
+
+If the folder you're looking at has RAW files that aren't in PicCraft yet, there's also a **Scan for RAW** button above the thumbnails. It stays there until every RAW file in the folder and its subfolders has been added.
+
+![The button above the thumbnails.](../assets/images/revisions/beta-11/scan-for-raw-button.webp){fig-alt="The bar above the thumbnails, with a Scan for RAW button outlined. A callout reads: This folder has RAW files to add."}
+
+PicCraft looks in that folder and its subfolders. The rest of your library isn't scanned again, and your RAW files aren't changed.
+
+[Watch the tutorial on adding RAW files](../tutorials/add-raw-files.qmd).
+
+### When you add more RAW files later
+
+PicCraft remembers the folder. New RAW files appear the next time PicCraft starts, or when you right-click the folder and choose **Rescan Folder**.
+
+### Take RAW files out again {#stop}
+
+Right-click the folder and choose **Stop Including RAW**. The RAW files leave PicCraft but stay on your drive, and their tags and ratings are kept. **Scan for RAW** brings them back.
+
+If the command is greyed out, the RAW files came from a folder further up. Point at the command to see which one.
+
+## Show a RAW and its JPEG as one photo {#pair}
+
+If your camera saves both, tick **Pair RAW/JPEG** above the thumbnails or in the **Tools** menu. Each pair becomes one thumbnail marked **J+RAW**.
+
+![The Pair RAW/JPEG checkbox.](../assets/images/revisions/beta-11/pair-raw-jpeg.webp){fig-alt="The bar above the thumbnails, with the Pair RAW/JPEG checkbox shown enlarged."}
+
+While they're paired, **what you do applies to both files**: tags, stars, flags, renaming, moving and deleting. PicCraft always asks before it deletes a pair. Captions, albums, rotation and exports use the JPEG only.
+
+The Photo Viewer, the Inspector and Compare show both types beside the name, such as `Alpine_Sunrise.jpg / DNG`. The picture you see is the JPEG.
+
+![A pair in the Photo Viewer.](../assets/images/revisions/beta-11/paired-name.webp){fig-alt="The Photo Viewer with Alpine_Sunrise.jpg / DNG as the name at the top and in the Inspector. A callout reads: The JPEG is showing, and the DNG is included."}
+
+[Compare](viewer.qmd#compare) treats a pair as one photo too, with a **Delete Both** button.
+
+- The two files must be in the same folder and have the same name. PicCraft also matches Pixel phone pairs, and DNGs ending in `_dng`, such as `IMG_1.jpg` with `IMG_1_dng.dng`.
+- A RAW or JPEG without a partner still shows by itself.
+- If you move RAW files to a folder where you haven't used **Scan for RAW**, do that there too. Otherwise they won't be listed the next time PicCraft starts.
+- Pairing only changes what you see. Untick the box and both files are listed again.
+
+The checkbox is greyed out when no RAW files are listed in the folder.
+
+## Delete the RAWs you don't need {#review}
+
+RAW files take up a lot of space. **Review RAW/JPEG Pairs** shows each JPEG beside its RAW, so you can decide which RAWs to keep.
+
+1. Right-click a folder and choose **Review RAW/JPEG Pairs...**. It's also in the **Folder** menu. Subfolders are included.
+2. Press `X` to mark a RAW and go to the next pair, or `Right` to leave it.
+3. Click **Delete Marked RAWs**. PicCraft shows how many there are and their size, then asks you to confirm.
+
+![Going through the pairs.](../assets/images/revisions/beta-11/review-raw-jpeg-pairs.webp){fig-alt="The Review RAW/JPEG Pairs window with a JPEG on the left, labelled Always kept, and its RAW on the right, labelled Developed from the RAW and marked for delete. Below are the buttons Remove Mark, Delete RAW and Delete 2 Marked RAWs."}
+
+- **The JPEG always stays.** Only RAWs can be deleted here.
+- **Delete RAW** (`Delete`) moves the RAW you're looking at to the Recycle Bin or Trash now.
+- Scroll to zoom in on both pictures together.
+- The marks aren't the same as the Reject flag. They're forgotten when you close the window, and PicCraft asks first.
+- The space is freed when you empty the Recycle Bin or Trash.
+
+The RAW is developed without the camera's processing, so it often looks flatter or darker than the JPEG.
+
+[Watch the tutorial on reviewing pairs](../tutorials/review-raw-pairs.qmd).
+
+## Choose how RAW files look {#settings}
+
+**Tools → RAW Settings...** lists the RAW types in your library. For each one, choose:
+
+- **Sensor:** PicCraft develops the picture from the RAW data, without the camera's look.
+- **Camera:** PicCraft shows the picture your camera saved inside the file, including any film recipe. Choose this if your RAW files look too dark.
+
+![The RAW Settings window.](../assets/images/revisions/beta-11/raw-settings.webp){fig-alt="The RAW Settings window, with Sensor chosen for DNG and Camera chosen for NEF."}
+
+Changing this makes new previews for that type, which also takes time.
+
+## Export RAW files {#export}
+
+[Export](export.qmd) saves a RAW as a JPEG at any size, including 100%, with the date and camera details. The copy looks the way PicCraft shows the RAW. The RAW file isn't changed.
+
+If you export a pair, the copy is made from the JPEG.
+
+## Which RAW files work {#compatibility}
+
+| Brand | File types | Good to know |
+| --- | --- | ------ |
+| Adobe, and cameras and phones that save DNG | DNG | Not DNGs with GoPro's compression |
+| Canon | CR2, CR3, CRW | A few CR3 variants can't be developed |
+| Epson | ERF | |
+| Fujifilm | RAF | Not some FinePix files from before 2010 |
+| Hasselblad | 3FR, FFF | |
+| Mamiya | MEF | |
+| Minolta | MRW | |
+| Nikon | NEF, NRW | High Efficiency files show the camera's picture, see below |
+| Olympus and OM System | ORF | Not some compressed files |
+| Panasonic | RW2 | A few variants can't be developed |
+| Pentax | PEF | |
+| Samsung | SRW | Only uncompressed files |
+| Sony | ARW | Not some early compressed files |
+
+**So far we've tested only NEF, NRW and DNG with real photos.** The others are read by the same library and should work, but not every camera is certain to. If yours doesn't, [tell us on GitHub](https://github.com/pbeens/PicCraft/issues) and name the camera.
+
+**Nikon High Efficiency.** PicCraft can't develop NEFs saved as **High Efficiency** or **High Efficiency★**. It shows the full-size picture the camera stored in the file instead, so you can still browse, rate, compare and export them.
+
+**These don't work:** Kodak KDC and DCR, Sigma X3F, Phase One IIQ and GoPro GPR.
+
+See also: [Large libraries](large-libraries.qmd), [Thumbnails and Photo Viewer](viewer.qmd) and [Export smaller copies](export.qmd).

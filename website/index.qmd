@@ -18,7 +18,7 @@ PicCraft is a free, open-source photo organizer and viewer inspired by Picasa. O
 :::
 
 ::: {.note}
-{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 8 MB. macOS 11 or later, Apple Silicon and Intel, about 19 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
+{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 9 MB. macOS 11 or later, Apple Silicon and Intel, about 19 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
 :::
 
 ![The library view: folders, tags and albums on the left, with star ratings and picks shown on the thumbnails.](assets/images/library.webp){fig-alt="PicCraft's library view, with a folder tree, tag list and albums in the sidebar and a grid of photo thumbnails showing star ratings and tags."}
@@ -27,18 +27,22 @@ PicCraft is a free, open-source photo organizer and viewer inspired by Picasa. O
 
 ## New in {{< var beta >}} {#new}
 
-- **Search alt text** with `alt:`, `has:alt` and `missing:alt`, plus a **Help → Search Shortcuts...** reference with examples.
-- **Open selected photos with configurable external applications** from the right-click menu (**Tools → Open With Options...**).
-- **Inspect full camera details and GPS locations** (lens, exposure, focal length, flash, and clickable OpenStreetMap or Google Maps links).
-- **Read changes from other programs**, including keywords, ratings, Pick/Reject flags, captions and `.xmp` sidecars (which move, rename and delete with their photos).
-- **Scale the interface** (**View → Interface Size**), strip GPS location from exported copies, clean up stale `.piccraft.json` entries, and customize cache backups.
-- **Keep folders and search results in sync** after clearing a search or adding tags.
+- **See your RAW files.** Right-click a folder and choose **Scan for RAW**. [Which files work](features/raw.qmd#compatibility).
+- **Show each RAW and its JPEG as one photo**, so tags, stars and deleting apply to both.
+- **Clear out RAWs you don't need** by going through the pairs side by side.
+- **Smart albums** that [fill themselves](features/albums.qmd#smart), such as every photo with 5 stars.
+- **Quicker starts.** Your photos are listed right away, and PicCraft checks for changes in the background.
+- **Two new tutorials:** [add your RAW files](tutorials/add-raw-files.qmd) and [delete RAWs you don't need](tutorials/review-raw-pairs.qmd).
 
-[See everything in {{< var beta >}}](revisions/beta-10.qmd), or look back at [earlier revisions](revisions/index.qmd).
+::: {.panel}
+**Adding RAW files takes time, like importing into Lightroom.** PicCraft reads every RAW file in the folder, and a folder with thousands can take a long time. Start with one shoot. [What to expect](features/raw.qmd#time).
+:::
+
+[See everything in {{< var beta >}}](revisions/beta-11.qmd), or look back at [earlier revisions](revisions/index.qmd).
 
 ## Screenshots {#screenshots}
 
-These show {{< var beta >}} with its built-in Sample Gallery. Click a picture to enlarge it.
+These show PicCraft's built-in Sample Gallery. Click a picture to enlarge it.
 
 ::: {.shots}
 ![Tag several photos at once. **+All** gives a tag to every selected photo, and PicCraft suggests tags based on ones you've used before.](assets/images/tagging.webp){fig-alt="Four selected photos in an album. The Inspector shows their shared tags, tags marked 1/4 or 3/4 with a +All button, and recommended tags."}
@@ -61,7 +65,8 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 
 - Use the [folders you already have](features/folders.qmd), and hide the ones you don't want to see.
 - [Rename](features/rename.qmd) and move photos, with undo.
-- Group photos into [albums](features/albums.qmd) without copying them.
+- Group photos into [albums](features/albums.qmd) without copying them, or let smart albums fill themselves.
+- Add your camera's [RAW files](features/raw.qmd) when you're ready. It takes time, like a Lightroom import.
 :::
 
 ::: {}
@@ -103,7 +108,7 @@ Rename and move photos in PicCraft, so their notes stay with them. Other program
 PicCraft only moves, renames or deletes files when you ask it to. [More about your photos and files](features/your-photos.qmd).
 
 ::: {.panel}
-**This is beta software.** Keep your normal backups. PicCraft doesn't edit photos or play videos yet. Scanning a whole drive can take many minutes, and extremely large images are skipped.
+**This is beta software.** Keep your normal backups. PicCraft doesn't edit photos or play videos yet. Scanning a whole drive can take many minutes, adding RAW files takes longer still, and extremely large images are skipped.
 :::
 
 ## Install {#install}
@@ -125,8 +130,7 @@ These are plans, not promises. The order may change as people use the beta and r
 ::: {}
 ### Next
 
-- Show DNG and other RAW photos using their embedded previews
-- Write tags, ratings and captions back to XMP sidecars and photos (Beta 10 already reads them)
+- Write tags, ratings and captions back to XMP sidecars and photos (PicCraft already reads them)
 - Open some older GIFs that PicCraft can't read yet
 - Choose more about how exported copies are named
 :::
@@ -135,7 +139,6 @@ These are plans, not promises. The order may change as people use the beta and r
 ### After that
 
 - Save tags, keywords and ratings in the photos themselves, so other programs can see them
-- Smart albums that fill themselves from a saved search
 - A timeline of your photos
 :::
 

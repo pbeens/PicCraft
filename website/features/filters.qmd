@@ -13,12 +13,12 @@ description: "Show only your best photos, or one tag, and see how many are in ea
 [Click a picture to enlarge it.]{.revision-date}
 :::
 
-## Three ways to narrow the view {#ways}
+## Ways to narrow the view {#ways}
 
 | To see | Do this |
 | --- | --- |
 | Photos with enough stars, exactly one rating, unrated photos, or your picks | Click **Ratings & Flags** at the top and choose |
-| Photos with one tag or person | Click it in the sidebar |
+| Photos with one tag or person | Click it in the sidebar. Click a second tag to see only photos with both |
 | Photos from a range of dates | Click **Dates** at the top, see [Date range](dates.qmd) |
 | Photos that match some words | [Search](search.qmd) |
 
@@ -34,7 +34,11 @@ While the Ratings & Flags filter is on, each folder and album shows how many of 
 
 ## Know when you're filtering {#label}
 
-An amber **FILTERED** label above the thumbnails says what's narrowing the view. Click it to see everything again. It's the first thing to check if photos seem to be missing.
+An amber **FILTERED** label above the thumbnails tells you that something is narrowing the view. Click it to see everything again.
+
+From Beta 11, each filter also has its own button there: search, ratings and flags, tags, and dates. Click one to remove just that filter. A tag filter stays on when you switch folders.
+
+The label is the first thing to check if photos seem to be missing.
 
 ## Sort what's left {#sort}
 

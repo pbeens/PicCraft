@@ -12,19 +12,21 @@ description: "Every version of PicCraft, newest first, with the main changes and
 :::: {.revision}
 ## [Beta 11](beta-11.qmd) {#beta-11}
 
-[0.11.0 · In development]{.revision-date}
+[0.11.0 · {{< var released >}}]{.revision-date}
 
-**Performance fixes**
+**New**
 
-- Smart albums no longer rescan the entire library on every sidebar frame while photos are being imported.
+- See RAW files from most cameras. Right-click a folder and choose **Scan for RAW**. **This takes time, like importing into Lightroom.** [Which files work](../features/raw.qmd#compatibility).
+- **Pair RAW/JPEG** shows both files as one photo, and what you do applies to both.
+- **Review RAW/JPEG Pairs** shows them side by side, so you can delete the RAWs you don't need.
+- Smart albums fill themselves from a rule, such as `rating:5`.
+- Two new tutorials about RAW files.
 
-**UI improvements**
+**Changed and fixed**
 
-- Search, ratings and flags, tags, and date ranges appear as separate removable filter chips above the photo grid.
-
-**Bug fixes**
-
-- An existing empty folder that blocked creation of a same-named folder is now revealed, expanded and selected as a move target.
+- PicCraft lists your photos right away when it starts, and checks for changes in the background.
+- Each filter has its own button above the thumbnails, so you can remove one at a time. Two tags together show the photos that have both.
+- The photo no longer jumps in size when the full-size picture loads.
 
 ::::
 

@@ -1,0 +1,46 @@
+---
+pagetitle: "Delete RAWs you don't need: PicCraft tutorial"
+description: "Look at each RAW beside its JPEG, and delete the RAWs you don't need."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Delete RAWs you don't need
+
+[RAW files take up a lot of space, and you may not need one for every photo. This window shows each RAW beside its JPEG, so you can decide which RAWs to delete.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/review-raw-pairs.jpg" aria-label="Animation: Delete RAWs you don't need">
+<source src="../assets/tutorials/review-raw-pairs.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Free up space by deleting only the RAWs you don't need
+
+- **Open it:** Right-click a folder and choose Review RAW/JPEG Pairs. It is greyed out until the folder has pairs in PicCraft, so choose Scan for RAW first.
+- **Look:** The JPEG is on the left. On the right is the RAW, developed without the camera's processing, so it often looks flatter or darker. Scroll to zoom in on both, and drag to look around.
+- **Mark:** Press X, or click Mark for Delete, to mark the RAW and go to the next pair. Press Left or Right to change pairs without marking. Press X on a marked RAW to remove its mark.
+- **Delete:** Click Delete Marked RAWs when you are ready. PicCraft asks first, then moves them to the Trash or Recycle Bin. The space is free once you empty it. Delete RAW removes just the one you are looking at.
+- **The JPEG stays:** Only RAWs can be deleted in this window, and PicCraft checks that the JPEG is still there before it deletes one.
+- **Not the Reject flag:** These marks have nothing to do with rejected photos. They belong to this window and are forgotten when you close it. PicCraft asks first if any are left.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. Right-click a folder whose RAW files are in PicCraft.
+2. Choose Review RAW/JPEG Pairs.
+3. The JPEG and its RAW are side by side. Scroll to zoom in on both.
+4. Don't need this RAW? Click Mark for Delete. The next pair appears.
+5. Keeping this one? Press the Right arrow to move on.
+6. The X key marks a RAW too.
+7. Click Delete Marked RAWs, and PicCraft asks you to confirm.
+8. Done. Two RAWs are gone, and every JPEG is still here.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: `Ctrl` on Windows is `Cmd` on a Mac, and the Recycle Bin is the Trash.
+
+Next: [Export copies to share](export-copies.qmd)

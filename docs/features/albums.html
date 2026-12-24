@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Group photos from any folder without copying or moving them, and add to your favourite albums with one click.">
+<meta name="description" content="Group photos from any folder without copying or moving them, let smart albums fill themselves, and add to your favourite albums with one click.">
 
 <title>Albums in PicCraft – PicCraft</title>
 <style>
@@ -82,12 +82,12 @@ ul.task-list li input[type="checkbox"] {
 
 <link rel="stylesheet" href="../styles.css">
 <meta property="og:title" content="Albums in PicCraft">
-<meta property="og:description" content="Group photos from any folder without copying or moving them, and add to your favourite albums with one click.">
+<meta property="og:description" content="Group photos from any folder without copying or moving them, let smart albums fill themselves, and add to your favourite albums with one click.">
 <meta property="og:image" content="https://piccraft.dev/features/assets/images/social-card.png">
 <meta property="og:site_name" content="PicCraft">
 <meta property="og:image:alt" content="The PicCraft library view with folders, tags and photo thumbnails">
 <meta name="twitter:title" content="Albums in PicCraft">
-<meta name="twitter:description" content="Group photos from any folder without copying or moving them, and add to your favourite albums with one click.">
+<meta name="twitter:description" content="Group photos from any folder without copying or moving them, let smart albums fill themselves, and add to your favourite albums with one click.">
 <meta name="twitter:image" content="https://piccraft.dev/assets/images/features/album-menu.webp">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image:alt" content="The right-click menu for an album, with Show in Add to Albums panel, Rename Album and Delete Album. A callout on the first reads: Puts this album in the Inspector, one click away.">
@@ -389,6 +389,40 @@ ul.task-list li input[type="checkbox"] {
 <h2 data-anchor-id="remove">Take photos out</h2>
 <p>Open the album, select the photos, then right-click and choose <strong>Remove from This Album</strong>. The photos stay in their folders.</p>
 <p>To rename or delete an album, right-click it in the sidebar. Deleting an album never deletes its photos.</p>
+</section>
+<section id="smart" class="level2">
+<h2 data-anchor-id="smart">Let an album fill itself</h2>
+<p>A <strong>smart album</strong> (new in Beta 11) has a rule instead of a list. Photos that match the rule are in it, and they leave when they stop matching.</p>
+<ol type="1">
+<li>Click <strong>New Smart…</strong> under <strong>Albums</strong> in the sidebar.</li>
+<li>Type a name and a rule.</li>
+<li>Click <strong>Create</strong>. Smart albums have a star beside their name.</li>
+</ol>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Rule</th>
+<th>What it finds</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>rating:4</code></td>
+<td>Photos with 4 stars or more</td>
+</tr>
+<tr class="even">
+<td><code>tag:family</code></td>
+<td>Photos with that tag</td>
+</tr>
+<tr class="odd">
+<td><code>tag:family type:jpg</code></td>
+<td>JPEGs with that tag</td>
+</tr>
+</tbody>
+</table>
+<p>Apart from <code>rating:</code>, a rule is written like a <a href="../features/search.html#prefixes">search</a>. Use <code>rating:</code> by itself.</p>
+<p><strong>To save copies in a folder too,</strong> choose an <strong>Export folder</strong> in the same window, for example one that your other computer can see. Full-size copies are saved when you create or save the album. Later, right-click the album and choose <strong>Sync Export Folder Now</strong> to add new matches. PicCraft doesn’t do this by itself, and it doesn’t remove copies of photos that no longer match.</p>
+<p>To change the rule, right-click the album and choose <strong>Edit Smart Album…</strong>.</p>
 </section>
 <section id="notes" class="level2">
 <h2 data-anchor-id="notes">Good to know</h2>

@@ -1,6 +1,6 @@
 ---
 pagetitle: "PicCraft tutorials"
-description: "Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, open and export them, and play a slideshow."
+description: "Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, add RAW files, open and export photos, and play a slideshow."
 ---
 
 <!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
@@ -11,7 +11,7 @@ description: "Short animations showing how to add your photo folders, organize y
 [Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{.lead-line}
 
 ::: {.jump}
-[Getting started](#getting-started) [Organizing your photos](#organizing-your-photos) [Finding and comparing](#finding-and-comparing) [Sharing your photos](#sharing-your-photos) [Viewing your photos](#viewing-your-photos)
+[Getting started](#getting-started) [Organizing your photos](#organizing-your-photos) [Finding and comparing](#finding-and-comparing) [Working with RAW files](#working-with-raw-files) [Sharing your photos](#sharing-your-photos) [Viewing your photos](#viewing-your-photos)
 :::
 :::
 
@@ -98,6 +98,27 @@ Show photos from a range of years, then compare two similar photos side by side.
 ### [Choose the keepers in Compare](compare-keepers.qmd)
 
 Zoom in on similar photos, then rate the best and reject the worst.
+:::
+
+:::::
+
+## Working with RAW files {#working-with-raw-files}
+
+::::: {.cards}
+::: {.card}
+![](../assets/tutorials/add-raw-files.jpg)\
+
+### [Add your RAW files](add-raw-files.qmd)
+
+Add a folder's RAW files, which takes time, then pair them with their JPEGs.
+:::
+
+::: {.card}
+![](../assets/tutorials/review-raw-pairs.jpg)\
+
+### [Delete RAWs you don't need](review-raw-pairs.qmd)
+
+Look at each RAW beside its JPEG, and delete the RAWs you don't need.
 :::
 
 :::::

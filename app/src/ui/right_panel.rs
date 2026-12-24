@@ -15,6 +15,8 @@ const DOCKED_RAIL_WIDTH: f32 = 24.0;
 
 pub struct SinglePhotoInfo<'a> {
     pub photo: &'a PhotoItem,
+    /// The file name, with the RAW's type added for a RAW/JPEG pair.
+    pub name: String,
     pub dimensions_label: String,
     pub date_taken: Option<String>,
     /// Camera make and model from EXIF, when the file has them.
@@ -771,7 +773,7 @@ fn render_photo_info_body(
             .num_columns(2)
             .spacing([8.0, 5.0])
             .show(ui, |ui| {
-                info_row(ui, "Filename", &info.photo.filename);
+                info_row(ui, "Filename", &info.name);
                 info_row(ui, "Format", &info.photo.format_label);
                 info_row(ui, "Dimensions", &info.dimensions_label);
                 if let Some(tier) = &info.display_tier_label {
@@ -971,6 +973,7 @@ mod tests {
                     selected_total_bytes: 1,
                     single_info: Some(SinglePhotoInfo {
                         photo: &self.photo,
+                        name: self.photo.filename.clone(),
                         dimensions_label: "1600 × 1200 px".into(),
                         date_taken: None,
                         camera: None,

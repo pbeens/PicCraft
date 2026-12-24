@@ -344,10 +344,10 @@ ul.task-list li input[type="checkbox"] {
 <p>PicCraft is a free, open-source photo organizer and viewer inspired by Picasa. Organize, search, tag, rate, caption, compare and export your photos today; editing is coming.</p>
 </div>
 <div class="actions">
-<p><a href="https://github.com/pbeens/PicCraft/releases/download/v0.10.0/PicCraft-0.10.0-setup.exe">Download for Windows</a> <a href="https://github.com/pbeens/PicCraft/releases/download/v0.10.0/PicCraft-0.10.0-macos.dmg">Download for Mac</a></p>
+<p><a href="https://github.com/pbeens/PicCraft/releases/download/v0.11.0/PicCraft-0.11.0-setup.exe">Download for Windows</a> <a href="https://github.com/pbeens/PicCraft/releases/download/v0.11.0/PicCraft-0.11.0-macos.dmg">Download for Mac</a></p>
 </div>
 <div class="note">
-<p>Beta 10 (0.10.0), released December 23, 2026. Windows 64-bit, about 8 MB. macOS 11 or later, Apple Silicon and Intel, about 19 MB. The first time you open it, your computer will show a security warning; <a href="./install.html">here’s what to do</a>.</p>
+<p>Beta 11 (0.11.0), released December 2026. Windows 64-bit, about 9 MB. macOS 11 or later, Apple Silicon and Intel, about 19 MB. The first time you open it, your computer will show a security warning; <a href="./install.html">here’s what to do</a>.</p>
 </div>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
@@ -357,20 +357,23 @@ ul.task-list li input[type="checkbox"] {
 </div>
 </section>
 <section id="new" class="level2">
-<h2 data-anchor-id="new">New in Beta 10</h2>
+<h2 data-anchor-id="new">New in Beta 11</h2>
 <ul>
-<li><strong>Search alt text</strong> with <code>alt:</code>, <code>has:alt</code> and <code>missing:alt</code>, plus a <strong>Help → Search Shortcuts…</strong> reference with examples.</li>
-<li><strong>Open selected photos with configurable external applications</strong> from the right-click menu (<strong>Tools → Open With Options…</strong>).</li>
-<li><strong>Inspect full camera details and GPS locations</strong> (lens, exposure, focal length, flash, and clickable OpenStreetMap or Google Maps links).</li>
-<li><strong>Read changes from other programs</strong>, including keywords, ratings, Pick/Reject flags, captions and <code>.xmp</code> sidecars (which move, rename and delete with their photos).</li>
-<li><strong>Scale the interface</strong> (<strong>View → Interface Size</strong>), strip GPS location from exported copies, clean up stale <code>.piccraft.json</code> entries, and customize cache backups.</li>
-<li><strong>Keep folders and search results in sync</strong> after clearing a search or adding tags.</li>
+<li><strong>See your RAW files.</strong> Right-click a folder and choose <strong>Scan for RAW</strong>. <a href="./features/raw.html#compatibility">Which files work</a>.</li>
+<li><strong>Show each RAW and its JPEG as one photo</strong>, so tags, stars and deleting apply to both.</li>
+<li><strong>Clear out RAWs you don’t need</strong> by going through the pairs side by side.</li>
+<li><strong>Smart albums</strong> that <a href="./features/albums.html#smart">fill themselves</a>, such as every photo with 5 stars.</li>
+<li><strong>Quicker starts.</strong> Your photos are listed right away, and PicCraft checks for changes in the background.</li>
+<li><strong>Two new tutorials:</strong> <a href="./tutorials/add-raw-files.html">add your RAW files</a> and <a href="./tutorials/review-raw-pairs.html">delete RAWs you don’t need</a>.</li>
 </ul>
-<p><a href="./revisions/beta-10.html">See everything in Beta 10</a>, or look back at <a href="./revisions/index.html">earlier revisions</a>.</p>
+<div class="panel">
+<p><strong>Adding RAW files takes time, like importing into Lightroom.</strong> PicCraft reads every RAW file in the folder, and a folder with thousands can take a long time. Start with one shoot. <a href="./features/raw.html#time">What to expect</a>.</p>
+</div>
+<p><a href="./revisions/beta-11.html">See everything in Beta 11</a>, or look back at <a href="./revisions/index.html">earlier revisions</a>.</p>
 </section>
 <section id="screenshots" class="level2">
 <h2 data-anchor-id="screenshots">Screenshots</h2>
-<p>These show Beta 10 with its built-in Sample Gallery. Click a picture to enlarge it.</p>
+<p>These show PicCraft’s built-in Sample Gallery. Click a picture to enlarge it.</p>
 <div class="shots">
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
@@ -407,7 +410,8 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li>Use the <a href="./features/folders.html">folders you already have</a>, and hide the ones you don’t want to see.</li>
 <li><a href="./features/rename.html">Rename</a> and move photos, with undo.</li>
-<li>Group photos into <a href="./features/albums.html">albums</a> without copying them.</li>
+<li>Group photos into <a href="./features/albums.html">albums</a> without copying them, or let smart albums fill themselves.</li>
+<li>Add your camera’s <a href="./features/raw.html">RAW files</a> when you’re ready. It takes time, like a Lightroom import.</li>
 </ul>
 </section>
 <section id="describe" class="level3">
@@ -445,7 +449,7 @@ ul.task-list li input[type="checkbox"] {
 <p>Rename and move photos in PicCraft, so their notes stay with them. Other programs can’t read this file yet. If you delete it, you lose PicCraft’s notes but your photos are untouched.</p>
 <p>PicCraft only moves, renames or deletes files when you ask it to. <a href="./features/your-photos.html">More about your photos and files</a>.</p>
 <div class="panel">
-<p><strong>This is beta software.</strong> Keep your normal backups. PicCraft doesn’t edit photos or play videos yet. Scanning a whole drive can take many minutes, and extremely large images are skipped.</p>
+<p><strong>This is beta software.</strong> Keep your normal backups. PicCraft doesn’t edit photos or play videos yet. Scanning a whole drive can take many minutes, adding RAW files takes longer still, and extremely large images are skipped.</p>
 </div>
 </section>
 <section id="install" class="level2">
@@ -465,8 +469,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="next" class="level3">
 <h3 data-anchor-id="next">Next</h3>
 <ul>
-<li>Show DNG and other RAW photos using their embedded previews</li>
-<li>Write tags, ratings and captions back to XMP sidecars and photos (Beta 10 already reads them)</li>
+<li>Write tags, ratings and captions back to XMP sidecars and photos (PicCraft already reads them)</li>
 <li>Open some older GIFs that PicCraft can’t read yet</li>
 <li>Choose more about how exported copies are named</li>
 </ul>
@@ -475,7 +478,6 @@ ul.task-list li input[type="checkbox"] {
 <h3 data-anchor-id="after-that">After that</h3>
 <ul>
 <li>Save tags, keywords and ratings in the photos themselves, so other programs can see them</li>
-<li>Smart albums that fill themselves from a saved search</li>
 <li>A timeline of your photos</li>
 </ul>
 </section>

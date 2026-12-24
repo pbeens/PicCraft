@@ -1,0 +1,47 @@
+{
+  "source": "review-raw-jpeg-pairs-raw.webp",
+  "output": "review-raw-jpeg-pairs.webp",
+  "crop": [
+    296,
+    150,
+    1642,
+    1050
+  ],
+  "size": 0.8,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1318,
+        1086,
+        320,
+        44
+      ]
+    },
+    {
+      "type": "box",
+      "rect": [
+        1580,
+        1143,
+        350,
+        46
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Developed\nfrom the RAW",
+      "at": [
+        1480,
+        600
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Always kept",
+      "at": [
+        750,
+        600
+      ]
+    }
+  ]
+}

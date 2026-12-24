@@ -24,7 +24,7 @@ description: "Give photos stars, and move on to the next one automatically."
 ## Why rate your photos?
 
 - **No stars:** You have not looked at this photo yet, or you have not decided. Leave it that way until you have. That way you can always tell what is still waiting for you.
-- **X (Reject):** A photo you have decided to get rid of, such as a blurry one, a badly exposed one or an accidental shot of the floor. On your first pass, reject only the clear misses. Nothing is deleted yet. Later, choose Ratings &amp; Flags &gt; Rejected, look through them once more, and delete them all at once.
+- **X (Reject):** A photo you have decided to get rid of, such as a blurry one, a badly exposed one or an accidental shot of the floor. On your first pass, reject only the clear misses. Nothing is deleted yet. Later, choose Ratings &amp; Flags → Rejected, look through them once more, and delete them all at once.
 - **1 star:** Worth keeping, but only just. Perhaps it is the only picture of a person or a moment, even though it is not a good one. If you would be happy to delete it, press X instead.
 - **2 stars:** A fine photo, but nothing special, such as a near-copy of a better shot or a simple record of the day.
 - **3 stars:** A good photo. These are the ones to look at again when you want something to share, print or edit.
@@ -42,6 +42,6 @@ description: "Give photos stars, and move on to the next one automatically."
 5. Keep going: each rating takes you to the next photo.
 :::
 
-The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: `Ctrl` on Windows is `Cmd` on a Mac, and the Recycle Bin is the Trash.
 
 Next: [Reject photos, then delete them](reject.qmd)

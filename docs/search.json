@@ -4,77 +4,56 @@
     "href": "tutorials/tags-albums-folders.html#tags-albums-and-folders-three-ways-to-organize",
     "title": "Tags, albums and folders: PicCraft tutorial",
     "section": "Tags, albums and folders: three ways to organize",
-    "text": "Tags, albums and folders: three ways to organize\n\nTag: Select a photo, type a word in the Add tag box in the Inspector and press Enter. PicCraft suggests tags you have used before. Tags are what you search for later, for example tag:beach.\nTag many at once: Click one photo, then Shift-click another to select every photo between them. The Inspector shows how many have each tag, such as Beach (1/3). Click +All to give the tag to all of them.\nAlbum: Right-click the photos and choose Add to Album. An album gathers photos from any folder, such as everything for one trip or one printing order. Nothing moves, and a photo can be in many albums.\nNew subfolder: Right-click a folder and choose New Subfolder, then type its name. It is a real folder on your drive, inside the folder you clicked. The folder you clicked stays selected.\nMove: Drag the selected photos onto a folder in the sidebar. The files really move there, and they keep their tags, ratings, captions and albums. Empty folders stay in the list so you can drag photos into them.\nWhich to use? Use tags for what is in the photo, albums for a project that cuts across folders, and folders for where the files are kept. You can use all three on the same photo.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nClick a photo to select it.\nType a tag in the Add tag box and press Enter.\nTo select more, click one photo and Shift-click another.\nClick +All to give the tag to every selected photo.\nRight-click the photos and choose Add to Album.\nThe album now holds all three. The photos have not moved.\nRight-click a folder and choose New Subfolder.\nDrag the photos onto the new folder to move them.\nMoved. The files are now in that folder on your drive.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Add captions and alt text"
+    "text": "Tags, albums and folders: three ways to organize\n\nTag: Select a photo, type a word in the Add tag box in the Inspector and press Enter. PicCraft suggests tags you have used before. Tags are what you search for later, for example tag:beach.\nTag many at once: Click one photo, then Shift-click another to select every photo between them. The Inspector shows how many have each tag, such as Beach (1/3). Click +All to give the tag to all of them.\nAlbum: Right-click the photos and choose Add to Album. An album gathers photos from any folder, such as everything for one trip or one printing order. Nothing moves, and a photo can be in many albums.\nNew subfolder: Right-click a folder and choose New Subfolder, then type its name. It is a real folder on your drive, inside the folder you clicked. The folder you clicked stays selected.\nMove: Drag the selected photos onto a folder in the sidebar. The files really move there, and they keep their tags, ratings, captions and albums. Empty folders stay in the list so you can drag photos into them.\nWhich to use? Use tags for what is in the photo, albums for a project that cuts across folders, and folders for where the files are kept. You can use all three on the same photo.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nClick a photo to select it.\nType a tag in the Add tag box and press Enter.\nTo select more, click one photo and Shift-click another.\nClick +All to give the tag to every selected photo.\nRight-click the photos and choose Add to Album.\nThe album now holds all three. The photos have not moved.\nRight-click a folder and choose New Subfolder.\nDrag the photos onto the new folder to move them.\nMoved. The files are now in that folder on your drive.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Add captions and alt text"
   },
   {
-    "objectID": "tutorials/reject.html#why-reject-and-what-else-helps",
-    "href": "tutorials/reject.html#why-reject-and-what-else-helps",
-    "title": "Reject photos, then delete them: PicCraft tutorial",
-    "section": "Why reject, and what else helps",
-    "text": "Why reject, and what else helps\n\nX (Reject): Press X to flag the photo you are looking at, or the photos you have selected. It gets a red X. The file stays where it is, and nothing is deleted until you choose Delete.\nChanged your mind? Select the photo and press U to remove the flag. Or press P, which turns the Reject into a Pick.\nCheck first: Choose Ratings & Flags &gt; Rejected to see only the rejects. Look through them before you delete, in case a good one slipped in.\nStill safe: PicCraft asks before it deletes, unless you have turned off Confirm Before Delete in the Tools menu. Deleted photos go to the Trash or Recycle Bin, so you can restore them if you need to.\nHide, don’t delete: If you would rather keep everything, choose Ratings & Flags &gt; Hide rejected. The rejects stay on your drive but are out of the way.\nWhen to reject: Good reasons are blur, very poor exposure, eyes shut, or a near-copy of a better shot. If you are not sure, leave the photo alone.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nTurn on Auto-advance to move along quickly.\nPress X, or click Reject, on a photo you don’t want.\nIn the Library, rejected photos have a red X.\nChoose Ratings & Flags, then Rejected, to see only the rejects.\nSelect them all, then right-click and choose Delete.\nThey are in the Trash or Recycle Bin, so you can still get them back.\nSet Ratings & Flags back to Any flag to see your other photos.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Pick photos, use them, then unpick"
+    "objectID": "tutorials/review-raw-pairs.html#free-up-space-by-deleting-only-the-raws-you-dont-need",
+    "href": "tutorials/review-raw-pairs.html#free-up-space-by-deleting-only-the-raws-you-dont-need",
+    "title": "Delete RAWs you don’t need: PicCraft tutorial",
+    "section": "Free up space by deleting only the RAWs you don’t need",
+    "text": "Free up space by deleting only the RAWs you don’t need\n\nOpen it: Right-click a folder and choose Review RAW/JPEG Pairs. It is greyed out until the folder has pairs in PicCraft, so choose Scan for RAW first.\nLook: The JPEG is on the left. On the right is the RAW, developed without the camera’s processing, so it often looks flatter or darker. Scroll to zoom in on both, and drag to look around.\nMark: Press X, or click Mark for Delete, to mark the RAW and go to the next pair. Press Left or Right to change pairs without marking. Press X on a marked RAW to remove its mark.\nDelete: Click Delete Marked RAWs when you are ready. PicCraft asks first, then moves them to the Trash or Recycle Bin. The space is free once you empty it. Delete RAW removes just the one you are looking at.\nThe JPEG stays: Only RAWs can be deleted in this window, and PicCraft checks that the JPEG is still there before it deletes one.\nNot the Reject flag: These marks have nothing to do with rejected photos. They belong to this window and are forgotten when you close it. PicCraft asks first if any are left.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nRight-click a folder whose RAW files are in PicCraft.\nChoose Review RAW/JPEG Pairs.\nThe JPEG and its RAW are side by side. Scroll to zoom in on both.\nDon’t need this RAW? Click Mark for Delete. The next pair appears.\nKeeping this one? Press the Right arrow to move on.\nThe X key marks a RAW too.\nClick Delete Marked RAWs, and PicCraft asks you to confirm.\nDone. Two RAWs are gone, and every JPEG is still here.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Export copies to share"
   },
   {
-    "objectID": "tutorials/pick.html#things-to-do-with-your-picks",
-    "href": "tutorials/pick.html#things-to-do-with-your-picks",
-    "title": "Pick photos, use them, then unpick: PicCraft tutorial",
-    "section": "Things to do with your Picks",
-    "text": "Things to do with your Picks\n\nP (Pick): Press P to add the photo you are looking at, or the photos you have selected, to your short list. It gets a green P. Choose Ratings & Flags &gt; Picked to see the whole list together.\nExport: Select your Picks, right-click and choose Export to make copies to email, share or print. The copies go into an exports folder, and your originals stay as they are.\nTag or album: If you will want this group again, give the photos a tag or add them to an album before you unpick them.\nFinished? Select the photos and press U to remove the flag, so the list is empty and ready for your next job.\nWhat is left: Choose Ratings & Flags &gt; Unflagged to see the photos you have not picked or rejected yet.\nA job at a time: Pick for one purpose, such as a printing order, finish it, unpick, and then start the next. That way two jobs do not get mixed together.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nTurn on Auto-advance to move along quickly.\nPress P, or click Pick, on photos you want to work on.\nIn the Library, picked photos have a green P.\nChoose Ratings & Flags, then Picked, to see only your Picks.\nSelect them all and do the job: export, tag or add to an album.\nFinished? Press U to unflag them.\nSet Ratings & Flags back to Any flag. You are ready for the next job.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Find photos by date, and compare them"
+    "objectID": "tutorials/rate.html#why-rate-your-photos",
+    "href": "tutorials/rate.html#why-rate-your-photos",
+    "title": "Rate photos and use Auto advance: PicCraft tutorial",
+    "section": "Why rate your photos?",
+    "text": "Why rate your photos?\n\nNo stars: You have not looked at this photo yet, or you have not decided. Leave it that way until you have. That way you can always tell what is still waiting for you.\nX (Reject): A photo you have decided to get rid of, such as a blurry one, a badly exposed one or an accidental shot of the floor. On your first pass, reject only the clear misses. Nothing is deleted yet. Later, choose Ratings & Flags → Rejected, look through them once more, and delete them all at once.\n1 star: Worth keeping, but only just. Perhaps it is the only picture of a person or a moment, even though it is not a good one. If you would be happy to delete it, press X instead.\n2 stars: A fine photo, but nothing special, such as a near-copy of a better shot or a simple record of the day.\n3 stars: A good photo. These are the ones to look at again when you want something to share, print or edit.\n4 stars: A very good photo, one you would be happy to show other people.\n5 stars: The best of the best. Be strict and give very few, so that your favourites are always easy to find.\nP (Pick): A short list of photos you want to work on next, such as ones to edit, print or send to someone. A Pick is separate from the stars, so you can remove it when the job is done and the stars stay.\nA quick way: Turn on Auto-advance, so the next photo appears as soon as you press a key. Go through once and press X on the clear misses. Then go through again and give stars to the rest. If you are unsure about one, leave it and move on.\nYour scale: There is no official meaning for each star. The ones above are a common way to start. Decide what yours mean, and then use them the same way every time.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nOpen a photo in the Photo Viewer.\nClick a star to rate it. You can also press 1 to 5 on the keyboard.\nTurn on Auto advance to move on after each rating.\nRate again. PicCraft saves the rating and shows the next photo.\nKeep going: each rating takes you to the next photo.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Reject photos, then delete them"
   },
   {
-    "objectID": "tutorials/index.html#getting-started",
-    "href": "tutorials/index.html#getting-started",
-    "title": "PicCraft tutorials",
-    "section": "Getting started",
-    "text": "Getting started\n\n\n\n\n\nAdd your photo folders\nChoose your folders, watch PicCraft get them ready, and rescan.\n\n\n\n\n\n\nOpen a photo from your files\nOpen one photo from Finder or File Explorer, and add its folder if you like."
+    "objectID": "tutorials/open-a-photo.html#open-one-photo-straight-from-your-files",
+    "href": "tutorials/open-a-photo.html#open-one-photo-straight-from-your-files",
+    "title": "Open a photo from your files: PicCraft tutorial",
+    "section": "Open one photo straight from your files",
+    "text": "Open one photo straight from your files\n\nOpen With: Right-click a photo in Finder or File Explorer, choose Open With, then PicCraft. On Windows the setup program adds PicCraft to the list, or tick Tools → Show PicCraft in “Open with”. On a Mac it is listed once the app is in Applications. On Linux it needs the app menu entry from the website’s instructions.\nEvery time: To open photos by double-clicking, set PicCraft as the app for that kind of file in your computer’s settings. PicCraft never makes itself the default.\nThe offer: If the folder is not in your Watch List, PicCraft offers to add it, or one of up to three folders above it. Once added, you can browse the photos around the one you opened.\nNot now: Choose Not now, or press Esc, to look at the photo on its own. You can still rate it, tag it and caption it, and nothing is added to the Watch List.\nAlready open: Only one copy of PicCraft runs at a time. Opening another photo shows it in the window you already have.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nIn Finder or File Explorer, right-click a photo.\nChoose Open With, then PicCraft.\nThe photo opens. PicCraft asks whether to add its folder.\nAdded. Now you can browse the other photos in the folder.\nClick Next, or press the arrow keys.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Tags, albums and folders"
   },
   {
-    "objectID": "tutorials/index.html#organizing-your-photos",
-    "href": "tutorials/index.html#organizing-your-photos",
-    "title": "PicCraft tutorials",
-    "section": "Organizing your photos",
-    "text": "Organizing your photos\n\n\n\n\n\nTags, albums and folders\nTag photos, put them in an album, and move them into a new folder.\n\n\n\n\n\n\nAdd captions and alt text\nWrite a caption, add alt text for screen readers, and search captions.\n\n\n\n\n\n\nRate photos and use Auto advance\nGive photos stars, and move on to the next one automatically.\n\n\n\n\n\n\nReject photos, then delete them\nFlag the ones you don’t want, check them, then delete them together.\n\n\n\n\n\n\nPick photos, use them, then unpick\nMake a short list, export it, and clear it when you’re done."
+    "objectID": "tutorials/export-copies.html#export-share-copies-keep-your-originals",
+    "href": "tutorials/export-copies.html#export-share-copies-keep-your-originals",
+    "title": "Export copies to share: PicCraft tutorial",
+    "section": "Export: share copies, keep your originals",
+    "text": "Export: share copies, keep your originals\n\nSelect: Select one photo or many, then right-click and choose Export. It is also in the File menu and the Photo Viewer.\nSize: Pick the length of the longest side, from 640 to 3840 pixels, or 100% for full size. Smaller photos are not enlarged.\nCustom size: Choose Custom size and type any number of pixels. This helps when a website or a printer asks for a certain size.\nWhere: Copies go into an exports folder inside the photo’s folder, with the size at the end of each name. Use Export folder to choose another name, or the same folder as the photo.\nOriginals: Your photos are not changed. If a name is taken, the new copy is numbered, so nothing is replaced.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nSelect the photos: click one, then Ctrl-click another.\nRight-click, then choose Export.\nPick a size, or choose Custom size.\nType the longest side in pixels, then click Export.\nThe copies are in the exports folder, ready to share.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Play a fullscreen slideshow"
   },
   {
-    "objectID": "tutorials/index.html#finding-and-comparing",
-    "href": "tutorials/index.html#finding-and-comparing",
-    "title": "PicCraft tutorials",
-    "section": "Finding and comparing",
-    "text": "Finding and comparing\n\n\n\n\n\nFind photos by date, and compare them\nShow photos from a range of years, then compare two similar photos side by side.\n\n\n\n\n\n\nChoose the keepers in Compare\nZoom in on similar photos, then rate the best and reject the worst."
+    "objectID": "tutorials/compare-keepers.html#choose-the-keepers-without-leaving-compare",
+    "href": "tutorials/compare-keepers.html#choose-the-keepers-without-leaving-compare",
+    "title": "Choose the keepers in Compare: PicCraft tutorial",
+    "section": "Choose the keepers without leaving Compare",
+    "text": "Choose the keepers without leaving Compare\n\nOpen it: Select two or more similar photos, then press C or click Compare above the photos. A bigger screen has room for more.\nZoom: Scroll over a photo, double-click it, or press + and - to zoom. Drag to move around. Every photo moves together, so you compare the same spot.\nPick a photo: Click a photo to select it, or move between them with the Left and Right arrows. A blue outline shows which one the keys will change.\nJudge it: Press 1 to 5 to give stars and 0 to remove them. P picks, X rejects and U removes the flag. You can also right-click a photo. F fits the whole photos again.\nClose: Press C or Esc to close. Stars and flags are saved as you go, and rejected photos are not deleted.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nSelect similar photos: click one, then Ctrl-click the others.\nPress C to compare them.\nDouble-click to zoom in. Every photo moves together.\nPress F to see the whole photos again.\nClick the best one and press 5 for five stars.\nClick the worst one and press X to reject it.\nPress C to close. Your choices are saved.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Add your RAW files"
   },
   {
-    "objectID": "tutorials/index.html#sharing-your-photos",
-    "href": "tutorials/index.html#sharing-your-photos",
-    "title": "PicCraft tutorials",
-    "section": "Sharing your photos",
-    "text": "Sharing your photos\n\n\n\n\n\nExport copies to share\nMake smaller copies at any size, without changing your originals."
-  },
-  {
-    "objectID": "tutorials/index.html#viewing-your-photos",
-    "href": "tutorials/index.html#viewing-your-photos",
-    "title": "PicCraft tutorials",
-    "section": "Viewing your photos",
-    "text": "Viewing your photos\n\n\n\n\n\nPlay a fullscreen slideshow\nPlay selected photos fullscreen, pause, step and change the speed."
-  },
-  {
-    "objectID": "tutorials/dates-compare.html#dates-and-compare-find-a-photo-then-pick-the-best",
-    "href": "tutorials/dates-compare.html#dates-and-compare-find-a-photo-then-pick-the-best",
-    "title": "Find photos by date, and compare them: PicCraft tutorial",
-    "section": "Dates and Compare: find a photo, then pick the best",
-    "text": "Dates and Compare: find a photo, then pick the best\n\nDates: Click Dates in the toolbar to show only the photos taken in certain years, months or days. A photo’s date comes from the camera when the file has one.\nA year or a range: Click a year to show that year. Shift-click another year to take in all the years between them. You can also type dates in the From and To boxes.\nClear it: When a date range or another filter is on, an amber FILTERED label shows above the photos. Click it to clear every filter at once.\nCompare: Select two or more photos (a bigger screen has room for more), then click Compare above the photos. You can also right-click and choose Compare Photos, or use the File menu.\nSame scale: The photos sit side by side in one row. Each is drawn at its size compared with the largest, so a half-size copy looks half the size, and a crooked horizon is easy to see.\nDetails: Under each photo are its size in pixels, its file size and its date, to help you decide which one to keep.\nDelete: The Delete button under a photo moves just that photo to the Trash or Recycle Bin. PicCraft asks first, unless you have turned off Confirm Before Delete in the Tools menu.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nClick Dates to show only the photos from certain years.\nClick a year. Only that year’s photos are shown.\nShift-click another year to take in every year between.\nThe FILTERED label shows that only some photos are in view.\nClick the label to clear the filter and see them all.\nSelect two similar photos: click one, then Ctrl-click the other.\nClick Compare to see them side by side.\nClose the window when you have decided.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Choose the keepers in Compare"
-  },
-  {
-    "objectID": "tutorials/captions.html#captions-and-alt-text-what-each-one-is-for",
-    "href": "tutorials/captions.html#captions-and-alt-text-what-each-one-is-for",
-    "title": "Add captions and alt text: PicCraft tutorial",
-    "section": "Captions and alt text: what each one is for",
-    "text": "Captions and alt text: what each one is for\n\nCaption: Select a photo and type in the Caption box in the Inspector, then click somewhere else. It is saved for you. A caption is for people looking at the photo: who, where, when, or the story behind it.\nWhere it shows: In the Photo Viewer, the caption appears over the bottom of the photo.\nSearch captions: The search box looks in captions as well. To look only in captions, type caption: first, such as caption:ridge.\nAlt text: Alt text is a written description of what is in the picture. A screen reader, which reads the screen aloud for people who are blind or have low vision, reads it out. Facebook, Bluesky, Mastodon and many websites have a place for it.\nPop Out: Opens the alt text in a bigger window for longer descriptions. You can resize it, and it counts your characters, which helps when a website has a limit.\nCopy: Puts the alt text on the clipboard, so you can paste it into a website or a post.\nGood alt text: Start with what matters most. A sentence or two is usually enough. Leave out the words photo of, because the screen reader already says it is an image. Do not repeat the caption.\nWhere it is kept: PicCraft saves captions and alt text in one small file in each folder, not inside your photos, so a website will not see them by itself. They go along when you move, rename or export the photo in PicCraft.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nClick a photo to select it.\nType a caption: what the photo means to you.\nClick anywhere else, and the caption is saved for you.\nAlt text describes what is in the picture, for people who cannot see it.\nPop Out opens a bigger window for longer descriptions.\nCopy puts the alt text on the clipboard, ready to paste into a post.\nDone keeps your words.\nType caption: in the search box to look only in captions.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Rate photos and use Auto advance"
+    "objectID": "tutorials/add-raw-files.html#raw-files-are-added-when-you-ask-one-folder-at-a-time",
+    "href": "tutorials/add-raw-files.html#raw-files-are-added-when-you-ask-one-folder-at-a-time",
+    "title": "Add your RAW files: PicCraft tutorial",
+    "section": "RAW files are added when you ask, one folder at a time",
+    "text": "RAW files are added when you ask, one folder at a time\n\nAllow time: A RAW file is large, and PicCraft has to read every one, then make its preview. A few files are quick, but a folder with thousands, or one on a slow or network drive, can take a long time. This is normal.\nStart it: Right-click a folder and choose Scan for RAW. When the folder you are looking at has RAW files that are not in PicCraft yet, there is also a Scan for RAW button above the photos. Subfolders are included.\nStart small: Try one shoot before a whole library. The bar shows how many files are done and about how long is left. You can’t use PicCraft or pause until the scan ends, so start a big folder when you can leave it.\nNext time: PicCraft remembers the folder and keeps the previews it made. After that it reads only RAW files that are new or have changed.\nPair them: Tick Pair RAW/JPEG above the photos to show a RAW and the JPEG with the same name as one photo, marked J+RAW. A RAW or JPEG on its own still shows.\nBoth files: While they are paired, tags, stars, flags and deleting apply to both files. The Photo Viewer shows both types beside the name, such as Lake_1.JPG / NEF. PicCraft always asks before it deletes a pair.\nChanged your mind? Right-click the folder and choose Stop Including RAW. The RAW files leave PicCraft but stay on your drive, and their tags and stars are kept.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nPicCraft shows your JPEGs. To add a folder’s RAW files, right-click the folder.\nChoose Scan for RAW.\nNow wait. Like a Lightroom import, reading RAW files takes time.\nThe RAW files are in PicCraft. Next time, only new ones are read.\nTick Pair RAW/JPEG to show each RAW and its JPEG as one photo.\nTags, stars, flags and deleting now apply to both files.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Delete RAWs you don’t need"
   },
   {
     "objectID": "revisions/index.html#beta-11",
     "href": "revisions/index.html#beta-11",
     "title": "PicCraft revisions",
     "section": "Beta 11",
-    "text": "Beta 11\n0.11.0 · In development\nPerformance fixes\n\nSmart albums no longer rescan the entire library on every sidebar frame while photos are being imported.\n\nUI improvements\n\nSearch, ratings and flags, tags, and date ranges appear as separate removable filter chips above the photo grid.\n\nBug fixes\n\nAn existing empty folder that blocked creation of a same-named folder is now revealed, expanded and selected as a move target."
+    "text": "Beta 11\n0.11.0 · December 2026\nNew\n\nSee RAW files from most cameras. Right-click a folder and choose Scan for RAW. This takes time, like importing into Lightroom. Which files work.\nPair RAW/JPEG shows both files as one photo, and what you do applies to both.\nReview RAW/JPEG Pairs shows them side by side, so you can delete the RAWs you don’t need.\nSmart albums fill themselves from a rule, such as rating:5.\nTwo new tutorials about RAW files.\n\nChanged and fixed\n\nPicCraft lists your photos right away when it starts, and checks for changes in the background.\nEach filter has its own button above the thumbnails, so you can remove one at a time. Two tags together show the photos that have both.\nThe photo no longer jumps in size when the full-size picture loads."
   },
   {
     "objectID": "revisions/index.html#beta-10",
@@ -445,21 +424,21 @@
     "href": "picasa.html#scores",
     "title": "PicCraft and Picasa",
     "section": "Scores",
-    "text": "Scores\n\n\n\n53%\n\n\nFeature breadth\n72 shipped and 7 partial of 143 Picasa desktop features. A partial feature counts as half.\n\n\n\n\n\n\n\n83%\n\n\nEveryday organizing\n28 shipped and 2 partial of 35 weekly Picasa jobs: folders, search, tags, albums, export.\n\n\n\n\n\n\n\n45%\n\n\nTypical Picasa user\nEstimated. Includes people and light edits, which still have large gaps.\n\n\n\n\n\n\n\n68%\n\n\nOrganizer-only user\nEstimated. Browse, tag, album, search and export, without editing or naming new faces.\n\n\n\n\n\n\nBrowsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, collages, movies, maps, RAW and video are the large missing blocks.\nIf you mainly browsed folders, tagged and searched in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags, Basic Fixes, or Create → Collage or Movie, you cannot switch yet.\n\n\n\n\n\n\n\n\n\nIf you used Picasa for…\nReady\nMain gaps\n\n\n\n\nFolders, tags, albums, search and export\n≈ 68%\nCamera import, writing tags into files, smart albums\n\n\nThat, plus people and light edits\n≈ 45%\nNaming new faces, crop / straighten / red-eye\n\n\nThe full Picasa 3.9 desktop app\n≈ 45% (53% breadth)\nEditing, People detection, creative projects, map, RAW, video, print"
+    "text": "Scores\n\n\n\n54%\n\n\nFeature breadth\n74 shipped and 7 partial of 143 Picasa desktop features. A partial feature counts as half.\n\n\n\n\n\n\n\n83%\n\n\nEveryday organizing\n28 shipped and 2 partial of 35 weekly Picasa jobs: folders, search, tags, albums, export.\n\n\n\n\n\n\n\n45%\n\n\nTypical Picasa user\nEstimated. Includes people and light edits, which still have large gaps.\n\n\n\n\n\n\n\n68%\n\n\nOrganizer-only user\nEstimated. Browse, tag, album, search and export, without editing or naming new faces.\n\n\n\n\n\n\nBrowsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, collages, movies, maps and video are the large missing blocks.\nIf you mainly browsed folders, tagged and searched in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags, Basic Fixes, or Create → Collage or Movie, you cannot switch yet.\n\n\n\n\n\n\n\n\n\nIf you used Picasa for…\nReady\nMain gaps\n\n\n\n\nFolders, tags, albums, search and export\n≈ 68%\nCamera import, writing tags into files\n\n\nThat, plus people and light edits\n≈ 45%\nNaming new faces, crop / straighten / red-eye\n\n\nThe full Picasa 3.9 desktop app\n≈ 45% (54% breadth)\nEditing, People detection, creative projects, map, video, print"
   },
   {
     "objectID": "picasa.html#legend",
     "href": "picasa.html#legend",
     "title": "PicCraft and Picasa",
     "section": "Legend",
-    "text": "Legend\n\nStatus\nEach Picasa desktop feature is one row.\n\n\n\n\nStatus\nScore\nMeaning\n\n\n\n\nShipped\n1\nYou can finish that Picasa job in the current PicCraft beta\n\n\nPartial\n½\nPart of the job works; a Picasa user would still miss the rest\n\n\nMissing\n0\nNot in the current beta\n\n\nBeyond\n—\nPicCraft has it; Picasa did not. Listed under PicCraft extras, and not counted in the Picasa percentages\n\n\nn/a\n—\nPicasa cloud services that no longer work. Listed at the end, and not counted\n\n\n\n\n\n\nWhen (roadmap)\nThese labels say when PicCraft intends to build a missing or partial row. They are PicCraft’s build order, not how important the feature was in Picasa. A Picasa signature feature can still be P3. Face detection is an example: it mattered a great deal in Picasa, and the current plan is still to finish browsing, metadata and Basic Fixes first.\n\n\n\n\n\n\n\n\nLabel\nMeaning\n\n\n\n\nP0\nNext essential library and viewing work: similar browsing upgrades (slideshow, keyboard grid navigation and cache location are done)\n\n\nP1\nCore organization and the first non-destructive edits: crop, straighten, auto-fix, export options, writing tags into files\n\n\nP2\nPower features: effects, RAW and video, camera import, Photo Tray, duplicates, timeline\n\n\nP3\nLater extras, after P0–P2 are solid: collage, print, map/Places, on-device face tagging\n\n\nlater\nWanted, but not yet assigned to a band\n\n\nnot planned\nIntentionally left out (for example Gift CD)\n\n\n—\nAlready shipped, or no further work is tracked for that row\n\n\n\n\nOn the home page, P0 is Next, P1 is After that, and P2–P3 are Later.\n\n\nHow the percentages are counted\nFeature breadth is (shipped + ½ × partial) ÷ 143.\nEveryday organizing uses the same arithmetic on 35 weekly jobs. Face detection and editing tools sit on that list because they were daily Picasa habits, which is why the number is 83% rather than the mid-90s.\nReady to replace Picasa is a judgement, weighted by how people used Picasa. Breadth asks whether a feature exists. Ready asks whether a Picasa user can switch for real work in that area. Editing at 3% breadth is closer to 5% ready; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces."
+    "text": "Legend\n\nStatus\nEach Picasa desktop feature is one row.\n\n\n\n\nStatus\nScore\nMeaning\n\n\n\n\nShipped\n1\nYou can finish that Picasa job in the current PicCraft beta\n\n\nPartial\n½\nPart of the job works; a Picasa user would still miss the rest\n\n\nMissing\n0\nNot in the current beta\n\n\nBeyond\n—\nPicCraft has it; Picasa did not. Listed under PicCraft extras, and not counted in the Picasa percentages\n\n\nn/a\n—\nPicasa cloud services that no longer work. Listed at the end, and not counted\n\n\n\n\n\n\nWhen (roadmap)\nThese labels say when PicCraft intends to build a missing or partial row. They are PicCraft’s build order, not how important the feature was in Picasa. A Picasa signature feature can still be P3. Face detection is an example: it mattered a great deal in Picasa, and the current plan is still to finish browsing, metadata and Basic Fixes first.\n\n\n\n\n\n\n\n\nLabel\nMeaning\n\n\n\n\nP0\nNext essential library and viewing work: similar browsing upgrades (slideshow, keyboard grid navigation and cache location are done)\n\n\nP1\nCore organization and the first non-destructive edits: crop, straighten, auto-fix, export options, writing tags into files\n\n\nP2\nPower features: effects, video, camera import, Photo Tray, duplicates, timeline\n\n\nP3\nLater extras, after P0–P2 are solid: collage, print, map/Places, on-device face tagging\n\n\nlater\nWanted, but not yet assigned to a band\n\n\nnot planned\nIntentionally left out (for example Gift CD)\n\n\n—\nAlready shipped, or no further work is tracked for that row\n\n\n\n\nOn the home page, P0 is Next, P1 is After that, and P2–P3 are Later.\n\n\nHow the percentages are counted\nFeature breadth is (shipped + ½ × partial) ÷ 143.\nEveryday organizing uses the same arithmetic on 35 weekly jobs. Face detection and editing tools sit on that list because they were daily Picasa habits, which is why the number is 83% rather than the mid-90s.\nReady to replace Picasa is a judgement, weighted by how people used Picasa. Breadth asks whether a feature exists. Ready asks whether a Picasa user can switch for real work in that area. Editing at 3% breadth is closer to 5% ready; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces."
   },
   {
     "objectID": "picasa.html#areas",
     "href": "picasa.html#areas",
     "title": "PicCraft and Picasa",
     "section": "By area",
-    "text": "By area\nJump to an area, or read the tables in order.\n\nFolders Viewing Search Tags People Editing Export Creative Formats Map Photo info Platform\n\n\n\n\n\nArea\nBreadth\nReady\nShipped\nPartial\nMissing\n\n\n\n\nLibrary and folders\n67%\n≈ 75%\n15\n1\n7\n\n\nViewing\n94%\n≈ 78%\n14\n2\n0\n\n\nSearch and filters\n63%\n≈ 70%\n9\n1\n5\n\n\nTags, albums, captions, stars\n58%\n≈ 70%\n7\n0\n5\n\n\nPeople and faces\n30%\n≈ 25%\n3\n0\n7\n\n\nEditing\n3%\n≈ 5%\n0\n1\n19\n\n\nExport, print, share\n27%\n≈ 35%\n3\n1\n9\n\n\nCreative projects\n17%\n≈ 15%\n1\n0\n5\n\n\nFile formats\n70%\n≈ 55%\n7\n0\n3\n\n\nGeotagging\n25%\n0%\n1\n0\n3\n\n\nPhoto information\n83%\n—\n5\n0\n1\n\n\nPlatform and reliability\n94%\n—\n7\n1\n0\n\n\nAll in-scope features\n53%\n≈ 45%\n72\n7\n64"
+    "text": "By area\nJump to an area, or read the tables in order.\n\nFolders Viewing Search Tags People Editing Export Creative Formats Map Photo info Platform\n\n\n\n\n\nArea\nBreadth\nReady\nShipped\nPartial\nMissing\n\n\n\n\nLibrary and folders\n67%\n≈ 75%\n15\n1\n7\n\n\nViewing\n94%\n≈ 78%\n14\n2\n0\n\n\nSearch and filters\n63%\n≈ 70%\n9\n1\n5\n\n\nTags, albums, captions, stars\n67%\n≈ 70%\n8\n0\n4\n\n\nPeople and faces\n30%\n≈ 25%\n3\n0\n7\n\n\nEditing\n3%\n≈ 5%\n0\n1\n19\n\n\nExport, print, share\n27%\n≈ 35%\n3\n1\n9\n\n\nCreative projects\n17%\n≈ 15%\n1\n0\n5\n\n\nFile formats\n80%\n≈ 65%\n8\n0\n2\n\n\nGeotagging\n25%\n0%\n1\n0\n3\n\n\nPhoto information\n83%\n—\n5\n0\n1\n\n\nPlatform and reliability\n94%\n—\n7\n1\n0\n\n\nAll in-scope features\n54%\n≈ 45%\n74\n7\n62"
   },
   {
     "objectID": "picasa.html#folders",
@@ -487,7 +466,7 @@
     "href": "picasa.html#tags",
     "title": "PicCraft and Picasa",
     "section": "Tags, albums, captions, stars",
-    "text": "Tags, albums, captions, stars\n58% breadth, about 70% ready. Manual albums, tags, captions and stars work. Writing that data into the photo files, and smart albums, are still ahead.\n\n\n\n\n\n\n\n\n\n\nFeature\nStatus\nIn PicCraft\nWhen\n\n\n\n\nVirtual albums\nShipped\nyes\n—\n\n\nAdd / remove / drag onto albums\nShipped\nyes\n—\n\n\nTags / keywords\nShipped\nsaved in .piccraft.json\n—\n\n\nTag many photos at once\nShipped\nincluding +All\n—\n\n\nTag list in the sidebar\nShipped\nclick to filter\n—\n\n\nCaptions\nShipped\nyes, plus a viewer overlay\n—\n\n\nStar photos\nShipped\n1–5 stars (Picasa had one star)\n—\n\n\nWrite tags into the JPEG / XMP\nMissing\nsidecar only\nP1\n\n\nWrite captions into the file\nMissing\nsidecar only\nP1\n\n\nSmart albums / saved searches\nMissing\nmanual albums only\nafter albums settle\n\n\nCustom order inside an album\nMissing\nmembership only\nlater\n\n\nExport captions to a text file\nMissing\n—\nlater\n\n\n\n\nSee Tags, Albums, Captions and Ratings."
+    "text": "Tags, albums, captions, stars\n67% breadth, about 70% ready. Albums, smart albums, tags, captions and stars work. Writing that data into the photo files is still ahead.\n\n\n\n\n\n\n\n\n\n\nFeature\nStatus\nIn PicCraft\nWhen\n\n\n\n\nVirtual albums\nShipped\nyes\n—\n\n\nAdd / remove / drag onto albums\nShipped\nyes\n—\n\n\nTags / keywords\nShipped\nsaved in .piccraft.json\n—\n\n\nTag many photos at once\nShipped\nincluding +All\n—\n\n\nTag list in the sidebar\nShipped\nclick to filter\n—\n\n\nCaptions\nShipped\nyes, plus a viewer overlay\n—\n\n\nStar photos\nShipped\n1–5 stars (Picasa had one star)\n—\n\n\nWrite tags into the JPEG / XMP\nMissing\nsidecar only\nP1\n\n\nWrite captions into the file\nMissing\nsidecar only\nP1\n\n\nSmart albums / saved searches\nShipped\na rule such as rating:5 or tag:family\n—\n\n\nCustom order inside an album\nMissing\nmembership only\nlater\n\n\nExport captions to a text file\nMissing\n—\nlater\n\n\n\n\nSee Tags, Albums, Captions and Ratings."
   },
   {
     "objectID": "picasa.html#people",
@@ -522,7 +501,7 @@
     "href": "picasa.html#formats",
     "title": "PicCraft and Picasa",
     "section": "File formats",
-    "text": "File formats\n70% breadth, about 55% ready. Common still-image types are there. Camera RAW and holiday video are not.\n\n\n\n\nFeature\nStatus\nIn PicCraft\nWhen\n\n\n\n\nJPEG, PNG, BMP, GIF, TIFF, TGA, WebP\nShipped\nyes\n—\n\n\nPhotoshop PSD\nMissing\n—\nlater\n\n\nCamera RAW (CR2, NEF, ARW, DNG, …)\nMissing\n—\nP2\n\n\nVideo files with thumbnails and playback\nMissing\n—\nP2\n\n\n\n\nPicCraft also opens Snagit .snagx captures, which Picasa did not. See Snagit captures."
+    "text": "File formats\n80% breadth, about 65% ready. Common still-image types and camera RAW are there. Holiday video is not.\n\n\n\n\nFeature\nStatus\nIn PicCraft\nWhen\n\n\n\n\nJPEG, PNG, BMP, GIF, TIFF, TGA, WebP\nShipped\nyes\n—\n\n\nPhotoshop PSD\nMissing\n—\nlater\n\n\nCamera RAW (CR2, NEF, ARW, DNG, …)\nShipped\nview, compare and export; added folder by folder, which takes time (which files work)\n—\n\n\nVideo files with thumbnails and playback\nMissing\n—\nP2\n\n\n\n\nPicCraft also opens Snagit .snagx captures, which Picasa did not. See Snagit captures."
   },
   {
     "objectID": "picasa.html#map",
@@ -557,21 +536,21 @@
     "href": "picasa.html#next",
     "title": "PicCraft and Picasa",
     "section": "What would raise the numbers",
-    "text": "What would raise the numbers\nApproximate effect on typical-user readiness if that area reached a solid shipped state. These are planning figures, not promises.\n\n\n\n\nWork\nWhen\nIf that area were ~80% ready\n\n\n\n\nBasic Fixes (crop, straighten, red-eye, auto)\nP1\n+8 to +12\n\n\nWrite tags and ratings into files\nP1\n+2\n\n\nOn-device People\nP3\n+8 to +10\n\n\nTuning and Effects\nP2\n+3 to +5\n\n\nRAW and video\nP2\n+1 to +2\n\n\nImport wizard and Photo Tray\nP2\n+2\n\n\nCollage and print\nP3\n+1 to +2\n\n\nPlaces / GPS\nP3\n+2\n\n\n\n\nA plausible path:\n\nBasic Fixes and write metadata → typical user around 55–60%.\nLocal face tagging → typical user around 65–70%, which is most Picasa organizing and people work.\nRAW, video, Places, collage and print → toward 80% or more of the full desktop app.\n\nEditing plus People is more than half of the remaining typical-user gap. The shorter What’s planned list on the home page is the public version of the same order."
+    "text": "What would raise the numbers\nApproximate effect on typical-user readiness if that area reached a solid shipped state. These are planning figures, not promises.\n\n\n\n\nWork\nWhen\nIf that area were ~80% ready\n\n\n\n\nBasic Fixes (crop, straighten, red-eye, auto)\nP1\n+8 to +12\n\n\nWrite tags and ratings into files\nP1\n+2\n\n\nOn-device People\nP3\n+8 to +10\n\n\nTuning and Effects\nP2\n+3 to +5\n\n\nVideo\nP2\nabout +1\n\n\nImport wizard and Photo Tray\nP2\n+2\n\n\nCollage and print\nP3\n+1 to +2\n\n\nPlaces / GPS\nP3\n+2\n\n\n\n\nA plausible path:\n\nBasic Fixes and write metadata → typical user around 55–60%.\nLocal face tagging → typical user around 65–70%, which is most Picasa organizing and people work.\nVideo, Places, collage and print → toward 80% or more of the full desktop app.\n\nEditing plus People is more than half of the remaining typical-user gap. The shorter What’s planned list on the home page is the public version of the same order."
   },
   {
     "objectID": "picasa.html#extras",
     "href": "picasa.html#extras",
     "title": "PicCraft and Picasa",
     "section": "Features PicCraft has that Picasa did not",
-    "text": "Features PicCraft has that Picasa did not\nThese do not change the Picasa percentages. They are why someone might prefer PicCraft even before editing and new faces exist.\n\n1–5 star ratings, plus Pick and Reject with Auto-advance\nAlt text, which screen readers read aloud to people who are blind or have low vision\nRecommended tags from your own tagging, on your computer\n+All on tags that only some of a selection have\nPower search prefixes (tag:, people:, caption:, date:)\nA search-aware folder tree, and Include subfolders / Group by folder\nA Dates panel (year → month → day)\nCompare 2–12 photos at one scale, zoom and pan them together, and rate, flag or delete them there\nOpen one photo from Finder, File Explorer or the command line, with an offer to add its folder\nSnagit .snagx viewing (the annotated picture only)\nA Sample Gallery of real files, with Reset, and animated tutorials\nA library preparation banner with rate, ETA and Pause\nCache maintenance, Failed Files, and performance diagnostics\nHidden watched folders that still prepare thumbnails\nVersioned JSON notes (.piccraft.json) that stay with the folder\nCurrent 64-bit Windows and signed Mac builds; Linux from source\nThumbnails up to 576 px\nCompletely non-destructive at this stage of the beta\nFree and open source (MIT)"
+    "text": "Features PicCraft has that Picasa did not\nThese do not change the Picasa percentages. They are why someone might prefer PicCraft even before editing and new faces exist.\n\n1–5 star ratings, plus Pick and Reject with Auto-advance\nAlt text, which screen readers read aloud to people who are blind or have low vision\nRecommended tags from your own tagging, on your computer\n+All on tags that only some of a selection have\nPower search prefixes (tag:, people:, caption:, date:)\nA search-aware folder tree, and Include subfolders / Group by folder\nA Dates panel (year → month → day)\nCompare 2–12 photos at one scale, zoom and pan them together, and rate, flag or delete them there\nRAW/JPEG pairs shown as one photo, and a side-by-side review for deleting RAWs\nOpen one photo from Finder, File Explorer or the command line, with an offer to add its folder\nSnagit .snagx viewing (the annotated picture only)\nA Sample Gallery of real files, with Reset, and animated tutorials\nA library preparation banner with rate, ETA and Pause\nCache maintenance, Failed Files, and performance diagnostics\nHidden watched folders that still prepare thumbnails\nVersioned JSON notes (.piccraft.json) that stay with the folder\nCurrent 64-bit Windows and signed Mac builds; Linux from source\nThumbnails up to 576 px\nCompletely non-destructive at this stage of the beta\nFree and open source (MIT)"
   },
   {
     "objectID": "picasa.html#cloud",
     "href": "picasa.html#cloud",
     "title": "PicCraft and Picasa",
     "section": "Picasa cloud features, not counted",
-    "text": "Picasa cloud features, not counted\nThese were in Picasa 3.9 and are n/a here. They do not affect the percentages.\n\nPicasa Web Albums upload and sync\nGoogle+ upload and social name tags\nBlogger, YouTube movie upload, Gmail send\nCreative Kit and photo-gift shop buttons\nThe “Uploaded” library filter\n\nPicCraft stays on your computer. Sharing later means export, print and files you copy yourself.\n\nCompared with Picasa 3.9 desktop, 17 December 2026, against PicCraft Beta 10. The working copy of this scoreboard in the repository is PICASA_PARITY.md."
+    "text": "Picasa cloud features, not counted\nThese were in Picasa 3.9 and are n/a here. They do not affect the percentages.\n\nPicasa Web Albums upload and sync\nGoogle+ upload and social name tags\nBlogger, YouTube movie upload, Gmail send\nCreative Kit and photo-gift shop buttons\nThe “Uploaded” library filter\n\nPicCraft stays on your computer. Sharing later means export, print and files you copy yourself.\n\nCompared with Picasa 3.9 desktop, 24 December 2026, against PicCraft Beta 11. The working copy of this scoreboard in the repository is PICASA_PARITY.md."
   },
   {
     "objectID": "install-linux.html#packages",
@@ -592,7 +571,7 @@
     "href": "install-linux.html#build",
     "title": "Install PicCraft on Linux",
     "section": "3. Build and install PicCraft",
-    "text": "3. Build and install PicCraft\ngit clone --depth 1 --branch v0.10.0 https://github.com/pbeens/PicCraft.git\ncd PicCraft\ncargo install --path app --locked\nWhen it finishes, start PicCraft by typing:\npiccraft\nIf the terminal says the command isn’t found, type ~/.cargo/bin/piccraft instead."
+    "text": "3. Build and install PicCraft\ngit clone --depth 1 --branch v0.11.0 https://github.com/pbeens/PicCraft.git\ncd PicCraft\ncargo install --path app --locked\nWhen it finishes, start PicCraft by typing:\npiccraft\nIf the terminal says the command isn’t found, type ~/.cargo/bin/piccraft instead."
   },
   {
     "objectID": "install-linux.html#menu",
@@ -606,7 +585,7 @@
     "href": "install-linux.html#update",
     "title": "Install PicCraft on Linux",
     "section": "Update to a newer version",
-    "text": "Update to a newer version\nThe newest version is 0.10.0. From your PicCraft folder:\ngit fetch --depth 1 origin tag v0.10.0\ngit checkout v0.10.0\ncargo install --path app --locked\nYour tags, ratings, albums and settings are kept."
+    "text": "Update to a newer version\nThe newest version is 0.11.0. From your PicCraft folder:\ngit fetch --depth 1 origin tag v0.11.0\ngit checkout v0.11.0\ncargo install --path app --locked\nYour tags, ratings, albums and settings are kept."
   },
   {
     "objectID": "install-linux.html#remove",
@@ -735,6 +714,370 @@
     "text": "Show it or hide it\nIn Tools → Sample Gallery:\n\nShow Sample Gallery adds or removes it. The files stay on your drive either way.\nSample Gallery Only hides your own folders, photos, albums and tags for a while, which is handy for showing someone how PicCraft works. Nothing is removed. While it is on, a checked Sample Gallery Only box sits above the thumbnails; untick it to turn the option off.\n\nSee also: Watched and hidden folders and Tags and suggestions."
   },
   {
+    "objectID": "features/raw.html#time",
+    "href": "features/raw.html#time",
+    "title": "RAW files in PicCraft",
+    "section": "Allow time for the first scan",
+    "text": "Allow time for the first scan\nRAW files are much larger than JPEGs, and the picture inside has to be developed. So PicCraft leaves them out until you ask, and your ordinary photos appear without the wait.\n\nStart with one shoot, not your whole library. You’ll see how long your computer takes.\nDo a big folder when you can leave it. You can’t use PicCraft, or pause, until the scan ends. A bar shows how many files are done and about how long is left.\nAfter the scan, PicCraft makes the thumbnails. You can browse while it does that.\nFiles on a slow or network drive take longer.\n\nThe next time you start PicCraft, it reads only RAW files that are new or have changed."
+  },
+  {
+    "objectID": "features/raw.html#add",
+    "href": "features/raw.html#add",
+    "title": "RAW files in PicCraft",
+    "section": "Add the RAW files in a folder",
+    "text": "Add the RAW files in a folder\n\nIn the folder list, right-click the folder.\nChoose Scan for RAW. It’s greyed out if the folder and its subfolders have no RAW files.\n\n\n\n\nScan for RAW in a folder’s right-click menu.\n\n\nIf the folder you’re looking at has RAW files that aren’t in PicCraft yet, there’s also a Scan for RAW button above the thumbnails. It stays there until every RAW file in the folder and its subfolders has been added.\n\n\n\nThe button above the thumbnails.\n\n\nPicCraft looks in that folder and its subfolders. The rest of your library isn’t scanned again, and your RAW files aren’t changed.\nWatch the tutorial on adding RAW files.\n\nWhen you add more RAW files later\nPicCraft remembers the folder. New RAW files appear the next time PicCraft starts, or when you right-click the folder and choose Rescan Folder.\n\n\nTake RAW files out again\nRight-click the folder and choose Stop Including RAW. The RAW files leave PicCraft but stay on your drive, and their tags and ratings are kept. Scan for RAW brings them back.\nIf the command is greyed out, the RAW files came from a folder further up. Point at the command to see which one."
+  },
+  {
+    "objectID": "features/raw.html#pair",
+    "href": "features/raw.html#pair",
+    "title": "RAW files in PicCraft",
+    "section": "Show a RAW and its JPEG as one photo",
+    "text": "Show a RAW and its JPEG as one photo\nIf your camera saves both, tick Pair RAW/JPEG above the thumbnails or in the Tools menu. Each pair becomes one thumbnail marked J+RAW.\n\n\n\nThe Pair RAW/JPEG checkbox.\n\n\nWhile they’re paired, what you do applies to both files: tags, stars, flags, renaming, moving and deleting. PicCraft always asks before it deletes a pair. Captions, albums, rotation and exports use the JPEG only.\nThe Photo Viewer, the Inspector and Compare show both types beside the name, such as Alpine_Sunrise.jpg / DNG. The picture you see is the JPEG.\n\n\n\nA pair in the Photo Viewer.\n\n\nCompare treats a pair as one photo too, with a Delete Both button.\n\nThe two files must be in the same folder and have the same name. PicCraft also matches Pixel phone pairs, and DNGs ending in _dng, such as IMG_1.jpg with IMG_1_dng.dng.\nA RAW or JPEG without a partner still shows by itself.\nIf you move RAW files to a folder where you haven’t used Scan for RAW, do that there too. Otherwise they won’t be listed the next time PicCraft starts.\nPairing only changes what you see. Untick the box and both files are listed again.\n\nThe checkbox is greyed out when no RAW files are listed in the folder."
+  },
+  {
+    "objectID": "features/raw.html#review",
+    "href": "features/raw.html#review",
+    "title": "RAW files in PicCraft",
+    "section": "Delete the RAWs you don’t need",
+    "text": "Delete the RAWs you don’t need\nRAW files take up a lot of space. Review RAW/JPEG Pairs shows each JPEG beside its RAW, so you can decide which RAWs to keep.\n\nRight-click a folder and choose Review RAW/JPEG Pairs…. It’s also in the Folder menu. Subfolders are included.\nPress X to mark a RAW and go to the next pair, or Right to leave it.\nClick Delete Marked RAWs. PicCraft shows how many there are and their size, then asks you to confirm.\n\n\n\n\nGoing through the pairs.\n\n\n\nThe JPEG always stays. Only RAWs can be deleted here.\nDelete RAW (Delete) moves the RAW you’re looking at to the Recycle Bin or Trash now.\nScroll to zoom in on both pictures together.\nThe marks aren’t the same as the Reject flag. They’re forgotten when you close the window, and PicCraft asks first.\nThe space is freed when you empty the Recycle Bin or Trash.\n\nThe RAW is developed without the camera’s processing, so it often looks flatter or darker than the JPEG.\nWatch the tutorial on reviewing pairs."
+  },
+  {
+    "objectID": "features/raw.html#settings",
+    "href": "features/raw.html#settings",
+    "title": "RAW files in PicCraft",
+    "section": "Choose how RAW files look",
+    "text": "Choose how RAW files look\nTools → RAW Settings… lists the RAW types in your library. For each one, choose:\n\nSensor: PicCraft develops the picture from the RAW data, without the camera’s look.\nCamera: PicCraft shows the picture your camera saved inside the file, including any film recipe. Choose this if your RAW files look too dark.\n\n\n\n\nThe RAW Settings window.\n\n\nChanging this makes new previews for that type, which also takes time."
+  },
+  {
+    "objectID": "features/raw.html#export",
+    "href": "features/raw.html#export",
+    "title": "RAW files in PicCraft",
+    "section": "Export RAW files",
+    "text": "Export RAW files\nExport saves a RAW as a JPEG at any size, including 100%, with the date and camera details. The copy looks the way PicCraft shows the RAW. The RAW file isn’t changed.\nIf you export a pair, the copy is made from the JPEG."
+  },
+  {
+    "objectID": "features/raw.html#compatibility",
+    "href": "features/raw.html#compatibility",
+    "title": "RAW files in PicCraft",
+    "section": "Which RAW files work",
+    "text": "Which RAW files work\n\n\n\n\n\n\n\n\nBrand\nFile types\nGood to know\n\n\n\n\nAdobe, and cameras and phones that save DNG\nDNG\nNot DNGs with GoPro’s compression\n\n\nCanon\nCR2, CR3, CRW\nA few CR3 variants can’t be developed\n\n\nEpson\nERF\n\n\n\nFujifilm\nRAF\nNot some FinePix files from before 2010\n\n\nHasselblad\n3FR, FFF\n\n\n\nMamiya\nMEF\n\n\n\nMinolta\nMRW\n\n\n\nNikon\nNEF, NRW\nHigh Efficiency files show the camera’s picture, see below\n\n\nOlympus and OM System\nORF\nNot some compressed files\n\n\nPanasonic\nRW2\nA few variants can’t be developed\n\n\nPentax\nPEF\n\n\n\nSamsung\nSRW\nOnly uncompressed files\n\n\nSony\nARW\nNot some early compressed files\n\n\n\nSo far we’ve tested only NEF, NRW and DNG with real photos. The others are read by the same library and should work, but not every camera is certain to. If yours doesn’t, tell us on GitHub and name the camera.\nNikon High Efficiency. PicCraft can’t develop NEFs saved as High Efficiency or High Efficiency★. It shows the full-size picture the camera stored in the file instead, so you can still browse, rate, compare and export them.\nThese don’t work: Kodak KDC and DCR, Sigma X3F, Phase One IIQ and GoPro GPR.\nSee also: Large libraries, Thumbnails and Photo Viewer and Export smaller copies."
+  },
+  {
+    "objectID": "features/people.html#where",
+    "href": "features/people.html#where",
+    "title": "People from Picasa in PicCraft",
+    "section": "Where the names come from",
+    "text": "Where the names come from\nPicCraft looks in the places where Picasa and other programs keep names:\n\nPicasa’s hidden .picasa.ini file in each photo folder, and Picasa’s contacts list on your computer.\nNames saved inside the photo itself, for example by Picasa, Lightroom or another program that tags faces.\n\nIt only reads these. Your photos and your Picasa files are never changed."
+  },
+  {
+    "objectID": "features/people.html#find",
+    "href": "features/people.html#find",
+    "title": "People from Picasa in PicCraft",
+    "section": "Find someone",
+    "text": "Find someone\n\nType a name in the search box. To search names only, type people: first, for example people:maria.\nNames are listed with your tags in the sidebar. Click one to see that person’s photos.\nNames match whole words, so a search for Andy doesn’t find Randy."
+  },
+  {
+    "objectID": "features/people.html#notes",
+    "href": "features/people.html#notes",
+    "title": "People from Picasa in PicCraft",
+    "section": "Good to know",
+    "text": "Good to know\n\nPicCraft doesn’t recognize faces, and it can’t name anyone who hasn’t been named already. To mark new photos, add a tag with the person’s name.\nIt shows names, not the boxes around faces.\nIf you remove a name from a photo in PicCraft, it’s only hidden in PicCraft. The photo and Picasa keep it.\nIf you copy your photos to another computer, copy whole folders so the .picasa.ini files come along. Some names depend on Picasa’s contacts list, which stays on the old computer.\nRenaming a photo can separate it from what Picasa saved about it. PicCraft warns you first.\n\nSee also: Search, Tags and suggestions, and PicCraft and Picasa for the full comparison."
+  },
+  {
+    "objectID": "features/index.html#organize",
+    "href": "features/index.html#organize",
+    "title": "PicCraft features",
+    "section": "Organize",
+    "text": "Organize\n\n\n\n\n\nWatched and hidden folders\nAdd the folders you already use, and PicCraft can watch them for new photos. Hide any you don’t want to see.\n\n\n\n\n\n\nSubfolders and grouping\nSee a folder with or without its subfolders, or give each folder its own heading.\n\n\n\n\n\n\nAlbums\nGroup photos from any folder without copying or moving them, or let a smart album fill itself.\n\n\n\n\n\n\nRename photos\nGive one photo a better name, or number a whole selection.\n\n\n\n\n\n\nRAW files\nAdd your camera’s RAW files, keep each with its JPEG, and delete the ones you don’t need. Adding them takes time, like importing into Lightroom. Which files work."
+  },
+  {
+    "objectID": "features/index.html#describe",
+    "href": "features/index.html#describe",
+    "title": "PicCraft features",
+    "section": "Describe",
+    "text": "Describe\n\n\n\n\n\nTags and suggestions\nTag one photo or hundreds, with suggestions learned from your own tagging.\n\n\n\n\n\n\nRatings and flags\nGive photos 1 to 5 stars, and flag them Picked or Rejected, with one key.\n\n\n\n\n\n\nCaptions and alt text\nWrite a caption, and add alt text for screen readers.\n\n\n\n\n\n\nPeople from Picasa\nFind photos by the names you gave people in Picasa."
+  },
+  {
+    "objectID": "features/index.html#find",
+    "href": "features/index.html#find",
+    "title": "PicCraft features",
+    "section": "Find",
+    "text": "Find\n\n\n\n\n\nSearch\nLook through names, folders, tags, people, captions, alt text and dates, or just one of them.\n\n\n\n\n\n\nDate range\nShow photos from a year, a month or any stretch of dates.\n\n\n\n\n\n\nFilters and counts\nShow only your best photos, and see how many are in each folder and album."
+  },
+  {
+    "objectID": "features/index.html#view",
+    "href": "features/index.html#view",
+    "title": "PicCraft features",
+    "section": "View and share",
+    "text": "View and share\n\n\n\n\n\nThumbnails and Photo Viewer\nOpen a photo straight from your files, zoom and rotate, and compare similar photos side by side, rating them as you go.\n\n\n\n\n\n\nSnagit captures\nSee .snagx files beside your photos, with their arrows and text.\n\n\n\n\n\n\nExport smaller copies\nMake copies at any size that are easy to share. Your originals stay as they are."
+  },
+  {
+    "objectID": "features/index.html#behind",
+    "href": "features/index.html#behind",
+    "title": "PicCraft features",
+    "section": "Behind the scenes",
+    "text": "Behind the scenes\n\n\n\n\n\nYour photos stay as they are\nFor now, PicCraft doesn’t change your pictures. Your tags and ratings go in one small file in each folder.\n\n\n\n\n\n\nLarge libraries\nThumbnails are saved, so folders you’ve already viewed open quickly.\n\n\n\n\n\n\nSample Gallery\nPractise on 46 pictures made for PicCraft before you add your own."
+  },
+  {
+    "objectID": "features/filters.html#ways",
+    "href": "features/filters.html#ways",
+    "title": "Filters and counts in PicCraft",
+    "section": "Ways to narrow the view",
+    "text": "Ways to narrow the view\n\n\n\nTo see\nDo this\n\n\n\n\nPhotos with enough stars, exactly one rating, unrated photos, or your picks\nClick Ratings & Flags at the top and choose\n\n\nPhotos with one tag or person\nClick it in the sidebar. Click a second tag to see only photos with both\n\n\nPhotos from a range of dates\nClick Dates at the top, see Date range\n\n\nPhotos that match some words\nSearch\n\n\n\nYou can use them together. Search for tag:night with 4+ stars on, and you get your best night photos.\n\n\n\nThe Ratings & Flags menu."
+  },
+  {
+    "objectID": "features/filters.html#counts",
+    "href": "features/filters.html#counts",
+    "title": "Filters and counts in PicCraft",
+    "section": "See how many, and where",
+    "text": "See how many, and where\nWhile the Ratings & Flags filter is on, each folder and album shows how many of its photos match, such as 2/4: two of its four photos. Folders and albums stay in the list unless you’ve chosen Matching folders only in the search options, under Folder Tree Visibility. Then the folders with no matching photos are hidden. The same goes for a date range.\n\n\n\nShowing photos with four stars or more."
+  },
+  {
+    "objectID": "features/filters.html#label",
+    "href": "features/filters.html#label",
+    "title": "Filters and counts in PicCraft",
+    "section": "Know when you’re filtering",
+    "text": "Know when you’re filtering\nAn amber FILTERED label above the thumbnails tells you that something is narrowing the view. Click it to see everything again.\nFrom Beta 11, each filter also has its own button there: search, ratings and flags, tags, and dates. Click one to remove just that filter. A tag filter stays on when you switch folders.\nThe label is the first thing to check if photos seem to be missing."
+  },
+  {
+    "objectID": "features/filters.html#sort",
+    "href": "features/filters.html#sort",
+    "title": "Filters and counts in PicCraft",
+    "section": "Sort what’s left",
+    "text": "Sort what’s left\nUse the Sort menu to order photos by Name, Date, Size or Rating, and the button beside it to reverse the order."
+  },
+  {
+    "objectID": "features/filters.html#notes",
+    "href": "features/filters.html#notes",
+    "title": "Filters and counts in PicCraft",
+    "section": "Good to know",
+    "text": "Good to know\n\nThe Ratings & Flags filter turns off when you close PicCraft. Your stars and flags are kept.\n\nSee also: Ratings and flags and Albums."
+  },
+  {
+    "objectID": "features/dates.html#choose",
+    "href": "features/dates.html#choose",
+    "title": "Show photos from a range of dates in PicCraft",
+    "section": "Choose your dates",
+    "text": "Choose your dates\nClick Dates in the toolbar. A panel opens with From and To boxes, and a list of years with the number of photos in each.\n\nType a year, a month or a day: 2024, 2024-07 or 2024-07-14. Leave a box empty for no limit, so only From shows everything since then.\nClick a year or a month. The box with the coloured outline is the one your click sets. Then the outline moves to the other box, so click twice to choose both ends.\nShift-click to take in everything between. Click one year, then Shift-click another, and every year between them is included.\nClick the arrow beside a year to see its months.\n\nChoose Clear dates to see everything again. The Dates button and the filter label say which dates you chose."
+  },
+  {
+    "objectID": "features/dates.html#which",
+    "href": "features/dates.html#which",
+    "title": "Show photos from a range of dates in PicCraft",
+    "section": "Which date a photo has",
+    "text": "Which date a photo has\nPicCraft uses the first of these it can find:\n\nA date in the file’s name, such as 2024-07-12 Beach.jpg or IMG_20240712.jpg.\nThe date taken, saved in the photo by the camera.\nA date in the name of the folder, such as 1975-06 Cottage.\nThe day the file was last changed.\n\nPicCraft only trusts names that are real dates, so IMG_2041 isn’t read as a year."
+  },
+  {
+    "objectID": "features/dates.html#scan",
+    "href": "features/dates.html#scan",
+    "title": "Show photos from a range of dates in PicCraft",
+    "section": "The first time",
+    "text": "The first time\nAfter you update, PicCraft reads the date inside each photo once. A banner shows how far along it is, and you can keep using PicCraft or press Pause. It only happens once. Photos you add later are read when their thumbnails are made.\nUntil it finishes, the Dates panel says dates are still being read, and some photos may be placed by their file name or folder."
+  },
+  {
+    "objectID": "features/dates.html#folders",
+    "href": "features/dates.html#folders",
+    "title": "Show photos from a range of dates in PicCraft",
+    "section": "With folders and other filters",
+    "text": "With folders and other filters\nA date range works together with search and the Ratings & Flags filter. Folders and albums show how many of their photos fall in the range. If Folder Tree Visibility is set to Matching folders only in the search options, folders with no photos in the range are hidden.\nSee also: Filters and counts and Search."
+  },
+  {
+    "objectID": "features/albums.html#new",
+    "href": "features/albums.html#new",
+    "title": "Albums in PicCraft",
+    "section": "Make an album",
+    "text": "Make an album\n\nSelect the photos you want in it. You can also skip this and add photos later.\nClick + New Album… under Albums in the sidebar.\nType a name."
+  },
+  {
+    "objectID": "features/albums.html#one-click",
+    "href": "features/albums.html#one-click",
+    "title": "Albums in PicCraft",
+    "section": "Add photos with one click",
+    "text": "Add photos with one click\nIf you’re filling the same few albums, put them in the Add to Albums panel at the bottom right. Then you can select photos and click the album, as often as you like.\nFirst, choose which albums go in the panel. Right-click an album in the sidebar and choose Show in Add to Albums panel. Do the same for each one you use often.\n\n\n\nPutting an album in the panel.\n\n\nThen add your photos. Select them and click the album’s name. The number beside it goes up.\n\n\n\nThree photos selected, and three albums ready to click.\n\n\nThe panel is part of the Inspector. If you don’t see it, click Inspector above the thumbnails. It works in the Photo Viewer too, so you can add photos as you look through them.\nWhen you’ve finished with an album, right-click it and choose Remove from Add to Albums panel. The album itself stays."
+  },
+  {
+    "objectID": "features/albums.html#other",
+    "href": "features/albums.html#other",
+    "title": "Albums in PicCraft",
+    "section": "Other ways to add photos",
+    "text": "Other ways to add photos\n\nDrag photos onto an album in the sidebar.\nRight-click a photo and choose Add to Album. The albums you used last are at the top."
+  },
+  {
+    "objectID": "features/albums.html#remove",
+    "href": "features/albums.html#remove",
+    "title": "Albums in PicCraft",
+    "section": "Take photos out",
+    "text": "Take photos out\nOpen the album, select the photos, then right-click and choose Remove from This Album. The photos stay in their folders.\nTo rename or delete an album, right-click it in the sidebar. Deleting an album never deletes its photos."
+  },
+  {
+    "objectID": "features/albums.html#smart",
+    "href": "features/albums.html#smart",
+    "title": "Albums in PicCraft",
+    "section": "Let an album fill itself",
+    "text": "Let an album fill itself\nA smart album (new in Beta 11) has a rule instead of a list. Photos that match the rule are in it, and they leave when they stop matching.\n\nClick New Smart… under Albums in the sidebar.\nType a name and a rule.\nClick Create. Smart albums have a star beside their name.\n\n\n\n\nRule\nWhat it finds\n\n\n\n\nrating:4\nPhotos with 4 stars or more\n\n\ntag:family\nPhotos with that tag\n\n\ntag:family type:jpg\nJPEGs with that tag\n\n\n\nApart from rating:, a rule is written like a search. Use rating: by itself.\nTo save copies in a folder too, choose an Export folder in the same window, for example one that your other computer can see. Full-size copies are saved when you create or save the album. Later, right-click the album and choose Sync Export Folder Now to add new matches. PicCraft doesn’t do this by itself, and it doesn’t remove copies of photos that no longer match.\nTo change the rule, right-click the album and choose Edit Smart Album…."
+  },
+  {
+    "objectID": "features/albums.html#notes",
+    "href": "features/albums.html#notes",
+    "title": "Albums in PicCraft",
+    "section": "Good to know",
+    "text": "Good to know\n\nSearching, sorting and filters all work inside an album.\nWhen you move or rename a photo in PicCraft, it stays in its albums. If you do it in another program, PicCraft can’t follow it.\nYour list of albums is saved in PicCraft’s settings on this computer, not beside your photos. Copying your photo folders to another computer doesn’t bring the albums along.\n\nSee also: Ratings and flags and Tags and suggestions."
+  },
+  {
+    "objectID": "features/captions.html#caption",
+    "href": "features/captions.html#caption",
+    "title": "Captions and alt text in PicCraft",
+    "section": "Write a caption",
+    "text": "Write a caption\nSelect a photo, type in the Caption box, then click somewhere else. It’s saved for you.\nThe caption appears over the bottom of the photo in the Photo Viewer.\n\n\n\nA caption in the Inspector and on the photo.\n\n\nThe search box looks in captions too. To search only captions, type caption: first, such as caption:ridge."
+  },
+  {
+    "objectID": "features/captions.html#what",
+    "href": "features/captions.html#what",
+    "title": "Captions and alt text in PicCraft",
+    "section": "What is alt text?",
+    "text": "What is alt text?\nAlt text, short for alternative text, is a written description of a picture. People who are blind or have low vision often use a screen reader, a program that reads the screen aloud. A screen reader can’t tell what’s in a photo, so it reads the alt text instead. Without it, the person may hear only “image”, or a file name such as IMG_2041.jpg.\nIt helps in other ways too:\n\nOn a website, it can appear in place of a picture that doesn’t load.\nMany schools, governments and workplaces require it on their websites.\nFacebook, Instagram, Bluesky, Mastodon and other sites have a place for it when you post a photo."
+  },
+  {
+    "objectID": "features/captions.html#alt-text",
+    "href": "features/captions.html#alt-text",
+    "title": "Captions and alt text in PicCraft",
+    "section": "Write alt text",
+    "text": "Write alt text\nSelect a photo and type in the Alt text box. For more room, click Pop Out.\n\n\n\nThe larger alt text window.\n\n\nThe Pop Out window is there for longer descriptions:\n\nYou can make it as big as you like by dragging its corner.\nIt counts your characters, which helps when a website has a limit.\nCopy puts the text on the clipboard, ready to paste into a website.\nIt stays with its photo, so you can look at others while you write.\nClick Save or Done to keep your words, or Cancel to throw them away."
+  },
+  {
+    "objectID": "features/captions.html#tips",
+    "href": "features/captions.html#tips",
+    "title": "Captions and alt text in PicCraft",
+    "section": "Tips for good alt text",
+    "text": "Tips for good alt text\n\nStart with what matters most. “Two children building a sandcastle” says more than “A sunny day at the beach”.\nKeep it short. A sentence or two is usually enough.\nSkip “photo of”. The screen reader already says it’s an image.\nInclude any words in the picture, such as a sign.\nDon’t repeat the caption. People using a screen reader hear both."
+  },
+  {
+    "objectID": "features/captions.html#use",
+    "href": "features/captions.html#use",
+    "title": "Captions and alt text in PicCraft",
+    "section": "Use your alt text elsewhere",
+    "text": "Use your alt text elsewhere\nPicCraft saves captions and alt text in one small file in each folder, not in your photos, so a website won’t pick them up by itself yet. When you post a photo, copy the alt text from PicCraft and paste it into the website’s alt text box.\nBoth go along when you move, rename or export the photo in PicCraft.\nTo find descriptions, type alt:word in the search box. PicCraft also supports quoted phrases, such as alt:\"red motorcycle\", and the filters has:alt and missing:alt. Ordinary searches do not search alt text unless the Alt text field is enabled in Search Options.\nSee also: Tags and suggestions and Export smaller copies."
+  },
+  {
+    "objectID": "features/export.html#how",
+    "href": "features/export.html#how",
+    "title": "Export smaller copies with PicCraft",
+    "section": "Export your photos",
+    "text": "Export your photos\n\nSelect one or more photos.\nRight-click and choose Export. It’s also in the File menu and in the Photo Viewer.\nPick a size, from 640 to 3840 pixels (the length of the longest side), Custom size…, or 100% (full size).\n\nCustom size… (new in Beta 9) lets you type any length from 1 to 30000 pixels. The file names end in that size, such as Beach_1500 px.jpg. Watch the tutorial.\n\n\n\nThe Export menu, with its folder choice and sizes.\n\n\nFile Explorer or Finder opens when the copies are ready, with the new files selected. If they went to several folders, only the first one opens."
+  },
+  {
+    "objectID": "features/export.html#where",
+    "href": "features/export.html#where",
+    "title": "Export smaller copies with PicCraft",
+    "section": "Choose where copies go",
+    "text": "Choose where copies go\nCopies go into a folder called exports, inside the folder of the photo you exported. The size is added to the end of the name, such as Beach_1200 px.jpg, so copies at different sizes sit side by side in the same folder instead of in many.\nYour library shows the exports folder like any other subfolder.\nWant a different name? Open the Export menu and choose Export folder (it’s also in the Tools menu). The menu stays open after you choose, so you can pick a size next.\n\nChoose Same folder as the photo to save copies right beside the originals, with no subfolder. The size still ends the name (Beach_1200 px.jpg, Beach_full size.jpg), so a copy never has the original’s name, and nothing is ever replaced: exporting the same size again makes Beach_1200 px (1).jpg.\nPick a name from the list. exports is always there.\nType another name and choose Add, such as Lightroom, if you already keep your exports in a folder of that name. It joins the list, and the next export goes into it.\nChoose Remove to take a name you added off the list.\n\nPicCraft remembers your choice."
+  },
+  {
+    "objectID": "features/export.html#size",
+    "href": "features/export.html#size",
+    "title": "Export smaller copies with PicCraft",
+    "section": "Pick a size",
+    "text": "Pick a size\n\n\n\nFor\nTry\n\n\n\n\nEmail and messages\n1024 or 1200\n\n\nSocial media and websites\n1600 or 2048\n\n\nA 4K screen\n3840\n\n\nA finished copy at the photo’s own size\n100% (full size)\n\n\n\nPhotos that are already smaller than the size you pick aren’t enlarged.\n100% (full size) never shrinks a photo. If there’s nothing to apply, the copy is the original file, unchanged. RAW files are the exception: they become JPEGs. If you rotated the photo in PicCraft, the rotation is applied and the copy is saved again at its own size. When PicCraft can edit photos, this is the choice that will bake your edits into a finished copy."
+  },
+  {
+    "objectID": "features/export.html#details",
+    "href": "features/export.html#details",
+    "title": "Export smaller copies with PicCraft",
+    "section": "What goes with the copy",
+    "text": "What goes with the copy\n\nThe date taken, camera details, location and any keywords saved in the original.\nThe tags, rating, caption and alt text you added in PicCraft. They’re saved beside the copy, so only PicCraft shows them for now.\nThe rotation you chose in PicCraft.\n\nBefore you share a photo: by default, the copy still says where and when it was taken if the original does. To leave GPS coordinates and place names out of exported copies, tick Remove location from copies in the Export menu or the Tools menu. Your originals keep their location details."
+  },
+  {
+    "objectID": "features/export.html#notes",
+    "href": "features/export.html#notes",
+    "title": "Export smaller copies with PicCraft",
+    "section": "Good to know",
+    "text": "Good to know\n\nPicCraft never replaces a file. If the name is taken, the copy is numbered, such as Beach_1200 px (1).jpg.\nExporting a photo that’s already in the export folder saves the copy beside it, not in a folder inside the folder.\nPNG files, Snagit captures and pictures with see-through areas are saved as PNG. Everything else is saved as JPEG.\nRAW files are saved as JPEG at every size, so other people can open them. If you export a RAW/JPEG pair, the copy is made from the JPEG.\n\nSee also: Rename photos and Tags and suggestions."
+  },
+  {
+    "objectID": "features/folders.html#add",
+    "href": "features/folders.html#add",
+    "title": "Add, watch and hide folders in PicCraft",
+    "section": "Add your folders",
+    "text": "Add your folders\n\nClick + Watch Folders at the top, or + Add Folders under Watch List in the sidebar.\nChoose a folder. To add several, hold Ctrl (Cmd on a Mac) and click each one.\n\nPicCraft includes the folders inside it, so you only need to add the top one. For most people, that’s Pictures.\nThe first scan can take a while if you have a lot of photos, but you can start browsing right away. A bar at the top shows progress; when it finishes, it counts down 10 seconds and hides. Later, small updates show only a pulsing dot at the bottom.\nWatch the tutorial on adding folders.\nRAW files aren’t included at first. To add them, right-click a folder and choose Scan for RAW. It takes time, like importing into Lightroom, so do one folder at a time. See RAW files.\nYou can also open a single photo from your files. If its folder is new to PicCraft, it offers to add it."
+  },
+  {
+    "objectID": "features/folders.html#when",
+    "href": "features/folders.html#when",
+    "title": "Add, watch and hide folders in PicCraft",
+    "section": "Choose when PicCraft looks for new photos",
+    "text": "Choose when PicCraft looks for new photos\n\n\n\n\n\n\n\n\nSetting\nWhat it does\nGood for\n\n\n\n\nScan Always\nNew photos show up while PicCraft is open. This is the usual setting.\nFolders you add to often\n\n\nScan Once\nPicCraft looks when it starts, or when you click Scan. It doesn’t keep watching in between.\nFolders that rarely change, such as old scans\n\n\n\nTo change it, right-click the folder in the sidebar and choose Watch List.\n\n\n\nThe Watch List menu for one folder."
+  },
+  {
+    "objectID": "features/folders.html#rescan",
+    "href": "features/folders.html#rescan",
+    "title": "Add, watch and hide folders in PicCraft",
+    "section": "Rescan after changing files elsewhere",
+    "text": "Rescan after changing files elsewhere\nIf another program has added, moved or deleted files and you don’t see the change, right-click the folder and choose Rescan Folder. To look everywhere, click Scan under the folder list, or Rescan All Now in Folder Manager. A rescan also drops subfolders that no longer exist. Empty subfolders stay listed, so you can drag photos into them."
+  },
+  {
+    "objectID": "features/folders.html#hide",
+    "href": "features/folders.html#hide",
+    "title": "Add, watch and hide folders in PicCraft",
+    "section": "Hide a folder",
+    "text": "Hide a folder\nHiding a folder is handy for photos you don’t want to see every day, or don’t want someone else to see while you’re showing your pictures.\n\nTo hide it: right-click the folder and choose Watch List → Hide.\nTo show it again: find it in the Watch List at the bottom of the sidebar, where its name is grey. Right-click it and untick Hide.\n\nA hidden folder’s photos leave the folder list, the thumbnails and search. PicCraft still keeps it up to date in the background, so it comes back right away when you show it.\nHiding isn’t a lock. Anyone using your computer can still show the folder again, or open it outside PicCraft."
+  },
+  {
+    "objectID": "features/folders.html#delete",
+    "href": "features/folders.html#delete",
+    "title": "Add, watch and hide folders in PicCraft",
+    "section": "Delete a folder",
+    "text": "Delete a folder\n\nRight-click the folder and choose Delete Folder…. You can also click it and use the Folder menu.\nCheck what is inside. Everything in the folder goes, including files PicCraft doesn’t show.\nClick Move to Recycle Bin (Move to Trash on a Mac).\n\n\n\n\nThe window that asks before deleting a folder.\n\n\nTo get the folder back, restore it from the Recycle Bin or Trash. On Windows, a folder too big for the Recycle Bin, or one on a network drive, can’t be restored, so Windows asks before deleting it for good.\nTo keep the folder but take it out of PicCraft, hide it or remove it from the Watch List instead."
+  },
+  {
+    "objectID": "features/folders.html#manage",
+    "href": "features/folders.html#manage",
+    "title": "Add, watch and hide folders in PicCraft",
+    "section": "Look after all your folders",
+    "text": "Look after all your folders\nClick Folder Manager at the top to see every folder in one place.\n\n\n\nFolder Manager, with two folders ticked.\n\n\n\nTick several folders to change, hide or remove them together.\nType part of a name, such as 1975, to shorten a long list.\nTick Hidden before you add a folder to keep it out of sight from the start.\nClick Rescan All Now to look for new photos everywhere."
+  },
+  {
+    "objectID": "features/folders.html#remove",
+    "href": "features/folders.html#remove",
+    "title": "Add, watch and hide folders in PicCraft",
+    "section": "Skip or remove a folder",
+    "text": "Skip or remove a folder\n\n\n\n\n\n\n\nTo\nDo this\n\n\n\n\nSkip one folder inside a watched folder\nRight-click it and choose Exclude from Watch List\n\n\nSkip every folder with a certain name\nChoose Tools → Ignored Folders… and add the name, such as _thumbnails. Use * for any characters\n\n\nSee photos in folders called Originals\nChoose Tools → Ignored Folders… and untick originals. These folders are left out to begin with, because older versions of Picasa kept copies of photos from before editing in them\n\n\nBring a skipped folder back\nOpen Folder Manager and click Restore beside it\n\n\nStop watching a folder\nRight-click it and choose Watch List → Remove from Watch List…\n\n\n\nNone of these delete anything from your drive.\nSee also: RAW files, Subfolders and grouping and Albums."
+  },
+  {
+    "objectID": "features/large-libraries.html#first",
+    "href": "features/large-libraries.html#first",
+    "title": "Large photo libraries in PicCraft",
+    "section": "The first time",
+    "text": "The first time\nWhen you add a folder, PicCraft finds the photos and makes a small picture of each. You can browse while it works, and the photos you’re looking at are prepared first.\nA banner shows how far it has got. Click Pause Caching if you need your computer for something else, and resume when you like.\nIf you’d rather let it finish before you start, choose Tools → Performance → Finish library preparation before browsing.\nThe next time you start PicCraft, your photos are listed right away, and it checks for changes in the background."
+  },
+  {
+    "objectID": "features/large-libraries.html#raw",
+    "href": "features/large-libraries.html#raw",
+    "title": "Large photo libraries in PicCraft",
+    "section": "RAW files take longer",
+    "text": "RAW files take longer\nAdding RAW files is like importing into Lightroom: PicCraft reads every file, and a folder with thousands can take a long time. That’s why RAW files are left out until you ask. Start with one shoot, and add big folders when you can leave the computer to it. You can’t use PicCraft until the scan ends. See RAW files."
+  },
+  {
+    "objectID": "features/large-libraries.html#cache",
+    "href": "features/large-libraries.html#cache",
+    "title": "Large photo libraries in PicCraft",
+    "section": "Saved copies",
+    "text": "Saved copies\nThe small pictures are saved in your computer’s cache folder, not beside your photos. They can always be made again, so there’s no need to back them up. If you do want a copy — for example before moving to a new computer — Tools → Cache Maintenance → Back Up Cache… saves a verified backup, with an Include thumbnails and previews option to keep the archive small, and remembers the folder you last used.\nThe larger copies used by the Photo Viewer are limited to 1 GB to begin with. The ones you haven’t opened for the longest are removed first. Change the limit under Tools → Cache Maintenance → Preview Cache Limit.\nTo keep the saved copies somewhere else, for example on a larger drive, choose Tools → Cache Maintenance → Change Cache Location…. Choose a folder, and PicCraft makes a PicCraft Cache folder inside it. Leave Move the existing cache ticked and everything already made is copied over, then the old copy is removed, so nothing has to be made again. Untick it to start fresh and leave the old files where they are. Use the Default Location puts it back."
+  },
+  {
+    "objectID": "features/large-libraries.html#speed",
+    "href": "features/large-libraries.html#speed",
+    "title": "Large photo libraries in PicCraft",
+    "section": "Keep it quick",
+    "text": "Keep it quick\n\nAdd the folders that hold photos, rather than a whole drive. Scanning a drive can take many minutes.\nUse Exclude from Watch List for folders you don’t need.\nSet folders that rarely change to Scan Once."
+  },
+  {
+    "objectID": "features/large-libraries.html#failed",
+    "href": "features/large-libraries.html#failed",
+    "title": "Large photo libraries in PicCraft",
+    "section": "Photos that can’t be shown",
+    "text": "Photos that can’t be shown\nTools → Failed Files lists photos PicCraft couldn’t read, with the reason when it’s known, and lets you try again. PicCraft leaves them alone until they change. Choosing Rescan Folder on their folder also tries them again.\nIn the thumbnails, such a photo says why, for example Empty file, Damaged or unsupported file or Too large to preview. Point at it for the details.\nExtremely large images are skipped, so they can’t use up your computer’s memory. The limit is an eighth of the memory, but at least 512 MB and at most 4 GB: on a computer with 16 GB, one picture can use 2 GB once opened. That isn’t the size of the file, so a smaller scan file can reach it.\nPicCraft never changes or deletes the files in that list.\nSee also: Watched and hidden folders and Thumbnails and Photo Viewer."
+  },
+  {
     "objectID": "features/ratings.html#keys",
     "href": "features/ratings.html#keys",
     "title": "Rate and flag photos in PicCraft",
@@ -777,307 +1120,6 @@
     "text": "Good to know\n\nStars and flags are saved in one small file in each folder, not in your photos. Other programs can’t see them yet. Saving them into your photos is planned.\nThe filter turns off when you close PicCraft. Your stars and flags are kept.\n\nSee also: Albums and Tags and suggestions."
   },
   {
-    "objectID": "features/large-libraries.html#first",
-    "href": "features/large-libraries.html#first",
-    "title": "Large photo libraries in PicCraft",
-    "section": "The first time",
-    "text": "The first time\nWhen you add a folder, PicCraft finds the photos and makes a small picture of each. You can browse while it works, and the photos you’re looking at are prepared first.\nA banner shows how far it has got. Click Pause Caching if you need your computer for something else, and resume when you like.\nIf you’d rather let it finish before you start, choose Tools → Performance → Finish library preparation before browsing."
-  },
-  {
-    "objectID": "features/large-libraries.html#cache",
-    "href": "features/large-libraries.html#cache",
-    "title": "Large photo libraries in PicCraft",
-    "section": "Saved copies",
-    "text": "Saved copies\nThe small pictures are saved in your computer’s cache folder, not beside your photos. They can always be made again, so there’s no need to back them up. If you do want a copy — for example before moving to a new computer — Tools → Cache Maintenance → Back Up Cache… saves a verified backup, with an Include thumbnails and previews option to keep the archive small, and remembers the folder you last used.\nThe larger copies used by the Photo Viewer are limited to 1 GB to begin with. The ones you haven’t opened for the longest are removed first. Change the limit under Tools → Cache Maintenance → Preview Cache Limit.\nTo keep the saved copies somewhere else, for example on a larger drive, choose Tools → Cache Maintenance → Change Cache Location…. Choose a folder, and PicCraft makes a PicCraft Cache folder inside it. Leave Move the existing cache ticked and everything already made is copied over, then the old copy is removed, so nothing has to be made again. Untick it to start fresh and leave the old files where they are. Use the Default Location puts it back."
-  },
-  {
-    "objectID": "features/large-libraries.html#speed",
-    "href": "features/large-libraries.html#speed",
-    "title": "Large photo libraries in PicCraft",
-    "section": "Keep it quick",
-    "text": "Keep it quick\n\nAdd the folders that hold photos, rather than a whole drive. Scanning a drive can take many minutes.\nUse Exclude from Watch List for folders you don’t need.\nSet folders that rarely change to Scan Once."
-  },
-  {
-    "objectID": "features/large-libraries.html#failed",
-    "href": "features/large-libraries.html#failed",
-    "title": "Large photo libraries in PicCraft",
-    "section": "Photos that can’t be shown",
-    "text": "Photos that can’t be shown\nTools → Failed Files lists photos PicCraft couldn’t read, with the reason when it’s known, and lets you try again. PicCraft leaves them alone until they change. Choosing Rescan Folder on their folder also tries them again.\nIn the thumbnails, such a photo says why, for example Empty file, Damaged or unsupported file or Too large to preview. Point at it for the details.\nExtremely large images are skipped, so they can’t use up your computer’s memory. The limit is an eighth of the memory, but at least 512 MB and at most 4 GB: on a computer with 16 GB, one picture can use 2 GB once opened. That isn’t the size of the file, so a smaller scan file can reach it.\nPicCraft never changes or deletes the files in that list.\nSee also: Watched and hidden folders and Thumbnails and Photo Viewer."
-  },
-  {
-    "objectID": "features/folders.html#add",
-    "href": "features/folders.html#add",
-    "title": "Add, watch and hide folders in PicCraft",
-    "section": "Add your folders",
-    "text": "Add your folders\n\nClick + Watch Folders at the top, or + Add Folders under Watch List in the sidebar.\nChoose a folder. To add several, hold Ctrl (Cmd on a Mac) and click each one.\n\nPicCraft includes the folders inside it, so you only need to add the top one. For most people, that’s Pictures.\nThe first scan can take a while if you have a lot of photos, but you can start browsing right away. A bar at the top shows progress; when it finishes, it counts down 10 seconds and hides. Later, small updates show only a pulsing dot at the bottom.\nWatch the tutorial on adding folders.\nYou can also open a single photo from your files. If its folder is new to PicCraft, it offers to add it."
-  },
-  {
-    "objectID": "features/folders.html#when",
-    "href": "features/folders.html#when",
-    "title": "Add, watch and hide folders in PicCraft",
-    "section": "Choose when PicCraft looks for new photos",
-    "text": "Choose when PicCraft looks for new photos\n\n\n\n\n\n\n\n\nSetting\nWhat it does\nGood for\n\n\n\n\nScan Always\nNew photos show up while PicCraft is open. This is the usual setting.\nFolders you add to often\n\n\nScan Once\nPicCraft looks when it starts, or when you click Scan. It doesn’t keep watching in between.\nFolders that rarely change, such as old scans\n\n\n\nTo change it, right-click the folder in the sidebar and choose Watch List.\n\n\n\nThe Watch List menu for one folder."
-  },
-  {
-    "objectID": "features/folders.html#rescan",
-    "href": "features/folders.html#rescan",
-    "title": "Add, watch and hide folders in PicCraft",
-    "section": "Rescan after changing files elsewhere",
-    "text": "Rescan after changing files elsewhere\nIf another program has added, moved or deleted files and you don’t see the change, right-click the folder and choose Rescan Folder. To look everywhere, click Scan under the folder list, or Rescan All Now in Folder Manager. A rescan also drops subfolders that no longer exist. Empty subfolders stay listed, so you can drag photos into them."
-  },
-  {
-    "objectID": "features/folders.html#hide",
-    "href": "features/folders.html#hide",
-    "title": "Add, watch and hide folders in PicCraft",
-    "section": "Hide a folder",
-    "text": "Hide a folder\nHiding a folder is handy for photos you don’t want to see every day, or don’t want someone else to see while you’re showing your pictures.\n\nTo hide it: right-click the folder and choose Watch List → Hide.\nTo show it again: find it in the Watch List at the bottom of the sidebar, where its name is grey. Right-click it and untick Hide.\n\nA hidden folder’s photos leave the folder list, the thumbnails and search. PicCraft still keeps it up to date in the background, so it comes back right away when you show it.\nHiding isn’t a lock. Anyone using your computer can still show the folder again, or open it outside PicCraft."
-  },
-  {
-    "objectID": "features/folders.html#delete",
-    "href": "features/folders.html#delete",
-    "title": "Add, watch and hide folders in PicCraft",
-    "section": "Delete a folder",
-    "text": "Delete a folder\n\nRight-click the folder and choose Delete Folder…. You can also click it and use the Folder menu.\nCheck what is inside. Everything in the folder goes, including files PicCraft doesn’t show.\nClick Move to Recycle Bin (Move to Trash on a Mac).\n\n\n\n\nThe window that asks before deleting a folder.\n\n\nTo get the folder back, restore it from the Recycle Bin or Trash. On Windows, a folder too big for the Recycle Bin, or one on a network drive, can’t be restored, so Windows asks before deleting it for good.\nTo keep the folder but take it out of PicCraft, hide it or remove it from the Watch List instead."
-  },
-  {
-    "objectID": "features/folders.html#manage",
-    "href": "features/folders.html#manage",
-    "title": "Add, watch and hide folders in PicCraft",
-    "section": "Look after all your folders",
-    "text": "Look after all your folders\nClick Folder Manager at the top to see every folder in one place.\n\n\n\nFolder Manager, with two folders ticked.\n\n\n\nTick several folders to change, hide or remove them together.\nType part of a name, such as 1975, to shorten a long list.\nTick Hidden before you add a folder to keep it out of sight from the start.\nClick Rescan All Now to look for new photos everywhere."
-  },
-  {
-    "objectID": "features/folders.html#remove",
-    "href": "features/folders.html#remove",
-    "title": "Add, watch and hide folders in PicCraft",
-    "section": "Skip or remove a folder",
-    "text": "Skip or remove a folder\n\n\n\n\n\n\n\nTo\nDo this\n\n\n\n\nSkip one folder inside a watched folder\nRight-click it and choose Exclude from Watch List\n\n\nSkip every folder with a certain name\nChoose Tools → Ignored Folders… and add the name, such as _thumbnails. Use * for any characters\n\n\nSee photos in folders called Originals\nChoose Tools → Ignored Folders… and untick originals. These folders are left out to begin with, because older versions of Picasa kept copies of photos from before editing in them\n\n\nBring a skipped folder back\nOpen Folder Manager and click Restore beside it\n\n\nStop watching a folder\nRight-click it and choose Watch List → Remove from Watch List…\n\n\n\nNone of these delete anything from your drive.\nSee also: Subfolders and grouping and Albums."
-  },
-  {
-    "objectID": "features/export.html#how",
-    "href": "features/export.html#how",
-    "title": "Export smaller copies with PicCraft",
-    "section": "Export your photos",
-    "text": "Export your photos\n\nSelect one or more photos.\nRight-click and choose Export. It’s also in the File menu and in the Photo Viewer.\nPick a size, from 640 to 3840 pixels (the length of the longest side), Custom size…, or 100% (full size).\n\nCustom size… (new in Beta 9) lets you type any length from 1 to 30000 pixels. The file names end in that size, such as Beach_1500 px.jpg. Watch the tutorial.\n\n\n\nThe Export menu, with its folder choice and sizes.\n\n\nFile Explorer or Finder opens when the copies are ready, with the new files selected. If they went to several folders, only the first one opens."
-  },
-  {
-    "objectID": "features/export.html#where",
-    "href": "features/export.html#where",
-    "title": "Export smaller copies with PicCraft",
-    "section": "Choose where copies go",
-    "text": "Choose where copies go\nCopies go into a folder called exports, inside the folder of the photo you exported. The size is added to the end of the name, such as Beach_1200 px.jpg, so copies at different sizes sit side by side in the same folder instead of in many.\nYour library shows the exports folder like any other subfolder.\nWant a different name? Open the Export menu and choose Export folder (it’s also in the Tools menu). The menu stays open after you choose, so you can pick a size next.\n\nChoose Same folder as the photo to save copies right beside the originals, with no subfolder. The size still ends the name (Beach_1200 px.jpg, Beach_full size.jpg), so a copy never has the original’s name, and nothing is ever replaced: exporting the same size again makes Beach_1200 px (1).jpg.\nPick a name from the list. exports is always there.\nType another name and choose Add, such as Lightroom, if you already keep your exports in a folder of that name. It joins the list, and the next export goes into it.\nChoose Remove to take a name you added off the list.\n\nPicCraft remembers your choice."
-  },
-  {
-    "objectID": "features/export.html#size",
-    "href": "features/export.html#size",
-    "title": "Export smaller copies with PicCraft",
-    "section": "Pick a size",
-    "text": "Pick a size\n\n\n\nFor\nTry\n\n\n\n\nEmail and messages\n1024 or 1200\n\n\nSocial media and websites\n1600 or 2048\n\n\nA 4K screen\n3840\n\n\nA finished copy at the photo’s own size\n100% (full size)\n\n\n\nPhotos that are already smaller than the size you pick aren’t enlarged.\n100% (full size) never shrinks a photo. If there’s nothing to apply, the copy is the original file, unchanged. If you rotated the photo in PicCraft, the rotation is applied and the copy is saved again at its own size. When PicCraft can edit photos, this is the choice that will bake your edits into a finished copy."
-  },
-  {
-    "objectID": "features/export.html#details",
-    "href": "features/export.html#details",
-    "title": "Export smaller copies with PicCraft",
-    "section": "What goes with the copy",
-    "text": "What goes with the copy\n\nThe date taken, camera details, location and any keywords saved in the original.\nThe tags, rating, caption and alt text you added in PicCraft. They’re saved beside the copy, so only PicCraft shows them for now.\nThe rotation you chose in PicCraft.\n\nBefore you share a photo: by default, the copy still says where and when it was taken if the original does. To leave GPS coordinates and place names out of exported copies, tick Remove location from copies in the Export menu or the Tools menu. Your originals keep their location details."
-  },
-  {
-    "objectID": "features/export.html#notes",
-    "href": "features/export.html#notes",
-    "title": "Export smaller copies with PicCraft",
-    "section": "Good to know",
-    "text": "Good to know\n\nPicCraft never replaces a file. If the name is taken, the copy is numbered, such as Beach_1200 px (1).jpg.\nExporting a photo that’s already in the export folder saves the copy beside it, not in a folder inside the folder.\nPNG files, Snagit captures and pictures with see-through areas are saved as PNG. Everything else is saved as JPEG.\n\nSee also: Rename photos and Tags and suggestions."
-  },
-  {
-    "objectID": "features/captions.html#caption",
-    "href": "features/captions.html#caption",
-    "title": "Captions and alt text in PicCraft",
-    "section": "Write a caption",
-    "text": "Write a caption\nSelect a photo, type in the Caption box, then click somewhere else. It’s saved for you.\nThe caption appears over the bottom of the photo in the Photo Viewer.\n\n\n\nA caption in the Inspector and on the photo.\n\n\nThe search box looks in captions too. To search only captions, type caption: first, such as caption:ridge."
-  },
-  {
-    "objectID": "features/captions.html#what",
-    "href": "features/captions.html#what",
-    "title": "Captions and alt text in PicCraft",
-    "section": "What is alt text?",
-    "text": "What is alt text?\nAlt text, short for alternative text, is a written description of a picture. People who are blind or have low vision often use a screen reader, a program that reads the screen aloud. A screen reader can’t tell what’s in a photo, so it reads the alt text instead. Without it, the person may hear only “image”, or a file name such as IMG_2041.jpg.\nIt helps in other ways too:\n\nOn a website, it can appear in place of a picture that doesn’t load.\nMany schools, governments and workplaces require it on their websites.\nFacebook, Instagram, Bluesky, Mastodon and other sites have a place for it when you post a photo."
-  },
-  {
-    "objectID": "features/captions.html#alt-text",
-    "href": "features/captions.html#alt-text",
-    "title": "Captions and alt text in PicCraft",
-    "section": "Write alt text",
-    "text": "Write alt text\nSelect a photo and type in the Alt text box. For more room, click Pop Out.\n\n\n\nThe larger alt text window.\n\n\nThe Pop Out window is there for longer descriptions:\n\nYou can make it as big as you like by dragging its corner.\nIt counts your characters, which helps when a website has a limit.\nCopy puts the text on the clipboard, ready to paste into a website.\nIt stays with its photo, so you can look at others while you write.\nClick Save or Done to keep your words, or Cancel to throw them away."
-  },
-  {
-    "objectID": "features/captions.html#tips",
-    "href": "features/captions.html#tips",
-    "title": "Captions and alt text in PicCraft",
-    "section": "Tips for good alt text",
-    "text": "Tips for good alt text\n\nStart with what matters most. “Two children building a sandcastle” says more than “A sunny day at the beach”.\nKeep it short. A sentence or two is usually enough.\nSkip “photo of”. The screen reader already says it’s an image.\nInclude any words in the picture, such as a sign.\nDon’t repeat the caption. People using a screen reader hear both."
-  },
-  {
-    "objectID": "features/captions.html#use",
-    "href": "features/captions.html#use",
-    "title": "Captions and alt text in PicCraft",
-    "section": "Use your alt text elsewhere",
-    "text": "Use your alt text elsewhere\nPicCraft saves captions and alt text in one small file in each folder, not in your photos, so a website won’t pick them up by itself yet. When you post a photo, copy the alt text from PicCraft and paste it into the website’s alt text box.\nBoth go along when you move, rename or export the photo in PicCraft.\nTo find descriptions, type alt:word in the search box. PicCraft also supports quoted phrases, such as alt:\"red motorcycle\", and the filters has:alt and missing:alt. Ordinary searches do not search alt text unless the Alt text field is enabled in Search Options.\nSee also: Tags and suggestions and Export smaller copies."
-  },
-  {
-    "objectID": "features/albums.html#new",
-    "href": "features/albums.html#new",
-    "title": "Albums in PicCraft",
-    "section": "Make an album",
-    "text": "Make an album\n\nSelect the photos you want in it. You can also skip this and add photos later.\nClick + New Album… under Albums in the sidebar.\nType a name."
-  },
-  {
-    "objectID": "features/albums.html#one-click",
-    "href": "features/albums.html#one-click",
-    "title": "Albums in PicCraft",
-    "section": "Add photos with one click",
-    "text": "Add photos with one click\nIf you’re filling the same few albums, put them in the Add to Albums panel at the bottom right. Then you can select photos and click the album, as often as you like.\nFirst, choose which albums go in the panel. Right-click an album in the sidebar and choose Show in Add to Albums panel. Do the same for each one you use often.\n\n\n\nPutting an album in the panel.\n\n\nThen add your photos. Select them and click the album’s name. The number beside it goes up.\n\n\n\nThree photos selected, and three albums ready to click.\n\n\nThe panel is part of the Inspector. If you don’t see it, click Inspector above the thumbnails. It works in the Photo Viewer too, so you can add photos as you look through them.\nWhen you’ve finished with an album, right-click it and choose Remove from Add to Albums panel. The album itself stays."
-  },
-  {
-    "objectID": "features/albums.html#other",
-    "href": "features/albums.html#other",
-    "title": "Albums in PicCraft",
-    "section": "Other ways to add photos",
-    "text": "Other ways to add photos\n\nDrag photos onto an album in the sidebar.\nRight-click a photo and choose Add to Album. The albums you used last are at the top."
-  },
-  {
-    "objectID": "features/albums.html#remove",
-    "href": "features/albums.html#remove",
-    "title": "Albums in PicCraft",
-    "section": "Take photos out",
-    "text": "Take photos out\nOpen the album, select the photos, then right-click and choose Remove from This Album. The photos stay in their folders.\nTo rename or delete an album, right-click it in the sidebar. Deleting an album never deletes its photos."
-  },
-  {
-    "objectID": "features/albums.html#notes",
-    "href": "features/albums.html#notes",
-    "title": "Albums in PicCraft",
-    "section": "Good to know",
-    "text": "Good to know\n\nSearching, sorting and filters all work inside an album.\nWhen you move or rename a photo in PicCraft, it stays in its albums. If you do it in another program, PicCraft can’t follow it.\nYour list of albums is saved in PicCraft’s settings on this computer, not beside your photos. Copying your photo folders to another computer doesn’t bring the albums along.\n\nSee also: Ratings and flags and Tags and suggestions."
-  },
-  {
-    "objectID": "features/dates.html#choose",
-    "href": "features/dates.html#choose",
-    "title": "Show photos from a range of dates in PicCraft",
-    "section": "Choose your dates",
-    "text": "Choose your dates\nClick Dates in the toolbar. A panel opens with From and To boxes, and a list of years with the number of photos in each.\n\nType a year, a month or a day: 2024, 2024-07 or 2024-07-14. Leave a box empty for no limit, so only From shows everything since then.\nClick a year or a month. The box with the coloured outline is the one your click sets. Then the outline moves to the other box, so click twice to choose both ends.\nShift-click to take in everything between. Click one year, then Shift-click another, and every year between them is included.\nClick the arrow beside a year to see its months.\n\nChoose Clear dates to see everything again. The Dates button and the filter label say which dates you chose."
-  },
-  {
-    "objectID": "features/dates.html#which",
-    "href": "features/dates.html#which",
-    "title": "Show photos from a range of dates in PicCraft",
-    "section": "Which date a photo has",
-    "text": "Which date a photo has\nPicCraft uses the first of these it can find:\n\nA date in the file’s name, such as 2024-07-12 Beach.jpg or IMG_20240712.jpg.\nThe date taken, saved in the photo by the camera.\nA date in the name of the folder, such as 1975-06 Cottage.\nThe day the file was last changed.\n\nPicCraft only trusts names that are real dates, so IMG_2041 isn’t read as a year."
-  },
-  {
-    "objectID": "features/dates.html#scan",
-    "href": "features/dates.html#scan",
-    "title": "Show photos from a range of dates in PicCraft",
-    "section": "The first time",
-    "text": "The first time\nAfter you update, PicCraft reads the date inside each photo once. A banner shows how far along it is, and you can keep using PicCraft or press Pause. It only happens once. Photos you add later are read when their thumbnails are made.\nUntil it finishes, the Dates panel says dates are still being read, and some photos may be placed by their file name or folder."
-  },
-  {
-    "objectID": "features/dates.html#folders",
-    "href": "features/dates.html#folders",
-    "title": "Show photos from a range of dates in PicCraft",
-    "section": "With folders and other filters",
-    "text": "With folders and other filters\nA date range works together with search and the Ratings & Flags filter. Folders and albums show how many of their photos fall in the range. If Folder Tree Visibility is set to Matching folders only in the search options, folders with no photos in the range are hidden.\nSee also: Filters and counts and Search."
-  },
-  {
-    "objectID": "features/filters.html#ways",
-    "href": "features/filters.html#ways",
-    "title": "Filters and counts in PicCraft",
-    "section": "Three ways to narrow the view",
-    "text": "Three ways to narrow the view\n\n\n\nTo see\nDo this\n\n\n\n\nPhotos with enough stars, exactly one rating, unrated photos, or your picks\nClick Ratings & Flags at the top and choose\n\n\nPhotos with one tag or person\nClick it in the sidebar\n\n\nPhotos from a range of dates\nClick Dates at the top, see Date range\n\n\nPhotos that match some words\nSearch\n\n\n\nYou can use them together. Search for tag:night with 4+ stars on, and you get your best night photos.\n\n\n\nThe Ratings & Flags menu."
-  },
-  {
-    "objectID": "features/filters.html#counts",
-    "href": "features/filters.html#counts",
-    "title": "Filters and counts in PicCraft",
-    "section": "See how many, and where",
-    "text": "See how many, and where\nWhile the Ratings & Flags filter is on, each folder and album shows how many of its photos match, such as 2/4: two of its four photos. Folders and albums stay in the list unless you’ve chosen Matching folders only in the search options, under Folder Tree Visibility. Then the folders with no matching photos are hidden. The same goes for a date range.\n\n\n\nShowing photos with four stars or more."
-  },
-  {
-    "objectID": "features/filters.html#label",
-    "href": "features/filters.html#label",
-    "title": "Filters and counts in PicCraft",
-    "section": "Know when you’re filtering",
-    "text": "Know when you’re filtering\nAn amber FILTERED label above the thumbnails says what’s narrowing the view. Click it to see everything again. It’s the first thing to check if photos seem to be missing."
-  },
-  {
-    "objectID": "features/filters.html#sort",
-    "href": "features/filters.html#sort",
-    "title": "Filters and counts in PicCraft",
-    "section": "Sort what’s left",
-    "text": "Sort what’s left\nUse the Sort menu to order photos by Name, Date, Size or Rating, and the button beside it to reverse the order."
-  },
-  {
-    "objectID": "features/filters.html#notes",
-    "href": "features/filters.html#notes",
-    "title": "Filters and counts in PicCraft",
-    "section": "Good to know",
-    "text": "Good to know\n\nThe Ratings & Flags filter turns off when you close PicCraft. Your stars and flags are kept.\n\nSee also: Ratings and flags and Albums."
-  },
-  {
-    "objectID": "features/index.html#organize",
-    "href": "features/index.html#organize",
-    "title": "PicCraft features",
-    "section": "Organize",
-    "text": "Organize\n\n\n\n\n\nWatched and hidden folders\nAdd the folders you already use, and PicCraft can watch them for new photos. Hide any you don’t want to see.\n\n\n\n\n\n\nSubfolders and grouping\nSee a folder with or without its subfolders, or give each folder its own heading.\n\n\n\n\n\n\nAlbums\nGroup photos from any folder without copying or moving them.\n\n\n\n\n\n\nRename photos\nGive one photo a better name, or number a whole selection."
-  },
-  {
-    "objectID": "features/index.html#describe",
-    "href": "features/index.html#describe",
-    "title": "PicCraft features",
-    "section": "Describe",
-    "text": "Describe\n\n\n\n\n\nTags and suggestions\nTag one photo or hundreds, with suggestions learned from your own tagging.\n\n\n\n\n\n\nRatings and flags\nGive photos 1 to 5 stars, and flag them Picked or Rejected, with one key.\n\n\n\n\n\n\nCaptions and alt text\nWrite a caption, and add alt text for screen readers.\n\n\n\n\n\n\nPeople from Picasa\nFind photos by the names you gave people in Picasa."
-  },
-  {
-    "objectID": "features/index.html#find",
-    "href": "features/index.html#find",
-    "title": "PicCraft features",
-    "section": "Find",
-    "text": "Find\n\n\n\n\n\nSearch\nLook through names, folders, tags, people, captions, alt text and dates, or just one of them.\n\n\n\n\n\n\nDate range\nShow photos from a year, a month or any stretch of dates.\n\n\n\n\n\n\nFilters and counts\nShow only your best photos, and see how many are in each folder and album."
-  },
-  {
-    "objectID": "features/index.html#view",
-    "href": "features/index.html#view",
-    "title": "PicCraft features",
-    "section": "View and share",
-    "text": "View and share\n\n\n\n\n\nThumbnails and Photo Viewer\nOpen a photo straight from your files, zoom and rotate, and compare similar photos side by side, rating them as you go.\n\n\n\n\n\n\nSnagit captures\nSee .snagx files beside your photos, with their arrows and text.\n\n\n\n\n\n\nExport smaller copies\nMake copies at any size that are easy to share. Your originals stay as they are."
-  },
-  {
-    "objectID": "features/index.html#behind",
-    "href": "features/index.html#behind",
-    "title": "PicCraft features",
-    "section": "Behind the scenes",
-    "text": "Behind the scenes\n\n\n\n\n\nYour photos stay as they are\nFor now, PicCraft doesn’t change your pictures. Your tags and ratings go in one small file in each folder.\n\n\n\n\n\n\nLarge libraries\nThumbnails are saved, so folders you’ve already viewed open quickly.\n\n\n\n\n\n\nSample Gallery\nPractise on 46 pictures made for PicCraft before you add your own."
-  },
-  {
-    "objectID": "features/people.html#where",
-    "href": "features/people.html#where",
-    "title": "People from Picasa in PicCraft",
-    "section": "Where the names come from",
-    "text": "Where the names come from\nPicCraft looks in the places where Picasa and other programs keep names:\n\nPicasa’s hidden .picasa.ini file in each photo folder, and Picasa’s contacts list on your computer.\nNames saved inside the photo itself, for example by Picasa, Lightroom or another program that tags faces.\n\nIt only reads these. Your photos and your Picasa files are never changed."
-  },
-  {
-    "objectID": "features/people.html#find",
-    "href": "features/people.html#find",
-    "title": "People from Picasa in PicCraft",
-    "section": "Find someone",
-    "text": "Find someone\n\nType a name in the search box. To search names only, type people: first, for example people:maria.\nNames are listed with your tags in the sidebar. Click one to see that person’s photos.\nNames match whole words, so a search for Andy doesn’t find Randy."
-  },
-  {
-    "objectID": "features/people.html#notes",
-    "href": "features/people.html#notes",
-    "title": "People from Picasa in PicCraft",
-    "section": "Good to know",
-    "text": "Good to know\n\nPicCraft doesn’t recognize faces, and it can’t name anyone who hasn’t been named already. To mark new photos, add a tag with the person’s name.\nIt shows names, not the boxes around faces.\nIf you remove a name from a photo in PicCraft, it’s only hidden in PicCraft. The photo and Picasa keep it.\nIf you copy your photos to another computer, copy whole folders so the .picasa.ini files come along. Some names depend on Picasa’s contacts list, which stays on the old computer.\nRenaming a photo can separate it from what Picasa saved about it. PicCraft warns you first.\n\nSee also: Search, Tags and suggestions, and PicCraft and Picasa for the full comparison."
-  },
-  {
     "objectID": "features/rename.html#one",
     "href": "features/rename.html#one",
     "title": "Rename photos in PicCraft",
@@ -1103,7 +1145,7 @@
     "href": "features/rename.html#notes",
     "title": "Rename photos in PicCraft",
     "section": "Good to know",
-    "text": "Good to know\n\nThis renames the files on your drive, so other programs will see the new names too.\nTags, ratings, captions and albums stay with your photos.\nA name that’s already in use is refused, so no file is ever replaced.\nIf Picasa saved faces or a rotation for a photo, they may stop showing once it’s renamed. PicCraft warns you first.\n\nSee also: Tags and suggestions and Export smaller copies."
+    "text": "Good to know\n\nThis renames the files on your drive, so other programs will see the new names too.\nTags, ratings, captions and albums stay with your photos.\nWith Pair RAW/JPEG on, both files of a pair get the same new name.\nA name that’s already in use is refused, so no file is ever replaced.\nIf Picasa saved faces or a rotation for a photo, they may stop showing once it’s renamed. PicCraft warns you first.\n\nSee also: Tags and suggestions and Export smaller copies."
   },
   {
     "objectID": "features/search.html#all",
@@ -1173,7 +1215,7 @@
     "href": "features/viewer.html#open",
     "title": "Thumbnails and the Photo Viewer in PicCraft",
     "section": "Open a photo from your files",
-    "text": "Open a photo from your files\nYou can open a single photo without starting in PicCraft. Beta 10 also lets you configure other applications to open selected photos from PicCraft’s right-click menu.\n\n\n\nOn\nDo this\n\n\n\n\nMac\nRight-click the photo in Finder and choose Open With → PicCraft, or drop it on PicCraft’s Dock icon. There is nothing to turn on: macOS adds PicCraft to the menu once it’s in your Applications folder\n\n\nWindows\nRight-click the photo in File Explorer and choose Open with → PicCraft (the setup program adds it; you can add or remove it with Tools → Show PicCraft in “Open with”, and updates keep your choice)\n\n\nLinux\nRight-click the photo and choose Open With → PicCraft (needs the app menu entry)\n\n\nAny\nIn a terminal, run piccraft followed by the photo’s path\n\n\n\nTo open photos by double-clicking, set PicCraft as the app for that kind of file in your computer’s settings. PicCraft never makes itself the default.\nIf the photo’s folder is in your Watch List, you can step through the folder as usual. If it isn’t, PicCraft asks whether to add that folder, or one above it. Choose Not now to see the photo on its own; you can still rate, tag and caption it.\nOnly one copy of PicCraft runs at a time, so another photo opens in the window you already have. Watch the tutorial.\nTo configure an external editor or viewer, choose Tools -&gt; Open With Options…, add its name and application path, then choose it under Open with in a photo’s right-click menu. PicCraft passes each selected photo as a separate path argument."
+    "text": "Open a photo from your files\nYou can open a single photo without starting in PicCraft. You can also open selected photos in another app from PicCraft.\n\n\n\nOn\nDo this\n\n\n\n\nMac\nRight-click the photo in Finder and choose Open With → PicCraft, or drop it on PicCraft’s Dock icon. There is nothing to turn on: macOS adds PicCraft to the menu once it’s in your Applications folder\n\n\nWindows\nRight-click the photo in File Explorer and choose Open with → PicCraft (the setup program adds it; you can add or remove it with Tools → Show PicCraft in “Open with”, and updates keep your choice)\n\n\nLinux\nRight-click the photo and choose Open With → PicCraft (needs the app menu entry)\n\n\nAny\nIn a terminal, run piccraft followed by the photo’s path\n\n\n\nTo open photos by double-clicking, set PicCraft as the app for that kind of file in your computer’s settings. PicCraft never makes itself the default.\nIf the photo’s folder is in your Watch List, you can step through the folder as usual. If it isn’t, PicCraft asks whether to add that folder, or one above it. Choose Not now to see the photo on its own; you can still rate, tag and caption it.\nOnly one copy of PicCraft runs at a time, so another photo opens in the window you already have. Watch the tutorial.\n\nOpen photos in another app\nChoose Tools → Open With Options… and add the app’s name and location. Then select photos, right-click and choose the app under Open with."
   },
   {
     "objectID": "features/viewer.html#size",
@@ -1236,7 +1278,7 @@
     "href": "features/viewer.html#notes",
     "title": "Thumbnails and the Photo Viewer in PicCraft",
     "section": "Good to know",
-    "text": "Good to know\n\nInspector shows tags, caption, alt text, date taken, camera, lens, exposure (shutter speed, aperture and ISO), focal length, flash, and GPS location. Click the GPS coordinates to open them on OpenStreetMap or Google Maps (Tools → Show GPS Locations On).\nDrag the top edge of the filmstrip to make it taller.\nPress Delete to move a photo to the Recycle Bin or Trash. PicCraft asks first."
+    "text": "Good to know\n\nWith Pair RAW/JPEG on, a pair’s name shows both types, such as IMG_1.jpg / NEF, and what you do applies to both files. See RAW files.\nInspector shows tags, caption, alt text, date taken, camera, lens, exposure (shutter speed, aperture and ISO), focal length, flash, and GPS location. Click the GPS coordinates to open them on OpenStreetMap or Google Maps (Tools → Show GPS Locations On).\nThe filmstrip shows each photo’s stars and its Pick or Reject flag. Drag its top edge to make it taller.\nPress Delete to move a photo to the Recycle Bin or Trash. PicCraft asks first."
   },
   {
     "objectID": "features/viewer.html#slideshow",
@@ -1250,35 +1292,35 @@
     "href": "features/viewer.html#compare",
     "title": "Thumbnails and the Photo Viewer in PicCraft",
     "section": "Compare similar photos",
-    "text": "Compare similar photos\nSelect two or more photos, then press C, click Compare in the bar above the thumbnails, or choose Compare Photos… from the right-click menu or the File menu. How many fit depends on your screen: about four on a small laptop, six on a 1080p monitor, ten or more on a large high-resolution one, and never more than twelve. When one row would make the photos too small, they wrap into two or three rows instead. The Compare button is greyed out, with a note, if you select more than your screen has room for.\nThey sit side by side in one row, each drawn at its size compared with the largest, so a half-size copy looks half as wide and half as tall. Small labels on the corners of each picture show its size in pixels (top left), how it compares with the largest (top right), its file size (bottom left) and its format (bottom right). Under it are the name, date and folder, and a Delete button. Deleted photos go to the Recycle Bin or Trash.\nTo look for differences, zoom in: scroll over a photo, press + or -, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Once you zoom, PicCraft draws the original files, not the thumbnails, so the detail you compare is real. The percentage at the top is how big the largest photo is shown, where 100% is one screen pixel for each photo pixel. Press F or click Fit to see the whole photos again, and C or Esc to close.\nIf a photo is in a subfolder of the folder you are viewing, the subfolder’s name comes before the file name, as in Trip / IMG_0012.jpg. In All Photos, an album or a tag, you see the folder names when the photos come from different folders.\nYou can sort out the keepers without leaving Compare. Click a photo, or move between them with the Left and Right arrows, then press 1 to 5 for stars, 0 to remove them, P to pick, X to reject or U to unflag. Right-clicking a photo offers the same choices.\nWatch the tutorial on choosing keepers. To try it, use the Compare folder in the Sample Gallery.\nSee also: Export smaller copies and Captions and alt text."
+    "text": "Compare similar photos\nSelect two or more photos, then press C, click Compare in the bar above the thumbnails, or choose Compare Photos… from the right-click menu or the File menu. How many fit depends on your screen: about four on a small laptop, six on a 1080p monitor, ten or more on a large high-resolution one, and never more than twelve. When one row would make the photos too small, they wrap into two or three rows instead. The Compare button is greyed out, with a note, if you select more than your screen has room for.\nThey sit side by side in one row, each drawn at its size compared with the largest, so a half-size copy looks half as wide and half as tall. Small labels on the corners of each picture show its size in pixels (top left), how it compares with the largest (top right), its file size (bottom left) and its format (bottom right). Under it are the name, date and folder, and a Delete button. Deleted photos go to the Recycle Bin or Trash.\nTo look for differences, zoom in: scroll over a photo, press + or -, or double-click, and drag to move around. Every photo zooms and moves together, so you see the same spot in each. Once you zoom, PicCraft draws the original files, not the thumbnails, so the detail you compare is real. The percentage at the top is how big the largest photo is shown, where 100% is one screen pixel for each photo pixel. Press F or click Fit to see the whole photos again, and C or Esc to close.\nIf a photo is in a subfolder of the folder you are viewing, the subfolder’s name comes before the file name, as in Trip / IMG_0012.jpg. In All Photos, an album or a tag, you see the folder names when the photos come from different folders.\nYou can sort out the keepers without leaving Compare. Click a photo, or move between them with the Left and Right arrows, then press 1 to 5 for stars, 0 to remove them, P to pick, X to reject or U to unflag. Right-clicking a photo offers the same choices.\nWith Pair RAW/JPEG on, a pair counts as one photo, marked J+RAW, and its button says Delete Both. To compare each RAW with its JPEG instead, use Review RAW/JPEG Pairs.\nWatch the tutorial on choosing keepers. To try it, use the Compare folder in the Sample Gallery.\nSee also: Export smaller copies and Captions and alt text."
   },
   {
     "objectID": "index.html#new",
     "href": "index.html#new",
     "title": "PicCraft home page",
-    "section": "New in Beta 10",
-    "text": "New in Beta 10\n\nSearch alt text with alt:, has:alt and missing:alt, plus a Help → Search Shortcuts… reference with examples.\nOpen selected photos with configurable external applications from the right-click menu (Tools → Open With Options…).\nInspect full camera details and GPS locations (lens, exposure, focal length, flash, and clickable OpenStreetMap or Google Maps links).\nRead changes from other programs, including keywords, ratings, Pick/Reject flags, captions and .xmp sidecars (which move, rename and delete with their photos).\nScale the interface (View → Interface Size), strip GPS location from exported copies, clean up stale .piccraft.json entries, and customize cache backups.\nKeep folders and search results in sync after clearing a search or adding tags.\n\nSee everything in Beta 10, or look back at earlier revisions."
+    "section": "New in Beta 11",
+    "text": "New in Beta 11\n\nSee your RAW files. Right-click a folder and choose Scan for RAW. Which files work.\nShow each RAW and its JPEG as one photo, so tags, stars and deleting apply to both.\nClear out RAWs you don’t need by going through the pairs side by side.\nSmart albums that fill themselves, such as every photo with 5 stars.\nQuicker starts. Your photos are listed right away, and PicCraft checks for changes in the background.\nTwo new tutorials: add your RAW files and delete RAWs you don’t need.\n\n\nAdding RAW files takes time, like importing into Lightroom. PicCraft reads every RAW file in the folder, and a folder with thousands can take a long time. Start with one shoot. What to expect.\n\nSee everything in Beta 11, or look back at earlier revisions."
   },
   {
     "objectID": "index.html#screenshots",
     "href": "index.html#screenshots",
     "title": "PicCraft home page",
     "section": "Screenshots",
-    "text": "Screenshots\nThese show Beta 10 with its built-in Sample Gallery. Click a picture to enlarge it.\n\n\n\n\nTag several photos at once. +All gives a tag to every selected photo, and PicCraft suggests tags based on ones you’ve used before.\n\n\n\n\n\nThe Photo Viewer, with star ratings, Pick and Reject buttons, a caption and a filmstrip.\n\n\n\n\n\nSearching for the tag “night” with at least four stars. The amber label shows that the view is filtered.\n\n\n\n\n\nGroup by folder gives every folder its own heading."
+    "text": "Screenshots\nThese show PicCraft’s built-in Sample Gallery. Click a picture to enlarge it.\n\n\n\n\nTag several photos at once. +All gives a tag to every selected photo, and PicCraft suggests tags based on ones you’ve used before.\n\n\n\n\n\nThe Photo Viewer, with star ratings, Pick and Reject buttons, a caption and a filmstrip.\n\n\n\n\n\nSearching for the tag “night” with at least four stars. The amber label shows that the view is filtered.\n\n\n\n\n\nGroup by folder gives every folder its own heading."
   },
   {
     "objectID": "index.html#features",
     "href": "index.html#features",
     "title": "PicCraft home page",
     "section": "Features",
-    "text": "Features\nHere is the short version. The Features pages show how things work. How this compares with Picasa.\n\n\nOrganize\n\nUse the folders you already have, and hide the ones you don’t want to see.\nRename and move photos, with undo.\nGroup photos into albums without copying them.\n\n\n\nDescribe\n\nTag one photo or hundreds, with suggestions.\nRate and flag photos with one key.\nAdd captions and alt text.\n\n\n\nFind\n\nShow photos from a range of dates.\nSearch by name, folder, tag, person, caption, alt text, type or date.\nFilter by stars and flags.\nFind people you named in Picasa.\n\n\n\nView and share\n\nZoom, pan and rotate in the Photo Viewer.\nSee your Snagit captures.\nExport copies to share.\nCompare similar photos side by side, and zoom in on them together."
+    "text": "Features\nHere is the short version. The Features pages show how things work. How this compares with Picasa.\n\n\nOrganize\n\nUse the folders you already have, and hide the ones you don’t want to see.\nRename and move photos, with undo.\nGroup photos into albums without copying them, or let smart albums fill themselves.\nAdd your camera’s RAW files when you’re ready. It takes time, like a Lightroom import.\n\n\n\nDescribe\n\nTag one photo or hundreds, with suggestions.\nRate and flag photos with one key.\nAdd captions and alt text.\n\n\n\nFind\n\nShow photos from a range of dates.\nSearch by name, folder, tag, person, caption, alt text, type or date.\nFilter by stars and flags.\nFind people you named in Picasa.\n\n\n\nView and share\n\nZoom, pan and rotate in the Photo Viewer.\nSee your Snagit captures.\nExport copies to share.\nCompare similar photos side by side, and zoom in on them together."
   },
   {
     "objectID": "index.html#your-photos",
     "href": "index.html#your-photos",
     "title": "PicCraft home page",
     "section": "Your photos stay as they are",
-    "text": "Your photos stay as they are\nAt this stage of the beta, PicCraft never changes the pictures themselves. Tags, ratings, captions, alt text and rotation are saved beside your photos in a small text file. Later, PicCraft will save some of these details inside the photo files, and editing will keep your originals. What’s coming.\nOne small file per folder. Many photo programs add an extra file for every photo. PicCraft keeps its notes for a whole folder in a single file called .piccraft.json. That means less clutter, and when you copy or back up a folder, its tags, captions and alt text go too.\nRename and move photos in PicCraft, so their notes stay with them. Other programs can’t read this file yet. If you delete it, you lose PicCraft’s notes but your photos are untouched.\nPicCraft only moves, renames or deletes files when you ask it to. More about your photos and files.\n\nThis is beta software. Keep your normal backups. PicCraft doesn’t edit photos or play videos yet. Scanning a whole drive can take many minutes, and extremely large images are skipped."
+    "text": "Your photos stay as they are\nAt this stage of the beta, PicCraft never changes the pictures themselves. Tags, ratings, captions, alt text and rotation are saved beside your photos in a small text file. Later, PicCraft will save some of these details inside the photo files, and editing will keep your originals. What’s coming.\nOne small file per folder. Many photo programs add an extra file for every photo. PicCraft keeps its notes for a whole folder in a single file called .piccraft.json. That means less clutter, and when you copy or back up a folder, its tags, captions and alt text go too.\nRename and move photos in PicCraft, so their notes stay with them. Other programs can’t read this file yet. If you delete it, you lose PicCraft’s notes but your photos are untouched.\nPicCraft only moves, renames or deletes files when you ask it to. More about your photos and files.\n\nThis is beta software. Keep your normal backups. PicCraft doesn’t edit photos or play videos yet. Scanning a whole drive can take many minutes, adding RAW files takes longer still, and extremely large images are skipped."
   },
   {
     "objectID": "index.html#install",
@@ -1292,7 +1334,7 @@
     "href": "index.html#plans",
     "title": "PicCraft home page",
     "section": "What’s planned",
-    "text": "What’s planned\nThese are plans, not promises. The order may change as people use the beta and report what they need.\n\n\nNext\n\nShow DNG and other RAW photos using their embedded previews\nWrite tags, ratings and captions back to XMP sidecars and photos (Beta 10 already reads them)\nOpen some older GIFs that PicCraft can’t read yet\nChoose more about how exported copies are named\n\n\n\nAfter that\n\nSave tags, keywords and ratings in the photos themselves, so other programs can see them\nSmart albums that fill themselves from a saved search\nA timeline of your photos\n\n\n\nLater\n\nPhoto editing, always keeping the original\nVideo\nA map of where photos were taken\n\n\n\nHow this compares with Picasa 3.9, with percentages and a feature-by-feature list.\nHave a suggestion, or found a problem? Tell us on GitHub."
+    "text": "What’s planned\nThese are plans, not promises. The order may change as people use the beta and report what they need.\n\n\nNext\n\nWrite tags, ratings and captions back to XMP sidecars and photos (PicCraft already reads them)\nOpen some older GIFs that PicCraft can’t read yet\nChoose more about how exported copies are named\n\n\n\nAfter that\n\nSave tags, keywords and ratings in the photos themselves, so other programs can see them\nA timeline of your photos\n\n\n\nLater\n\nPhoto editing, always keeping the original\nVideo\nA map of where photos were taken\n\n\n\nHow this compares with Picasa 3.9, with percentages and a feature-by-feature list.\nHave a suggestion, or found a problem? Tell us on GitHub."
   },
   {
     "objectID": "install.html#download",
@@ -1306,7 +1348,7 @@
     "href": "install.html#windows",
     "title": "Install or update PicCraft",
     "section": "Windows",
-    "text": "Windows\nYou need a 64-bit version of Windows.\n\nOpen the file you downloaded. If your browser says it isn’t commonly downloaded, choose to keep it.\nA blue Windows protected your PC message will probably appear. The only button is Don’t run, so click the words More info instead.\nCheck that the app’s name matches the file you downloaded, then click Run anyway, which has now appeared.\nFollow the installer’s steps. You don’t need an administrator password.\n\n\n\n\nThe two steps of the Windows warning. These show an early beta, so you’ll see a newer file name.\n\n\nPicCraft is then in your Start menu and on your desktop. From Beta 9, you can right-click a photo and choose Open with → PicCraft. In Beta 10, you can also configure external applications under Tools → Open With Options… and launch selected photos from PicCraft. It doesn’t become the default app unless you make it so."
+    "text": "Windows\nYou need a 64-bit version of Windows.\n\nOpen the file you downloaded. If your browser says it isn’t commonly downloaded, choose to keep it.\nA blue Windows protected your PC message will probably appear. The only button is Don’t run, so click the words More info instead.\nCheck that the app’s name matches the file you downloaded, then click Run anyway, which has now appeared.\nFollow the installer’s steps. You don’t need an administrator password.\n\n\n\n\nThe two steps of the Windows warning. These show an early beta, so you’ll see a newer file name.\n\n\nPicCraft is then in your Start menu and on your desktop. You can right-click a photo and choose Open with → PicCraft. It doesn’t become the default app unless you make it so."
   },
   {
     "objectID": "install.html#mac",
@@ -1337,25 +1379,67 @@
     "text": "What it could do\n\nShow the folders you already have, as a tree or a list.\nMake thumbnails quickly, with the photos you’re looking at first, and save them for next time.\nAdd, rename and remove tags without changing your photo files.\nSearch by name, folder, tag, person, file type or date.\nShow people’s names saved by Picasa.\nZoom, pan and move between photos in the Photo Viewer, with a filmstrip.\nCreate folders, move photos by dragging, and undo the last move.\nList photos that couldn’t be read, with advice on what to try."
   },
   {
-    "objectID": "revisions/beta-11.html#performance",
-    "href": "revisions/beta-11.html#performance",
+    "objectID": "revisions/beta-11.html#raw",
+    "href": "revisions/beta-11.html#raw",
     "title": "What’s new in PicCraft beta 11",
-    "section": "Performance fixes",
-    "text": "Performance fixes\n\nSmart albums no longer slow down importing\nSmart albums used to recalculate their membership by walking the entire photo library every time the sidebar was drawn. During an import, the photo list grows continuously, so the same photos could be checked over and over while the scan was still running.\nPicCraft now caches each smart album’s membership and shares that result between frames. It recalculates only when the photo list, imported metadata, ratings or flags, or the smart-album rule changes. Imports no longer pay for repeated full-library smart-album scans."
+    "section": "See your RAW files",
+    "text": "See your RAW files\nPicCraft now shows RAW files from most cameras, including CR2, CR3, NEF, ARW, RAF and DNG. See which files work.\nRAW files are left out until you ask, so your ordinary photos still appear quickly. To add them, right-click a folder and choose Scan for RAW.\n\n\n\nScan for RAW in a folder’s right-click menu.\n\n\nIf the folder you’re looking at has RAW files that aren’t in PicCraft yet, there’s a button above the thumbnails too.\n\n\n\nThe button above the thumbnails.\n\n\nPicCraft remembers the folder, so you do this once. Stop Including RAW in the same menu takes the RAW files out again, without deleting them. PicCraft never changes a RAW file.\nTools → RAW Settings… sets how each type looks: developed by PicCraft, or the picture your camera saved inside the file.\n\n\n\nThe RAW Settings window.\n\n\nYou can also export RAW files. They’re saved as JPEGs, so anyone can open them.\nEverything about RAW files · Watch the tutorial"
   },
   {
-    "objectID": "revisions/beta-11.html#ui",
-    "href": "revisions/beta-11.html#ui",
+    "objectID": "revisions/beta-11.html#pair",
+    "href": "revisions/beta-11.html#pair",
     "title": "What’s new in PicCraft beta 11",
-    "section": "UI improvements",
-    "text": "UI improvements\n\nRemove filters one at a time\nWhen several filters are active, the header now shows separate chips for:\n\nSearch text\nRatings and Pick/Reject flags\nTags\nDate ranges\n\nClick a chip to remove only that filter. The other filters stay active, and the existing clear-all option is still available when you want to start over."
+    "section": "Show a RAW and its JPEG as one photo",
+    "text": "Show a RAW and its JPEG as one photo\nIf your camera saves both, tick Pair RAW/JPEG above the thumbnails. Each pair becomes one thumbnail, marked J+RAW.\n\n\n\nThe Pair RAW/JPEG checkbox.\n\n\nTags, stars, flags, renaming, moving and deleting then apply to both files. PicCraft always asks before it deletes a pair. In the Photo Viewer and Compare, the name shows that both are included.\n\n\n\nA pair in the Photo Viewer.\n\n\nCompare treats a pair as one photo too, so you can clear out similar shots quickly.\nMore about pairs"
   },
   {
-    "objectID": "revisions/beta-11.html#bug-fixes",
-    "href": "revisions/beta-11.html#bug-fixes",
+    "objectID": "revisions/beta-11.html#review",
+    "href": "revisions/beta-11.html#review",
     "title": "What’s new in PicCraft beta 11",
-    "section": "Bug fixes",
-    "text": "Bug fixes\n\nExisting empty folders are revealed\nIf you tried to create a folder whose name already belonged to an existing empty directory, PicCraft could report the collision while leaving that directory out of the visible tree. PicCraft now reveals the existing folder, expands its parent folders, and selects it so it can immediately be used as a destination for moving photos."
+    "section": "Delete the RAWs you don’t need",
+    "text": "Delete the RAWs you don’t need\nRight-click a folder and choose Review RAW/JPEG Pairs… to see each JPEG beside its RAW. Press X to mark a RAW and go to the next pair, then delete all the marked ones together. The JPEGs always stay.\n\n\n\nGoing through the pairs.\n\n\nThe RAWs go to the Recycle Bin or Trash. The space is freed when you empty it.\nMore about reviewing pairs · Watch the tutorial"
+  },
+  {
+    "objectID": "revisions/beta-11.html#smart-albums",
+    "href": "revisions/beta-11.html#smart-albums",
+    "title": "What’s new in PicCraft beta 11",
+    "section": "Albums that fill themselves",
+    "text": "Albums that fill themselves\nClick New Smart… under Albums and type a rule, such as rating:5 or tag:family. Photos that match are in the album, and they leave when they stop matching.\nA smart album can also save copies of its photos in a folder you choose, for example one that your other computer can see. The copies are made when you save the album, and when you choose Sync Export Folder Now.\nMore about smart albums"
+  },
+  {
+    "objectID": "revisions/beta-11.html#startup",
+    "href": "revisions/beta-11.html#startup",
+    "title": "What’s new in PicCraft beta 11",
+    "section": "Quicker starts",
+    "text": "Quicker starts\n\nPicCraft now lists your photos right away when it starts, and checks for changes in the background.\nRescan Folder, and adding a folder, check only that folder instead of your whole library.\nExporting, deleting and saving Snagit captures no longer start a scan of every folder."
+  },
+  {
+    "objectID": "revisions/beta-11.html#filters",
+    "href": "revisions/beta-11.html#filters",
+    "title": "What’s new in PicCraft beta 11",
+    "section": "Clearer filters",
+    "text": "Clearer filters\nSearch, ratings and flags, tags and dates each have their own button above the thumbnails when they’re in use. Click one to remove just that filter.\nA tag filter now stays on when you switch folders. Click a second tag to see only photos that have both."
+  },
+  {
+    "objectID": "revisions/beta-11.html#small",
+    "href": "revisions/beta-11.html#small",
+    "title": "What’s new in PicCraft beta 11",
+    "section": "Smaller improvements",
+    "text": "Smaller improvements\n\nThe filmstrip in the Photo Viewer shows each photo’s stars and flag.\nExports show their progress, even for one large photo.\nThe Photo Viewer and Compare show a badge while a sharper picture is loading.\nZooming in Compare with the wheel or trackpad is smoother."
+  },
+  {
+    "objectID": "revisions/beta-11.html#fixes",
+    "href": "revisions/beta-11.html#fixes",
+    "title": "What’s new in PicCraft beta 11",
+    "section": "Fixes",
+    "text": "Fixes\n\nThe photo no longer jumps in size when the full-size picture finishes loading in the Photo Viewer.\nZooming with the mouse wheel in the Photo Viewer is smooth, with no flicker around 100%.\nA photo you delete just after PicCraft starts no longer comes back as “Can’t open this file”.\nIf you make a folder whose name belongs to an empty folder that wasn’t listed, PicCraft now shows that folder and selects it."
+  },
+  {
+    "objectID": "revisions/beta-11.html#limits",
+    "href": "revisions/beta-11.html#limits",
+    "title": "What’s new in PicCraft beta 11",
+    "section": "Good to know",
+    "text": "Good to know\n\nA RAW scan can’t be paused, and you can’t use PicCraft while it runs.\nPicCraft can’t develop Nikon High Efficiency NEFs. It shows the full-size picture the camera saved in the file instead.\nSome NEFs look too dark when PicCraft develops them. If yours do, choose Camera for NEF in Tools → RAW Settings….\nSo far, only NEF, NRW and DNG have been tested with real photos. Tell us on GitHub how your camera’s files work."
   },
   {
     "objectID": "revisions/beta-3.html#know-when-theres-a-new-version",
@@ -1558,41 +1642,83 @@
     "href": "tutorials/add-folders.html#watch-folders-what-the-choices-mean",
     "title": "Add your photo folders: PicCraft tutorial",
     "section": "Watch folders: what the choices mean",
-    "text": "Watch folders: what the choices mean\n\nAdd folders: Click + Watch Folders in the toolbar, or + Add Folders under the folder list, and choose one or more folders. Your photos stay where they are.\nThe first time: PicCraft reads the folder and makes small preview pictures, called thumbnails. A bar at the top shows progress, which can take a while for a large folder. You can keep working, or pause it. When it finishes, the bar counts down from 10 seconds and hides. Dismiss closes it at once.\nLater updates: When only a little has changed, the bar stays away. A small pulsing dot at the bottom shows that PicCraft is updating. A large batch of new photos brings the bar back.\nScan Always: PicCraft watches the folder, so photos you add or remove show up while it is open. This is the usual choice, and suits folders you add to often.\nScan Once: PicCraft looks at the folder when it starts, or when you rescan, and does not watch it in between. This suits folders that rarely change, such as old scans.\nHide and Show: Hide keeps a folder and its photos out of the folder list, the grid and search. PicCraft still keeps it up to date, so Show brings it back at once.\nRemove: Takes the folder off the Watch List. Nothing is deleted from your drive.\nRescan: If another program has changed your files and you do not see it, right-click the folder and choose Rescan Folder. To rescan everything, click Scan under the folder list, or Rescan All Now in the Folder Manager.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nClick + Watch Folders and choose the folder that holds your photos.\nThe first time, a bar shows progress while PicCraft makes thumbnails.\nWhen it finishes, the bar counts down and hides by itself.\nClick Manage to choose how each folder is watched.\nHide puts a folder out of sight. Show brings it back.\nChanged files with another program? Right-click the folder and rescan it.\nThe Scan button rescans every watched folder.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Open a photo from your files"
+    "text": "Watch folders: what the choices mean\n\nAdd folders: Click + Watch Folders in the toolbar, or + Add Folders under the folder list, and choose one or more folders. Your photos stay where they are.\nThe first time: PicCraft reads the folder and makes small preview pictures, called thumbnails. A bar at the top shows progress, which can take a while for a large folder. You can keep working, or pause it. When it finishes, the bar counts down from 10 seconds and hides. Dismiss closes it at once.\nLater updates: When only a little has changed, the bar stays away. A small pulsing dot at the bottom shows that PicCraft is updating. A large batch of new photos brings the bar back.\nScan Always: PicCraft watches the folder, so photos you add or remove show up while it is open. This is the usual choice, and suits folders you add to often.\nScan Once: PicCraft looks at the folder when it starts, or when you rescan, and does not watch it in between. This suits folders that rarely change, such as old scans.\nHide and Show: Hide keeps a folder and its photos out of the folder list, the grid and search. PicCraft still keeps it up to date, so Show brings it back at once.\nRemove: Takes the folder off the Watch List. Nothing is deleted from your drive.\nRescan: If another program has changed your files and you do not see it, right-click the folder and choose Rescan Folder. To rescan everything, click Scan under the folder list, or Rescan All Now in the Folder Manager.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nClick + Watch Folders and choose the folder that holds your photos.\nThe first time, a bar shows progress while PicCraft makes thumbnails.\nWhen it finishes, the bar counts down and hides by itself.\nClick Manage to choose how each folder is watched.\nHide puts a folder out of sight. Show brings it back.\nChanged files with another program? Right-click the folder and rescan it.\nThe Scan button rescans every watched folder.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Open a photo from your files"
   },
   {
-    "objectID": "tutorials/compare-keepers.html#choose-the-keepers-without-leaving-compare",
-    "href": "tutorials/compare-keepers.html#choose-the-keepers-without-leaving-compare",
-    "title": "Choose the keepers in Compare: PicCraft tutorial",
-    "section": "Choose the keepers without leaving Compare",
-    "text": "Choose the keepers without leaving Compare\n\nOpen it: Select two or more similar photos, then press C or click Compare above the photos. A bigger screen has room for more.\nZoom: Scroll over a photo, double-click it, or press + and - to zoom. Drag to move around. Every photo moves together, so you compare the same spot.\nPick a photo: Click a photo to select it, or move between them with the Left and Right arrows. A blue outline shows which one the keys will change.\nJudge it: Press 1 to 5 to give stars and 0 to remove them. P picks, X rejects and U removes the flag. You can also right-click a photo. F fits the whole photos again.\nClose: Press C or Esc to close. Stars and flags are saved as you go, and rejected photos are not deleted.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nSelect similar photos: click one, then Ctrl-click the others.\nPress C to compare them.\nDouble-click to zoom in. Every photo moves together.\nPress F to see the whole photos again.\nClick the best one and press 5 for five stars.\nClick the worst one and press X to reject it.\nPress C to close. Your choices are saved.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Export copies to share"
+    "objectID": "tutorials/captions.html#captions-and-alt-text-what-each-one-is-for",
+    "href": "tutorials/captions.html#captions-and-alt-text-what-each-one-is-for",
+    "title": "Add captions and alt text: PicCraft tutorial",
+    "section": "Captions and alt text: what each one is for",
+    "text": "Captions and alt text: what each one is for\n\nCaption: Select a photo and type in the Caption box in the Inspector, then click somewhere else. It is saved for you. A caption is for people looking at the photo: who, where, when, or the story behind it.\nWhere it shows: In the Photo Viewer, the caption appears over the bottom of the photo.\nSearch captions: The search box looks in captions as well. To look only in captions, type caption: first, such as caption:ridge.\nAlt text: Alt text is a written description of what is in the picture. A screen reader, which reads the screen aloud for people who are blind or have low vision, reads it out. Facebook, Bluesky, Mastodon and many websites have a place for it.\nPop Out: Opens the alt text in a bigger window for longer descriptions. You can resize it, and it counts your characters, which helps when a website has a limit.\nCopy: Puts the alt text on the clipboard, so you can paste it into a website or a post.\nGood alt text: Start with what matters most. A sentence or two is usually enough. Leave out the words photo of, because the screen reader already says it is an image. Do not repeat the caption.\nWhere it is kept: PicCraft saves captions and alt text in one small file in each folder, not inside your photos, so a website will not see them by itself. They go along when you move, rename or export the photo in PicCraft.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nClick a photo to select it.\nType a caption: what the photo means to you.\nClick anywhere else, and the caption is saved for you.\nAlt text describes what is in the picture, for people who cannot see it.\nPop Out opens a bigger window for longer descriptions.\nCopy puts the alt text on the clipboard, ready to paste into a post.\nDone keeps your words.\nType caption: in the search box to look only in captions.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Rate photos and use Auto advance"
   },
   {
-    "objectID": "tutorials/export-copies.html#export-share-copies-keep-your-originals",
-    "href": "tutorials/export-copies.html#export-share-copies-keep-your-originals",
-    "title": "Export copies to share: PicCraft tutorial",
-    "section": "Export: share copies, keep your originals",
-    "text": "Export: share copies, keep your originals\n\nSelect: Select one photo or many, then right-click and choose Export. It is also in the File menu and the Photo Viewer.\nSize: Pick the length of the longest side, from 640 to 3840 pixels, or 100% for full size. Smaller photos are not enlarged.\nCustom size: Choose Custom size and type any number of pixels. This helps when a website or a printer asks for a certain size.\nWhere: Copies go into an exports folder inside the photo’s folder, with the size at the end of each name. Use Export folder to choose another name, or the same folder as the photo.\nOriginals: Your photos are not changed. If a name is taken, the new copy is numbered, so nothing is replaced.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nSelect the photos: click one, then Ctrl-click another.\nRight-click, then choose Export.\nPick a size, or choose Custom size.\nType the longest side in pixels, then click Export.\nThe copies are in the exports folder, ready to share.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Play a fullscreen slideshow"
+    "objectID": "tutorials/dates-compare.html#dates-and-compare-find-a-photo-then-pick-the-best",
+    "href": "tutorials/dates-compare.html#dates-and-compare-find-a-photo-then-pick-the-best",
+    "title": "Find photos by date, and compare them: PicCraft tutorial",
+    "section": "Dates and Compare: find a photo, then pick the best",
+    "text": "Dates and Compare: find a photo, then pick the best\n\nDates: Click Dates in the toolbar to show only the photos taken in certain years, months or days. A photo’s date comes from the camera when the file has one.\nA year or a range: Click a year to show that year. Shift-click another year to take in all the years between them. You can also type dates in the From and To boxes.\nClear it: When a date range or another filter is on, an amber FILTERED label shows above the photos. Click it to clear every filter at once.\nCompare: Select two or more photos (a bigger screen has room for more), then click Compare above the photos. You can also right-click and choose Compare Photos, or use the File menu.\nSame scale: The photos sit side by side in one row. Each is drawn at its size compared with the largest, so a half-size copy looks half the size, and a crooked horizon is easy to see.\nDetails: Under each photo are its size in pixels, its file size and its date, to help you decide which one to keep.\nDelete: The Delete button under a photo moves just that photo to the Trash or Recycle Bin. PicCraft asks first, unless you have turned off Confirm Before Delete in the Tools menu.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nClick Dates to show only the photos from certain years.\nClick a year. Only that year’s photos are shown.\nShift-click another year to take in every year between.\nThe FILTERED label shows that only some photos are in view.\nClick the label to clear the filter and see them all.\nSelect two similar photos: click one, then Ctrl-click the other.\nClick Compare to see them side by side.\nClose the window when you have decided.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Choose the keepers in Compare"
   },
   {
-    "objectID": "tutorials/open-a-photo.html#open-one-photo-straight-from-your-files",
-    "href": "tutorials/open-a-photo.html#open-one-photo-straight-from-your-files",
-    "title": "Open a photo from your files: PicCraft tutorial",
-    "section": "Open one photo straight from your files",
-    "text": "Open one photo straight from your files\n\nOpen With: Right-click a photo in Finder or File Explorer, choose Open With, then PicCraft. On Windows the setup program adds PicCraft to the list, or tick Tools → Show PicCraft in “Open with”. On a Mac it is listed once the app is in Applications. On Linux it needs the app menu entry from the website’s instructions.\nEvery time: To open photos by double-clicking, set PicCraft as the app for that kind of file in your computer’s settings. PicCraft never makes itself the default.\nThe offer: If the folder is not in your Watch List, PicCraft offers to add it, or one of up to three folders above it. Once added, you can browse the photos around the one you opened.\nNot now: Choose Not now, or press Esc, to look at the photo on its own. You can still rate it, tag it and caption it, and nothing is added to the Watch List.\nAlready open: Only one copy of PicCraft runs at a time. Opening another photo shows it in the window you already have.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nIn Finder or File Explorer, right-click a photo.\nChoose Open With, then PicCraft.\nThe photo opens. PicCraft asks whether to add its folder.\nAdded. Now you can browse the other photos in the folder.\nClick Next, or press the arrow keys.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Tags, albums and folders"
+    "objectID": "tutorials/index.html#getting-started",
+    "href": "tutorials/index.html#getting-started",
+    "title": "PicCraft tutorials",
+    "section": "Getting started",
+    "text": "Getting started\n\n\n\n\n\nAdd your photo folders\nChoose your folders, watch PicCraft get them ready, and rescan.\n\n\n\n\n\n\nOpen a photo from your files\nOpen one photo from Finder or File Explorer, and add its folder if you like."
   },
   {
-    "objectID": "tutorials/rate.html#why-rate-your-photos",
-    "href": "tutorials/rate.html#why-rate-your-photos",
-    "title": "Rate photos and use Auto advance: PicCraft tutorial",
-    "section": "Why rate your photos?",
-    "text": "Why rate your photos?\n\nNo stars: You have not looked at this photo yet, or you have not decided. Leave it that way until you have. That way you can always tell what is still waiting for you.\nX (Reject): A photo you have decided to get rid of, such as a blurry one, a badly exposed one or an accidental shot of the floor. On your first pass, reject only the clear misses. Nothing is deleted yet. Later, choose Ratings & Flags &gt; Rejected, look through them once more, and delete them all at once.\n1 star: Worth keeping, but only just. Perhaps it is the only picture of a person or a moment, even though it is not a good one. If you would be happy to delete it, press X instead.\n2 stars: A fine photo, but nothing special, such as a near-copy of a better shot or a simple record of the day.\n3 stars: A good photo. These are the ones to look at again when you want something to share, print or edit.\n4 stars: A very good photo, one you would be happy to show other people.\n5 stars: The best of the best. Be strict and give very few, so that your favourites are always easy to find.\nP (Pick): A short list of photos you want to work on next, such as ones to edit, print or send to someone. A Pick is separate from the stars, so you can remove it when the job is done and the stars stay.\nA quick way: Turn on Auto-advance, so the next photo appears as soon as you press a key. Go through once and press X on the clear misses. Then go through again and give stars to the rest. If you are unsure about one, leave it and move on.\nYour scale: There is no official meaning for each star. The ones above are a common way to start. Decide what yours mean, and then use them the same way every time.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nOpen a photo in the Photo Viewer.\nClick a star to rate it. You can also press 1 to 5 on the keyboard.\nTurn on Auto advance to move on after each rating.\nRate again. PicCraft saves the rating and shows the next photo.\nKeep going: each rating takes you to the next photo.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash.\nNext: Reject photos, then delete them"
+    "objectID": "tutorials/index.html#organizing-your-photos",
+    "href": "tutorials/index.html#organizing-your-photos",
+    "title": "PicCraft tutorials",
+    "section": "Organizing your photos",
+    "text": "Organizing your photos\n\n\n\n\n\nTags, albums and folders\nTag photos, put them in an album, and move them into a new folder.\n\n\n\n\n\n\nAdd captions and alt text\nWrite a caption, add alt text for screen readers, and search captions.\n\n\n\n\n\n\nRate photos and use Auto advance\nGive photos stars, and move on to the next one automatically.\n\n\n\n\n\n\nReject photos, then delete them\nFlag the ones you don’t want, check them, then delete them together.\n\n\n\n\n\n\nPick photos, use them, then unpick\nMake a short list, export it, and clear it when you’re done."
+  },
+  {
+    "objectID": "tutorials/index.html#finding-and-comparing",
+    "href": "tutorials/index.html#finding-and-comparing",
+    "title": "PicCraft tutorials",
+    "section": "Finding and comparing",
+    "text": "Finding and comparing\n\n\n\n\n\nFind photos by date, and compare them\nShow photos from a range of years, then compare two similar photos side by side.\n\n\n\n\n\n\nChoose the keepers in Compare\nZoom in on similar photos, then rate the best and reject the worst."
+  },
+  {
+    "objectID": "tutorials/index.html#working-with-raw-files",
+    "href": "tutorials/index.html#working-with-raw-files",
+    "title": "PicCraft tutorials",
+    "section": "Working with RAW files",
+    "text": "Working with RAW files\n\n\n\n\n\nAdd your RAW files\nAdd a folder’s RAW files, which takes time, then pair them with their JPEGs.\n\n\n\n\n\n\nDelete RAWs you don’t need\nLook at each RAW beside its JPEG, and delete the RAWs you don’t need."
+  },
+  {
+    "objectID": "tutorials/index.html#sharing-your-photos",
+    "href": "tutorials/index.html#sharing-your-photos",
+    "title": "PicCraft tutorials",
+    "section": "Sharing your photos",
+    "text": "Sharing your photos\n\n\n\n\n\nExport copies to share\nMake smaller copies at any size, without changing your originals."
+  },
+  {
+    "objectID": "tutorials/index.html#viewing-your-photos",
+    "href": "tutorials/index.html#viewing-your-photos",
+    "title": "PicCraft tutorials",
+    "section": "Viewing your photos",
+    "text": "Viewing your photos\n\n\n\n\n\nPlay a fullscreen slideshow\nPlay selected photos fullscreen, pause, step and change the speed."
+  },
+  {
+    "objectID": "tutorials/pick.html#things-to-do-with-your-picks",
+    "href": "tutorials/pick.html#things-to-do-with-your-picks",
+    "title": "Pick photos, use them, then unpick: PicCraft tutorial",
+    "section": "Things to do with your Picks",
+    "text": "Things to do with your Picks\n\nP (Pick): Press P to add the photo you are looking at, or the photos you have selected, to your short list. It gets a green P. Choose Ratings & Flags → Picked to see the whole list together.\nExport: Select your Picks, right-click and choose Export to make copies to email, share or print. The copies go into an exports folder, and your originals stay as they are.\nTag or album: If you will want this group again, give the photos a tag or add them to an album before you unpick them.\nFinished? Select the photos and press U to remove the flag, so the list is empty and ready for your next job.\nWhat is left: Choose Ratings & Flags → Unflagged to see the photos you have not picked or rejected yet.\nA job at a time: Pick for one purpose, such as a printing order, finish it, unpick, and then start the next. That way two jobs do not get mixed together.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nTurn on Auto-advance to move along quickly.\nPress P, or click Pick, on photos you want to work on.\nIn the Library, picked photos have a green P.\nChoose Ratings & Flags, then Picked, to see only your Picks.\nSelect them all and do the job: export, tag or add to an album.\nFinished? Press U to unflag them.\nSet Ratings & Flags back to Any flag. You are ready for the next job.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Find photos by date, and compare them"
+  },
+  {
+    "objectID": "tutorials/reject.html#why-reject-and-what-else-helps",
+    "href": "tutorials/reject.html#why-reject-and-what-else-helps",
+    "title": "Reject photos, then delete them: PicCraft tutorial",
+    "section": "Why reject, and what else helps",
+    "text": "Why reject, and what else helps\n\nX (Reject): Press X to flag the photo you are looking at, or the photos you have selected. It gets a red X. The file stays where it is, and nothing is deleted until you choose Delete.\nChanged your mind? Select the photo and press U to remove the flag. Or press P, which turns the Reject into a Pick.\nCheck first: Choose Ratings & Flags → Rejected to see only the rejects. Look through them before you delete, in case a good one slipped in.\nStill safe: PicCraft asks before it deletes, unless you have turned off Confirm Before Delete in the Tools menu. Deleted photos go to the Trash or Recycle Bin, so you can restore them if you need to.\nHide, don’t delete: If you would rather keep everything, choose Ratings & Flags → Hide rejected. The rejects stay on your drive but are out of the way.\nWhen to reject: Good reasons are blur, very poor exposure, eyes shut, or a near-copy of a better shot. If you are not sure, leave the photo alone.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nTurn on Auto-advance to move along quickly.\nPress X, or click Reject, on a photo you don’t want.\nIn the Library, rejected photos have a red X.\nChoose Ratings & Flags, then Rejected, to see only the rejects.\nSelect them all, then right-click and choose Delete.\nThey are in the Trash or Recycle Bin, so you can still get them back.\nSet Ratings & Flags back to Any flag to see your other photos.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash.\nNext: Pick photos, use them, then unpick"
   },
   {
     "objectID": "tutorials/slideshow.html#slideshow-play-your-photos-fullscreen",
     "href": "tutorials/slideshow.html#slideshow-play-your-photos-fullscreen",
     "title": "Play a fullscreen slideshow: PicCraft tutorial",
     "section": "Slideshow: play your photos fullscreen",
-    "text": "Slideshow: play your photos fullscreen\n\nWhich photos: Select two or more photos to play just those. With nothing selected, it plays every photo you can see in the folder, album or search, in the order shown.\nStart it: Choose View, then Slideshow. In the Photo Viewer there is also a Slideshow button in the top bar, which plays the photos in view starting from the one you have open.\nPause and step: Press Space to pause or play. Press Right for the next photo and Left for the one before.\nSpeed: Move the mouse to show the controls bar. Choose 3, 5, 8 or 10 seconds for each photo. It starts at 5. PicCraft remembers your choice until you close it.\nLoop: With Loop on, the slideshow starts again after the last photo. Turn it off to stop at the end.\nRejected photos: Photos you flagged Rejected are skipped, so the misses are not shown.\nLeave: Press Esc, click Exit, or double-click the photo. The controls and the hint line hide themselves when the mouse is still.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nSelect the photos to play: click one, then Shift-click another.\nChoose View, then Slideshow.\nThe photos fill the screen and change by themselves.\nPress Space to pause, and Space again to play.\nPress Right for the next photo, Left for the one before.\nMove the mouse to show the controls. Pick how long each photo stays.\nWith nothing selected it plays every photo in view.\nPress Esc to leave the slideshow.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use Ctrl where it says Cmd, and the Recycle Bin where it says Trash."
+    "text": "Slideshow: play your photos fullscreen\n\nWhich photos: Select two or more photos to play just those. With nothing selected, it plays every photo you can see in the folder, album or search, in the order shown.\nStart it: Choose View, then Slideshow. In the Photo Viewer there is also a Slideshow button in the top bar, which plays the photos in view starting from the one you have open.\nPause and step: Press Space to pause or play. Press Right for the next photo and Left for the one before.\nSpeed: Move the mouse to show the controls bar. Choose 3, 5, 8 or 10 seconds for each photo. It starts at 5. PicCraft remembers your choice until you close it.\nLoop: With Loop on, the slideshow starts again after the last photo. Turn it off to stop at the end.\nRejected photos: Photos you flagged Rejected are skipped, so the misses are not shown.\nLeave: Press Esc, click Exit, or double-click the photo. The controls and the hint line hide themselves when the mouse is still.\n\n\n\n\n\n\n\nNoteThe steps in words\n\n\n\n\n\n\nSelect the photos to play: click one, then Shift-click another.\nChoose View, then Slideshow.\nThe photos fill the screen and change by themselves.\nPress Space to pause, and Space again to play.\nPress Right for the next photo, Left for the one before.\nMove the mouse to show the controls. Pick how long each photo stays.\nWith nothing selected it plays every photo in view.\nPress Esc to leave the slideshow.\n\n\n\n\nThe animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: Ctrl on Windows is Cmd on a Mac, and the Recycle Bin is the Trash."
   }
 ]

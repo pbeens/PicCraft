@@ -9,6 +9,7 @@ pub mod library_view;
 pub mod json_cleanup;
 pub mod licences;
 pub mod photo_viewer;
+pub mod raw_review;
 pub mod rename_dialog;
 pub mod right_panel;
 pub mod shortcuts;
@@ -16,6 +17,52 @@ pub mod slideshow;
 pub mod tag_editor;
 pub mod tree_panel;
 pub mod tutorial;
+
+/// Draws a photo's Pick or Reject flag and its stars in the top-left corner of a thumbnail.
+/// Returns where they end, so that other labels can keep clear of them.
+pub fn draw_photo_marks(
+    painter: &egui::Painter,
+    area: egui::Rect,
+    rating: u8,
+    flag: crate::tags::PhotoFlag,
+) -> f32 {
+    use crate::tags::PhotoFlag;
+    use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding, Vec2};
+    let mut x = area.left() + 5.0;
+    let mut end = area.left();
+    let top = area.top() + 5.0;
+    if flag != PhotoFlag::None {
+        let (letter, color) = if flag == PhotoFlag::Picked {
+            ("P", Color32::from_rgb(0x2E, 0x8B, 0x57))
+        } else {
+            ("X", Color32::from_rgb(0xB0, 0x3A, 0x33))
+        };
+        let chip = Rect::from_min_size(Pos2::new(x, top), Vec2::splat(15.0));
+        painter.rect_filled(chip, Rounding::same(3.0), color);
+        painter.text(chip.center(), Align2::CENTER_CENTER, letter, FontId::proportional(10.0), Color32::WHITE);
+        end = chip.right();
+        x += 18.0;
+    }
+    if rating > 0 {
+        let chip = Rect::from_min_size(Pos2::new(x, top), Vec2::new(30.0, 15.0));
+        painter.rect_filled(
+            chip,
+            Rounding::same(3.0),
+            Color32::from_rgba_unmultiplied(0x1E, 0x20, 0x24, 200),
+        );
+        let star = Pos2::new(chip.left() + 8.5, chip.center().y);
+        photo_viewer::paint_star(painter, star, 5.5, Color32::from_rgb(0xF2, 0xB7, 0x2D));
+        painter.text(
+            Pos2::new(chip.left() + 16.0, chip.center().y),
+            Align2::LEFT_CENTER,
+            rating.to_string(),
+            FontId::proportional(10.0),
+            Color32::WHITE,
+        );
+        end = chip.right();
+    }
+    end
+}
 
 /// Shows a compact animated loading badge over an image area while a sharper tier is prepared.
 /// When no fallback image is available, the badge sits in the center; otherwise it sits above

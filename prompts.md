@@ -2,6 +2,114 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T15:08:00-05:00 - Photo Tray for Beta 12, and is Beta 11 ready?
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Put the Photo Tray on the Beta 12 list, and check whether Beta 11 is ready to wrap up.
+
+## 2026-12-24T15:07:00-05:00 - Picasa's hold section
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add a task for Picasa's bottom-left hold section, where held photos could be uploaded to Google Photos, emailed, printed, exported or added to an album. Either build it or explain on the website why it isn't necessary now.
+
+## 2026-12-24T15:02:00-05:00 - Show both RAW buttons in the tutorial
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show the Mark for Delete and Delete RAW buttons of Review RAW/JPEG Pairs in its tutorial, which left them out.
+
+## 2026-12-24T14:57:00-05:00 - Beta 12: review only the selected pairs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add to the Beta 12 list: when photos are selected, Review RAW/JPEG Pairs should cover only those photos, whether or not Pair RAW/JPEG is on.
+
+## 2026-12-24T14:31:00-05:00 - Show when a folder still has RAW files to add
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Improve the logic for showing the Pair RAW/JPEG checkbox. A folder showed it as if its RAW files had been added, but Scan for RAW then found many more.
+
+## 2026-12-24T13:59:00-05:00 - Steady zoom around 100%
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Stop the Photo Viewer flickering between zoom levels as the zoom passes through 100%. Zooming at the extremes already works well.
+
+## 2026-12-24T13:25:00-05:00 - Pair names in Compare, filmstrip marks and the J+RAW label
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show the RAW type beside a pair's name in Compare too, show ratings and flags on the filmstrip's thumbnails, and move the J+RAW label to the top of the thumbnail so it doesn't cover the picture.
+
+## 2026-12-24T12:58:00-05:00 - Show that a pair's actions affect both files
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: In the Photo Viewer, add the RAW type to a joined photo's name, such as `/DNG` or `/NEF`, so it is clear that actions apply to both files.
+
+## 2026-12-24T12:50:00-05:00 - Lock down Beta 11
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep the RAW features as they work now and prepare Beta 11 for release: release notes, setup file, features list, README, website and new RAW tutorials. Stress everywhere that bringing in RAW files takes time, like a Lightroom import.
+
+## 2026-12-24T12:45:15-05:00 - RAW compatibility list for the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: List every RAW file format PicCraft can currently read, and add that compatibility list to the website when Beta 11 is posted.
+
+## 2026-12-24T12:42:03-05:00 - Decide how to handle Nikon Zf RAWs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find what can be done about the owner's Nikon Zf High Efficiency NEFs, which PicCraft can't develop from the sensor data.
+
+## 2026-12-24T12:33:40-05:00 - Keep pairs together in Compare
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: With Pair RAW/JPEG on, Compare should treat each RAW and JPEG as one photo, so that many images can be deleted quickly.
+
+## 2026-12-24T11:25:50-05:00 - Build Review RAW/JPEG Pairs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Build Review RAW/JPEG Pairs for Beta 11, as designed.
+
+## 2026-12-24T11:03:11-05:00 - Settle marks and confirmation for Review RAW/JPEG Pairs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Arrows move between pairs. Only RAWs marked in the current review are deleted at the end, never photos rejected elsewhere. Marks need not survive closing PicCraft, and Delete RAW follows Confirm Before Delete.
+
+## 2026-12-24T11:01:13-05:00 - Pair DNGs named with _dng
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Match files ending in `_dng.dng` to the camera's JPEG when pairing, because the owner names DNGs that way to tell exports made from them apart.
+
+## 2026-12-24T10:59:03-05:00 - Shape Review RAW/JPEG Pairs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Name the mode Review RAW/JPEG Pairs and base it on the Compare Photos window, with Delete, Mark for Delete and arrows to the next or previous pair. Decide whether Mark for Delete should use the Reject flag.
+
+## 2026-12-24T10:55:29-05:00 - Discuss a mode for pruning unneeded RAWs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Discuss a mode that steps through a folder's RAW/JPEG pairs side by side, deletes RAWs that aren't needed and moves straight to the next pair, to free disk space. Settle its name and whether it belongs in the Tools or Folder menu.
+
+## 2026-12-24T10:43:24-05:00 - Deleted photo stays in the grid
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find why a photo deleted with the Delete button in Compare stayed in the thumbnails as "Can't open this file", and fix it.
+
 ## 2026-12-24T10:22:59-05:00 - Grey out Scan for RAW in folders without RAWs
 
 Environment: XPS-8950 | Agent: Claude Code
