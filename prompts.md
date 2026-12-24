@@ -2,6 +2,42 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T10:22:59-05:00 - Grey out Scan for RAW in folders without RAWs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Quickly check a folder for RAW files when it gets the focus, and grey out Scan for RAW in its right-click menu when there are none.
+
+## 2026-12-24T10:12:10-05:00 - Fix heavy RAW scans and add a scan button
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find why scanning a small folder without RAWs caused heavy disk activity. Show a Scan for RAW button in place of the pairing checkbox when the open folder has unscanned RAWs, and grey out the checkbox when it has none.
+
+## 2026-12-24T09:50:19-05:00 - Plan adding locations and stop including RAW
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add a roadmap item for giving photos without GPS a location, by place name or by choosing a spot on a map. Add a folder command that stops including RAW files.
+
+## 2026-12-24T09:45:40-05:00 - Keep RAW scanning opt-in and document it
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep the right-click Scan for RAW command so people add RAWs when they choose and first scans stay quick, and make sure this is well documented when Beta 11 and the website are published.
+
+## 2026-12-24T09:18:35-05:00 - Pairs still not combining
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make Pair RAW/JPEG combine every RAW and JPEG pair into one thumbnail so that deleting, tagging, rating and picking apply to both files, and check whether the right build was in use.
+
+## 2026-12-24T09:00:43-05:00 - Fix Pair RAW/JPEG not pairing files
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find why ticking Pair RAW/JPEG leaves matching files separate in the real app, fix it without library rescans, keep unmatched files visible and add regression tests for the whole checkbox-to-grid path.
+
 ## 2026-12-24T08:52:00-05:00 - Make the pairing checkbox visible
 
 Environment: XPS-8950 | Agent: Codex

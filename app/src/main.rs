@@ -3,6 +3,7 @@
 mod albums;
 mod app;
 mod pairing;
+mod raw_probe;
 mod raw_settings;
 mod cache_location;
 mod cache_maintenance;

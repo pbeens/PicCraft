@@ -15,7 +15,18 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 - [ ] Evaluate named Libraries as optional views over one shared index. Keep tags global, support All Libraries search and open a result in its home library. Measure large-library performance before considering separate storage.
 
 - [ ] **Fast repeat startup:** save a versioned inventory after a successful full scan. On later launches, load the saved photo listing immediately and reconcile folder changes in the background, leaving browsing usable during reconciliation. Reuse unchanged enrolled RAW entries and only decode new or changed RAW files. A cold scan remains modal. Verify that the saved inventory is invalidated when watched folders or scan rules change.
-- [ ] **Folder-scoped RAW scan:** **Scan for RAW** should enumerate and update only the folder selected in the context menu, preserve all other library entries, and show one scan progress bar. It must not start a full-library rescan or display thumbnail progress alongside scan progress.
+- [x] **Folder-scoped RAW scan:** **Scan for RAW** should enumerate and update only the folder selected in the context menu, preserve all other library entries, and show one scan progress bar. It must not start a full-library rescan or display thumbnail progress alongside scan progress.
+
+- [x] **RAW files stay opt-in, folder by folder (owner, 2026-12-24).** Keep the right-click **Scan for RAW** command as the way to add RAWs, so initial scans stay quick and people add RAWs when they want them. Ordinary scans must not pick up RAWs in other folders.
+- [x] **Scan for RAW button (owner, 2026-12-24):** takes the place of the Pair RAW/JPEG checkbox when the open folder has RAWs that haven't been added. The checkbox shows when some are listed and is greyed out when there are none.
+- [ ] **Document opt-in RAW scanning when Beta 11 and the website are published.** The approved behaviour is written up for users in `releases/0.11.0-beta.11/RELEASE_NOTES.md`. Not done until all of these say how to add RAWs, why they aren't included automatically, that the folder is remembered, and how to stop including them:
+  - [ ] GitHub Release description.
+  - [ ] `website/revisions/beta-11.qmd`, with annotated Sample Gallery screenshots of the right-click menu and the **Scan for RAW** button, and the summary in `website/revisions/index.qmd`.
+  - [ ] A RAW page in `website/features/`, linked from the features front page, `folders.qmd` and `large-libraries.qmd`.
+  - [ ] `website/index.qmd`: RAW is still listed as a future feature.
+  - [ ] `PICASA_PARITY.md` and `website/picasa.qmd`: RAW is still listed as missing; recalculate the percentages.
+  - [ ] Root `README.md`.
+- [x] **Stop Including RAW (owner, 2026-12-24):** the folder menu undoes **Scan for RAW** without deleting anything or rescanning. It is greyed out where a folder above was the one chosen.
 
 The first Beta 11 milestone is RAW-aware browsing and predictable format conversion. Keep the original files read-only throughout.
 
@@ -79,7 +90,7 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
 - [ ] **Show RAW files in Beta 11, using the preview inside each one.** `craft-raw` (same `craft-libs` commit as `craft-metadata`; a new dependency, so it needs approval) reads DNG, NEF/NRW, CR2, CR3, CRW, ARW, RW2, RAF, ORF, PEF, SRW, Hasselblad, MRW, ERF, MEF and Kodak DCS. It does not turn sensor data into a picture; that is `craft-develop`, a much larger step whose colours and look would differ from Lightroom's.
   - **Measured on the owner's PC** (read-only, six files of each type): DNG previews mostly about 1024 px (one 672, one 1280, one full size), so many DNGs would look soft full screen; ARW 1616 px; CR2 1600 px; NRW full size; NEF 1620 px to full size, including High Efficiency NEF, whose sensor data the library cannot decode. Under `D:\Pictures` and the test folder: 36,950 DNG, 26,904 NEF, 906 ARW, 501 CR2, 70 NRW (and 461 HEIC).
   - **Work:** add the file types; thumbnails and viewer from the preview, turned upright and in the right colour space; camera details and date (check CR3 and RAF); export as JPEG; never write into a RAW; tests.
-  - **To decide:** whether RAW files are shown by default; what to do about soft previews. (Pairs are covered below.)
+  - **Decided (owner, 2026-12-24):** RAW files are not scanned by default; people add them per folder with **Scan for RAW**. **To decide:** what to do about soft previews. (Pairs are covered below.)
   - HEIC is not covered by `craft-raw`; `craft-heif` in the same repository is the candidate (not decided for Beta 11).
   - **Pairs (owner, 2026-12-21):** one setting, treat RAW and JPEG together or separately, in the **Tools** menu and as a very visible **Include RAWs** tick box in every thumbnail view, so it can be switched quickly.
     - Decided: the label stays **Include RAWs** (not "Include paired RAWs"). Unticked hides only a RAW that has a JPEG partner; a RAW on its own always shows.
@@ -168,6 +179,12 @@ Left for Beta 11: writing stars, keywords and captions into files and exports; d
 - [ ] **Remember for XMP and file writing: Snagit captures can't hold their own tags.** PicCraft never writes into a `.snagx`, so its tags, ratings, flags and captions stay in the folder's `.piccraft.json`. When files get metadata written into them (possibly 0.2), `.snagx` must be left out; a per-image `.xmp` beside the capture is the only other way other programs could see them.
 - [ ] **Write rotation into the file (later, when saving edits exists):** today a rotation made in the viewer (Rot L / Rot R) is saved only in the folder's `.piccraft.json` (`rotation`, quarter turns clockwise) and applied on top of the photo's own EXIF/Picasa orientation when drawing thumbnails, previews, and the viewer; originals and the cached thumbnail files are untouched. When PicCraft starts writing files, set the standard EXIF Orientation tag (and the matching XMP `tiff:Orientation`) so other programs agree, fold the saved rotation into it, then clear the JSON value, and regenerate the cached thumbnail and preview rotated instead of rotating at draw time. Decide first whether lossless JPEG rotation or tag-only is acceptable.
 
+- [ ] **Add a location to photos that have none (suggested by a user, 2026-12-24; no target version):** for photos without GPS in their EXIF.
+  - **By name (the user's idea):** type a place, such as "Niagara Falls, Ontario", and choose from the matches.
+  - **On a map (owner's addition):** open a map, search or zoom, and click the exact spot. Typing a place could move the map there first.
+  - Should work on several selected photos at once, and be easy to change or remove.
+  - **To decide:** where to save it (a new `.piccraft.json` field needs approval; writing GPS into photos waits for file writing); which place search and map to use, their usage limits and cost, and how to tell people what is sent online; whether a place name alone, with no exact position, is allowed; and how a location added by hand is marked apart from the camera's.
+  - Related: the address lookup below, the map view (Picasa's Places) and geotagging from GPX track logs.
 - [ ] **Look up a photo's address from its GPS position (owner, 2026-12-21; no target version):** on request, for example a right-click command, and save the result with the photo. OpenStreetMap's Nominatim can do this free, but its usage policy allows about one request a second and no bulk lookups, so it suits one photo or a small selection. The position leaves the computer only when asked for. Save to `.piccraft.json` (a new field; needs approval) and, when writing is on, the XMP location fields (`Iptc4xmpCore:Location`, `photoshop:City`, `State`, `Country`). Check the current policy and alternatives before building.
 
 ## Sample Gallery and learning

@@ -240,6 +240,8 @@ pub enum ScanMessage {
         remaining: Option<std::time::Duration>,
     },
     Finished(Vec<PhotoItem>),
+    /// A scan of one folder: its photos, how many RAW files are on disk, and its empty subfolders.
+    FolderFinished { photos: Vec<PhotoItem>, raw_files: usize, empty_folders: Vec<PathBuf> },
 }
 
 /// Scans all watched folders on disk (and optionally appends the built-in sample gallery)

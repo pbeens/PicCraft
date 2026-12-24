@@ -59,6 +59,7 @@ pub enum TreeAction {
     RestoreSampleGallery,
     RescanFolder(String),
     ScanForRaw(String),
+    StopIncludingRaw(String),
     SetFolderWatchMode(String, WatchMode),
     /// Hide (`true`) or show a watched root folder.
     SetFolderHidden(String, bool),
@@ -85,6 +86,44 @@ static SCROLL_TO_SELECTED_TAG: std::sync::atomic::AtomicBool =
 /// when a tag is clicked in the photo list).
 pub fn request_scroll_to_selected_tag() {
     SCROLL_TO_SELECTED_TAG.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a folder's RAW files are listed, and which folder that was chosen on.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RawInclusion {
+    Off,
+    /// Chosen on this folder, or on folders inside it.
+    On,
+    /// Chosen on this folder above it, so it can only be stopped there.
+    FromParent(String),
+}
+
+pub fn raw_inclusion(folder_key: &str, raw_folders: &[String]) -> RawInclusion {
+    let within = crate::model::folder_key_is_within;
+    if let Some(parent) = raw_folders.iter()
+        .find(|raw| within(folder_key, raw) && !within(raw, folder_key))
+    {
+        return RawInclusion::FromParent(parent.clone());
+    }
+    if raw_folders.iter().any(|raw| within(raw, folder_key)) { RawInclusion::On } else { RawInclusion::Off }
+}
+
+/// Tells the folder menus which folders were scanned for RAW.
+pub fn set_raw_folders(ctx: &egui::Context, raw_folders: Vec<String>) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("raw_scan_folders"), std::sync::Arc::new(raw_folders)));
+}
+
+fn open_menu_id() -> egui::Id { egui::Id::new("open_folder_menu") }
+fn without_raw_id() -> egui::Id { egui::Id::new("folder_without_raw") }
+
+/// The folder whose menu was drawn since the last call.
+pub fn take_open_folder_menu(ctx: &egui::Context) -> Option<String> {
+    ctx.data_mut(|d| d.remove_temp(open_menu_id()))
+}
+
+/// Names the folder known to hold no RAW files, so that its menu can grey out Scan for RAW.
+pub fn set_folder_without_raw(ctx: &egui::Context, folder: Option<String>) {
+    ctx.data_mut(|d| d.insert_temp(without_raw_id(), folder));
 }
 
 static FOCUS_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -1927,9 +1966,34 @@ fn attach_folder_context_menu(
             *action = Some(TreeAction::RescanFolder(key.clone()));
             ui.close_menu();
         }
-        if ui.button("Scan for RAW").on_hover_text("Look for supported camera RAW files in this folder and its subfolders only.").clicked() {
+        ui.data_mut(|d| d.insert_temp(open_menu_id(), key.clone()));
+        let without_raw: Option<String> = ui.data(|d| d.get_temp(without_raw_id())).flatten();
+        if ui.add_enabled(without_raw.as_ref() != Some(&key), egui::Button::new("Scan for RAW"))
+            .on_hover_text("Look for supported camera RAW files in this folder and its subfolders only.")
+            .on_disabled_hover_text("There are no RAW files in this folder or its subfolders.")
+            .clicked()
+        {
             *action = Some(TreeAction::ScanForRaw(key.clone()));
             ui.close_menu();
+        }
+        let raw_folders: std::sync::Arc<Vec<String>> = ui
+            .data(|d| d.get_temp(egui::Id::new("raw_scan_folders")))
+            .unwrap_or_default();
+        let inclusion = raw_inclusion(&key, &raw_folders);
+        if inclusion != RawInclusion::Off {
+            let button = ui
+                .add_enabled(inclusion == RawInclusion::On, egui::Button::new("Stop Including RAW"))
+                .on_hover_text("Take the RAW files in this folder and its subfolders out of PicCraft. The files and their tags and ratings are kept. Scan for RAW brings them back.");
+            let button = match &inclusion {
+                RawInclusion::FromParent(parent) => button.on_disabled_hover_text(format!(
+                    "RAW files are included here because of {parent}. Right-click that folder to stop."
+                )),
+                _ => button,
+            };
+            if button.clicked() {
+                *action = Some(TreeAction::StopIncludingRaw(key.clone()));
+                ui.close_menu();
+            }
         }
         if let Some(props_lbl) = platform::os_properties_label() {
             if ui.button(props_lbl).clicked() {
@@ -2412,6 +2476,18 @@ mod tests {
         assert_eq!(draw(Some(folder.clone()), Some(0.0)), 0.0);
         request_scroll_to_selected_folder();
         assert_eq!(draw(Some(folder), None), centred);
+    }
+
+    #[test]
+    fn raw_can_only_be_stopped_on_the_folder_it_was_chosen_on_or_above() {
+        let raw = [r"D:\P\2025\12".to_string(), r"D:\P\2025\12\Trip".into(), r"D:\P\2024".into()];
+        let state = |key: &str| raw_inclusion(key, &raw);
+        assert_eq!(state(r"D:\P\2025\12"), RawInclusion::On);
+        assert_eq!(state(r"D:\P\2025"), RawInclusion::On);
+        assert_eq!(state(r"D:\P\2025\12\Trip"), RawInclusion::FromParent(raw[0].clone()));
+        assert_eq!(state(r"D:\P\2025\12\Other"), RawInclusion::FromParent(raw[0].clone()));
+        assert_eq!(state(r"D:\P\2025\11"), RawInclusion::Off);
+        assert_eq!(state(r"D:\P\2025\123"), RawInclusion::Off);
     }
 
     #[test]

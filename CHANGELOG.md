@@ -24,6 +24,9 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 - Compare zoom responds to the wheel or trackpad scroll as a single input, with small per-frame steps to avoid jumps around 1:1 and at higher zoom.
 - Photo Viewer and Compare show an animated loading badge while a sharper preview or full-resolution image loads, including when a lower-resolution copy is already visible.
+- The Pair RAW/JPEG checkbox above the thumbnails changes with the folder. When the folder holds RAW files that haven't been added, a **Scan for RAW** button takes its place. When no RAW files are listed, the checkbox is greyed out. The check reads file names only, in the background.
+- **Scan for RAW** in the folder menu is greyed out when the folder and its subfolders hold no RAW files.
+- **RAW files are opt-in, folder by folder.** Ordinary scans skip them so that a first scan stays quick. Right-click a folder and choose **Scan for RAW** to add the RAWs in it and its subfolders. PicCraft remembers the folder for later scans. **Stop Including RAW** in the same menu takes them out again without deleting the files, their tags or ratings.
 - **Scan for RAW** scans only the selected folder and updates that folder's entries in the saved inventory. A single full-width modal bar shows the combined photo and RAW file count, elapsed time and a smoothed remaining-time estimate. Folder enumeration and RAW path collection run in the scan worker, and UI message handling is capped per frame so the modal keeps repainting. Ordinary files are skipped before any bytes are read during RAW discovery.
 - The scan modal separates the file count, remaining-time estimate and elapsed time with visible dividers.
 - The Photo Viewer’s sharpening badge sits above the caption strip so both remain legible while a sharper image loads.
@@ -39,6 +42,9 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- **Scan for RAW** and **Rescan Folder** no longer do work for the whole library when they finish. Before, PicCraft searched every watched folder for empty subfolders, which could freeze the window, and reloaded all tags and the thumbnail index. Now only that folder's changes are applied. A folder where no RAW files are found isn't remembered for later scans.
+- Pair RAW/JPEG now recognises Pixel phone pairs, such as `PXL_1.RAW-01.COVER.jpg` with `PXL_1.RAW-02.ORIGINAL.dng`. Before, only files with identical names were paired.
+- Pair RAW/JPEG now takes effect at once while a search is active in a large library. Before, ticking it started a new background search, which loading tags or thumbnails could keep restarting, so the files stayed separate. Pairing is now applied to the list already on screen.
 - The Pair RAW/JPEG checkbox now has a white fill and dark outline so the unchecked state stays visible in the thumbnail header and Tools menu.
 
 - Changing RAW preview preferences restarts thumbnail scheduling for affected files even if PicCraft had already finished preparing the library. A fully cached selected folder no longer stops scheduling for other folders.

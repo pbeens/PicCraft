@@ -14,10 +14,28 @@ fn jpeg(name: &str) -> bool {
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg"))
 }
 
+/// The part of the name that both files of a pair share.
 fn stem(name: &str) -> String {
-    name.rsplit_once('.')
+    let stem = name
+        .rsplit_once('.')
         .map_or(name, |(s, _)| s)
-        .to_lowercase()
+        .to_lowercase();
+    match pixel_base(&stem) {
+        Some(base) => base.to_owned(),
+        None => stem,
+    }
+}
+
+/// Pixel phones number the two files of one shot: `PXL_1.RAW-01.COVER.jpg` and
+/// `PXL_1.RAW-02.ORIGINAL.dng`. Returns `pxl_1` for both. Anything else after the number, such as
+/// an edited copy's suffix, is left alone.
+fn pixel_base(stem: &str) -> Option<&str> {
+    let (base, rest) = stem.rsplit_once(".raw-")?;
+    let mut parts = rest.split('.');
+    let number = parts.next()?;
+    let numbered = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+    (!base.is_empty() && numbered && parts.all(|p| matches!(p, "cover" | "original" | "mp")))
+        .then_some(base)
 }
 
 #[derive(Default)]
@@ -200,6 +218,26 @@ mod tests {
         pairs.project(&photos, 1, &mut filtered);
         assert_eq!(filtered, [1, 4, 6, 7, 8]);
         assert!(pairs.visible.is_empty());
+    }
+
+    #[test]
+    fn pixel_phone_names_pair_only_with_the_same_shot() {
+        let photos = [
+            "a/PXL_1.RAW-01.COVER.jpg",
+            "a/PXL_1.RAW-02.ORIGINAL.dng",
+            "a/PXL_2.RAW-01.MP.COVER.jpg",
+            "a/PXL_2.RAW-02.ORIGINAL.dng",
+            "a/PXL_3.RAW-01.COVER.jpg",
+            "a/PXL_4.RAW-02.ORIGINAL.dng",
+            "a/PXL_5.RAW-01.COVER-edit.jpg",
+            "a/PXL_5.RAW-02.ORIGINAL.dng",
+        ]
+        .map(photo);
+        let mut pairs = Pairs::default();
+        let mut rows = (0..photos.len()).collect();
+        pairs.project(&photos, 1, &mut rows);
+        assert_eq!(rows, [0, 2, 4, 5, 6, 7]);
+        assert_eq!(pairs.visible[&photos[0].key], photos[1].key);
     }
 
     #[test]

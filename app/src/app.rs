@@ -1,3 +1,4 @@
+use crate::raw_probe::RawControl;
 use crate::cache_maintenance::{
     self, BackupProgress, BackupResult, CacheStatistics, CacheVerifyReport,
 };
@@ -66,7 +67,6 @@ mod open_file;
 
 #[derive(Clone, PartialEq, Eq)]
 struct FilterCacheKey {
-    pair_raw_jpeg: bool,
     photos_generation: u64,
     tags_generation: u64,
     selected_folder_key: Option<String>,
@@ -456,6 +456,8 @@ pub struct PicCraftApp {
     cached_filtered_indices: Vec<usize>,
     /// Folder headings for `cached_filtered_indices`; empty when the view is not grouped by folder.
     pairs: crate::pairing::Pairs,
+    /// While pairing is on, the filtered list before RAWs were folded into their JPEGs.
+    unpaired_filtered_indices: Vec<usize>,
     cached_folder_sections: Vec<FolderSection>,
     /// How many photos in view carry each tag, for listing tags most used first. Empty otherwise.
     list_tag_counts: HashMap<String, usize>,
@@ -628,6 +630,16 @@ pub struct PicCraftApp {
     scan_started_at: Option<Instant>,
     is_scanning: bool,
     scan_scope: Option<String>,
+    /// The folder just asked for with Scan for RAW, and whether it was newly remembered for it.
+    raw_scan_request: Option<(String, bool)>,
+    /// Whether the view (library generation, folder, subfolders) lists any RAW files.
+    raw_in_view: Option<((u64, Option<String>, bool), bool)>,
+    raw_probe: crate::raw_probe::RawProbe,
+    /// Looks for any RAWs in the folder whose menu is open, or the folder last selected.
+    raw_menu_probe: crate::raw_probe::RawProbe,
+    raw_menu_folder: Option<String>,
+    raw_menu_open: Option<String>,
+    raw_menu_selection: Option<String>,
     /// Cold or explicitly requested scans are modal; a startup reconciliation uses the cached
     /// inventory immediately and runs without blocking library browsing.
     scan_blocks_ui: bool,
@@ -689,13 +701,22 @@ impl PicCraftApp {
         screenshot: Option<ScreenshotConfig>,
         diagnostics_enabled: bool,
     ) -> Self {
+        Self::with_context(&cc.egui_ctx, screenshot, diagnostics_enabled)
+    }
+
+    /// Builds the app without a native window, so tests can drive whole frames.
+    fn with_context(
+        egui_ctx: &egui::Context,
+        screenshot: Option<ScreenshotConfig>,
+        diagnostics_enabled: bool,
+    ) -> Self {
         let t_new = Instant::now();
         let diagnostics = DiagnosticsCollector::new(diagnostics_enabled && screenshot.is_none());
-        apply_piccraft_style(&cc.egui_ctx);
+        apply_piccraft_style(egui_ctx);
         // Enable 2-pass layout so clicks that mutate selection, folder, or Inspector dock state
         // discard the stale first pass and immediately present the updated UI in the SAME frame
         // (zero stale frames left on screen waiting for a later click).
-        cc.egui_ctx.options_mut(|o| {
+        egui_ctx.options_mut(|o| {
             o.max_passes = std::num::NonZeroUsize::new(2).unwrap();
         });
 
@@ -715,7 +736,7 @@ impl PicCraftApp {
             let size = config
                 .interface_size
                 .clamp(*INTERFACE_SIZES.start(), *INTERFACE_SIZES.end());
-            cc.egui_ctx.set_zoom_factor(f32::from(size) / 100.0);
+            egui_ctx.set_zoom_factor(f32::from(size) / 100.0);
         }
         crate::scanner::set_scan_inside_app_bundles(config.scan_inside_app_bundles);
         crate::scanner::set_ignore_rules(config.ignore_rules());
@@ -854,7 +875,7 @@ impl PicCraftApp {
             }
         }
 
-        let watch_service = FolderWatchService::new(Some(cc.egui_ctx.clone()));
+        let watch_service = FolderWatchService::new(Some(egui_ctx.clone()));
         // Watch-service directory registration is deferred until after Frame 0 paints so startup
         // never performs synchronous OS watcher I/O before the window is visible.
 
@@ -890,9 +911,9 @@ impl PicCraftApp {
         let image_cache = if normal_mode {
             // Non-blocking startup: defer loading library-index.json and scanning thumbs/ onto a
             // low-priority background thread triggered right after Frame 0 paints.
-            ImageCache::new_async_with_ctx(cache_cfg, Some(cc.egui_ctx.clone()))
+            ImageCache::new_async_with_ctx(cache_cfg, Some(egui_ctx.clone()))
         } else {
-            ImageCache::new_with_ctx(cache_cfg, Some(cc.egui_ctx.clone()))
+            ImageCache::new_with_ctx(cache_cfg, Some(egui_ctx.clone()))
         };
 
         let sort_field = if screenshot.is_none() {
@@ -922,7 +943,7 @@ impl PicCraftApp {
             .collect();
         let initial_tag_gen = tag_store.generation;
 
-        let app_icon_tex = crate::icon::load_ui_icon_texture(&cc.egui_ctx);
+        let app_icon_tex = crate::icon::load_ui_icon_texture(egui_ctx);
 
         let initial_search_options = config.search_options;
         let initial_filmstrip_height = config.filmstrip_height;
@@ -941,6 +962,7 @@ impl PicCraftApp {
             cached_marks_mask: None,
             cached_filtered_indices: Vec::new(),
             pairs: Default::default(),
+            unpaired_filtered_indices: Vec::new(),
             cached_folder_sections: Vec::new(),
             list_tag_counts: HashMap::new(),
             search_counts_cache_key: None,
@@ -993,7 +1015,7 @@ impl PicCraftApp {
             search_snapshot: None,
             search_snapshot_rx: None,
             search_snapshot_building_gen: None,
-            search_worker: AsyncSearchWorker::new(Some(cc.egui_ctx.clone())),
+            search_worker: AsyncSearchWorker::new(Some(egui_ctx.clone())),
             pending_search_epoch: None,
             pending_search_key: None,
             pending_search_submitted_at: None,
@@ -1080,12 +1102,19 @@ impl PicCraftApp {
             selected_warm_cursor: 0,
             bg_cache_cursor: 0,
             watch_service,
-            repaint_ctx: cc.egui_ctx.clone(),
+            repaint_ctx: egui_ctx.clone(),
             scan_rx: None,
             scan_progress: None,
             scan_started_at: None,
             is_scanning: false,
             scan_scope: None,
+            raw_scan_request: None,
+            raw_in_view: None,
+            raw_probe: Default::default(),
+            raw_menu_probe: Default::default(),
+            raw_menu_folder: None,
+            raw_menu_open: None,
+            raw_menu_selection: None,
             scan_blocks_ui: false,
             startup_inventory_loaded,
             shutdown_cancel: Arc::new(AtomicBool::new(false)),
@@ -1338,17 +1367,6 @@ impl PicCraftApp {
         } else {
             self.config.raw_scan_folders.clone()
         };
-        let cached_scope_photos: Vec<PhotoItem> = only_folder
-            .as_ref()
-            .map(|folder| {
-                self.photos
-                    .iter()
-                    .chain(self.hidden_photos.iter())
-                    .filter(|photo| folder_key_is_within(&photo.folder_key, &normalize_folder_key(folder)))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
         let cached_raw_photos: Vec<PhotoItem> = self
             .photos
             .iter()
@@ -1390,8 +1408,11 @@ impl PicCraftApp {
             self.status_message =
                 "Saved library is ready; checking for filesystem changes in the background.".into();
         }
-        let stream_batches = self.scan_blocks_ui;
-        let inventory_scope = self.scan_scope.clone();
+        // One folder's results are applied together when its scan ends.
+        let stream_batches = self.scan_blocks_ui && only_folder.is_none();
+        let scoped_folder = only_folder;
+        let watched_now = self.config.watched_folders.clone();
+        let inside_apps = self.config.scan_inside_app_bundles;
 
         thread::spawn(move || {
             let _ = tx.send(ScanMessage::Progress {
@@ -1410,6 +1431,7 @@ impl PicCraftApp {
                     (folder, files)
                 })
                 .collect();
+            let raw_files: usize = raw_folder_files.iter().map(|(_, files)| files.len()).sum();
             // RAW files already present in the versioned inventory need only a lightweight
             // signature check at startup. Reuse their inventory entries unless size or file
             // modification time changed; only new/changed files need craft-raw to run again.
@@ -1524,12 +1546,21 @@ impl PicCraftApp {
                 }
             }
             if !cancel.load(Ordering::Acquire) {
-                let inventory_unchanged = inventory_scope.is_some()
-                    && crate::library_inventory::same_scan_entries(
-                        &cached_scope_photos,
-                        &result,
+                if let Some(folder) = scoped_folder {
+                    // The window applies just the differences and saves them itself.
+                    let folders: HashSet<String> = result.iter()
+                        .map(|p| canonical_folder_key(&p.folder_key)).collect();
+                    let empty_folders = find_empty_disk_subfolders(
+                        &folder,
+                        inside_apps,
+                        &folders.iter().map(String::as_str).collect(),
+                        &|key: &str| watched_now.iter().any(|w| w.is_excluded(Path::new(key))),
                     );
-                if inventory_cache_dir.is_some() && !inventory_unchanged {
+                    let _ = tx.send(ScanMessage::FolderFinished { photos: result, raw_files, empty_folders });
+                    repaint_ctx.request_repaint();
+                    return;
+                }
+                if let Some(cache_dir) = inventory_cache_dir.as_deref() {
                     let _ = tx.send(ScanMessage::Progress {
                         stage: "Saving library inventory".into(),
                         processed: 0,
@@ -1538,25 +1569,10 @@ impl PicCraftApp {
                         remaining: None,
                     });
                     repaint_ctx.request_repaint();
-                }
-                if let Some(cache_dir) = inventory_cache_dir.as_deref() {
                     let _lock = crate::library_inventory::WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-                    let save_result = if let Some(scope) = inventory_scope.as_deref() {
-                        if inventory_unchanged {
-                            Ok(true)
-                        } else {
-                            crate::library_inventory::replace_folder(
-                                cache_dir,
-                                &inventory_settings,
-                                scope,
-                                &result,
-                            )
-                        }
-                    } else {
+                    if let Err(error) =
                         crate::library_inventory::save(cache_dir, &inventory_settings, &result)
-                            .map(|()| true)
-                    };
-                    if let Err(error) = save_result {
+                    {
                         eprintln!("Could not update PicCraft's library inventory: {error}");
                     }
                 }
@@ -3605,6 +3621,7 @@ impl PicCraftApp {
     fn drop_stale_filtered_indices(&mut self) {
         let len = self.photos.len();
         self.cached_filtered_indices.retain(|&i| i < len);
+        self.unpaired_filtered_indices.retain(|&i| i < len);
         self.apply_folder_grouping();
         self.filter_cache_key = None;
     }
@@ -3917,12 +3934,179 @@ impl PicCraftApp {
         }
         let focused = ctx.input(|i| i.focused);
         if focused && !self.window_was_focused {
+            self.raw_probe.look_again();
+            self.raw_menu_probe.look_again();
             if let Some(folder) = self.selected_folder_key.clone() {
                 self.check_folder_files(&folder);
             }
             self.check_selected_file();
         }
         self.window_was_focused = focused;
+    }
+
+    /// Adds the RAW files in one folder and its subfolders, and remembers the folder.
+    fn scan_for_raw(&mut self, folder_key: &str) {
+        let path = PathBuf::from(folder_key);
+        let added = !self.config.raw_scan_folders.iter()
+            .any(|p| folder_keys_equal(&normalize_folder_key(p), folder_key));
+        if added {
+            self.config.raw_scan_folders.push(path.clone());
+            self.save_config_if_normal();
+        }
+        self.raw_scan_request = Some((folder_key.to_string(), added));
+        self.start_background_scan_folder(&path);
+    }
+
+    /// Applies a finished scan of one folder. Only that folder's differences are touched, so the
+    /// cost depends on the folder and not on the size of the library.
+    fn finish_folder_scan(&mut self, found: Vec<PhotoItem>, raw_files: usize, empty_folders: Vec<PathBuf>) {
+        self.scan_rx = None;
+        self.is_scanning = false;
+        self.scan_blocks_ui = false;
+        self.scan_progress = None;
+        self.scan_started_at = None;
+        self.scan_batch_dirty = false;
+        let Some(scope) = self.scan_scope.take() else { return };
+        let raw_request = self.raw_scan_request.take().filter(|(f, _)| folder_keys_equal(f, &scope));
+        let scope_canon = canonical_folder_key(&scope);
+
+        let mut before: HashMap<String, PhotoItem> = self.photos.iter()
+            .zip(&self.photo_canon_folders)
+            .filter(|(_, canon)| canonical_key_is_within(canon, &scope_canon))
+            .map(|(p, _)| p)
+            .chain(self.hidden_photos.iter().filter(|p| folder_key_is_within(&p.folder_key, &scope)))
+            .map(|p| (canonical_folder_key(&p.key), p.clone()))
+            .collect();
+        let mut files: HashMap<String, Option<PhotoItem>> = HashMap::new();
+        let mut raw_listed = 0usize;
+        let nothing_found = found.is_empty();
+        let mut folders: HashSet<String> = HashSet::new();
+        for mut photo in found {
+            raw_listed += usize::from(crate::scanner::is_raw_extension(Path::new(&photo.filename)));
+            if !folders.contains(&photo.folder_key) { folders.insert(photo.folder_key.clone()); }
+            if let Some(old) = before.remove(&canonical_folder_key(&photo.key)) {
+                if old.file_size == photo.file_size && old.modified_secs == photo.modified_secs {
+                    continue;
+                }
+                photo.key = old.key;
+            }
+            files.insert(photo.key.clone(), Some(photo));
+        }
+        files.extend(before.into_values().map(|gone| (gone.key, None)));
+        let changed = files.len();
+        self.apply_watch_changes(crate::scanner::WatchChanges {
+            files,
+            sidecars: folders.into_iter().map(PathBuf::from).collect(),
+            ..Default::default()
+        });
+
+        // Folders without photos: replace only what is known about this part of the disk.
+        let mut empties = self.selected_disk_subfolders.clone();
+        empties.retain(|p| {
+            let key = normalize_folder_key(p);
+            if folder_keys_equal(&key, &scope) { return nothing_found; }
+            !folder_key_is_within(&key, &scope)
+                && (nothing_found || !folder_key_is_within(&scope, &key))
+        });
+        empties.extend(empty_folders);
+        empties.sort();
+        empties.dedup();
+        if empties != self.selected_disk_subfolders {
+            self.selected_disk_subfolders = empties;
+            self.rebuild_tree_structures();
+        }
+        self.ensure_filtered_cache();
+
+        let plural = |n: usize| if n == 1 { "" } else { "s" };
+        self.status_message = match raw_request {
+            Some((folder, added)) if raw_files == 0 => {
+                if added {
+                    // Nothing to keep up to date there.
+                    self.config.raw_scan_folders
+                        .retain(|p| !folder_keys_equal(&normalize_folder_key(p), &folder));
+                    self.save_config_if_normal();
+                }
+                format!("There are no RAW files in {folder}.")
+            }
+            Some((folder, _)) if raw_listed < raw_files => format!(
+                "{raw_listed} of {raw_files} RAW file{} in {folder} can be shown. The rest couldn't be read.",
+                plural(raw_files)
+            ),
+            Some((folder, _)) => format!("{raw_listed} RAW file{} in {folder}.", plural(raw_listed)),
+            None => format!("Checked {scope}: {changed} photo{} changed.", plural(changed)),
+        };
+    }
+
+    /// Finds out whether a folder's menu can offer Scan for RAW. Selecting a folder looks ahead, so
+    /// the answer is ready by the time its menu opens. Opening a menu looks again.
+    fn update_raw_menu(&mut self, ctx: &egui::Context) {
+        use crate::ui::tree_panel::{set_folder_without_raw, take_open_folder_menu};
+        if self.selected_folder_key != self.raw_menu_selection {
+            self.raw_menu_selection = self.selected_folder_key.clone();
+            self.raw_menu_folder = self.selected_folder_key.clone();
+        }
+        let open = take_open_folder_menu(ctx);
+        if open.is_some() && open != self.raw_menu_open {
+            self.raw_menu_folder = open.clone();
+            self.raw_menu_probe.look_again();
+        }
+        self.raw_menu_open = open;
+        let Some(folder) = self.raw_menu_folder.clone() else { return };
+        self.raw_menu_probe.update((folder.clone(), true, Vec::new()), ctx);
+        let none = self.raw_menu_probe.found == Some(false);
+        set_folder_without_raw(ctx, none.then_some(folder));
+    }
+
+    /// What the toolbar offers for RAW files in the folder being shown: pairing when some are
+    /// listed, a scan when there are some PicCraft hasn't looked at, otherwise a greyed checkbox.
+    fn raw_control(&mut self) -> RawControl {
+        let folder = self.selected_folder_key.clone().filter(|_| self.selected_album_id.is_none());
+        let subfolders = self.config.include_subfolders();
+        let view = (self.photos_generation, folder.clone(), subfolders);
+        if self.raw_in_view.as_ref().map(|(v, _)| v) != Some(&view) {
+            let canon = folder.as_deref().map(canonical_folder_key);
+            let listed = self.photos.iter().zip(&self.photo_canon_folders).any(|(p, c)| {
+                crate::scanner::is_raw_extension(Path::new(&p.filename))
+                    && canon.as_ref().map_or(true, |f| {
+                        crate::model::canonical_key_in_view(c, f, subfolders)
+                    })
+            });
+            self.raw_in_view = Some((view, listed));
+        }
+        if self.raw_in_view.as_ref().is_some_and(|(_, listed)| *listed) {
+            return RawControl::Pair;
+        }
+        let Some(folder) = folder else { return RawControl::Unavailable };
+        let key = (folder, subfolders, self.config.raw_scan_folders.clone());
+        self.raw_probe.update(key, &self.repaint_ctx);
+        if self.raw_probe.found == Some(true) { RawControl::Scan } else { RawControl::Unavailable }
+    }
+
+    /// Undoes "Scan for RAW" for a folder and everything in it. Only the listing changes: files,
+    /// tags and ratings stay where they are, and nothing is scanned again.
+    fn stop_including_raw(&mut self, folder_key: &str) {
+        self.config.raw_scan_folders
+            .retain(|p| !folder_key_is_within(&normalize_folder_key(p), folder_key));
+        self.save_config_if_normal();
+        let still_included: Vec<String> = self.config.raw_scan_folders.iter()
+            .map(|p| normalize_folder_key(p)).collect();
+        let files: HashMap<String, Option<PhotoItem>> = self.photos.iter().chain(&self.hidden_photos)
+            .filter(|p| crate::scanner::is_raw_extension(Path::new(&p.filename))
+                && folder_key_is_within(&p.folder_key, folder_key)
+                && !still_included.iter().any(|raw| folder_key_is_within(&p.folder_key, raw)))
+            .map(|p| (p.key.clone(), None))
+            .collect();
+        let removed = files.len();
+        self.apply_watch_changes(crate::scanner::WatchChanges { files, ..Default::default() });
+        self.ensure_filtered_cache();
+        self.status_message = format!(
+            "{removed} RAW file{} no longer listed. The files are still in {folder_key}.",
+            if removed == 1 { " is" } else { "s are" }
+        );
+        // A startup check under way was told to include these files, so start it again.
+        if self.is_scanning {
+            self.start_startup_reconciliation(&[]);
+        }
     }
 
     fn apply_watch_changes(&mut self, changes: crate::scanner::WatchChanges) {
@@ -4568,7 +4752,13 @@ impl PicCraftApp {
 
     fn finish_filtered_view(&mut self) {
         self.apply_marks_filter();
+        self.apply_pairing();
+    }
+
+    /// Folds paired RAWs into their JPEGs in the finished list. It needs no new filtering or search.
+    fn apply_pairing(&mut self) {
         if self.config.pair_raw_jpeg {
+            self.unpaired_filtered_indices.clone_from(&self.cached_filtered_indices);
             self.pairs.project_indexed(&self.photos, self.photos_generation,
                 &mut self.cached_filtered_indices, &self.photo_index_by_key);
             for (jpg, raw) in &self.pairs.visible {
@@ -4583,6 +4773,17 @@ impl PicCraftApp {
         self.config.pair_raw_jpeg = !self.config.pair_raw_jpeg;
         self.pairs = Default::default();
         self.save_config_if_normal();
+        if self.opened_photo.is_some() {
+            // The list holds only the opened photo, so there is nothing to build on.
+            self.filter_cache_key = None;
+        } else {
+            // Work from the list already on screen. A background search can take a while, and
+            // loading tags keeps restarting it, so the checkbox must not wait for one.
+            if !self.config.pair_raw_jpeg {
+                self.cached_filtered_indices = std::mem::take(&mut self.unpaired_filtered_indices);
+            }
+            self.apply_pairing();
+        }
         self.ensure_filtered_cache();
     }
 
@@ -4773,7 +4974,6 @@ impl PicCraftApp {
             0
         };
         let key = FilterCacheKey {
-            pair_raw_jpeg: self.config.pair_raw_jpeg,
             photos_generation: self.photos_generation,
             tags_generation: effective_tags_gen,
             selected_folder_key: self.selected_folder_key.clone(),
@@ -6474,6 +6674,7 @@ impl PicCraftApp {
         if self.scan_rx.is_some() {
             let _step = crate::freeze_log::step("adding scanned photos to the library");
             let mut finished_photos: Option<Vec<PhotoItem>> = None;
+            let mut finished_folder = None;
             let hidden_filter = crate::model::HiddenRootFilter::new(&self.config.watched_folders);
             if let Some(rx) = &self.scan_rx {
                 let drain_started = Instant::now();
@@ -6517,6 +6718,10 @@ impl PicCraftApp {
                                 stage, processed, total, sampled_at, remaining,
                             });
                         }
+                        ScanMessage::FolderFinished { photos, raw_files, empty_folders } => {
+                            finished_folder = Some((photos, raw_files, empty_folders));
+                            break;
+                        }
                         ScanMessage::Finished(all_photos) => {
                             self.scan_progress = None;
                             self.scan_started_at = None;
@@ -6535,24 +6740,17 @@ impl PicCraftApp {
                 }
             }
 
-            if let Some(new_photos) = finished_photos {
+            if let Some((photos, raw_files, empty_folders)) = finished_folder {
+                self.finish_folder_scan(photos, raw_files, empty_folders);
+                ctx.request_repaint();
+            } else if let Some(new_photos) = finished_photos {
                 crate::scanner::trace(|| format!("scan FINISHED with {} photos", new_photos.len()));
                 let (visible, hidden) = crate::model::partition_hidden_photos(
                     new_photos,
                     &shown_watched_folders(&self.config),
                 );
-                if let Some(scope) = self.scan_scope.take() {
-                    self.photos
-                        .retain(|photo| !folder_key_is_within(&photo.folder_key, &scope));
-                    self.photos.extend(visible);
-                    let mut all_hidden = std::mem::take(&mut self.hidden_photos);
-                    all_hidden.retain(|photo| !folder_key_is_within(&photo.folder_key, &scope));
-                    all_hidden.extend(hidden);
-                    self.set_hidden_photos(all_hidden);
-                } else {
-                    self.photos = visible;
-                    self.set_hidden_photos(hidden);
-                }
+                self.photos = visible;
+                self.set_hidden_photos(hidden);
                 // A finished scan can return far fewer photos than were listed while scanning (for
                 // example after excluding a big folder). Indices cached for the old list would
                 // point past the end of the new one until the filter cache is rebuilt.
@@ -8313,6 +8511,9 @@ impl PicCraftApp {
                         .search_counts_cache_key
                         .as_ref()
                         .is_some_and(|k| !k.search_query.trim().is_empty() || k.marks.is_some());
+                    self.update_raw_menu(ui.ctx());
+                    crate::ui::tree_panel::set_raw_folders(ui.ctx(), self.config.raw_scan_folders.iter()
+                        .map(|p| normalize_folder_key(p)).collect());
                     let mut state = TreePanelState {
                         tree_mode: self.tree_mode,
                         roots: &self.tree_roots,
@@ -8616,21 +8817,8 @@ impl PicCraftApp {
                     let path = PathBuf::from(&folder_key);
                     self.start_background_scan_folder(&path);
                 }
-                TreeAction::ScanForRaw(folder_key) => {
-                    let path = PathBuf::from(&folder_key);
-                    if !self
-                        .config
-                        .raw_scan_folders
-                        .iter()
-                        .any(|p| folder_keys_equal(&normalize_folder_key(p), &folder_key))
-                    {
-                        self.config.raw_scan_folders.push(path.clone());
-                        self.save_config_if_normal();
-                    }
-                    self.status_message =
-                        format!("Scanning {folder_key} again and including RAW files…");
-                    self.start_background_scan_folder(&path);
-                }
+                TreeAction::StopIncludingRaw(folder_key) => self.stop_including_raw(&folder_key),
+                TreeAction::ScanForRaw(folder_key) => self.scan_for_raw(&folder_key),
                 TreeAction::SetFolderWatchMode(folder_key, mode) => {
                     let mut changed = false;
                     for wf in &mut self.config.watched_folders {
@@ -8914,6 +9102,7 @@ impl PicCraftApp {
 
         // 8. Main Center Panel: Library View or Photo Viewer
         let mut library_action: Option<LibraryAction> = None;
+        let raw_control = self.raw_control();
         let mut viewer_action: Option<ViewerAction> = None;
         let (folder_title, folder_subtitle) = self.current_folder_header();
         let active_tag_display = self.selected_tag_key.as_deref().map(|keys| {
@@ -9069,6 +9258,7 @@ impl PicCraftApp {
                             search_options: self.config.search_options,
                             tag_panel_open: self.config.right_panel_open,
                             pair_raw_jpeg: self.config.pair_raw_jpeg,
+                            raw_control,
                             pairs: &self.pairs.visible,
                             thumb_size: metrics::thumb_size_from_slider(self.thumb_slider),
                             show_captions: self.show_captions,
@@ -9212,6 +9402,11 @@ impl PicCraftApp {
                     self.sort_reverse = reverse;
                 }
                 LibraryAction::TogglePairing => self.toggle_pairing(),
+                LibraryAction::ScanForRaw => {
+                    if let Some(folder) = self.selected_folder_key.clone() {
+                        self.scan_for_raw(&folder);
+                    }
+                }
                 LibraryAction::SetListView(on) => self.list_view = on,
                 LibraryAction::FilterByTag(name) => {
                     if let Some(key) = canonical_tag_key(&name) {
@@ -13445,6 +13640,10 @@ fn shown_watched_folders(config: &AppConfig) -> Vec<crate::model::WatchedFolder>
         _ => config.watched_folders.clone(),
     }
 }
+
+#[cfg(test)]
+#[path = "pairing_ui_tests.rs"]
+mod pairing_ui_tests;
 
 #[cfg(test)]
 mod tests {

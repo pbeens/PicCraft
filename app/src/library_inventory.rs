@@ -9,32 +9,6 @@ use std::path::{Path, PathBuf};
 const INVENTORY_FILE: &str = "library-inventory.json";
 const INVENTORY_VERSION: u32 = 2;
 
-/// Whether a scoped scan found the same file set and file signatures as the in-memory snapshot.
-/// Dimensions are ignored because a directory scan intentionally leaves them lazy; unchanged
-/// entries should retain any dimensions learned during an earlier decode.
-pub fn same_scan_entries(existing: &[PhotoItem], scanned: &[PhotoItem]) -> bool {
-    if existing.len() != scanned.len() {
-        return false;
-    }
-    let by_key: HashMap<String, &PhotoItem> = scanned
-        .iter()
-        .map(|photo| (crate::model::canonical_folder_key(&photo.key), photo))
-        .collect();
-    existing.iter().all(|old| {
-        by_key
-            .get(&crate::model::canonical_folder_key(&old.key))
-            .is_some_and(|new| {
-                old.filename == new.filename
-                    && crate::model::canonical_folder_key(&old.folder_key)
-                        == crate::model::canonical_folder_key(&new.folder_key)
-                    && old.folder_name == new.folder_name
-                    && old.file_size == new.file_size
-                    && old.modified_secs == new.modified_secs
-                    && old.format_label == new.format_label
-            })
-    })
-}
-
 #[derive(Serialize, Deserialize)]
 struct InventoryFile {
     version: u32,
@@ -64,30 +38,6 @@ pub fn settings_key(config: &AppConfig) -> String {
         config.ignore_large_images,
     ))
     .unwrap_or_default()
-}
-
-/// Replaces one folder subtree in an existing full inventory after a scoped folder scan.
-/// Returns `false` when no compatible full-library inventory exists yet.
-pub fn replace_folder(
-    cache_dir: &Path,
-    scan_settings: &str,
-    folder_key: &str,
-    replacement: &[PhotoItem],
-) -> Result<bool, String> {
-    let Some(mut photos) = load(cache_dir, scan_settings) else {
-        return Ok(false);
-    };
-    photos.retain(|photo| !crate::model::folder_key_is_within(&photo.folder_key, folder_key));
-    let mut known: std::collections::HashSet<String> =
-        photos.iter().map(|photo| photo.key.clone()).collect();
-    photos.extend(
-        replacement
-            .iter()
-            .filter(|photo| known.insert(photo.key.clone()))
-            .cloned(),
-    );
-    save(cache_dir, scan_settings, &photos)?;
-    Ok(true)
 }
 
 /// Loads only a complete snapshot made with the current scan settings.

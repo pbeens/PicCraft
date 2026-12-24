@@ -20,6 +20,8 @@ pub enum LibraryAction {
     /// Show the photos as a list (true) or as thumbnails (false).
     SetListView(bool),
     TogglePairing,
+    /// Look for RAW files in the folder being shown.
+    ScanForRaw,
     /// A tag was clicked in the list: show only the photos with it, as clicking it in the sidebar does.
     FilterByTag(String),
     /// Turn Sample Gallery Only off (from the checkbox in the header).
@@ -186,6 +188,7 @@ pub struct LibraryViewParams<'a> {
     pub search_options: SearchOptions,
     pub tag_panel_open: bool,
     pub pair_raw_jpeg: bool,
+    pub raw_control: crate::raw_probe::RawControl,
     pub pairs: &'a std::collections::HashMap<String, String>,
     pub thumb_size: f32,
     pub show_captions: bool,
@@ -630,8 +633,28 @@ pub fn show_library_view(
             {
                 action = Some(LibraryAction::SetListView(!params.list_view));
             }
-            if pairing_control(ui, params.pair_raw_jpeg) {
-                action = Some(LibraryAction::TogglePairing);
+            use crate::raw_probe::RawControl;
+            match params.raw_control {
+                RawControl::Scan => {
+                    if ui
+                        .add(egui::Button::new("Scan for RAW").fill(Color32::WHITE)
+                            .stroke(Stroke::new(1.0_f32, palette::TEXT_MUTED)))
+                        .on_hover_text("This folder has RAW files that PicCraft hasn't added yet. Click to add them, including those in its subfolders.")
+                        .clicked()
+                    {
+                        action = Some(LibraryAction::ScanForRaw);
+                    }
+                }
+                RawControl::Pair => {
+                    if pairing_control(ui, params.pair_raw_jpeg) {
+                        action = Some(LibraryAction::TogglePairing);
+                    }
+                }
+                RawControl::Unavailable => {
+                    let mut on = params.pair_raw_jpeg;
+                    ui.add_enabled(false, egui::Checkbox::new(&mut on, "Pair RAW/JPEG"))
+                        .on_disabled_hover_text("No RAW files are listed here.");
+                }
             }
             // One click to compare while photos are selected. With more than the screen has
             // room for, the button is greyed out and says how many fit.

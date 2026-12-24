@@ -21,6 +21,13 @@ This roadmap organizes every major feature from our target desktop photo organiz
 
 - [x] Pair indexed RAWs and JPEGs in the filtered view. Keep the index in sync with watcher changes and share action targets across the inspector, viewer, keyboard and deletion prompt. No companion files are consulted for RAW decoding.
 - [x] Compare embedded and sensor output using the opt-in inspect_raw_samples test. Both Nikon samples provided 640 x 424 and 6048 x 4024 camera previews. The 320-pixel grid can use the smaller JPEG. The default 2048-pixel viewer downsizes the larger preview and 1:1 can use it directly. One sample previously supplied a 1008 x 670 sensor preview and now supplies 3024 x 2012 before resizing. The DNG sample provided 6192 x 4128 at both requested embedded sizes. Sensor development remains the default. Nikon-only embedded rendering is opt-in.
+- [x] Keep pairing out of the filter and search cache key: `toggle_pairing` folds or unfolds the list already on screen (`apply_pairing`). `pairing_ui_tests.rs` clicks the real checkboxes and checks the painted grid, including during a large-library search.
+- [x] Pair Pixel `.RAW-01.COVER` and `.RAW-02.ORIGINAL` names, and check that tags, ratings, flags and the delete prompt reach both files through the app's own actions.
+- [x] Add **Stop Including RAW** to the folder menu. `stop_including_raw` removes the entries through `apply_watch_changes`, so the saved inventory is patched and nothing is rescanned.
+- [x] Apply one-folder scans as differences (`finish_folder_scan`): no library-wide search for empty folders and no rehydration. On the owner's 227,173-photo library, a folder without RAWs that had frozen the window for 25.9 s took 0.13 s.
+- [x] Show **Scan for RAW**, the pairing checkbox or a greyed checkbox (`raw_probe.rs`, `raw_control`). The background check lists names only and stops after 20,000.
+- [x] Grey out **Scan for RAW** in the folder menu when there are no RAWs (`update_raw_menu`). Selecting a folder or opening its menu looks. The command stays available while looking, or if the folder is too big or can't be read.
+- [ ] Full scans, excluding photos and hiding folders still search every watched folder for empty subfolders on the UI thread (`refresh_selected_disk_subfolders`). Move that search to a worker.
 - [ ] Check additional camera models and portrait orientation in the field. Test the two pairing controls, mixed selections and a partial Trash failure on disposable files.
 
 - [x] Apply watched photo changes incrementally, coalesce background inventory updates and show one modal for foreground preparation and export. Cover full-size TIFF export, external deletion and Snagit saves.
