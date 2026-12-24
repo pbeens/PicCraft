@@ -19,6 +19,7 @@ pub enum LibraryAction {
     SortBy(SortField),
     /// Show the photos as a list (true) or as thumbnails (false).
     SetListView(bool),
+    TogglePairing,
     /// A tag was clicked in the list: show only the photos with it, as clicking it in the sidebar does.
     FilterByTag(String),
     /// Turn Sample Gallery Only off (from the checkbox in the header).
@@ -184,6 +185,8 @@ pub struct LibraryViewParams<'a> {
     pub search_query: &'a str,
     pub search_options: SearchOptions,
     pub tag_panel_open: bool,
+    pub pair_raw_jpeg: bool,
+    pub pairs: &'a std::collections::HashMap<String, String>,
     pub thumb_size: f32,
     pub show_captions: bool,
     pub albums: &'a [crate::albums::AlbumSummary],
@@ -418,7 +421,7 @@ pub fn show_library_view(
     // Folder header bar (`constants.ui`: alabel_fldrcol = #E2E2E2, alayout_titleColor = #634B45)
     let header_rect = ui.allocate_space(Vec2::new(ui.available_width(), 62.0)).1;
     // Room kept for the buttons on the right of the header.
-    let buttons_width = if params.include_subfolders.is_some() { 446.0 } else { 316.0 };
+    let buttons_width = if params.include_subfolders.is_some() { 566.0 } else { 436.0 };
     let title_right;
     {
         let painter = ui.painter();
@@ -560,7 +563,7 @@ pub fn show_library_view(
     let can_compare = params.selected_photo_keys.len() >= crate::ui::compare::MIN_PHOTOS;
     let btn_area = Rect::from_min_max(
         Pos2::new(
-            (header_rect.right() - if can_compare { 676.0 } else { 516.0 }).max(header_rect.left() + 140.0),
+            (header_rect.right() - if can_compare { 796.0 } else { 636.0 }).max(header_rect.left() + 140.0),
             header_rect.top() + 12.0,
         ),
         Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
@@ -627,6 +630,9 @@ pub fn show_library_view(
             {
                 action = Some(LibraryAction::SetListView(!params.list_view));
             }
+            if pairing_control(ui, params.pair_raw_jpeg) {
+                action = Some(LibraryAction::TogglePairing);
+            }
             // One click to compare while photos are selected. With more than the screen has
             // room for, the button is greyed out and says how many fit.
             if can_compare {
@@ -679,12 +685,7 @@ pub fn show_library_view(
                 // One above the other, so they take no more width than one would.
                 ui.allocate_ui_with_layout(stack, egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = gap;
-                    // An empty box would otherwise disappear into the grey header.
-                    let widgets = &mut ui.visuals_mut().widgets;
-                    for w in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active] {
-                        w.bg_fill = Color32::WHITE;
-                        w.bg_stroke = Stroke::new(1.0_f32, palette::TEXT_MUTED);
-                    }
+                    header_checkbox_style(ui);
                     if ui
                         .checkbox(&mut include, LABELS[0])
                         .on_hover_text(INCLUDE_SUBFOLDERS_HINT)
@@ -1248,6 +1249,15 @@ pub fn show_library_view(
                             }
                         }
 
+                        if params.pairs.contains_key(&photo.key) {
+                            let badge = Rect::from_center_size(
+                                Pos2::new(img_area.center().x, img_area.top() + 31.0),
+                                Vec2::new(44.0, 16.0));
+                            painter.rect_filled(badge, Rounding::same(3.0), Color32::from_rgb(28, 83, 109));
+                            painter.text(badge.center(), egui::Align2::CENTER_CENTER, "J+RAW",
+                                egui::FontId::proportional(10.0), Color32::WHITE);
+                        }
+
                         // Subtle unobtrusive tag count badge on tagged thumbnails
                         if !photo_tags.is_empty() {
                             let badge_text = if photo_tags.len() == 1 {
@@ -1323,6 +1333,9 @@ pub fn show_library_view(
                                 tags_line
                             )
                         };
+                        let hover_text = if let Some(raw) = params.pairs.get(&photo.key) {
+                            format!("{hover_text}\nPaired with {raw}\nTags, ratings, flags and deletion affect both files.")
+                        } else { hover_text };
                         let resp = resp.on_hover_text(hover_text);
 
                         photo_interaction(ui, params, photo, is_selected, &resp, room, most_photos, &mut action);
@@ -1996,7 +2009,11 @@ fn show_list_view(
                         );
                     };
                     let primary = if is_selected { palette::ALIST_SELECTED } else { palette::TEXT_PRIMARY };
-                    text(cols.x[0], cols.w[0], &photo.filename, primary);
+                    if params.pairs.contains_key(&photo.key) {
+                        text(cols.x[0], cols.w[0], &format!("[J+RAW] {}", photo.filename), primary);
+                    } else {
+                        text(cols.x[0], cols.w[0], &photo.filename, primary);
+                    }
                     text(cols.x[2], cols.w[2], &photo.display_date(), palette::TEXT_MUTED);
                     text(cols.x[3], cols.w[3], &photo.display_size(), palette::TEXT_MUTED);
 
@@ -2823,4 +2840,22 @@ mod export_menu_tests {
         assert_eq!(h.sizes, [crate::export::EXPORT_EDGES[0]]);
         assert!(h.find(&size).is_none(), "the menu closes");
     }
+}
+
+fn header_checkbox_style(ui: &mut egui::Ui) {
+    // An empty box would otherwise disappear into the grey header.
+    let widgets = &mut ui.visuals_mut().widgets;
+    for w in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active] {
+        w.bg_fill = Color32::WHITE;
+        w.bg_stroke = Stroke::new(1.0_f32, palette::TEXT_MUTED);
+    }
+}
+
+pub fn pairing_control(ui: &mut egui::Ui, mut enabled: bool) -> bool {
+    ui.scope(|ui| {
+        header_checkbox_style(ui);
+        ui.checkbox(&mut enabled, "Pair RAW/JPEG")
+            .on_hover_text("Show matching files together. Tags, ratings, flags and deletion affect both files.")
+            .changed()
+    }).inner
 }

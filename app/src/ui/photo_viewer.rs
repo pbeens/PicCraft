@@ -91,7 +91,7 @@ impl ViewerState {
     /// Returns the active image tier for the Photo Viewer.
     /// Ordinary browsing always returns `ImageTier::Preview`.
     pub fn active_tier(&self) -> ImageTier {
-        if self.inspect_original {
+        if self.inspect_original || self.zoom_slider >= 0.5 {
             ImageTier::Original
         } else {
             ImageTier::Preview
@@ -103,12 +103,14 @@ impl ViewerState {
     }
 
     pub fn set_fit(&mut self) {
+        self.inspect_original = false;
         self.exact_one_to_one = false;
         self.zoom_slider = 0.0;
         self.pan_offset = Vec2::ZERO;
     }
 
     pub fn set_1to1(&mut self) {
+        self.inspect_original = true;
         self.exact_one_to_one = true;
         self.zoom_slider = 0.5;
         self.pan_offset = Vec2::ZERO;
@@ -561,6 +563,9 @@ pub fn show_photo_viewer(
                         .changed()
                     {
                         viewer.exact_one_to_one = false;
+                        // Above Fit scale, request the Original tier so 1:1 and higher zooms
+                        // use the best available source instead of scaling the medium preview.
+                        viewer.inspect_original = viewer.zoom_slider >= 0.5;
                     }
 
                     if ui
@@ -585,22 +590,24 @@ pub fn show_photo_viewer(
                         }
                     };
                     if ui
-                        .add(
+                        .add_sized(
+                            Vec2::new(86.0, 22.0),
                             egui::Button::new(
                                 egui::RichText::new(zoom_lbl)
                                     .color(Color32::WHITE)
                                     .size(12.0),
                             )
-                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46))
-                            .min_size(Vec2::new(66.0, 22.0)),
+                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
                         )
                         .on_hover_text("Toggle Fit / 1:1 (100%). Keys: F = fit, Z = 1:1")
                         .clicked()
                     {
                         if viewer.is_fit() {
                             viewer.set_1to1();
+                            viewer.inspect_original = true;
                         } else {
                             viewer.set_fit();
+                            viewer.inspect_original = false;
                         }
                     }
             };
@@ -810,6 +817,21 @@ pub fn show_photo_viewer(
             }
         }
 
+        // Keep zoom geometry tied to the source image's dimensions, not the current texture
+        // tier. Preview textures are much smaller than Originals; using each texture's size
+        // makes the image jump in size when the Original becomes ready at 1:1.
+        let source_size = cache
+            .discovered_dims
+            .get(&photo.key)
+            .copied()
+            .or(photo.dimensions)
+            .map(|(w, h)| {
+                if viewer.rotation_steps % 2 == 1 {
+                    Vec2::new(h as f32, w as f32)
+                } else {
+                    Vec2::new(w as f32, h as f32)
+                }
+            });
         let active_tier = viewer.active_tier();
         match cache.request_photo(
             photo,
@@ -819,17 +841,18 @@ pub fn show_photo_viewer(
         ) {
             TextureLookup::Ready(tex) => {
                 let tex_size = tex.size_vec2();
+                let image_size = source_size.unwrap_or(tex_size);
                 let fit_bounds = canvas_rect.shrink(20.0);
                 // Fit never enlarges a photo beyond 200% so small images are not blown up soft.
-                let fit_scale = (fit_bounds.width() / tex_size.x.max(1.0))
-                    .min(fit_bounds.height() / tex_size.y.max(1.0))
+                let fit_scale = (fit_bounds.width() / image_size.x.max(1.0))
+                    .min(fit_bounds.height() / image_size.y.max(1.0))
                     .min(MAX_FIT_SCALE);
                 viewer.last_fit_scale = fit_scale;
                 let scale = viewer.effective_scale(fit_scale);
                 let draw_rect = if viewer.is_fit() {
-                    Rect::from_center_size(fit_bounds.center() + viewer.pan_offset, tex_size * fit_scale)
+                    Rect::from_center_size(fit_bounds.center() + viewer.pan_offset, image_size * fit_scale)
                 } else {
-                    Rect::from_center_size(canvas_rect.center() + viewer.pan_offset, tex_size * scale)
+                    Rect::from_center_size(canvas_rect.center() + viewer.pan_offset, image_size * scale)
                 };
 
                 painter.rect_filled(
@@ -870,16 +893,17 @@ pub fn show_photo_viewer(
 
                 if let Some(tex) = fallback_tex {
                     let tex_size = tex.size_vec2();
+                    let image_size = source_size.unwrap_or(tex_size);
                     let fit_bounds = canvas_rect.shrink(20.0);
-                    let fit_scale = (fit_bounds.width() / tex_size.x.max(1.0))
-                        .min(fit_bounds.height() / tex_size.y.max(1.0));
+                    let fit_scale = (fit_bounds.width() / image_size.x.max(1.0))
+                        .min(fit_bounds.height() / image_size.y.max(1.0));
                     let scale = viewer.effective_scale(fit_scale);
                     let draw_rect = if viewer.is_fit() {
-                        fit_rect_inside(fit_bounds, tex_size).translate(viewer.pan_offset)
+                        fit_rect_inside(fit_bounds, image_size).translate(viewer.pan_offset)
                     } else {
                         Rect::from_center_size(
                             canvas_rect.center() + viewer.pan_offset,
-                            tex_size * scale,
+                            image_size * scale,
                         )
                     };
                     painter.rect_filled(
@@ -894,43 +918,28 @@ pub fn show_photo_viewer(
                         Color32::WHITE,
                     );
 
-                    // Subtle status badge in the bottom-right corner while sharpening
                     let badge_txt = if viewer.inspect_original {
                         "Loading full-resolution original..."
                     } else {
-                        "Sharpening preview..."
+                        "Loading sharper preview..."
                     };
-                    let galley = painter.layout_no_wrap(
-                        badge_txt.to_string(),
-                        egui::FontId::proportional(11.5),
-                        Color32::from_rgb(0xEC, 0xEF, 0xF4),
+                    crate::ui::draw_loading_badge(
+                        &painter,
+                        canvas_rect,
+                        badge_txt,
+                        false,
+                        ui.input(|input| input.time),
                     );
-                    let badge_size = galley.size() + Vec2::new(16.0, 8.0);
-                    let badge_rect = Rect::from_min_size(
-                        Pos2::new(
-                            canvas_rect.right() - badge_size.x - 12.0,
-                            canvas_rect.bottom() - badge_size.y - 10.0,
-                        ),
-                        badge_size,
-                    );
-                    painter.rect_filled(
-                        badge_rect,
-                        Rounding::same(4.0),
-                        Color32::from_rgba_unmultiplied(0x18, 0x1A, 0x1E, 210),
-                    );
-                    painter.galley(
-                        badge_rect.min + Vec2::new(8.0, 4.0),
-                        galley,
-                        Color32::WHITE,
-                    );
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
                 } else {
-                    painter.text(
-                        canvas_rect.center(),
-                        egui::Align2::CENTER_CENTER,
+                    crate::ui::draw_loading_badge(
+                        &painter,
+                        canvas_rect,
                         msg,
-                        egui::FontId::proportional(14.0),
-                        Color32::from_rgb(0xC0, 0xC4, 0xCA),
+                        true,
+                        ui.input(|input| input.time),
                     );
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
                 }
             }
             TextureLookup::Failed(reason) => {

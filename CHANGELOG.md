@@ -6,12 +6,53 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- **Pair RAW/JPEG** in the thumbnail toolbar and Tools groups one same-folder RAW and JPEG with a matching stem under the JPEG. The J+RAW badge identifies pairs. Tags, ratings, flags and deletion apply to both. PicCraft always confirms moving a pair to the Trash or Recycle Bin. Ambiguous groups and files shown alone by a filter stay independent.
+- **Nikon previews.** Tools > RAW Settings can prefer embedded previews for NEF files alone. Other RAWs can keep their sensor rendering. The grid uses a suitable smaller preview and the viewer can use the largest camera rendering, including at 1:1 when the dimensions match.
+
+- **Fast repeat startup.** After a complete scan, PicCraft saves a versioned library inventory in its cache. Later launches show the saved photo listing immediately and reconcile changes in the background, so a full-library scan no longer blocks startup each time. A missing or outdated inventory still triggers the full initial scan.
+- Large scans no longer rebuild the entire folder tree for every 250-photo batch; the tree is rebuilt once when scanning finishes, while progress updates continue during the scan.
+- **RAW Settings and sensor-developed previews.** Embedded camera previews are optional and off by default. When disabled, PicCraft builds small previews directly from RAW sensor data and develops the full image for Original-tier viewing; changing the option invalidates discovered RAW preview caches for regeneration. Compare dimensions now use the developed crop rather than masked sensor borders.
+- **Smart Albums.** Saved search rules automatically determine album membership, with optional export folders for making matching photos available in another location. Delivered earlier than planned for Beta 11; owner testing used separate Mac and PC locations to target the photos needed for cross-computer testing.
+
+### User interface improvements
+
+- Tools > RAW Settings lists indexed formats and file counts. Choose Camera or Sensor independently for each format. Apply shows how many previews will refresh and preserves other formats without rescanning folders.
+
+- Exports show progress immediately, including elapsed time for a single large photo and confirmation when finished. Scans and foreground preparation share one blocking progress display.
+
+- Compare zoom responds to the wheel or trackpad scroll as a single input, with small per-frame steps to avoid jumps around 1:1 and at higher zoom.
+- Photo Viewer and Compare show an animated loading badge while a sharper preview or full-resolution image loads, including when a lower-resolution copy is already visible.
+- **Scan for RAW** scans only the selected folder and updates that folder's entries in the saved inventory. A single full-width modal bar shows the combined photo and RAW file count, elapsed time and a smoothed remaining-time estimate. Folder enumeration and RAW path collection run in the scan worker, and UI message handling is capped per frame so the modal keeps repainting. Ordinary files are skipped before any bytes are read during RAW discovery.
+- The scan modal separates the file count, remaining-time estimate and elapsed time with visible dividers.
+- The Photo Viewer’s sharpening badge sits above the caption strip so both remain legible while a sharper image loads.
+- A scan shows one progress bar at a time: the file scan bar replaces thumbnail preparation progress until scanning ends.
+- User-started scans always use the blocking scan modal, including when they start before cached startup hydration has finished; only automatic warm-start reconciliation remains non-modal.
+- The scan modal switches to an animated “Finalizing scan” state when all files are counted, instead of showing a full 100% bar and “remaining” while the inventory is still being saved.
+- **Rescan Folder** now checks only the selected folder. If its file set and signatures are unchanged, PicCraft keeps the saved inventory as-is instead of rewriting the full library snapshot.
+- Adding a single watched folder now scans that folder only; previously it merely prioritized the new folder while rescanning every watched root.
+
 ### Planned for Beta 12
 
 - Planned the first non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. Storage format and the initial frame controls remain design decisions for Beta 12 implementation.
 
 ### Fixed
 
+- The Pair RAW/JPEG checkbox now has a white fill and dark outline so the unchecked state stays visible in the thumbnail header and Tools menu.
+
+- Changing RAW preview preferences restarts thumbnail scheduling for affected files even if PicCraft had already finished preparing the library. A fully cached selected folder no longer stops scheduling for other folders.
+
+- Nikon High Efficiency NEFs can now display their embedded camera images automatically when sensor decoding is unsupported. The grid uses a small preview and Compare uses the full camera preview dimensions.
+
+- Scan progress updates as slow RAW files finish. Remaining time uses measured work from the current phase and returns to ?Estimating time? when progress stalls.
+
+- Improved sensor preview sizing for RAW files where a 2048-pixel viewer request could receive only 1008 pixels. Corrected double rotation of RAW dimensions in Compare. Removing a paired RAW updates the remaining JPEG locally.
+
+- Saving an export or Snagit capture and deleting a watched photo now update the affected paths without starting a scan of every watched folder. A newly created folder is checked for photos inside it.
+
+- Photo Viewer zoom now keeps its displayed image geometry tied to source dimensions across Preview and Original texture changes, preventing a size jump when full-resolution loading completes at 1:1.
+- Warm startup reuses unchanged RAW entries from the saved library inventory and decodes only new or changed RAW files; background hydration no longer brings the blocking preparation banner back after the saved library is available.
 - Smart album membership is now cached between relevant library changes instead of rescanning the entire library on every sidebar frame during imports.
 - An existing empty folder that blocks a new-folder operation is now revealed and selected as a move target instead of remaining hidden in the folder tree.
 - Active search, rating/flag, tag, and date filters are now separate removable chips; clicking one removes only that filter.

@@ -862,6 +862,98 @@ mod tests {
         fs::write(path, out).unwrap();
     }
 
+    fn watched(root: &Path) -> crate::model::WatchedFolder {
+        crate::model::WatchedFolder {
+            path: root.to_owned(), mode: crate::model::WatchMode::ScanAlways,
+            hidden: false, excluded: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn watcher_full_size_tiff_export_only_indexes_the_saved_copy() {
+        let dir = TempDir::new("watch_tiff");
+        let src = dir.0.join("Photo.tiff");
+        image::RgbImage::new(32, 16).save(&src).unwrap();
+        let cache = dir.0.join("cache");
+        let mut initial = crate::scanner::scan_library(&[watched(&dir.0)]);
+        initial[0].dimensions = Some((32, 16));
+        crate::library_inventory::save(&cache, "test", &initial).unwrap();
+        let before = fs::read(&src).unwrap();
+        let mut progress = Vec::new();
+        let report = export_photos(&[job(&src, 0)], FULL_SIZE, "exports",
+            |done, _| progress.push(done));
+        assert_eq!(progress, [1]);
+        assert_eq!(report.saved.len(), 1, "{:?}", report.failed);
+        let copy = report.saved[0].clone();
+        let changes = crate::scanner::watch_changes(
+            vec![dir.0.join("exports"), copy.clone(), copy.clone()], &[watched(&dir.0)]);
+        assert_eq!(changes.files.len(), 1);
+        let row = changes.files[copy.to_string_lossy().as_ref()].as_ref().unwrap();
+        assert_eq!(row.folder_name, "exports");
+        assert_eq!(row.file_size, fs::metadata(&copy).unwrap().len());
+        assert_eq!(fs::read(src).unwrap(), before);
+        crate::library_inventory::apply_patch(&cache, "test", changes.files).unwrap();
+        let saved = crate::library_inventory::load(&cache, "test").unwrap();
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[0].dimensions, Some((32, 16)));
+        assert_eq!(saved[1].key, copy.to_string_lossy());
+    }
+
+    #[test]
+    fn watcher_external_deletion_only_removes_the_missing_copy() {
+        let dir = TempDir::new("watch_delete");
+        let folder = dir.0.join("exports");
+        fs::create_dir_all(&folder).unwrap();
+        let copy = folder.join("removed.tif");
+        let kept = folder.join("kept.jpg");
+        fs::write(&copy, b"copy").unwrap();
+        fs::write(&kept, b"other").unwrap();
+        let cache = dir.0.join("cache");
+        let initial = crate::scanner::scan_library(&[watched(&dir.0)]);
+        assert_eq!(initial.len(), 2);
+        crate::library_inventory::save(&cache, "test", &initial).unwrap();
+        fs::remove_file(&copy).unwrap();
+        let changes = crate::scanner::watch_changes(vec![copy.clone(), copy.clone()], &[watched(&dir.0)]);
+        assert_eq!(changes.files.len(), 1);
+        assert!(changes.files[copy.to_string_lossy().as_ref()].is_none());
+        assert!(kept.exists());
+        crate::library_inventory::apply_patch(&cache, "test", changes.files).unwrap();
+        let saved = crate::library_inventory::load(&cache, "test").unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].key, kept.to_string_lossy());
+    }
+
+    #[test]
+    fn watcher_removes_missing_raw_without_enrolling_new_raws() {
+        let dir = TempDir::new("watch_pair");
+        let gone = dir.0.join("gone.NEF");
+        let added = dir.0.join("new.DNG");
+        fs::write(&added, b"raw").unwrap();
+        let evt = notify::Event::new(notify::EventKind::Remove(notify::event::RemoveKind::File))
+            .add_path(gone.clone());
+        assert!(crate::scanner::is_relevant_watch_event(&evt, &[]));
+        let changes = crate::scanner::watch_changes(vec![gone.clone(), added], &[watched(&dir.0)]);
+        assert_eq!(changes.files.len(), 1);
+        assert!(changes.files[gone.to_string_lossy().as_ref()].is_none());
+    }
+
+    #[test]
+    fn watcher_snagit_save_in_new_directory_preserves_exclusions() {
+        let dir = TempDir::new("watch_snag");
+        let folder = dir.0.join("Captures");
+        fs::create_dir_all(&folder).unwrap();
+        let capture = folder.join("Example.snagx");
+        let excluded = folder.join("Private.png");
+        fs::write(&capture, b"capture").unwrap();
+        fs::write(&excluded, b"private").unwrap();
+        fs::write(dir.0.join("unrelated.jpg"), b"other").unwrap();
+        let mut root = watched(&dir.0);
+        root.excluded.push(excluded.clone());
+        let changes = crate::scanner::watch_changes(vec![folder, excluded], &[root]);
+        assert_eq!(changes.files.len(), 1);
+        assert_eq!(changes.files[ capture.to_string_lossy().as_ref() ].as_ref().unwrap().format_label, "SNAGX");
+    }
+
     #[test]
     fn saves_copies_in_the_export_folder_inside_the_photos_folder() {
         let dir = TempDir::new("places");

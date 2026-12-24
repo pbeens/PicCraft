@@ -2,6 +2,8 @@
 
 mod albums;
 mod app;
+mod pairing;
+mod raw_settings;
 mod cache_location;
 mod cache_maintenance;
 mod diagnostics;
@@ -13,6 +15,7 @@ mod file_ops;
 mod freeze_log;
 mod icon;
 mod image_loader;
+mod library_inventory;
 #[cfg(target_os = "macos")]
 mod mac_open;
 mod model;

@@ -455,6 +455,8 @@ pub struct CacheConfig {
     pub cache_dir: Option<PathBuf>,
     pub thumb_max_edge: u32,
     pub preview_max_edge: u32,
+    /// Use the camera-rendered JPEG embedded in a RAW file instead of developing its sensor data.
+    pub camera_previews: crate::raw_settings::CameraPreviews,
     pub max_source_pixels: u64,
     pub max_decode_bytes: u64,
 }
@@ -467,6 +469,7 @@ impl CacheConfig {
             cache_dir,
             thumb_max_edge: DEFAULT_THUMB_MAX_EDGE,
             preview_max_edge: preview_max_edge.clamp(640, 4096),
+            camera_previews: Default::default(),
             max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
             max_decode_bytes: decode_budget(),
         }
@@ -486,6 +489,7 @@ impl CacheConfig {
             cache_dir: None,
             thumb_max_edge: DEFAULT_THUMB_MAX_EDGE,
             preview_max_edge: preview_max_edge.clamp(640, 4096),
+            camera_previews: Default::default(),
             max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
             max_decode_bytes: decode_budget(),
         }
@@ -549,8 +553,12 @@ pub fn compute_cache_key(
     let source_id = match &photo.source {
         PhotoSource::Disk(p) => canonical_folder_key(&p.to_string_lossy()),
     };
+    // Only the RAW viewer tier changed. Keep existing grid and ordinary photo cache keys.
+    let version = if tier == ImageTier::Preview && crate::scanner::is_raw_extension(Path::new(&source_id)) {
+        "raw-preview-v4"
+    } else { "v3" };
     let payload = format!(
-        "v3|{}|{}|{}|{}|{}",
+        "{version}|{}|{}|{}|{}|{}",
         source_id,
         photo.file_size,
         photo.modified_secs,
@@ -2057,6 +2065,12 @@ impl DiskCache {
         }
     }
 
+    pub fn set_camera_previews(&self, prefs: crate::raw_settings::CameraPreviews) {
+        if let Ok(mut cfg) = self.config.lock() {
+            cfg.camera_previews = prefs;
+        }
+    }
+
     pub fn preview_max_edge(&self) -> u32 {
         self.config
             .lock()
@@ -2196,7 +2210,9 @@ impl DiskCache {
             self.original_tier_loads.fetch_add(1, Ordering::Relaxed);
             self.source_decodes.fetch_add(1, Ordering::Relaxed);
             let picasa_steps = self.picasa_rotation_steps_for(source_path);
-            let (mut img, orig_dims) = decode_source_safely(source_path, &cfg, picasa_steps)?;
+            let mut raw_cfg = cfg.clone();
+            raw_cfg.preview_max_edge = 0; // Original requires full resolution.
+            let (mut img, orig_dims) = decode_source_safely(source_path, &raw_cfg, picasa_steps)?;
             if need_pixels {
                 img = fit_for_screen(img, MAX_TEXTURE_SIDE.load(Ordering::Relaxed));
             }
@@ -2382,8 +2398,10 @@ impl DiskCache {
         let picasa_steps = self.picasa_rotation_steps_for(source_path);
         let (ini_people, ini_sources) = self.picasa_people_for(source_path);
         let t_src = Instant::now();
+        let mut decode_cfg = cfg.clone();
+        decode_cfg.preview_max_edge = max_edge;
         let (decoded, orig_dims, embedded_keywords, xmp_people, xmp_people_sources, taken) =
-            decode_source_with_keywords(source_path, &cfg, picasa_steps)?;
+            decode_source_with_keywords(source_path, &decode_cfg, picasa_steps)?;
         self.clear_unreadable_failure(source_path);
         self.contention.record_source_decode(t_src.elapsed());
         let (imported_people, people_sources) =
@@ -3151,6 +3169,13 @@ fn decode_source_with_keywords(
         let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
         return Ok((img, dims, Vec::new(), Vec::new(), Vec::new(), None));
     }
+    // DNG/NEF containers can look like ordinary TIFFs to `image` and contain a tiny preview IFD.
+    // Route RAWs through the sensor-aware loader before the generic small-file fast path.
+    if craft_raw::probe(&file_start(path)).is_some() || crate::scanner::is_raw_extension(path) {
+        let meta = crate::embedded_keywords::extract_embedded_metadata(path);
+        let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
+        return Ok((img, dims, meta.keywords, meta.people, meta.people_sources, meta.date_taken));
+    }
     const SINGLE_READ_MAX_BYTES: u64 = 64 * 1024 * 1024;
     let file_len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     if file_len > 0 && file_len <= SINGLE_READ_MAX_BYTES {
@@ -3286,6 +3311,63 @@ fn decode_source_safely(
     if crate::snagit::is_snagx(path) {
         return decode_snagit(path, cfg, picasa_steps);
     }
+    let start = file_start(path);
+    if craft_raw::probe(&start).is_some() || crate::scanner::is_raw_extension(path) {
+        let bytes = fs::read(path).map_err(|e| DecodeError::Io(format!("Unable to open RAW file: {e}")))?;
+        let probe = craft_raw::probe_info(&bytes);
+        let preview_only = nef_preview_only(path, probe.as_ref().err());
+        let info = probe.ok();
+        let mut developed_dims = info.as_ref().map(|info| {
+            let (mut w, mut h) = info.developed_size();
+            if matches!(info.orientation, craft_raw::Orientation::Rotate90 | craft_raw::Orientation::Rotate270 | craft_raw::Orientation::Transpose | craft_raw::Orientation::Transverse) {
+                std::mem::swap(&mut w, &mut h);
+            }
+            if picasa_steps % 2 == 1 { std::mem::swap(&mut w, &mut h); }
+            (w.min(u32::MAX as usize) as u32, h.min(u32::MAX as usize) as u32)
+        });
+        let mut camera = (preview_only || cfg.camera_previews.enabled(path))
+            .then(|| embedded_raw_image(&bytes, cfg)).flatten();
+        if let Some(img) = &mut camera {
+            if let Some(info) = &info {
+                img.apply_orientation(Orientation::from_exif(info.orientation.to_exif() as u8)
+                    .unwrap_or(Orientation::NoTransforms));
+            } else if preview_only {
+                // HE/HE-star has no sensor geometry in this decoder. Use the camera
+                // rendering for zoom, even while decoding only its small grid copy.
+                let meta = crate::embedded_keywords::extract_embedded_metadata_from_bytes(&bytes);
+                img.apply_orientation(resolve_orientation(&meta, None));
+                let mut dims = if cfg.preview_max_edge == cfg.thumb_max_edge {
+                    camera_preview_dims(&bytes, &meta).unwrap_or((img.width(), img.height()))
+                } else {
+                    (img.width(), img.height())
+                };
+                if picasa_steps % 2 == 1 { dims = (dims.1, dims.0); }
+                developed_dims = Some(dims);
+            }
+        }
+        let camera_size = camera.as_ref().map(|im| (im.width(), im.height()));
+        let sufficient = camera_size.is_some_and(|size| {
+            cfg.preview_max_edge == cfg.thumb_max_edge || preview_sufficient(size, cfg.preview_max_edge, developed_dims)
+        });
+        let (img, source) = match camera {
+            Some(img) if preview_only || sufficient => (img, "embedded"),
+            fallback => match develop_raw_preview(&bytes, cfg.preview_max_edge) {
+                Ok(img) => (img, "sensor"),
+                Err(err) => (fallback.ok_or(err)?, "limited embedded"),
+            },
+        };
+        crate::scanner::trace(|| format!(
+            "RAW {} target={} (0=original) developed={developed_dims:?} embedded={camera_size:?} source={source} decoded={}x{}",
+            path.display(), cfg.preview_max_edge, img.width(), img.height()));
+        validate_dimensions(img.width(), img.height(), cfg)?;
+        let rotated = if picasa_steps % 4 == 0 { img } else { apply_rotation(img, picasa_steps) };
+        let dims = if source == "limited embedded" && cfg.preview_max_edge == 0 {
+            (rotated.width(), rotated.height())
+        } else {
+            developed_dims.unwrap_or((rotated.width(), rotated.height()))
+        };
+        return Ok((rotated, dims));
+    }
     let meta = crate::embedded_keywords::extract_embedded_metadata(path);
     let reader = ImageReader::open(path)
         .map_err(|e| DecodeError::Io(format!("Unable to open file: {}", e)))?
@@ -3312,6 +3394,129 @@ fn decode_source_safely(
     let oriented_dims = (img.width(), img.height());
 
     Ok((img, oriented_dims))
+}
+
+fn nef_preview_only(path: &Path, error: Option<&craft_raw::RawError>) -> bool {
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("nef"))
+        && matches!(error, Some(craft_raw::RawError::Unsupported(_)))
+}
+
+pub(crate) fn camera_preview_dims(
+    bytes: &[u8],
+    meta: &crate::embedded_keywords::EmbeddedPhotoMetadata,
+) -> Option<(u32, u32)> {
+    let data = craft_raw::embedded_jpeg_preview(bytes)?;
+    let (w, h) = ImageReader::with_format(Cursor::new(data), image::ImageFormat::Jpeg)
+        .into_dimensions().ok()?;
+    Some(match meta.effective_orientation_code() {
+        Some(5..=8) => (h, w),
+        _ => (w, h),
+    })
+}
+
+// Header-only checks on the in-container previews. Never open a same-stem file.
+// craft-raw can rank TIFF candidates by compressed bytes. Asking for the next
+// covering edge also finds a larger, more efficiently compressed camera JPEG.
+fn embedded_raw_image(bytes: &[u8], cfg: &CacheConfig) -> Option<DynamicImage> {
+    let grid = cfg.preview_max_edge == cfg.thumb_max_edge;
+    let mut edge = if grid { cfg.thumb_max_edge } else { 1 };
+    let mut candidates = Vec::new();
+    for _ in 0..8 {
+        let Some(data) = craft_raw::embedded_jpeg_preview_covering(bytes, edge) else { break };
+        let Ok((w, h)) = ImageReader::new(Cursor::new(&data)).with_guessed_format().ok()?.into_dimensions()
+            else { break };
+        if !candidates.is_empty() && w.max(h) < edge { break; }
+        edge = w.max(h).saturating_add(1);
+        if validate_dimensions(w, h, cfg).is_ok() {
+            candidates.push((w, h, data));
+        }
+        if grid { break; }
+    }
+    let decode = |data: Vec<u8>| {
+        let mut reader = ImageReader::new(Cursor::new(data)).with_guessed_format().ok()?;
+        reader.limits(decode_limits(cfg));
+        let decoder = reader.into_decoder().ok()?;
+        let (w, h) = decoder.dimensions();
+        validate_dimensions(w, h, cfg).ok()?;
+        decode_pixels(decoder, cfg).ok()
+    };
+    candidates.sort_by_key(|(w, h, _)| u64::from(*w) * u64::from(*h));
+    crate::scanner::trace(|| format!("RAW embedded candidates {:?}",
+        candidates.iter().map(|(w,h,_)| (*w,*h)).collect::<Vec<_>>()));
+    candidates.into_iter().rev().find_map(|(_, _, data)| decode(data))
+        .or_else(|| craft_raw::embedded_preview(bytes).and_then(decode))
+}
+
+fn preview_sufficient(size: (u32, u32), target: u32, developed: Option<(u32, u32)>) -> bool {
+    let (w, h) = size;
+    if target > 0 {
+        return w.max(h) >= target.min(developed.map_or(target, |(a,b)| a.max(b)));
+    }
+    // At 1:1 avoid substituting a downscaled or differently cropped image.
+    developed.is_some_and(|(a,b)| (w == a && h == b) || (w == b && h == a))
+}
+
+/// Develops a RAW from sensor data, following LightCraft's sensor → white balance → camera matrix
+/// path. Small tiers use CFA binning directly, while Original uses full AHD demosaicing.
+fn develop_raw_preview(bytes: &[u8], target_edge: u32) -> Result<DynamicImage, DecodeError> {
+    use craft_develop::sensor::RawDevelopExt;
+    let raw = craft_raw::decode(bytes)
+        .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unable to decode RAW sensor data: {e}")))?;
+    // Choose the largest supported block that still supplies the requested pixels.
+    // Rounding every Bayer request up to a multiple of six halved some viewer previews.
+    let crop = raw.crop.clipped(raw.active_area.width, raw.active_area.height);
+    let edge = crop.width.max(crop.height);
+    let factor = if target_edge == 0 { 1 } else {
+        (2..=(edge / target_edge as usize).min(128)).rev()
+            .find(|&k| raw.can_bin(k)).unwrap_or(1)
+    };
+    let developed = if target_edge > 0 && factor > 1 {
+        raw.develop_binned(factor, 0.99).ok().flatten()
+    } else {
+        None
+    };
+    let mut image = match developed {
+        Some(image) => image,
+        None => raw.develop(craft_develop::sensor::Method::Ahd)
+            .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unable to develop RAW sensor data: {e}")))?,
+    };
+    let white = craft_develop::sensor::color::as_shot_white_xy(&raw);
+    let transform = craft_develop::sensor::color::camera_transform(&raw, white);
+    let wb = transform.wb;
+    let matrix = transform.matrix;
+    let gain = 2.0f32.powf(transform.baseline_exposure as f32);
+    image = image.map(|p| {
+        let v = matrix.apply([
+            (p[0] * wb[0]) as f64,
+            (p[1] * wb[1]) as f64,
+            (p[2] * wb[2]) as f64,
+        ]);
+        let r2020 = v[0] as f32 * gain;
+        let g2020 = v[1] as f32 * gain;
+        let b2020 = v[2] as f32 * gain;
+        let linear: [f32; 3] = [
+            1.6605 * r2020 - 0.5876 * g2020 - 0.0728 * b2020,
+            -0.1246 * r2020 + 1.1329 * g2020 - 0.0083 * b2020,
+            -0.0182 * r2020 - 0.1006 * g2020 + 1.1187 * b2020,
+        ];
+        linear.map(|c| {
+            let c = c.max(0.0);
+            if c <= 0.0031308 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
+        })
+    });
+    let mut rgb = image::RgbImage::new(image.width as u32, image.height as u32);
+    for y in 0..image.height {
+        for x in 0..image.width {
+            let p = image.get(x, y);
+            rgb.put_pixel(x as u32, y as u32, image::Rgb(p.map(|c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)));
+        }
+    }
+    let mut img = DynamicImage::ImageRgb8(rgb);
+    img.apply_orientation(
+        image::metadata::Orientation::from_exif(raw.orientation.to_exif() as u8)
+            .unwrap_or(image::metadata::Orientation::NoTransforms),
+    );
+    Ok(img)
 }
 
 /// A full-resolution photo, turned upright, with what an exported copy should carry over.
@@ -3456,7 +3661,15 @@ fn load_or_reset_disk_index(cache_dir: &Path) -> DiskCacheIndex {
         return DiskCacheIndex::default();
     };
     match serde_json::from_str::<DiskCacheIndex>(&raw) {
-        Ok(idx) if idx.version >= CURRENT_CACHE_INDEX_VERSION => idx,
+        Ok(mut idx) if idx.version >= CURRENT_CACHE_INDEX_VERSION => {
+            // Older builds remembered unsupported Nikon sensor compression as a
+            // permanent thumbnail failure. Retry just those entries via the preview.
+            idx.unreadable_files.retain(|_, r| {
+                !(r.reason.contains("Nikon High Efficiency NEF")
+                    && Path::new(&r.path).extension().is_some_and(|e| e.eq_ignore_ascii_case("nef")))
+            });
+            idx
+        }
         Ok(mut idx) if idx.version >= MIN_MIGRATABLE_CACHE_INDEX_VERSION => {
             // Non-destructive backward-compatible v3 -> v4 migration:
             // preserves all existing oriented thumbnails/previews on disk while marking
@@ -3656,6 +3869,7 @@ mod tests {
         let desc = write_test_png(&src_path, 1600, 1000, [40, 120, 200, 255]);
 
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -3702,6 +3916,7 @@ mod tests {
 
         let desc_v1 = write_test_png(&src_path, 3200, 2000, [20, 80, 140, 255]);
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3752,6 +3967,7 @@ mod tests {
         let desc = write_test_png(&src_path, 3600, 2400, [90, 140, 110, 255]);
 
         let cache = DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3773,6 +3989,7 @@ mod tests {
 
         // Strict memory/pixel guard rejects images exceeding max_source_pixels before full decode.
         let strict_cache = DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: None,
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3814,6 +4031,7 @@ mod tests {
         };
 
         let cache = DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3844,6 +4062,7 @@ mod tests {
             modified_secs: 1_733_000_003,
         };
         let config = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(root.join("cache")),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3905,6 +4124,7 @@ mod tests {
 
         let desc = write_test_png(&src_path, 3200, 2400, [180, 120, 60, 255]);
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3957,6 +4177,7 @@ mod tests {
 
         let desc = write_test_png(&src_path, 1600, 1200, [70, 130, 180, 255]);
         let cache = DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4043,6 +4264,7 @@ mod tests {
         ];
 
         let cache = DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4116,6 +4338,7 @@ mod tests {
             crate::scanner::scan_library(&[wf]).remove(0)
         };
         let config = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(root.join("cache")),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4183,6 +4406,7 @@ mod tests {
         let items = vec![i1.clone(), i2.clone()];
 
         let cache = DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4292,6 +4516,7 @@ mod tests {
         .unwrap();
 
         let cache = DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4391,6 +4616,7 @@ mod tests {
         };
         let desc = PhotoDescriptor::from_item(&photo);
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4480,6 +4706,7 @@ mod tests {
         };
         let desc = PhotoDescriptor::from_item(&photo);
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4588,6 +4815,7 @@ mod tests {
 
         // 1. Seed a genuine v3 cache (thumbnail on disk + v3 library-index.json lacking people fields).
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4691,6 +4919,7 @@ mod tests {
         };
         let desc = PhotoDescriptor::from_item(&photo);
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4796,6 +5025,7 @@ mod tests {
         let desc_flat = PhotoDescriptor::from_item(&p_flat);
 
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5056,6 +5286,7 @@ mod tests {
         .unwrap();
 
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -5204,6 +5435,7 @@ mod tests {
         }
 
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -5320,6 +5552,7 @@ mod tests {
             modified_secs: 1,
         };
         let cache = DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(root.join("cache")),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -5536,6 +5769,7 @@ mod tests {
         fs::write(root.join("library-index.json"), serde_json::to_string(&idx).unwrap()).unwrap();
 
         let dc = DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(root.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5554,5 +5788,110 @@ mod tests {
         assert!(root.join("previews/bb/p_new.jpg").is_file());
         assert_eq!(dc.pending_preview_touches(), 0, "touches are committed before trimming");
         let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod raw_preview_tests {
+    use super::*;
+
+    // A little-endian TIFF with a linked IFD per camera JPEG, using the
+    // JPEGInterchangeFormat offsets common in TIFF-based RAW containers.
+    fn container(sizes: &[(u32, u32)]) -> Vec<u8> {
+        let mut bytes = b"II*\0\x08\0\0\0".to_vec();
+        let mut images = Vec::new();
+        let base = 8 + sizes.len() * 30;
+        for (i, &(w, h)) in sizes.iter().enumerate() {
+            let mut jpg = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new(&mut jpg)
+                .encode_image(&image::RgbImage::new(w, h)).unwrap();
+            bytes.extend(2u16.to_le_bytes());
+            for (tag, val) in [(513u16, base + images.len()), (514u16, jpg.len())] {
+                bytes.extend(tag.to_le_bytes());
+                bytes.extend(4u16.to_le_bytes());
+                bytes.extend(1u32.to_le_bytes());
+                bytes.extend((val as u32).to_le_bytes());
+            }
+            let next = if i + 1 == sizes.len() { 0 } else { 8 + 30 * (i + 1) };
+            bytes.extend((next as u32).to_le_bytes());
+            images.extend(jpg);
+        }
+        bytes.extend(images);
+        bytes
+    }
+
+    #[test]
+    fn unsupported_nikon_sensor_uses_camera_geometry_even_when_embedded_is_off() {
+        let err = craft_raw::RawError::Unsupported("Nikon High Efficiency NEF".into());
+        assert!(nef_preview_only(Path::new("photo.NEF"), Some(&err)));
+        assert!(!nef_preview_only(Path::new("photo.NEF"), None));
+        assert!(!nef_preview_only(Path::new("photo.DNG"), Some(&err)));
+        let bytes = container(&[(640, 424), (1200, 800)]);
+        let meta = crate::embedded_keywords::extract_embedded_metadata_from_bytes(&bytes);
+        assert_eq!(camera_preview_dims(&bytes, &meta), Some((1200, 800)));
+    }
+
+    #[test]
+    fn grid_uses_covering_preview_and_viewer_uses_largest() {
+        let bytes = container(&[(160, 100), (400, 250), (800, 500), (1200, 750)]);
+        let mut cfg = CacheConfig::in_memory_only(640);
+        for (edge, expected) in [(320, 400), (640, 1200), (0, 1200)] {
+            cfg.preview_max_edge = edge;
+            assert_eq!(embedded_raw_image(&bytes, &cfg).unwrap().width(), expected);
+        }
+        assert!(preview_sufficient((6048,4024), 0, Some((6048,4024))));
+        assert!(!preview_sufficient((2048,1365), 0, Some((6048,4024))));
+    }
+
+    #[test]
+    fn tiny_preview_does_not_claim_sensor_resolution_or_use_a_companion() {
+        let cfg = CacheConfig::in_memory_only(2048);
+        assert!(embedded_raw_image(b"corrupt", &cfg).is_none());
+        assert!(!preview_sufficient((160,120), 2048, Some((6048,4024))));
+        let folder = std::env::temp_dir().join(format!("piccraft-preview-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("tiny.NEF");
+        fs::write(&path, container(&[(160, 120)])).unwrap();
+        image::RgbImage::new(800, 600).save(folder.join("tiny.jpg")).unwrap();
+        let prefs = crate::raw_settings::CameraPreviews::from_config(&crate::model::AppConfig {
+            embedded_nef: true, ..Default::default()
+        });
+        let original = CacheConfig { preview_max_edge: 0, camera_previews: prefs, ..cfg };
+        let (image, dims) = decode_source_safely(&path, &original, 0).unwrap();
+        assert_eq!((image.width(), image.height()), (160,120));
+        assert_eq!(dims, (160,120));
+        assert!(!original.camera_previews.enabled(Path::new("test.dng")));
+        fs::remove_file(path).unwrap();
+        fs::remove_file(folder.join("tiny.jpg")).unwrap();
+        fs::remove_dir(folder).unwrap();
+    }
+
+    /// Read only explicitly supplied sample files. Never enumerate a library or write caches.
+    #[test]
+    #[ignore = "set PICCRAFT_RAW_SAMPLES to a platform-separated list of sample paths"]
+    fn inspect_raw_samples() {
+        let paths = std::env::var_os("PICCRAFT_RAW_SAMPLES").unwrap();
+        for path in std::env::split_paths(&paths) {
+            let bytes = fs::read(&path).unwrap();
+            let dimensions = |data: Vec<u8>| ImageReader::new(Cursor::new(data))
+                .with_guessed_format().unwrap().into_dimensions().ok();
+            println!("format={:?}, sensor crop={:?}, embedded grid={:?}, covering 2048={:?}, default={:?}",
+                craft_raw::probe(&bytes), craft_raw::probe_info(&bytes).map(|i| i.developed_size()),
+                craft_raw::embedded_preview_covering(&bytes, 320).and_then(dimensions),
+                craft_raw::embedded_preview_covering(&bytes, 2048).and_then(dimensions),
+                craft_raw::embedded_preview(&bytes).and_then(dimensions));
+            for edge in [320, 2048, 0] {
+                for embedded in [true, false] {
+                    let mut cfg = CacheConfig::in_memory_only(2048);
+                    cfg.camera_previews = crate::raw_settings::CameraPreviews::from_config(
+                        &crate::model::AppConfig { use_embedded_raw_previews: embedded, ..Default::default() });
+                    cfg.preview_max_edge = edge;
+                    let (im, dims) = decode_source_safely(&path, &cfg, 0).unwrap();
+                    let small = im.thumbnail(160, 160).into_luma8();
+                    let mean = small.iter().map(|&v| u64::from(v)).sum::<u64>() / small.len() as u64;
+                    println!("edge={edge} embedded={embedded} decoded={}x{} original={dims:?} mean luma={mean}", im.width(), im.height());
+                }
+            }
+        }
     }
 }

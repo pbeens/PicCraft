@@ -9,6 +9,32 @@ This roadmap organizes every major feature from our target desktop photo organiz
 - [ ] **Non-destructive frames and framed export:** add the first pending edit in the future Photo Viewer editing panel. Keep the source image untouched and persist frame parameters as PicCraft edit metadata, with the exact sidecar representation to be designed before implementation. Render the frame in the viewer and regenerate the derived thumbnail/preview; when exporting, encode a new copy with the frame automatically applied. Include undo/revert/clear, rotation and resize ordering, metadata preservation, and regression tests proving that the source file is unchanged.
 - [ ] **Frame design decisions before implementation:** choose the initial frame styles and controls, decide whether frames are viewer-visible immediately or only on preview/export, define batch behavior, and decide how the edit record can later interoperate with XMP without making source-file writes mandatory.
 
+## Beta 11 RAW work
+
+- [x] Replace global and Nikon-only controls with a per-format RAW Settings window. Preserve earlier preferences as defaults, store overrides by extension and invalidate only affected formats. Verify DNG and Nikon choices, persistence, empty state, cancellation and startup inventory compatibility.
+
+- [x] Restart selected, background and hidden thumbnail scheduling after invalidation. Recount from the existing in-memory index and test a completed pass with 515 affected visible files plus a hidden RAW.
+
+- [x] Verified two Nikon Zf High Efficiency NEFs at all viewing tiers with camera previews both enabled and disabled. A 640 x 424 grid source reports 6048 x 4032 full preview geometry. Sensor editing remains unsupported for this compression.
+
+- [x] Keep a single combined scan count, report worker progress at quarter-second intervals and estimate RAW time independently of ordinary metadata checks. Cover the 192 of 382 transition and stale estimates in regression tests.
+
+- [x] Pair indexed RAWs and JPEGs in the filtered view. Keep the index in sync with watcher changes and share action targets across the inspector, viewer, keyboard and deletion prompt. No companion files are consulted for RAW decoding.
+- [x] Compare embedded and sensor output using the opt-in inspect_raw_samples test. Both Nikon samples provided 640 x 424 and 6048 x 4024 camera previews. The 320-pixel grid can use the smaller JPEG. The default 2048-pixel viewer downsizes the larger preview and 1:1 can use it directly. One sample previously supplied a 1008 x 670 sensor preview and now supplies 3024 x 2012 before resizing. The DNG sample provided 6192 x 4128 at both requested embedded sizes. Sensor development remains the default. Nikon-only embedded rendering is opt-in.
+- [ ] Check additional camera models and portrait orientation in the field. Test the two pairing controls, mixed selections and a partial Trash failure on disposable files.
+
+- [x] Apply watched photo changes incrementally, coalesce background inventory updates and show one modal for foreground preparation and export. Cover full-size TIFF export, external deletion and Snagit saves.
+- [ ] Verify modal timing and responsiveness on a large library. Profile background JSON snapshot writes separately from directory scans.
+
+- [ ] **Investigate dark Nikon NEF development:** the owner reports that developed NEFs look very dark (DNGs look better). Check whether exposure compensation or other camera/XMP development settings are read and applied by the sensor-development path; compare metadata with the camera-rendered preview and avoid changing RAW source files.
+- [ ] **Cached library inventory for startup:** the first complete scan saves versioned `library-inventory.json` in the configured cache. Later launches populate the grid from that inventory immediately and run a non-modal background reconciliation; changed watched roots or ignore rules force a fresh scan. Unchanged enrolled RAW files are reused from the inventory and only new/changed RAW files are decoded. Startup hydration stays in the background after the saved listing is available. **Scan for RAW**, **Rescan Folder**, and adding one watched folder are scoped to the affected folder and update only that subtree; unchanged rescans skip rewriting the full inventory snapshot. Every user-started scan remains blocking even during startup hydration; only automatic warm-start reconciliation is non-modal. The scan modal says “files checked,” then shows an animated finalizing state while changed inventory data is saved.
+- [ ] **Large-scan UI cost:** batch arrivals update counts without rebuilding the full folder tree each time; rebuild once at scan completion. Progress messages are less frequent to reduce channel and UI work on very large libraries.
+
+- [ ] **RAW settings and developed previews:** implemented **Tools -> RAW Settings -> Use embedded previews for browsing** (off by default), derived-cache invalidation on changes, binned sensor development for thumbnail/preview tiers, full AHD development for Original tier, and crop-aware Compare dimensions. Based on LightCraft's order of sensor development, as-shot white balance, camera transform, orientation and output scaling. **Scan for RAW** joins the regular background library scan; one full-width top modal shows combined file progress and a smoothed remaining-time estimate. Filesystem enumeration and RAW path collection run on the scan worker, and UI message handling is bounded per frame to keep the window responsive. Photo Viewer and Compare show an animated loading badge while sharper image tiers load, including over a lower-resolution fallback. Ordinary files are extension-filtered before reads. Retest Ricoh DNG/NEF output and a large mixed folder for color, sharpness, 1:1 dimensions, progress and speed; never modify RAW sources.
+- [ ] **Compare zoom refinement:** wheel and trackpad scroll now use a single small, capped input step instead of combining raw scroll and egui pinch multipliers. Retest at 1:1 and higher magnification on the owner's precision touchpad.
+- [ ] **Photo Viewer 1:1 transition:** keep display geometry based on source dimensions while the viewer swaps between Preview and Original textures, so the image does not jump or flash when Original loading completes at 100%.
+- [ ] Keep the Photo Viewer sharpening badge above the caption overlay while a sharper image loads.
+
 ---
 
 ## Completed in Milestone 1 (Current Build)
@@ -234,10 +260,10 @@ These directly strengthen day-to-day browsing, speed, and reliability before we 
 
 Bring in the signature fast organization and non-destructive editing workflow.
 
-7. ~~**Virtual Albums & Collections**~~ *(manual albums done in 0.1.0-beta.4: `albums.rs`, Albums sidebar section, right-click Add to Album / Remove from This Album, drag onto an album, `albums.json`; smart albums still to do, see below)*
+7. ~~**Virtual Albums & Collections**~~ *(manual albums done in 0.1.0-beta.4; Smart Albums and optional export folders arrived early in Beta 11. Owner testing used one rule-based album to target photos for separate Mac and PC test locations. Safe cleanup of exports when photos stop matching remains a follow-up in root `tasks.md`.)*
    - Create named Albums stored in PicCraft's versioned `albums.json` data file (using portable relative photo references, not INI files) that group photos across multiple folders without duplicating files on disk.
    - *Decided for 0.1.0-beta.4:* one app-level `albums.json`, manual albums only, shown in a new **Albums** section in the left sidebar.
-   - **Smart albums (do later):** saved searches that fill themselves, for example `tag:waterfall` with a minimum star rating. They would store the search text, search options, and Marks filter instead of a photo list, and appear next to manual albums. Build after manual albums are proven.
+   - **Smart Albums (Beta 11):** saved search rules fill the album automatically; optional export folders make matching photos available in other locations. The owner's Mac/PC testing workflow is a planned Beta 11 video and social highlight.
 8. **Sidecar Edits (Non-Destructive Edit Pipeline)**
    - Save edit parameters lazily in versioned per-folder `.piccraft.json` sidecars (keyed by bare filename) so original image files stay untouched until exported or explicitly saved (with `Undo All Edits` / `Revert`).
 9. **Basic Fixes Tab (Edit View)**

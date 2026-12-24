@@ -113,6 +113,64 @@ pub fn is_supported_image(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+pub const RAW_EXTENSIONS: &[&str] = &[
+    "DNG", "NEF", "NRW", "CR2", "CR3", "CRW", "ARW", "RW2", "RAF", "ORF",
+    "PEF", "SRW", "3FR", "FFF", "MRW", "ERF", "MEF", "KDC", "DCR",
+];
+
+pub fn raw_format(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_str()?;
+    RAW_EXTENSIONS.iter().copied().find(|fmt| fmt.eq_ignore_ascii_case(ext))
+}
+
+pub fn is_raw_extension(path: &Path) -> bool {
+    raw_format(path).is_some()
+}
+
+/// Collects only RAW-extension paths in an enrolled folder for the combined scan's initial
+/// candidate count. The returned list is reused for decoding, avoiding a second directory walk.
+pub fn collect_raw_folder_paths(folder: &Path, cancel: &AtomicBool) -> Vec<PathBuf> {
+    WalkDir::new(folder)
+        .follow_links(false)
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry.file_type().is_file() && is_raw_extension(entry.path()))
+        .map(|entry| entry.into_path())
+        .take_while(|_| !cancel.load(Ordering::Acquire))
+        .collect()
+}
+
+pub fn scan_raw_paths_with_progress(
+    files: &[PathBuf],
+    folder: &Path,
+    mut progress: impl FnMut(usize, usize),
+) -> Vec<PhotoItem> {
+    let mut found = Vec::new();
+    let total = files.len();
+    progress(0, total);
+    for (index, path) in files.iter().enumerate() {
+        if let Ok(bytes) = std::fs::read(path) {
+            if let Some(format) = craft_raw::probe(&bytes).filter(|f| f.is_supported()) {
+                let parent = path.parent().unwrap_or(folder);
+                let meta = std::fs::metadata(path).ok();
+                found.push(PhotoItem {
+                    key: path.to_string_lossy().to_string(),
+                    source: PhotoSource::Disk(path.clone()),
+                    filename: path.file_name().unwrap_or_default().to_string_lossy().to_string(),
+                    folder_key: normalize_folder_key(parent),
+                    folder_name: parent.file_name().unwrap_or_default().to_string_lossy().to_string(),
+                    file_size: meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                    modified_secs: meta.as_ref().map(modified_secs_of).unwrap_or(0),
+                    format_label: format!("{:?}", format).to_uppercase(),
+                    dimensions: None,
+                });
+            }
+        }
+        progress(index + 1, total);
+    }
+    found
+}
+
 static SCAN_INSIDE_APP_BUNDLES: AtomicBool = AtomicBool::new(false);
 
 /// Sets whether scans (and the file watcher) look inside macOS application bundles (`*.app`).
@@ -174,6 +232,13 @@ pub fn is_excluded_dir(name: &str) -> bool {
 /// immediately as folders are enumerated instead of staying at `0` until all folders finish.
 pub enum ScanMessage {
     Batch(Vec<PhotoItem>),
+    Progress {
+        stage: String,
+        processed: usize,
+        total: usize,
+        sampled_at: Instant,
+        remaining: Option<std::time::Duration>,
+    },
     Finished(Vec<PhotoItem>),
 }
 
@@ -201,149 +266,187 @@ where
 pub fn scan_library_streaming_cancellable<F>(
     watched: &[WatchedFolder],
     cancel: &AtomicBool,
-    mut on_batch: F,
+    on_batch: F,
 ) -> Vec<PhotoItem>
 where
     F: FnMut(Vec<PhotoItem>),
 {
+    scan_library_streaming_cancellable_with_progress(watched, cancel, on_batch, |_, _, _| {})
+}
+
+/// Like `scan_library_streaming_cancellable`, also reporting exact file progress and its start
+/// time after collecting candidate paths, so a blocking scan dialog can show an ETA.
+pub fn scan_library_streaming_cancellable_with_progress<F, P>(
+    watched: &[WatchedFolder],
+    cancel: &AtomicBool,
+    mut on_batch: F,
+    mut on_progress: P,
+) -> Vec<PhotoItem>
+where
+    F: FnMut(Vec<PhotoItem>),
+    P: FnMut(usize, usize, Instant),
+{
+    let (paths, root_ends) = collect_supported_scan_files(watched, cancel);
+    let mut boundaries = root_ends.into_iter().peekable();
+    if cancel.load(Ordering::Acquire) { return Vec::new(); }
+    let total = paths.len();
+    let started_at = Instant::now();
+    on_progress(0, total, started_at);
     let mut photos = Vec::new();
     let mut batch = Vec::new();
-    let mut seen_keys = std::collections::HashSet::new();
-
     const BATCH_FLUSH_SIZE: usize = 250;
-
-    for wf in watched {
-        if cancel.load(Ordering::Acquire) {
+    for (index, path) in paths.into_iter().enumerate() {
+        if index.is_multiple_of(64) && cancel.load(Ordering::Acquire) {
+            if !batch.is_empty() { on_batch(batch); }
             return photos;
         }
-        if !wf.path.exists() {
-            continue;
+        let meta = std::fs::metadata(&path).ok();
+        let item = scanned_photo(path, meta);
+        photos.push(item.clone());
+        batch.push(item);
+        on_progress(index + 1, total, started_at);
+        let end_of_root = boundaries.next_if_eq(&(index + 1)).is_some();
+        if end_of_root || batch.len() >= BATCH_FLUSH_SIZE {
+            on_batch(std::mem::take(&mut batch));
         }
-        let root_path = wf.path.clone();
+    }
+    if !batch.is_empty() { on_batch(batch); }
+    photos
+}
+
+fn scanned_photo(path: PathBuf, meta: Option<std::fs::Metadata>) -> PhotoItem {
+    let filename = path.file_name().map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "Untitled".to_string());
+    let parent = path.parent().unwrap_or(Path::new(""));
+    let folder_key = normalize_folder_key(parent);
+    let folder_name = parent.file_name().map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| folder_key.clone());
+
+    let file_size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+    let modified_secs = meta.as_ref().map(modified_secs_of).unwrap_or(0);
+    let format_label = path.extension().and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_uppercase()).unwrap_or_else(|| "IMG".to_string());
+    PhotoItem {
+        key: path.to_string_lossy().to_string(),
+        source: PhotoSource::Disk(path),
+        filename,
+        folder_key,
+        folder_name,
+        file_size,
+        modified_secs,
+        format_label,
+        dimensions: None,
+    }
+}
+
+/// Resolve the final state of a debounced batch. Missing files are removals. A new
+/// directory may have arrived populated, so walk only that directory, never its parent.
+#[derive(Default)]
+pub struct WatchChanges {
+    pub files: HashMap<String, Option<PhotoItem>>,
+    pub sidecars: Vec<PathBuf>,
+    pub xmp: Vec<PathBuf>,
+}
+
+pub fn watch_changes(paths: Vec<PathBuf>, watched: &[WatchedFolder]) -> WatchChanges {
+    let scopes: Vec<WatchScope> = watched.iter()
+        .filter(|wf| wf.mode == WatchMode::ScanAlways)
+        .map(|wf| (normalize_folder_key(&wf.path),
+            wf.excluded.iter().map(|p| normalize_folder_key(p)).collect()))
+        .collect();
+    let mut changes = WatchChanges::default();
+    let allowed = |path: &Path| {
+        let key = normalize_folder_key(path);
+        scopes.iter().any(|(root, _)| crate::model::folder_key_is_within(&key, root))
+            && !path_is_excluded_in_every_scope(&key, &scopes)
+            && !is_inside_tool_cache_dir(path)
+            && !path.components().any(|c| c.as_os_str().to_str().is_some_and(is_skipped_app_bundle))
+    };
+    for path in paths {
+        if !allowed(&path) { continue; }
+        if is_piccraft_sidecar(&path) {
+            if let Some(parent) = path.parent() { changes.sidecars.push(parent.to_owned()); }
+        } else if is_xmp(&path) {
+            changes.xmp.push(path);
+        } else {
+            match std::fs::symlink_metadata(&path) {
+                Ok(meta) if meta.is_dir() => {
+                    if path.file_name().and_then(|n| n.to_str()).is_some_and(is_excluded_dir)
+                        || is_tool_cache_dir(&path) { continue; }
+                    // Ignore registration events for the watched root itself.
+                    if scopes.iter().any(|(root, _)| folder_keys_equal(root, &normalize_folder_key(&path))) {
+                        continue;
+                    }
+                    let local = WatchedFolder { path, mode: WatchMode::ScanAlways,
+                        hidden: false, excluded: Vec::new() };
+                    for item in scan_library(&[local]) {
+                        if allowed(Path::new(&item.key)) {
+                            changes.files.insert(item.key.clone(), Some(item));
+                        }
+                    }
+                }
+                Ok(meta) if meta.is_file() && is_supported_image(&path) => {
+                    let photo = scanned_photo(path, Some(meta));
+                    changes.files.insert(photo.key.clone(), Some(photo));
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound && (is_supported_image(&path) || is_raw_extension(&path)) => {
+                    changes.files.insert(path.to_string_lossy().into_owned(), None);
+                }
+                _ => {} // A sharing or permission error does not mean the file was removed.
+            }
+        }
+    }
+    changes
+}
+
+fn collect_supported_scan_files(watched: &[WatchedFolder], cancel: &AtomicBool) -> (Vec<PathBuf>, Vec<usize>) {
+    let mut root_ends = Vec::new();
+    let mut paths = Vec::new();
+    let mut seen_keys = std::collections::HashSet::new();
+    for wf in watched {
+        if cancel.load(Ordering::Acquire) { break; }
+        if !wf.path.exists() { continue; }
         let user_excluded: Vec<String> = wf.excluded.iter().map(|p| normalize_folder_key(p)).collect();
-        // Lower-cased final folder names of the exclusions: lets the walker skip the (allocating)
-        // full-path comparison for the vast majority of directories on huge libraries.
-        let excluded_names: Vec<String> = wf
-            .excluded
-            .iter()
+        let excluded_names: Vec<String> = wf.excluded.iter()
             .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()))
             .collect();
-        // Single files the user excluded (the same saved list also holds excluded folders).
-        let excluded_files: Vec<String> = wf
-            .excluded
-            .iter()
+        let excluded_files: Vec<String> = wf.excluded.iter()
             .filter(|p| p.is_file())
             .map(|p| normalize_folder_key(p))
             .collect();
-        let walker = WalkDir::new(&root_path)
+        let walker = WalkDir::new(&wf.path)
             .follow_links(false)
             .into_iter()
             .filter_entry(|entry| {
-                if entry.depth() == 0 {
-                    return true;
-                }
-                if entry.file_type().is_dir() {
-                    if let Some(name) = entry.file_name().to_str() {
-                        if is_excluded_dir(name) || is_skipped_app_bundle(name) {
-                            return false;
-                        }
-                        if is_tool_cache_dir(entry.path()) {
-                            return false;
-                        }
+                if entry.depth() == 0 || !entry.file_type().is_dir() { return true; }
+                if let Some(name) = entry.file_name().to_str() {
+                    if is_excluded_dir(name) || is_skipped_app_bundle(name) || is_tool_cache_dir(entry.path()) {
+                        return false;
                     }
-                    // Folders the user excluded from this watched root are never entered.
-                    if !user_excluded.is_empty() {
-                        let name_matches = entry
-                            .file_name()
-                            .to_str()
-                            .map(|n| {
-                                let lower = n.to_lowercase();
-                                excluded_names.iter().any(|ex| *ex == lower)
-                            })
-                            .unwrap_or(true);
-                        if name_matches {
-                            let key = normalize_folder_key(entry.path());
-                            if user_excluded.iter().any(|ex| folder_keys_equal(&key, ex)) {
-                                return false;
-                            }
-                        }
+                }
+                if !user_excluded.is_empty() {
+                    let name_matches = entry.file_name().to_str()
+                        .map(|n| excluded_names.iter().any(|ex| *ex == n.to_lowercase()))
+                        .unwrap_or(true);
+                    if name_matches {
+                        let key = normalize_folder_key(entry.path());
+                        if user_excluded.iter().any(|ex| folder_keys_equal(&key, ex)) { return false; }
                     }
                 }
                 true
             });
-
-        let mut checked = 0usize;
         for entry in walker.flatten() {
-            checked += 1;
-            if checked.is_multiple_of(64) && cancel.load(Ordering::Acquire) {
-                return photos;
-            }
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            let path = entry.path();
-            if !is_supported_image(path) {
-                continue;
-            }
-            if !excluded_files.is_empty() {
-                let file_key = normalize_folder_key(path);
-                if excluded_files.iter().any(|ex| folder_keys_equal(&file_key, ex)) {
-                    continue;
-                }
-            }
-            let key = path.to_string_lossy().to_string();
-            if !seen_keys.insert(key.clone()) {
-                continue;
-            }
-
-            let filename = path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| "Untitled".to_string());
-            let parent = path.parent().unwrap_or(&root_path);
-            let folder_key = normalize_folder_key(parent);
-            let folder_name = parent
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| folder_key.clone());
-
-            let meta = entry.metadata().ok();
-            let file_size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-            let modified_secs = meta.as_ref().map(modified_secs_of).unwrap_or(0);
-
-            let format_label = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|s| s.to_ascii_uppercase())
-                .unwrap_or_else(|| "IMG".to_string());
-
-            // Do not open every file to parse image headers during directory scanning;
-            // original dimensions are populated lazily from the Thumbnail cache index and decodes.
-            let item = PhotoItem {
-                key,
-                source: PhotoSource::Disk(path.to_path_buf()),
-                filename,
-                folder_key,
-                folder_name,
-                file_size,
-                modified_secs,
-                format_label,
-                dimensions: None,
-            };
-            photos.push(item.clone());
-            batch.push(item);
-
-            if batch.len() >= BATCH_FLUSH_SIZE {
-                on_batch(std::mem::take(&mut batch));
-            }
+            if cancel.load(Ordering::Acquire) { return (paths, root_ends); }
+            if !entry.file_type().is_file() || !is_supported_image(entry.path()) { continue; }
+            let key = entry.path().to_string_lossy().to_string();
+            if excluded_files.iter().any(|ex| folder_keys_equal(&normalize_folder_key(entry.path()), ex)) { continue; }
+            if seen_keys.insert(key) { paths.push(entry.into_path()); }
         }
-
-        if !batch.is_empty() {
-            on_batch(std::mem::take(&mut batch));
+        if paths.len() > root_ends.last().copied().unwrap_or(0) {
+            root_ends.push(paths.len());
         }
     }
-
-    photos
+    (paths, root_ends)
 }
 
 /// File names that the OS, other apps, or PicCraft itself touch constantly and that never
@@ -410,6 +513,9 @@ pub fn is_relevant_watch_event(event: &Event, scopes: &[WatchScope]) -> bool {
         }
         if path.extension().is_some() {
             is_supported_image(path) || is_xmp(path) || is_piccraft_sidecar(path)
+                // A lost RAW can unpair an indexed JPEG. Never enroll a new RAW here.
+                || (matches!(event.kind, EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)))
+                    && is_raw_extension(path))
         } else {
             // A path without an extension is either a folder or an extension-less file (lock
             // files, caches, shell history...). Only a folder that now exists can add photos, so

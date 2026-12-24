@@ -58,6 +58,7 @@ pub enum TreeAction {
     /// Restore the Sample Gallery's tags, ratings, flags, captions and rotation to how they ship.
     RestoreSampleGallery,
     RescanFolder(String),
+    ScanForRaw(String),
     SetFolderWatchMode(String, WatchMode),
     /// Hide (`true`) or show a watched root folder.
     SetFolderHidden(String, bool),
@@ -1924,6 +1925,10 @@ fn attach_folder_context_menu(
         }
         if ui.button("Rescan Folder").clicked() {
             *action = Some(TreeAction::RescanFolder(key.clone()));
+            ui.close_menu();
+        }
+        if ui.button("Scan for RAW").on_hover_text("Look for supported camera RAW files in this folder and its subfolders only.").clicked() {
+            *action = Some(TreeAction::ScanForRaw(key.clone()));
             ui.close_menu();
         }
         if let Some(props_lbl) = platform::os_properties_label() {

@@ -45,9 +45,15 @@ impl PicCraftApp {
         };
         let mut night = None;
         for (name, wanted) in [
-            ("Best of 2024", &["Alpine", "Autumn", "Coastal", "Desert", "Lighthouse_03"][..]),
+            (
+                "Best of 2024",
+                &["Alpine", "Autumn", "Coastal", "Desert", "Lighthouse_03"][..],
+            ),
             ("Garden Club", &["Orange", "Pink", "Purple", "Red"][..]),
-            ("Night Skies", &["City_Night", "Fireworks", "Skyline", "Evening"][..]),
+            (
+                "Night Skies",
+                &["City_Night", "Fireworks", "Skyline", "Evening"][..],
+            ),
         ] {
             if let Ok(id) = self.album_store.create(name) {
                 let members = keys(wanted, &self.photos);
@@ -62,6 +68,17 @@ impl PicCraftApp {
         self.rebuild_tree_structures();
         self.update_selected_folder(Some(gallery_key.clone()));
         match shot.as_str() {
+            "raw-settings" => {
+                // Illustrate the two sources with temporary Sample Gallery entries.
+                // The underlying gallery files and the user's settings stay unchanged.
+                let mut examples = self.photos.clone();
+                for (i, photo) in examples.iter_mut().enumerate() {
+                    let PhotoSource::Disk(path) = &mut photo.source;
+                    path.set_extension(if i % 2 == 0 { "DNG" } else { "NEF" });
+                }
+                self.config.raw_camera_previews.insert("NEF".into(), true);
+                self.raw_settings = Some(crate::raw_settings::Dialog::open(&self.config, examples.iter()));
+            }
             "tagging" => {
                 self.selected_album_id = night;
                 let chosen = keys(
@@ -173,7 +190,9 @@ impl PicCraftApp {
             }
             "cache-location" => {
                 let mut dlg = crate::ui::cache_location_dialog::CacheLocationDialog::new();
-                dlg.target = Some(std::path::PathBuf::from("/Volumes/Photos Drive/PicCraft Cache"));
+                dlg.target = Some(std::path::PathBuf::from(
+                    "/Volumes/Photos Drive/PicCraft Cache",
+                ));
                 self.cache_location = Some(dlg);
             }
             "folder-manager" => self.folder_manager.open = true,
@@ -204,21 +223,30 @@ impl PicCraftApp {
                 Some(0) => input.events.push(egui::Event::PointerMoved(at)),
                 Some(2) => input.events.push(click(true)),
                 Some(3) => input.events.push(click(false)),
-                Some(5) => input.events.push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
+                Some(5) => input
+                    .events
+                    .push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
                 _ => {}
             }
             return;
         }
-        if matches!(self.demo_shot.as_deref(), Some("list-resize" | "list-tag" | "list-tag-far")) {
+        if matches!(
+            self.demo_shot.as_deref(),
+            Some("list-resize" | "list-tag" | "list-tag-far")
+        ) {
             let resize = self.demo_shot.as_deref() == Some("list-resize");
             // Resize: drag the line between Name and Tags to the left. Tag: click the first tag.
             let (from, to) = if resize {
                 (egui::Pos2::new(631.0, 146.0), egui::Pos2::new(500.0, 146.0))
             } else {
                 {
-                let p = if self.demo_shot.as_deref() == Some("list-tag-far") { egui::Pos2::new(745.0, 416.0) } else { egui::Pos2::new(672.0, 185.0) };
-                (p, p)
-            }
+                    let p = if self.demo_shot.as_deref() == Some("list-tag-far") {
+                        egui::Pos2::new(745.0, 416.0)
+                    } else {
+                        egui::Pos2::new(672.0, 185.0)
+                    };
+                    (p, p)
+                }
             };
             let button = |pos, pressed| egui::Event::PointerButton {
                 pos,
@@ -231,7 +259,9 @@ impl PicCraftApp {
                 Some(3) => input.events.push(button(from, true)),
                 Some(n @ 5..=14) => {
                     let t = (n - 4) as f32 / 10.0;
-                    input.events.push(egui::Event::PointerMoved(from + (to - from) * t));
+                    input
+                        .events
+                        .push(egui::Event::PointerMoved(from + (to - from) * t));
                 }
                 Some(16) => input.events.push(button(to, false)),
                 _ => {}
@@ -271,7 +301,9 @@ impl PicCraftApp {
                 Some(2) => input.events.push(button(from, true)),
                 Some(n @ 4..=14) => {
                     let t = (n - 4) as f32 / 10.0;
-                    input.events.push(egui::Event::PointerMoved(from + (to - from) * t));
+                    input
+                        .events
+                        .push(egui::Event::PointerMoved(from + (to - from) * t));
                 }
                 _ => {}
             }
@@ -290,11 +322,15 @@ impl PicCraftApp {
             modifiers: Default::default(),
         };
         match (self.frame_count as usize).checked_sub(CLICK_FRAME) {
-            Some(0) => input.events.push(egui::Event::PointerMoved(button.center())),
+            Some(0) => input
+                .events
+                .push(egui::Event::PointerMoved(button.center())),
             Some(2) => input.events.push(click(true)),
             Some(3) => input.events.push(click(false)),
             // Away from the button, so its tooltip does not cover the menu.
-            Some(5) => input.events.push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
+            Some(5) => input
+                .events
+                .push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
             _ => {}
         }
     }

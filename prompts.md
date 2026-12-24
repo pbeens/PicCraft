@@ -2,6 +2,268 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T08:52:00-05:00 - Make the pairing checkbox visible
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the empty Pair RAW/JPEG checkbox stand out against the grey thumbnail header.
+
+## 2026-12-24T08:47:00-05:00 - Choose preview sources separately for each RAW format
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Provide a RAW Settings window listing discovered formats, allowing Nikon NEF camera previews alongside Ricoh DNG sensor previews.
+
+## 2026-12-24T08:40:00-05:00 - Thumbnail preparation stopped at 26%
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Investigate why 515 thumbnails stayed queued after disabling embedded RAW previews and prevent a stalled preparation display.
+
+## 2026-12-24T08:37:00-05:00 - Preserve Ricoh GR IV sensor rendering
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep Ricoh DNGs independent of the camera JPEG recipe while viewing Nikon High Efficiency NEFs.
+
+## 2026-12-24T08:36:00-05:00 - Nikon Zf files failing to open
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Diagnose the two Nikon Zf NEFs shown as unreadable in the grid and restore browsing where possible.
+
+## 2026-12-24T08:32:00-05:00 - Correct misleading scan estimates
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Investigate a scan reporting about zero seconds remaining after 15 seconds at 192 of 382 files and keep the progress display credible during RAW checks.
+
+## 2026-12-24T08:25:00-05:00 - Improve RAW preview quality and pair RAW/JPEG files
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Compare the embedded images in Nikon NEFs and other RAWs with grid and viewer output. Preserve fast local updates and sensor rendering choices. Add reversible pairing in the toolbar and Tools with JPEG representatives, badges, shared tagging, rating, pruning, explicit Trash confirmation and regression tests.
+
+## 2026-12-24T07:59:00-05:00 - Include external Snagit saves
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Ensure saving a Snagit capture in a watched folder no longer starts library-wide preparation.
+
+## 2026-12-24T07:58:00-05:00 - Keep export and deletion updates local
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Investigate full-library scans after full-size TIFF export and deletion. Provide immediate export feedback and confirmation, unify progress in one modal, preserve state and add regression tests. Consider smaller libraries with shared tags and global search.
+
+## 2026-12-24T01:24:00-05:00 - Stop rescanning the library when adding one folder
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent a one-folder scan from walking all watched roots and reporting the entire library's 223,251 files.
+
+Prompt summary: Reported that PicCraft had started scanning the whole library again, showing 27,648 of 223,251 files.
+
+## 2026-12-24T01:15:00-05:00 - Remove stale completed-scan wording
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Ensure the standard executable presents the finalizing state instead of “Almost done” with a remaining-time suffix after all files are checked.
+
+Prompt summary: Repeated that a 62-of-62 scan immediately showed 100% and “almost done,” then left a nonsensical remaining-time label while elapsed time continued.
+
+## 2026-12-24T01:02:00-05:00 - Avoid needless work on unchanged folder rescans
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Clarify that the scan count is files checked, scope folder rescans, and skip rewriting the full inventory when a folder has no additions or changes.
+
+Prompt summary: Added that the 22-file scan had no photos to add, making the full progress bar and long finalization especially confusing.
+
+## 2026-12-24T00:55:00-05:00 - Keep scan progress below 100 until finalization
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Avoid showing a completed scan bar while the scan worker is still saving the library inventory.
+
+Prompt summary: Reported that scans displayed 22 of 22 files and 100% with “almost done” and “remaining,” then left the full bar sitting onscreen.
+
+## 2026-12-24T00:45:00-05:00 - Keep user-started scans modal
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Ensure user-started library scans always show the blocking modal and scan ETA instead of the non-modal “Scanning folders” preparation bar.
+
+Prompt summary: Reported that a library preparation scan stayed on “Scanning folders” without a countdown, then disappeared abruptly; it was not modal.
+
+## 2026-12-24T00:35:00-05:00 - Add Smart Albums to Beta 11 release story
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Record Smart Albums as an early Beta 11 delivery and include the owner's Mac/PC testing workflow in video and social planning.
+
+Prompt summary: Smart Albums arrived sooner than anticipated and made it easy to target photos for availability at separate Mac and PC test locations; highlight that practical use in Beta 11 release video and social notes.
+
+## 2026-12-24T00:28:00-05:00 - Raise sharpening badge above caption
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent the Photo Viewer sharpening message from overlapping a visible caption.
+
+Prompt summary: Reported that the caption overlays the sharpening message and asked to move the message higher.
+
+## 2026-12-24T00:22:00-05:00 - Separate scan completion and remaining labels
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Clarify the scan modal's 100% status text by separating “Almost done” from “remaining.”
+
+Prompt summary: Reported a short folder scan reaching 77 of 77 almost immediately and asked for a divider between “Almost done” and “remaining.”
+
+## 2026-12-24T00:18:00-05:00 - Correct Photo Viewer 1:1 flicker
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Fix the persistent Photo Viewer flash at the 100% / 1:1 transition after the zoom-readout layout adjustment did not help.
+
+Prompt summary: Confirmed the zoom still flashes at exactly 100%.
+
+## 2026-12-24T00:05:00-05:00 - Avoid repeated RAW startup scans
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make repeat startup perform one quiet reconciliation without reprocessing unchanged RAW files or reopening the blocking preparation banner.
+
+Prompt summary: Startup became faster, then rescanned previously scanned RAWs and showed “Preparing Library” again; the owner expects one scan.
+
+## 2026-12-23T23:42:00-05:00 - Fix Photo Viewer zoom threshold flicker
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Investigate and fix the Photo Viewer zoom flashing at exactly 100% / 1:1.
+
+Prompt summary: Zoom is smooth below 100%, then flashes at the 1:1 transition.
+
+## 2026-12-23T23:38:00-05:00 - Track dark NEF development
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep a RAW rendering issue on the Beta 11 follow-up list.
+
+Prompt summary: Observed that Nikon NEF RAWs look very dark (DNGs look better) and suspected exposure or XMP development settings are not being applied.
+
+Decision: Record an investigation to compare NEF metadata and XMP exposure/development settings with the sensor-development path and camera-rendered preview; leave image rendering unchanged for now.
+
+## 2026-12-23T23:20:00-05:00 - Scope RAW scans to the selected folder
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep a per-folder RAW scan from restarting the full library scan and avoid duplicate progress bars.
+
+Prompt summary: Reported that scanning one folder with 129 JPEGs triggered another 223k-file scan, followed by separate thumbnail-preparation progress bars.
+
+Decision: Make **Scan for RAW** enumerate the selected folder only, replace that subtree in the in-memory and saved inventory, and show the scan bar in place of thumbnail preparation progress while scanning.
+
+## 2026-12-23T23:16:00-05:00 - Keep large scans responsive
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent a 223,623-file scan from appearing stuck during progress updates.
+
+Prompt summary: Reported the scan stopped visibly at 120,032 files with an ETA still counting down.
+
+Decision: Process sampling showed the app was responsive but a thread was consuming a full core. Remove repeated full folder-tree rebuilds from each 250-photo batch, rebuild once at completion, and send progress less frequently to avoid UI-thread work compounding over a large library.
+
+## 2026-12-23T21:45:00-05:00 - Avoid repeated full-library startup scans
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make only the first full inventory scan potentially long; later launches must open promptly.
+
+Prompt summary: Objected to a 20-minute full-library scan on every startup and authorized a versioned inventory cache with background reconciliation.
+
+Decision: Persist the complete scan result and scan-relevant settings in a versioned JSON inventory under the configured cache. Load it at startup, keep the library usable while changes reconcile in the background, and fall back to a blocking full scan when the inventory is absent or no longer matches the scan settings.
+
+## 2026-12-23T21:40:00-05:00 - Stabilize Compare zoom around 1:1
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make Compare zoom predictable at and beyond 100%.
+
+Prompt summary: Reported that zoom jumps between 100% and 73%, then behaves erratically at higher magnification.
+
+Decision: Stop combining the raw wheel signal with egui's separate pinch multiplier, and reduce wheel zoom to a small, capped linear step per frame so precision touchpad input cannot apply the same gesture twice.
+
+## 2026-12-23T21:35:00-05:00 - Show image loading while sharper copies prepare
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Give users visible feedback while Photo Viewer and Compare load full-resolution or sharper images.
+
+Prompt summary: Asked for an on-screen loading indicator while images are still blurry in the viewer and comparer.
+
+Decision: Add a shared animated loading badge, centered when no image is ready and placed near the image edge when a lower-resolution fallback is visible. Show it while sharper preview or full-resolution tiers are loading.
+
+## 2026-12-23T21:30:00-05:00 - Make the top scan bar the only modal
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep library scans visibly modal without freezing the application.
+
+Prompt summary: Clarified that the full-width bar at the top must itself be the modal scan surface, with no duplicate preparation screen or counters, and reported that PicCraft became Not Responding.
+
+Decision: Use a single foreground top bar with one progress count and steadied ETA; keep filesystem enumeration and RAW path collection on the scan worker, reuse collected RAW paths, and limit scan-message processing per UI frame so the modal can repaint.
+
+## 2026-12-23T21:13:11-05:00 - Make scans blocking and show estimated time
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent interactions during scans and give users a useful time estimate.
+
+Prompt summary: Requested a foreground modal that disables PicCraft operations while scanning, with a counter or ETA so users know how long to wait.
+
+Decision: Make the scan a blocking foreground overlay, count candidate files before processing, show a determinate progress bar and a rolling remaining-time estimate, and keep the modal non-cancellable until the scan completes.
+
+## 2026-12-23T21:00:32-05:00 - Integrate RAW discovery into the library scan
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Show determinate progress while a large folder scan discovers RAW files.
+
+Prompt summary: Reported that scans of a folder with about 500 mixed JPEG and RAW photos gave no visible activity, requested an immediate progress bar, and clarified that RAW discovery should run as part of the regular library scan rather than produce a separate report.
+
+Decision: Have **Scan for RAW** start the normal background library scan. Scan only RAW-enabled folders for RAW formats, send per-file progress through the existing scan channel, and display it in the existing top preparation banner. Filter by RAW extension before reading file bytes.
+
+## 2026-12-23T20:49:11-05:00 - Reduce Compare zoom sensitivity
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make gentle mouse-wheel and trackpad input zoom more gradually in Compare.
+
+Prompt summary: Reported that a slight movement of the zoom control could zoom much too quickly while evaluating the RAW comparison.
+
+Decision: Reduce scroll sensitivity and cap each frame's wheel/pinch zoom factor to avoid large jumps.
+
+## 2026-12-23T20:05:45-05:00 - Inspect LightCraft's RAW workflow
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Use LightCraft's implementation to inform PicCraft's RAW preview pipeline.
+
+Prompt summary: Asked to inspect LightCraft if useful for handling RAW files.
+
+Decision: Follow its sensor-development flow rather than treating a camera JPEG preview as sensor data: develop, apply as-shot white balance and the camera transform, then orient and scale.
+
+## 2026-12-23T20:05:45-05:00 - Add RAW preview settings and sensor rendering
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Let the owner disable embedded RAW previews and regenerate derived previews from RAW sensor data.
+
+Prompt summary: Requested a RAW settings section with an embedded-preview option (off for this library), a way to rescan existing RAW folders, and a fix for blurry previews.
+
+Decision: Add a persisted toggle and invalidate discovered RAW cache entries when it changes. Develop sensor data for thumbnails and previews with the Craft pipeline; use full demosaicing for Original-tier viewing. Keep RAW source files unchanged.
+
 ## 2026-12-23T14:45:53-05:00 - Plan non-destructive frames for Beta 12
 
 Environment: XPS-8950 | Agent: Codex

@@ -336,6 +336,17 @@ fn read_details(photo: &PhotoItem) -> (Option<(u32, u32)>, Option<String>) {
     let PhotoSource::Disk(path) = &photo.source;
     let meta = crate::embedded_keywords::extract_embedded_metadata(path);
     let raw = photo.dimensions.or_else(|| {
+        if crate::scanner::is_raw_extension(path) {
+            let bytes = std::fs::read(path).ok()?;
+            let Ok(info) = craft_raw::probe_info(&bytes) else {
+                return crate::disk_cache::camera_preview_dims(&bytes, &meta);
+            };
+            let (mut w, mut h) = info.developed_size();
+            if matches!(info.orientation, craft_raw::Orientation::Rotate90 | craft_raw::Orientation::Rotate270 | craft_raw::Orientation::Transpose | craft_raw::Orientation::Transverse) {
+                std::mem::swap(&mut w, &mut h);
+            }
+            return Some((u32::try_from(w).ok()?, u32::try_from(h).ok()?));
+        }
         image::ImageReader::open(path)
             .ok()?
             .with_guessed_format()
@@ -343,7 +354,9 @@ fn read_details(photo: &PhotoItem) -> (Option<(u32, u32)>, Option<String>) {
             .into_dimensions()
             .ok()
     });
+    // RAW dimensions above already include sensor orientation.
     let dims = raw.map(|(w, h)| match meta.effective_orientation_code() {
+        _ if crate::scanner::is_raw_extension(path) => (w, h),
         Some(5..=8) => (h, w),
         _ => (w, h),
     });
@@ -526,8 +539,11 @@ fn draw_photo(
     let (square, resp) = ui.allocate_exact_size(Vec2::splat(edge), egui::Sense::click_and_drag());
     let ppp = ui.ctx().pixels_per_point();
     if resp.hovered() {
-        let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
-        let factor = (scroll / 250.0).exp() * pinch;
+        let scroll = ui.input(|i| i.raw_scroll_delta.y);
+        // Handle wheel/trackpad scrolling as one signal. Combining it with egui's pinch zoom
+        // multiplier can apply the same gesture twice on precision touchpads. A small linear
+        // step also keeps a burst of high-resolution wheel events from jumping across 1:1.
+        let factor = (1.0 + scroll / 2400.0).clamp(0.96, 1.04);
         if (factor - 1.0).abs() > 1e-4 {
             let around = resp.hover_pos().map(|p| p - square.center());
             state.zoom_by(factor, around, ppp);
@@ -583,7 +599,9 @@ fn draw_photo(
     };
     let tier = tier_for(long_side, cache.preview_max_edge(), state.zoom);
     let mut failure = None;
-    let tex = match cache.request_photo(&entry.photo, tier, 0, LoadPriority::Visible) {
+    let requested = cache.request_photo(&entry.photo, tier, 0, LoadPriority::Visible);
+    let loading = matches!(&requested, TextureLookup::Loading);
+    let tex = match requested {
         TextureLookup::Ready(t) => Some((t.id(), t.size_vec2())),
         _ => {
             // Show a less sharp copy while the sharper one loads.
@@ -603,13 +621,24 @@ fn draw_photo(
         }
     };
     let Some((id, size)) = tex else {
-        painter.text(
-            square.center(),
-            egui::Align2::CENTER_CENTER,
-            failure.as_deref().map_or("Loading...", crate::disk_cache::failure_label),
-            egui::FontId::proportional(12.0),
-            palette::TEXT_MUTED,
-        );
+        if let Some(reason) = failure.as_deref() {
+            painter.text(
+                square.center(),
+                egui::Align2::CENTER_CENTER,
+                crate::disk_cache::failure_label(reason),
+                egui::FontId::proportional(12.0),
+                palette::TEXT_MUTED,
+            );
+        } else {
+            crate::ui::draw_loading_badge(
+                &painter,
+                square,
+                "Loading image...",
+                true,
+                ui.input(|input| input.time),
+            );
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
+        }
         decorate(ui, square, entry, is_largest, scale, mark, state.selected.as_ref());
         return action;
     };
@@ -621,6 +650,21 @@ fn draw_photo(
         Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         Color32::WHITE,
     );
+    if loading {
+        let label = if tier == ImageTier::Original {
+            "Loading full-resolution image..."
+        } else {
+            "Loading sharper preview..."
+        };
+        crate::ui::draw_loading_badge(
+            &painter,
+            square,
+            label,
+            false,
+            ui.input(|input| input.time),
+        );
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
+    }
     decorate(ui, square, entry, is_largest, scale, mark, state.selected.as_ref());
     action
 }

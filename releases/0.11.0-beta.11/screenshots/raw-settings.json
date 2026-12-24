@@ -1,0 +1,31 @@
+{
+  "source": "raw-settings-raw.webp",
+  "output": "raw-settings.webp",
+  "crop": [
+    779,
+    487,
+    920,
+    473
+  ],
+  "size": 0.55,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1228,
+        736,
+        119,
+        42
+      ]
+    },
+    {
+      "type": "box",
+      "rect": [
+        1105,
+        783,
+        124,
+        40
+      ]
+    }
+  ]
+}

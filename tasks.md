@@ -7,7 +7,19 @@ This is the PicCraft-level roadmap. The separate `app/tasks.md` file is retained
 
 ## Beta 11 priority checklist
 
+- [x] Choose embedded camera previews or sensor rendering independently for each discovered RAW format.
+
+- [x] Add optional RAW/JPEG grouping and a Nikon-specific camera preview choice while preserving folder-scoped RAW enrollment and incremental photo updates.
+
+- [x] Keep individual saves and deletions local and use consistent progress for blocking operations.
+- [ ] Evaluate named Libraries as optional views over one shared index. Keep tags global, support All Libraries search and open a result in its home library. Measure large-library performance before considering separate storage.
+
+- [ ] **Fast repeat startup:** save a versioned inventory after a successful full scan. On later launches, load the saved photo listing immediately and reconcile folder changes in the background, leaving browsing usable during reconciliation. Reuse unchanged enrolled RAW entries and only decode new or changed RAW files. A cold scan remains modal. Verify that the saved inventory is invalidated when watched folders or scan rules change.
+- [ ] **Folder-scoped RAW scan:** **Scan for RAW** should enumerate and update only the folder selected in the context menu, preserve all other library entries, and show one scan progress bar. It must not start a full-library rescan or display thumbnail progress alongside scan progress.
+
 The first Beta 11 milestone is RAW-aware browsing and predictable format conversion. Keep the original files read-only throughout.
+
+- [ ] **RAW settings and sharp previews (owner, 2026-12-23):** Initial implementation has **Tools -> RAW Settings -> Use embedded previews for browsing**, off by default. Changing it invalidates discovered RAW cache entries so the current view rebuilds them on demand. Embedded-preview mode remains available; sensor mode uses binned Craft RAW development for thumbnail/preview tiers and full AHD development for Original-tier viewing, applying as-shot white balance, camera transform, orientation and crop. Comparison dimensions use the developed crop instead of masked sensor borders. **Scan for RAW** runs through the regular background library scan and only checks enrolled folders for RAW files. During any scan, a foreground blocking modal shows progress and estimated time remaining; no PicCraft operations can be used until scanning completes. The scanner counts candidate files before processing, and RAW discovery filters extensions before reading bytes. Retest with Ricoh DNG/NEF files and larger mixed folders; confirm color, sharpness, dimensions, cache regeneration, progress accuracy and import speed. Source RAW files remain read-only.
 
 - [ ] **P1.1 — Read RAW files from their embedded previews.** Add `craft-raw` and support DNG, NEF/NRW, CR2/CR3/CRW, ARW, RW2, RAF, ORF, PEF, SRW, Hasselblad, MRW, ERF, MEF and Kodak DCS where the library can read them. Use the camera/program-written preview for thumbnails, the viewer and export; do not develop sensor data yet and never write into a RAW file.
   - Read orientation, colour space, camera details and date from the RAW and its metadata, with tests for CR3 and RAF.
@@ -21,11 +33,8 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
   - **Windows reference:** Microsoft's [JPEG XL Image Extension](https://apps.microsoft.com/detail/9mzprth5c0tb?hl=en-US&gl=US) may be recommended if support is eventually offered.
   - **macOS follow-up:** identify a native or trusted third-party JPEG XL viewer/codec before documenting cross-platform support. Do not assume the Microsoft extension has a Mac equivalent.
 
-- [ ] **P1.5 — Smart albums with synchronized export folders.** Add saved, automatically reevaluated albums based on existing search rules, then allow each smart album to maintain a designated export folder (for example, all 5-star photos in a OneDrive or Google Drive folder).
-  - Start with rules such as rating equals 5, rating 4 or higher, tag contains a value, folder, date, Pick/Reject, and combinations using AND/OR semantics. A visual rule builder should produce the same saved query language as the search box.
-  - When a photo stops matching—for example, a 5-star photo is changed to 4 stars—remove it from the smart album and ask: **Remove `filename` from the 5-Star Photos export folder?** For several changes, use one grouped confirmation.
-  - Offer **Remove**, **Keep**, and **Always remove when photos stop matching**, with a setting to revisit the choice later.
-  - Remove only export files PicCraft created and tracks in its manifest; never delete unrelated files from a user-selected cloud folder. Keep export work in a background job and handle collisions, missing/offline destinations and application restarts safely.
+- [x] **Smart Albums (early Beta 11 delivery).** Saved rule-based albums and optional export folders are implemented. In owner testing, one Smart Album made it easy to target photos for availability on both a Mac and a PC, with separate test locations on each computer. This is a strong Beta 11 video and social story: Smart Albums arrived sooner than expected and simplified cross-computer photo testing.
+- [ ] **Smart album export cleanup follow-up.** When photos stop matching, safely remove PicCraft-managed exports with clear per-photo or grouped confirmation. Keep unrelated files in the chosen folder untouched.
 
 ## Beta 12 planning — Non-destructive frames and framed export
 

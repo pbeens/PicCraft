@@ -20,9 +20,12 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 # Crash-safe file saving, from the ArtCraft shared libraries. Every craft-libs crate must use this
 # same `rev`; move them all together and test.
-craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "09402a72cea0823ab7677149809b867d61c670ef" }
+craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 # Camera details and GPS position read from EXIF, IPTC and XMP (see `photo_details.rs`).
-craft-metadata = { git = "https://github.com/storytold/craft-libs", rev = "09402a72cea0823ab7677149809b867d61c670ef" }
+craft-metadata = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
+# Opt-in RAW discovery and preview support (Beta 11 RAW workflow).
+craft-raw = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
+craft-develop = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 
 # Finder's "open these files" message (see `mac_open.rs`). winit already depends on these.
 [target.'cfg(target_os = "macos")'.dependencies]
