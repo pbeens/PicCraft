@@ -483,7 +483,7 @@ pub fn show_photo_viewer(
             });
             let switch_width = if raw.is_some() { RAW_SWITCH_WIDTH + 8.0 } else { 0.0 };
             let one_row = ui.available_width()
-                >= NAVIGATION_WIDTH + switch_width + name_width + VIEW_CONTROLS_WIDTH;
+                >= NAVIGATION_WIDTH + switch_width + name_width + VIEW_CONTROLS_WIDTH + if editing { crate::ui::photo_editor::COMPARE_WIDTH } else { 0.0 };
             let raw_shown = viewer.shows_raw_of(&photo.key);
 
             let mut navigation = |ui: &mut Ui, action: &mut Option<ViewerAction>| {
@@ -557,7 +557,7 @@ pub fn show_photo_viewer(
                 }
 
             };
-            let view_controls = |ui: &mut Ui, viewer: &mut ViewerState, action: &mut Option<ViewerAction>| {
+            let mut view_controls = |ui: &mut Ui, viewer: &mut ViewerState, action: &mut Option<ViewerAction>| {
                     // Explicit Full-Resolution Original toggle (never enabled during ordinary browsing)
                     let orig_lbl = if viewer.inspect_original {
                         "Original (Full)"
@@ -725,6 +725,10 @@ pub fn show_photo_viewer(
                             viewer.set_fit();
                             viewer.inspect_original = false;
                         }
+                    }
+                    if let Some(editor) = editor.as_deref_mut() {
+                        ui.add_space(8.0);
+                        editor.compare_icons(ui);
                     }
             };
 

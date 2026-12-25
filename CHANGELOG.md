@@ -18,12 +18,15 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **Edit panel (edits can be exported, but not saved yet).** **Edit** in the Photo Viewer, or the `E` key there or in the library, opens a panel for trying out edits. The photo file is never changed, and the edits go when you move to another photo or close the panel.
   - **Export Edited Photo**, at the bottom of the panel, makes an edited copy, at 100% or a smaller size, in the photo's usual export folder. RAW files become JPEGs. While the panel is open, the ordinary Export commands include that photo's edits too. Copy Photo still uses the original.
   - **Basic Fixes:** crop to a shape, straighten, red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color. **Straighten with Lines:** draw one line along something that should be level or upright to turn the photo, or two to correct leaning walls and other skew.
-  - **Tuning:** brightness, contrast, fill light, highlights, shadows, dehaze, color temperature and saturation. All but Fill Light start in the middle and go both ways.
+  - Everything is in sections that open and close like the Inspector's: Basic Fixes, Light, Color, Detail, Effects, Frame and Saved Effects. An orange dot marks a section in use, and PicCraft remembers which are open until it closes.
+  - **Light:** Exposure (5 stops each way), Contrast, Highlights, Shadows, Whites and Blacks.
+  - **Color:** Temperature, Tint, Vibrance and Saturation. **Pick a Neutral Gray** sets Temperature and Tint from something in the photo that should be gray or white.
+  - **Detail:** Texture, Clarity and Dehaze.
   - **Effects:** nineteen, on Light, Color and Art tabs, with a dot on each tab and effect in use. Each opens its own controls. **Reset Effect** and **Remove Effect** leave other edits alone. Soft Focus can stay sharp at a spot you pick on the photo.
   - **Frames:** Border, with an inner and an outer frame; Mat; and Instant, with two lines of text in a font, size and color you choose. The fonts are ones already on your computer.
-  - **Saved effects:** keep a set of effects under a name and use it on other photos, with tuning and the frame if you like. They are the one thing the panel saves, in `effects.json` beside PicCraft's settings, never in your photo folders.
+  - **Saved effects:** keep a set of effects under a name and use it on other photos, with the sliders and the frame if you like. They are the one thing the panel saves, in `effects.json` beside PicCraft's settings, never in your photo folders.
   - **Histogram** of red, green and blue that follows the edits.
-  - **Compare:** a vertical or horizontal line to drag across the photo, with before on one side and after on the other. **Show Original**, or the `\` key, switches the whole photo; hold the button for a quick look.
+  - **Compare**, from three icons above the photo: a vertical or horizontal line to drag across the photo, with before on one side and after on the other. **Show Original**, or the `\` key, switches the whole photo; hold the button for a quick look.
   - Undo, Redo and Reset All.
 
 ### Changed (Beta 12)

@@ -1,5 +1,6 @@
 //! Drives the real window code with pretend clicks, so pairing is checked from the checkbox all
 //! the way to the thumbnails that are painted.
+use crate::ui::photo_editor::Section;
 use crate::photo_edit::Effect;
 use super::*;
 use egui::{Event, PointerButton, Pos2, RawInput, Rect, Shape, Vec2};
@@ -88,6 +89,12 @@ impl Window {
         let out = self.ctx.run(input, |ctx| app.update_window(ctx, Instant::now()));
         self.texts.clear();
         for s in &out.shapes { collect(&s.shape, &mut self.texts); }
+    }
+
+    /// Leaves only this section of the Edit panel open.
+    fn panel(&mut self, section: Section) {
+        self.app.editor.as_mut().unwrap().show_only(section);
+        for _ in 0..3 { self.frame(vec![]); }
     }
 
     fn click(&mut self, label: &str) {
@@ -940,21 +947,21 @@ fn the_edit_panel_tries_edits_without_changing_anything() {
 
     w.click_and_wait("Auto Contrast");
     ready(&mut w);
-    w.click_and_wait("Effects");
+    w.panel(Section::Effects);
     w.click_and_wait("Color");
     w.click_and_wait("Sepia");
     // Its own controls take the place of the list, and Esc goes back.
     assert!(w.shows("Tone") && w.shows("Fade") && !w.shows("Infrared"), "{:?}", w.texts);
     w.key(egui::Key::Escape);
     assert!(w.shows("Infrared") && w.app.editor.is_some());
-    w.click_and_wait("Frame");
+    w.panel(Section::Frame);
     w.click_and_wait("Mat");
     ready(&mut w);
     let now = edits(&w);
     assert!(now.auto_contrast && now.effects[Effect::Sepia.index()].is_some() && now.frame.is_some());
 
     // A square crop, drawn by dragging on the photo, on top of the other edits.
-    w.click_and_wait("Basic Fixes");
+    w.panel(Section::Basic);
     w.click_and_wait("Crop");
     ready(&mut w);
     let drag = |w: &mut Window, from: Pos2, to: Pos2| {
@@ -1197,10 +1204,60 @@ fn the_map_asks_first_and_is_grey_without_gps() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The sections open and close by their headers, stay that way for the next photo, and a clicked
+/// gray sets Temperature and Tint.
+#[test]
+fn sections_open_and_close_and_a_gray_can_be_picked() {
+    let dir = std::env::temp_dir().join(format!("piccraft_sections_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("warm.png");
+    image::RgbImage::from_pixel(600, 400, image::Rgb([150, 130, 112])).save(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    for _ in 0..600 {
+        w.frame(vec![]);
+        if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.frame(vec![]);
+    assert!(w.shows("Crop") && w.shows("LIGHT"), "{:?}", w.texts);
+    w.click_and_wait("BASIC FIXES");
+    assert!(!w.shows("Crop") && w.shows("Exposure") && w.shows("Blacks"));
+    w.click_and_wait("LIGHT");
+    w.click_and_wait("COLOR");
+    w.click_and_wait("DETAIL");
+    for label in ["Temperature", "Tint", "Vibrance", "Saturation", "Texture", "Clarity", "Dehaze"] { assert!(w.shows(label), "{label}"); }
+    assert!(!w.shows("Exposure"));
+
+    w.click_and_wait("Pick a Neutral Gray");
+    let at = Pos2::new(1000.0, 400.0);
+    w.frame(vec![Event::PointerMoved(at)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+    w.frame(vec![]);
+    let tune = w.app.editor.as_ref().unwrap().edits().tune;
+    assert!(tune.temperature < -0.3, "{tune:?}");
+    w.click_and_wait("Reset Color");
+    assert!(w.app.editor.as_ref().unwrap().edits().is_none());
+    w.click_and_wait("Done");
+    w.click_and_wait("Edit");
+    for _ in 0..200 {
+        w.frame(vec![]);
+        if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.frame(vec![]);
+    assert!(w.shows("Clarity") && !w.shows("Crop"), "as they were left");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Each effect is adjusted, reset and removed on its own, and the comparison views change nothing.
 #[test]
 fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
-    use crate::ui::photo_editor::Split;
+    use crate::ui::photo_editor::{compare_id, Split};
     let dir = std::env::temp_dir().join(format!("piccraft_compare_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -1221,7 +1278,7 @@ fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
     let compare = |w: &Window| w.app.editor.as_ref().unwrap().compare();
     w.click_and_wait("Edit");
     ready(&mut w);
-    w.click_and_wait("Effects");
+    w.panel(Section::Effects);
     w.click_and_wait("Color");
     w.click_and_wait("Sepia");
     w.click_and_wait("< Effects");
@@ -1243,7 +1300,12 @@ fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
 
     // The line follows a drag, and the photo stays where it is.
     for (label, split, to) in [("Vertical", Split::Vertical, egui::vec2(150.0, 0.0)), ("Horizontal", Split::Horizontal, egui::vec2(0.0, 100.0))] {
-        w.click_and_wait(label);
+        let icon = w.ctx.read_response(compare_id(split)).expect("above the photo").rect.center();
+        assert!(icon.y < 200.0);
+        w.frame(vec![Event::PointerMoved(icon)]);
+        for pressed in [true, false] {
+            w.frame(vec![Event::PointerButton { pos: icon, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+        }
         ready(&mut w);
         assert_eq!(compare(&w), (split, 0.5, false));
         assert!(w.shows("Before") && w.shows("After"));
@@ -1305,7 +1367,7 @@ fn a_spot_can_be_picked_words_typed_and_effects_saved() {
     let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
     w.click_and_wait("Edit");
     ready(&mut w);
-    w.click_and_wait("Effects");
+    w.panel(Section::Effects);
     w.click_and_wait("Soft Focus");
     ready(&mut w);
     w.click_and_wait("Pick the Sharp Spot");
@@ -1321,7 +1383,7 @@ fn a_spot_can_be_picked_words_typed_and_effects_saved() {
     w.click_and_wait("< Effects");
 
     // Letters that are shortcuts elsewhere (E, H, P, X, J and 5) must only be typed.
-    w.click_and_wait("Frame");
+    w.panel(Section::Frame);
     w.click_and_wait("Instant");
     ready(&mut w);
     w.click_and_wait("First line");
@@ -1343,7 +1405,7 @@ fn a_spot_can_be_picked_words_typed_and_effects_saved() {
     assert_eq!(edits(&w).frame.unwrap().caption.lines[0], "exhjp5");
 
     // Saved, then used again after everything was reset and the panel closed.
-    w.click_and_wait("Saved");
+    w.panel(Section::Saved);
     w.click_and_wait("Name");
     w.frame(vec![Event::Text("Dreamy".into())]);
     w.click_and_wait("Save Effects");
@@ -1352,7 +1414,7 @@ fn a_spot_can_be_picked_words_typed_and_effects_saved() {
     w.click_and_wait("Edit");
     ready(&mut w);
     assert!(edits(&w).is_none());
-    w.click_and_wait("Saved");
+    w.panel(Section::Saved);
     w.click_and_wait("Dreamy");
     ready(&mut w);
     assert!(edits(&w).effects[1].is_some() && edits(&w).frame.is_none());

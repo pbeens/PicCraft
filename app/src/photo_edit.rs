@@ -289,18 +289,106 @@ pub struct Caption {
     pub color: [u8; 3],
 }
 
-/// Light and colour. All go from -1 to 1 with 0 in the middle, except Fill Light, which starts at 0.
+/// The most stops Exposure goes each way.
+pub const MOST_STOPS: f32 = 5.0;
+
+/// The sliders under Light, Color and Detail. All go from -1 to 1 with 0 in the middle, except
+/// Exposure, which is in stops.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "StoredTuning")]
 pub struct Tuning {
-    pub brightness: f32,
+    pub exposure: f32,
     pub contrast: f32,
-    pub fill_light: f32,
     pub highlights: f32,
     pub shadows: f32,
-    pub dehaze: f32,
+    pub whites: f32,
+    pub blacks: f32,
     pub temperature: f32,
+    pub tint: f32,
+    pub vibrance: f32,
     pub saturation: f32,
+    pub texture: f32,
+    pub clarity: f32,
+    pub dehaze: f32,
+}
+
+/// As read from saved effects. The first ones had Brightness and Fill Light, which are now covered
+/// by Exposure and Shadows.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct StoredTuning {
+    brightness: f32,
+    fill_light: f32,
+    exposure: f32,
+    contrast: f32,
+    highlights: f32,
+    shadows: f32,
+    whites: f32,
+    blacks: f32,
+    temperature: f32,
+    tint: f32,
+    vibrance: f32,
+    saturation: f32,
+    texture: f32,
+    clarity: f32,
+    dehaze: f32,
+}
+
+impl From<StoredTuning> for Tuning {
+    fn from(s: StoredTuning) -> Self {
+        Self {
+            exposure: s.exposure + s.brightness, shadows: s.shadows + 0.6 * s.fill_light,
+            contrast: s.contrast, highlights: s.highlights, whites: s.whites, blacks: s.blacks,
+            temperature: s.temperature, tint: s.tint, vibrance: s.vibrance, saturation: s.saturation,
+            texture: s.texture, clarity: s.clarity, dehaze: s.dehaze,
+        }
+        .in_range()
+    }
+}
+
+impl Tuning {
+    fn in_range(self) -> Self {
+        let both = |v: f32| v.clamp(-1.0, 1.0);
+        Self {
+            exposure: self.exposure.clamp(-MOST_STOPS, MOST_STOPS),
+            contrast: both(self.contrast), highlights: both(self.highlights), shadows: both(self.shadows),
+            whites: both(self.whites), blacks: both(self.blacks), temperature: both(self.temperature),
+            tint: both(self.tint), vibrance: both(self.vibrance), saturation: both(self.saturation),
+            texture: both(self.texture), clarity: both(self.clarity), dehaze: both(self.dehaze),
+        }
+    }
+
+    /// How much Temperature and Tint strengthen red, green and blue.
+    fn gain(&self) -> Rgb {
+        let (warm, tint) = (self.temperature, self.tint);
+        [(1.0 + 0.22 * warm) * (1.0 + TINT[0] * tint), (1.0 + 0.02 * warm) * (1.0 - TINT[1] * tint), (1.0 - 0.22 * warm) * (1.0 + TINT[0] * tint)]
+    }
+}
+
+/// What Tint adds to red and blue, and takes from green.
+const TINT: [f32; 2] = [0.12, 0.18];
+
+/// The Temperature and Tint that make a clicked place grey. `at` is in the original, from 0 to 1.
+/// `None` where it is too dark or too bright to tell.
+pub fn neutral(original: &Pixels, edits: &Edits, at: [f32; 2]) -> Option<(f32, f32)> {
+    let (x, y) = ((at[0] * original.w as f32) as isize, (at[1] * original.h as f32) as isize);
+    let mut sum = [0.0; 3];
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let p = original.get(x + dx, y + dy);
+            for c in 0..3 { sum[c] += p[c] / 9.0; }
+        }
+    }
+    if sum.iter().any(|v| *v < 0.03) || sum.iter().all(|v| *v > 0.98) { return None; }
+    if edits.auto_color {
+        let gain = color_balance(original);
+        for c in 0..3 { sum[c] *= gain[c]; }
+    }
+    let [r, g, b] = sum;
+    // Tint changes red and blue alike, so only Temperature can bring those two together.
+    let warm = ((b - r) / (b + r) / 0.22).clamp(-1.0, 1.0);
+    let (rb, g) = ((r * (1.0 + 0.22 * warm) + b * (1.0 - 0.22 * warm)) / 2.0, g * (1.0 + 0.02 * warm));
+    Some((warm, ((g - rb) / (TINT[0] * rb + TINT[1] * g)).clamp(-1.0, 1.0)))
 }
 
 /// The two ends of a drawn line, from 0 to 1 across and down the original.
@@ -680,9 +768,14 @@ fn contrast_range(img: &Pixels, gain: Rgb) -> (f32, f32) {
     (level(0.004).min(0.3), level(0.996).max(0.55))
 }
 
-/// Brightens dark tones, and leaves black, white and the order of the tones as they are.
-fn fill(l: f32, amount: f32) -> f32 {
-    l.powf(1.0 - 0.6 * amount * (1.0 - l))
+/// Darkens the darker tones and keeps black and white.
+fn shade(l: f32, amount: f32) -> f32 {
+    l.powf(1.0 + 1.2 * amount * (1.0 - l))
+}
+
+/// Brightens the lighter tones and keeps black and white.
+fn raise(l: f32, amount: f32) -> f32 {
+    1.0 - shade(1.0 - l, amount)
 }
 
 /// Brightens (above 0) only the darker tones. The lighter half hardly moves.
@@ -741,37 +834,74 @@ fn dehaze(img: &mut Pixels, amount: f32) {
 fn adjust(img: &mut Pixels, e: &Edits) {
     let t = &e.tune;
     if t.dehaze != 0.0 { dehaze(img, t.dehaze); }
-    let gain = if e.auto_color { color_balance(img) } else { [1.0; 3] };
-    let (mut low, mut high) = if e.auto_contrast { contrast_range(img, gain) } else { (0.0, 1.0) };
-    // Highlights up and Shadows down move the white and black ends. The other ways are below.
-    let span = high - low;
-    low += (-t.shadows).max(0.0) * 0.35 * span;
-    high -= t.highlights.max(0.0) * 0.35 * span;
-    let warm = [1.0 + 0.22 * t.temperature, 1.0 + 0.02 * t.temperature, 1.0 - 0.22 * t.temperature];
-    let gain = [0, 1, 2].map(|c| gain[c] * warm[c]);
-    if !e.auto_color && !e.auto_contrast && (Tuning { dehaze: 0.0, ..*t }) == Tuning::default() {
-        return;
-    }
+    let by_pixel = Tuning { dehaze: 0.0, texture: 0.0, clarity: 0.0, ..*t };
+    if e.auto_color || e.auto_contrast || by_pixel != Tuning::default() { light_and_color(img, e); }
+    // Fine detail first, then larger shapes.
+    if t.texture != 0.0 { local_contrast(img, t.texture, img.short_side().max(1000.0) * 0.004, 0.12); }
+    if t.clarity != 0.0 { local_contrast(img, t.clarity, img.short_side() * 0.035, 0.35); }
+}
+
+fn light_and_color(img: &mut Pixels, e: &Edits) {
+    let t = &e.tune;
+    let auto = if e.auto_color { color_balance(img) } else { [1.0; 3] };
+    let (low, high) = if e.auto_contrast { contrast_range(img, auto) } else { (0.0, 1.0) };
+    let tint = t.gain();
     let scale = 1.0 / (high - low).max(0.05);
-    let color = 1.0 + t.saturation;
-    let gamma = 2f32.powf(-t.brightness);
-    let by_tone = t.fill_light > 0.0 || t.shadows > 0.0 || t.highlights < 0.0;
+    // A stop doubles the light, which these levels hold as about the power of 1/2.2.
+    let light = 2f32.powf(t.exposure / 2.2);
+    // Whites and Blacks move the two ends.
+    let (black, white) = (-0.2 * t.blacks, 1.0 - 0.3 * t.whites);
+    let ends = 1.0 / (white - black);
+    let by_tone = t.shadows != 0.0 || t.highlights != 0.0;
     let w = img.w;
     each_row(&mut img.px, w, |_, row| {
         for p in row {
-            let mut v = [0, 1, 2].map(|c| ((p[c] * gain[c] - low) * scale).clamp(0.0, 1.0));
-            if gamma != 1.0 { v = v.map(|c| c.powf(gamma)); }
+            let mut v = [0, 1, 2].map(|c| {
+                let v = ((p[c] * auto[c] - low) * scale).max(0.0) * tint[c] * light;
+                ((v - black) * ends).clamp(0.0, 1.0)
+            });
             if t.contrast != 0.0 { v = v.map(|c| contrast(c, t.contrast)); }
             if by_tone {
-                let l = luma(v).max(1e-4);
-                let k = lower(lift(fill(l, t.fill_light), t.shadows.max(0.0)), (-t.highlights).max(0.0)) / l;
-                v = v.map(|c| (c * k).min(1.0));
+                let l = luma(v).clamp(1e-4, 1.0);
+                let new = if t.shadows > 0.0 { lift(l, t.shadows) } else { shade(l, -t.shadows) };
+                let new = if t.highlights > 0.0 { raise(new.min(1.0), t.highlights) } else { lower(new, -t.highlights) };
+                v = v.map(|c| (c * new / l).min(1.0));
             }
-            if color != 1.0 {
+            if t.vibrance != 0.0 || t.saturation != 0.0 {
                 let l = luma(v);
-                v = v.map(|c| (l + (c - l) * color).clamp(0.0, 1.0));
+                let more = (1.0 + vibrance(v, t.vibrance)) * (1.0 + t.saturation);
+                v = v.map(|c| (l + (c - l) * more).clamp(0.0, 1.0));
             }
             *p = v;
+        }
+    });
+}
+
+/// How much stronger Vibrance makes a colour: weak ones most, and skin less.
+fn vibrance(p: Rgb, amount: f32) -> f32 {
+    let (top, least) = (p[0].max(p[1]).max(p[2]), p[0].min(p[1]).min(p[2]));
+    if top - least < 1e-4 { return 0.0; }
+    let strong = (top - least) / top;
+    if amount < 0.0 { return amount * (0.9 - 0.4 * strong); }
+    // From 0 at red to 1 at yellow. Skin is in between.
+    let orange = if p[0] >= p[1] && p[1] >= p[2] { (p[1] - p[2]) / (top - least) } else { 0.0 };
+    1.2 * amount * (1.0 - strong) * (1.0 - 2.0 * orange * (1.0 - orange))
+}
+
+/// Makes things stand out more (above 0) or less from what is around them, within `sigma` pixels.
+/// Differences well past `strong` are edges already, and are left alone so they gain no halo.
+fn local_contrast(img: &mut Pixels, amount: f32, sigma: f32, strong: f32) {
+    let w = img.w;
+    let soft = blur(img, sigma);
+    let amount = amount * if amount > 0.0 { 1.1 } else { 0.7 };
+    each_row(&mut img.px, w, |y, row| {
+        for (p, s) in row.iter_mut().zip(&soft.px[y * w..]) {
+            let l = luma(*p);
+            let d = l - luma(*s);
+            // Black and white have no room to change.
+            let room = (4.0 * l * (1.0 - l)).clamp(0.0, 1.0).sqrt();
+            let d = amount * room * d / (1.0 + (d / strong).powi(2));
+            *p = p.map(|v| (v + d).clamp(0.0, 1.0));
         }
     });
 }
@@ -1374,7 +1504,7 @@ mod tests {
         let frame = Some(frame(FrameStyle::Border, 1.0, [90, 90, 90]));
         assert_eq!(render(&src, &Edits { frame, ..Default::default() }).histogram, Histogram(bars));
         let middle = |h: Histogram| (0..HISTOGRAM_BARS).map(|i| i as f32 * h.0[1][i]).sum::<f32>();
-        let lighter = render(&scene(), &Edits { tune: Tuning { fill_light: 0.8, ..Default::default() }, ..Default::default() }).histogram;
+        let lighter = render(&scene(), &Edits { tune: Tuning { shadows: 0.8, ..Default::default() }, ..Default::default() }).histogram;
         assert!(middle(lighter) > middle(Histogram::of(&scene())) + 2.0);
     }
 
@@ -1382,11 +1512,12 @@ mod tests {
     fn light_and_color_move_the_right_way() {
         let src = scene();
         let l = |p: &Pixels| luma(mean(p));
-        assert!(l(&edited(&src, |e| e.tune.fill_light = 0.8)) > l(&src) + 0.03);
         for (up, name) in [
             (|e: &mut Edits, v: f32| e.tune.highlights = v, "highlights"),
-            (|e: &mut Edits, v: f32| e.tune.brightness = v, "brightness"),
-        ] as [(fn(&mut Edits, f32), &str); 2] {
+            (|e: &mut Edits, v: f32| e.tune.exposure = v, "exposure"),
+            (|e: &mut Edits, v: f32| e.tune.whites = v, "whites"),
+            (|e: &mut Edits, v: f32| e.tune.blacks = v, "blacks"),
+        ] as [(fn(&mut Edits, f32), &str); 4] {
             assert!(l(&edited(&src, |e| up(e, 0.8))) > l(&src) + 0.03, "{name}");
             assert!(l(&edited(&src, |e| up(e, -0.8))) < l(&src) - 0.03, "{name}");
         }
@@ -1395,7 +1526,7 @@ mod tests {
         // Shadows changes dark tones most, and hardly touches light ones.
         let tone = |v: f32, s: f32| edited(&picture(4, 4, |_, _| [v; 3]), |e| e.tune.shadows = s).px[0][0];
         assert!(tone(0.15, 0.5) > 0.24 && tone(0.85, 0.5) < 0.86);
-        assert!(tone(0.15, -0.5) < 0.05 && tone(0.9, -0.5) > 0.85);
+        assert!(tone(0.15, -0.5) < 0.07 && tone(0.9, -0.5) > 0.85);
         // Highlights down darkens light tones and leaves dark ones.
         let tone = |v: f32| edited(&picture(4, 4, |_, _| [v; 3]), |e| e.tune.highlights = -1.0).px[0][0];
         assert!(tone(0.9) < 0.75 && (tone(0.3) - 0.3).abs() < 1e-3);
@@ -1405,16 +1536,72 @@ mod tests {
         for p in &edited(&src, |e| e.tune.saturation = -1.0).px {
             assert!((p[0] - p[1]).abs() < 1e-4 && (p[1] - p[2]).abs() < 1e-4);
         }
-        // Fill Light keeps the order of the tones, so nothing looks reversed.
+        // The order of the tones is kept, so nothing looks reversed.
         for amount in [0.3, 1.0] {
-            let tones: Vec<f32> = (0..=100).map(|i| fill(i as f32 / 100.0, amount)).collect();
-            assert!(tones.windows(2).all(|t| t[1] > t[0]), "{amount}");
-            assert_eq!((tones[0], tones[100]), (0.0, 1.0));
-            for change in [lift, lower, contrast, |v: f32, a: f32| contrast(v, -a)] {
+            let tones: Vec<f32> = (0..=100).map(|i| i as f32 / 100.0).collect();
+            for change in [lift, lower, shade, raise, contrast, |v: f32, a: f32| contrast(v, -a)] {
                 let tones = tones.iter().map(|t| change(*t, amount)).collect::<Vec<_>>();
                 assert!(tones.windows(2).all(|t| t[1] > t[0]), "{amount}");
             }
         }
+    }
+
+    #[test]
+    fn exposure_counts_in_stops_and_the_ends_move_with_whites_and_blacks() {
+        let tone = |v: f32, change: &dyn Fn(&mut Tuning)| edited(&picture(4, 4, |_, _| [v; 3]), |e| change(&mut e.tune)).px[0][0];
+        // Twice the light, and half of it, in the light the levels stand for.
+        for (stops, times) in [(1.0, 2.0), (-1.0, 0.5), (-5.0, 1.0 / 32.0)] {
+            let got = tone(0.5, &|t| t.exposure = stops).powf(2.2) / 0.5f32.powf(2.2);
+            assert!((got / times - 1.0).abs() < 0.02, "{stops}: {got}");
+        }
+        assert_eq!(tone(0.6, &|t| t.exposure = 5.0), 1.0);
+        assert!(tone(0.05, &|t| t.blacks = -1.0) == 0.0 && tone(0.0, &|t| t.blacks = 1.0) > 0.1);
+        assert!(tone(0.8, &|t| t.whites = 1.0) == 1.0 && tone(1.0, &|t| t.whites = -1.0) < 0.8);
+        // Highlights and Shadows keep black and white where they are.
+        for v in [0.0, 1.0] {
+            assert!((tone(v, &|t| t.highlights = 1.0) - v).abs() < 1e-3 && (tone(v, &|t| t.shadows = -1.0) - v).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn vibrance_helps_weak_colors_most_and_tint_can_be_picked() {
+        let one = |p: Rgb, change: &dyn Fn(&mut Tuning)| edited(&picture(8, 8, |_, _| p), |e| change(&mut e.tune)).px[9];
+        let color = |p: Rgb| p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2]);
+        let grows = |p: Rgb| color(one(p, &|t| t.vibrance = 1.0)) / color(p);
+        let (weak, strong, skin) = (grows([0.42, 0.46, 0.55]), grows([0.1, 0.2, 0.8]), grows([0.55, 0.48, 0.41]));
+        assert!(weak > 1.6 && strong < 1.3 && strong >= 1.0 && skin < weak - 0.2, "{weak} {strong} {skin}");
+        assert!(color(one([0.42, 0.46, 0.55], &|t| t.vibrance = -1.0)) < 0.06);
+        assert_eq!(one([0.5; 3], &|t| t.vibrance = 1.0), [0.5; 3]);
+        let (green, pink) = (one([0.5; 3], &|t| t.tint = -1.0), one([0.5; 3], &|t| t.tint = 1.0));
+        assert!(green[1] > green[0] + 0.05 && green[1] > green[2] + 0.05 && pink[1] < pink[0] - 0.05);
+
+        // Clicking something that should be grey makes it grey.
+        for cast in [[0.55, 0.5, 0.42], [0.45, 0.54, 0.5], [0.48, 0.45, 0.55]] {
+            let photo = picture(40, 30, |x, _| if x < 0.5 { cast } else { [0.2, 0.7, 0.3] });
+            for auto_color in [false, true] {
+                let mut e = Edits { auto_color, ..Default::default() };
+                (e.tune.temperature, e.tune.tint) = neutral(&photo, &e, [0.2, 0.5]).unwrap();
+                let out = render(&photo, &e).pixels.px[40 * 15 + 8];
+                assert!(auto_color || color(out) < 0.01, "{cast:?} {out:?}");
+            }
+        }
+        assert!(neutral(&picture(9, 9, |_, _| [0.0; 3]), &Edits::default(), [0.5, 0.5]).is_none());
+        assert!(neutral(&picture(9, 9, |_, _| [1.0; 3]), &Edits::default(), [1.0, 1.0]).is_none());
+    }
+
+    #[test]
+    fn texture_and_clarity_work_on_detail_and_leave_plain_areas() {
+        let plain = picture(200, 150, |_, _| [0.4; 3]);
+        // Fine ripples on the left half, broad ones on the right.
+        let src = picture(600, 400, |x, _| [0.5 + 0.05 * (x * if x < 0.5 { 900.0 } else { 90.0 }).sin(); 3]);
+        let ripple = |p: &Pixels, from: usize| (from..from + 200).map(|x| (p.px[200 * 600 + x][0] - 0.5).abs()).sum::<f32>();
+        for change in [(|t: &mut Tuning, v: f32| t.texture = v) as fn(&mut Tuning, f32), |t, v| t.clarity = v] {
+            assert!(edited(&plain, |e| change(&mut e.tune, 1.0)).px.iter().all(|p| (p[0] - 0.4).abs() < 1e-3));
+            let (more, less) = (edited(&src, |e| change(&mut e.tune, 1.0)), edited(&src, |e| change(&mut e.tune, -1.0)));
+            assert!(ripple(&more, 50) > 1.2 * ripple(&src, 50) && ripple(&less, 50) < 0.8 * ripple(&src, 50));
+        }
+        let gain = |change: fn(&mut Tuning)| ripple(&edited(&src, |e| change(&mut e.tune)), 350) / ripple(&src, 350);
+        assert!(gain(|t| t.clarity = 1.0) > gain(|t| t.texture = 1.0) + 0.1, "clarity is for larger shapes");
     }
 
     #[test]
@@ -1614,7 +1801,7 @@ mod tests {
             let e = Edits {
                 lines: vec![[[0.2, 0.2], [0.25, 0.8]], [[0.7, 0.2], [0.65, 0.8]]],
                 straighten: 9.0, crop: Some([0.4, 0.4, 0.5, 0.5]), auto_color: true, auto_contrast: true,
-                tune: Tuning { brightness: 1.0, contrast: 1.0, fill_light: 1.0, highlights: 1.0, shadows: 1.0, dehaze: 1.0, temperature: 1.0, saturation: 1.0 },
+                tune: Tuning { exposure: 5.0, contrast: 1.0, highlights: 1.0, shadows: 1.0, whites: 1.0, blacks: 1.0, temperature: 1.0, tint: 1.0, vibrance: 1.0, saturation: 1.0, texture: 1.0, clarity: 1.0, dehaze: 1.0 },
                 focus: Some([0.0, 1.0]), effects: [Some([1.0; MOST_CONTROLS]); Effect::ALL.len()],
                 frame: Some(frame(FrameStyle::Mat, 1.0, [0; 3])),
                 fixes: vec![Fix { kind: FixKind::RedEye, at: [0.5, 0.5], radius: 0.1 }],
@@ -1636,8 +1823,9 @@ mod tests {
             println!("{name}: {:?}", t.elapsed());
         };
         time("straighten", Edits { straighten: 4.0, ..Default::default() });
-        let tune = Tuning { brightness: 0.2, contrast: 0.3, fill_light: 0.5, highlights: -0.3, saturation: 0.3, ..Default::default() };
+        let tune = Tuning { exposure: 0.2, contrast: 0.3, shadows: 0.5, highlights: -0.3, vibrance: 0.3, ..Default::default() };
         time("tuning", Edits { tune, ..Default::default() });
+        time("clarity and texture", Edits { tune: Tuning { clarity: 0.5, texture: 0.5, ..Default::default() }, ..Default::default() });
         time("dehaze", Edits { tune: Tuning { dehaze: 0.5, ..Default::default() }, ..Default::default() });
         for i in 0..Effect::ALL.len() {
             let mut e = Edits::default();

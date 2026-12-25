@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-25T06:26:00-05:00 - Edit panel sections and new sliders
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add Vibrance, Clarity and Tint, and arrange the sliders like LightCraft's: Light (Exposure of 5 stops each way, Contrast, Highlights, Shadows, Whites, Blacks), Color (Temperature, Tint, Vibrance, Saturation), and Texture, Clarity and Dehaze. Put each group, and the basic fixes with Crop, in collapsible panels like those on the right. Turn the Compare choices into small icons above the picture. Asked whether Temperature is in Kelvin.
+
 ## 2026-12-25T06:18:00-05:00 - Export in the Edit panel
 
 Environment: XPS-8950 | Agent: Claude Code

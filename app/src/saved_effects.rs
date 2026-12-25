@@ -34,7 +34,7 @@ impl SavedEffect {
         Self { name: name.trim().to_string(), effects, tuning: tuning.then_some(edits.tune), frame }
     }
 
-    /// Takes the place of the effects in use. Tuning and the frame stay unless they were saved too.
+    /// Takes the place of the effects in use. The sliders and the frame stay unless they were saved too.
     pub fn apply(&self, edits: &mut Edits) {
         for (effect, values) in Effect::ALL.iter().zip(&mut edits.effects) {
             *values = self.effects.get(effect.label()).map(|saved| {
@@ -46,14 +46,7 @@ impl SavedEffect {
             });
         }
         if !Effect::ALL.iter().any(|e| e.has_spot() && edits.effects[e.index()].is_some()) { edits.focus = None; }
-        if let Some(t) = self.tuning {
-            let both = |v: f32| v.clamp(-1.0, 1.0);
-            edits.tune = Tuning {
-                brightness: both(t.brightness), contrast: both(t.contrast), fill_light: t.fill_light.clamp(0.0, 1.0),
-                highlights: both(t.highlights), shadows: both(t.shadows), dehaze: both(t.dehaze),
-                temperature: both(t.temperature), saturation: both(t.saturation),
-            };
-        }
+        if let Some(t) = self.tuning { edits.tune = t; }
         if let Some(saved) = &self.frame {
             let words = edits.frame.take().map(|f| f.caption.lines).unwrap_or_default();
             let mut frame = saved.clone();
@@ -68,7 +61,7 @@ impl SavedEffect {
     /// What it holds, in words.
     pub fn contents(&self) -> String {
         let mut parts: Vec<&str> = Effect::ALL.iter().map(|e| e.label()).filter(|l| self.effects.contains_key(*l)).collect();
-        if self.tuning.is_some() { parts.push("Tuning"); }
+        if self.tuning.is_some() { parts.push("Sliders"); }
         if self.frame.is_some() { parts.push("Frame"); }
         parts.join(", ")
     }
@@ -173,7 +166,7 @@ mod tests {
 
         let mut store = SavedEffects::load_from(Some(path));
         assert_eq!(store.list().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Bare", "Dreamy"]);
-        assert_eq!(store.list()[1].contents(), "Soft Focus, Tuning, Frame");
+        assert_eq!(store.list()[1].contents(), "Soft Focus, Sliders, Frame");
         // Another photo gets the look, and keeps its own crop and words.
         let mut other = Edits { crop: Some([0.0, 0.0, 0.5, 0.5]), ..Default::default() };
         other.effects[0] = Some([1.0; 5]);
@@ -210,10 +203,14 @@ mod tests {
         }
         // Settings out of range, or from a later version, do no harm.
         std::fs::write(&path, r#"{"version":1,"effects":[{"name":"Odd","effects":{"Sepia":{"Strength":40,"New":1},"Later":{}}}]}"#).unwrap();
-        let store = SavedEffects::load_from(Some(path));
+        let store = SavedEffects::load_from(Some(path.clone()));
         let mut e = Edits::default();
         store.list()[0].apply(&mut e);
         assert_eq!(e.effects[Effect::Sepia.index()].unwrap()[0], 1.0);
+        // Brightness and Fill Light, from the first saved effects, become Exposure and Shadows.
+        std::fs::write(&path, r#"{"version":1,"effects":[{"name":"Old","tuning":{"brightness":0.4,"fill_light":0.5,"contrast":9.0}}]}"#).unwrap();
+        SavedEffects::load_from(Some(path)).list()[0].apply(&mut e);
+        assert_eq!(e.tune, Tuning { exposure: 0.4, shadows: 0.3, contrast: 1.0, ..Default::default() });
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

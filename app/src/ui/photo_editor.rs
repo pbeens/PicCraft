@@ -1,4 +1,4 @@
-//! The Edit panel of the Photo Viewer, laid out like Picasa's: Basic Fixes, Tuning and Effects.
+//! The Edit panel of the Photo Viewer, in sections that open and close like the Inspector's.
 //!
 //! Edits live in memory, are drawn on the preview-size copy of the photo, and go when the person
 //! moves to another photo. Exporting the photo, from here or any menu, draws them again at full size and saves
@@ -6,7 +6,7 @@
 
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
-use crate::photo_edit::{render, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS};
+use crate::photo_edit::{neutral, render, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS};
 use crate::saved_effects::{SavedEffect, SavedEffects};
 use crate::theme::palette;
 use egui::{Color32, ColorImage, Key, Pos2, Rect, RichText, Rounding, Sense, Stroke, TextureHandle, Ui, Vec2};
@@ -19,13 +19,32 @@ const SMALL_EDGE: usize = 200;
 /// How close to a crop corner or edge counts as on it.
 const GRAB: f32 = 12.0;
 
+/// The parts of the panel that open and close, in the order of `SECTIONS`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tab {
+pub enum Section {
     Basic,
-    Tuning,
+    Light,
+    Color,
+    Detail,
     Effects,
+    Frame,
     Saved,
 }
+
+const SECTIONS: [(Section, &str); 7] = [
+    (Section::Basic, "BASIC FIXES"), (Section::Light, "LIGHT"), (Section::Color, "COLOR"), (Section::Detail, "DETAIL"),
+    (Section::Effects, "EFFECTS"), (Section::Frame, "FRAME"), (Section::Saved, "SAVED EFFECTS"),
+];
+/// Which are open the first time.
+const OPEN: [bool; 7] = [true, true, false, false, false, false, false];
+
+/// The widget that chooses this kind of comparison, above the photo.
+pub fn compare_id(split: Split) -> egui::Id {
+    egui::Id::new(("compare", split as u8))
+}
+
+/// Room for `compare_icons` beside the other buttons.
+pub const COMPARE_WIDTH: f32 = 106.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -37,6 +56,8 @@ pub enum Tool {
     Focus,
     /// Drawing along things that should be level or upright.
     Lines,
+    /// Clicking something that should be gray.
+    Neutral,
 }
 
 /// What the panel asks the window to do.
@@ -116,7 +137,10 @@ pub struct PhotoEditor {
     settled: Edits,
     undo: Vec<Edits>,
     redo: Vec<Edits>,
-    tab: Tab,
+    /// Which sections are open, in the order of `SECTIONS`.
+    open: [bool; 7],
+    /// The one just opened, to bring into view.
+    opened: Option<Section>,
     tool: Tool,
     shape: usize,
     /// The shape turned on its side.
@@ -130,6 +154,8 @@ pub struct PhotoEditor {
     drawing: Option<[Pos2; 2]>,
     /// The last line couldn't be used.
     bad_line: bool,
+    /// The clicked place was too dark or bright to be a gray.
+    bad_gray: bool,
     exporting: Option<u32>,
     /// The original is on screen, because it was switched on or its button is held down.
     show_original: bool,
@@ -145,10 +171,12 @@ pub struct PhotoEditor {
     histogram: Option<Histogram>,
     /// The effect whose controls are open, as a place in `Effect::ALL`.
     open_effect: Option<usize>,
-    /// Which effects are listed. `None` is the frame.
-    group: Option<Group>,
+    /// Which effects are listed.
+    group: Group,
     /// Size of the preview-size copy that is edited.
     base: Option<(usize, usize)>,
+    /// A small copy of the photo before its edits, to read colors from.
+    small: Option<Pixels>,
     shown: Option<Shown>,
     /// What was last asked for, and whether the photo before the edits was too.
     asked: Option<(Edits, bool)>,
@@ -167,7 +195,8 @@ impl PhotoEditor {
             settled: Edits::default(),
             undo: Vec::new(),
             redo: Vec::new(),
-            tab: Tab::Basic,
+            open: ctx.data(|d| d.get_temp(open_id())).unwrap_or(OPEN),
+            opened: None,
             tool: Tool::None,
             shape: 0,
             turned: false,
@@ -177,6 +206,7 @@ impl PhotoEditor {
             straightening: false,
             drawing: None,
             bad_line: false,
+            bad_gray: false,
             exporting: None,
             show_original: false,
             original_on: false,
@@ -187,8 +217,9 @@ impl PhotoEditor {
             before: None,
             histogram: None,
             open_effect: None,
-            group: Some(Group::Light),
+            group: Group::Light,
             base: None,
+            small: None,
             shown: None,
             asked: None,
             samples: Vec::new(),
@@ -245,12 +276,14 @@ impl PhotoEditor {
             self.crop_drag = None;
             self.drawing = None;
             self.bad_line = false;
+            self.bad_gray = false;
             self.open_effect = None;
             self.save_form.message.clear();
             self.original_on = false;
             self.before = None;
             self.histogram = None;
             self.base = None;
+            self.small = None;
             self.shown = None;
             self.asked = None;
             self.samples.clear();
@@ -263,7 +296,8 @@ impl PhotoEditor {
             }
             match done.result {
                 Err(reason) => self.failure = Some(reason),
-                Ok(Work::Opened { size, samples, histogram }) => {
+                Ok(Work::Opened { size, small, samples, histogram }) => {
+                    self.small = Some(small);
                     self.base = Some(size);
                     self.histogram = Some(histogram);
                     self.samples = samples.into_iter().enumerate()
@@ -343,7 +377,7 @@ impl PhotoEditor {
             self.tool = Tool::None;
         } else if self.tool == Tool::Crop && ctx.input(|i| i.key_pressed(Key::Enter)) {
             self.apply_crop();
-        } else if self.tab == Tab::Effects && self.open_effect.is_some() && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        } else if self.is_open(Section::Effects) && self.open_effect.is_some() && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.open_effect = None;
         } else if ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Backslash)) {
             self.original_on ^= true;
@@ -487,6 +521,20 @@ impl PhotoEditor {
         let Some((w, h)) = self.base else { return };
         if self.tool == Tool::Lines {
             self.draw_lines(ui, painter, photo, &edits, canvas);
+            return;
+        }
+        if self.tool == Tool::Neutral {
+            if let (Some(p), Some(small)) = (canvas.interact_pointer_pos().filter(|p| canvas.clicked() && photo.contains(*p)), &self.small) {
+                let at = edits.to_original([(p.x - photo.left()) / photo.width(), (p.y - photo.top()) / photo.height()], (w, h));
+                match neutral(small, &self.edits, at) {
+                    Some((temperature, tint)) => {
+                        (self.edits.tune.temperature, self.edits.tune.tint) = (temperature, tint);
+                        (self.tool, self.bad_gray) = (Tool::None, false);
+                    }
+                    None => self.bad_gray = true,
+                }
+            }
+            if canvas.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
             return;
         }
         if self.tool == Tool::Focus {
@@ -688,21 +736,6 @@ impl PhotoEditor {
                 ui.label(RichText::new(NOTICE).strong().size(12.5));
                 ui.add(egui::Label::new(RichText::new(NOTICE_MORE).size(11.5)).wrap());
             });
-        ui.horizontal(|ui| {
-            let e = &self.edits;
-            let basic = Edits { tune: Tuning::default(), effects: Default::default(), focus: None, frame: None, ..e.clone() };
-            for (tab, label, in_use) in [
-                (Tab::Basic, "Basic Fixes", !basic.is_none()),
-                (Tab::Tuning, "Tuning", e.tune != Tuning::default()),
-                (Tab::Effects, "Effects", e.frame.is_some() || e.effects.iter().any(|e| e.is_some())),
-                (Tab::Saved, "Saved", false),
-            ] {
-                if tab_label(ui, self.tab == tab, label, in_use).clicked() {
-                    self.tab = tab;
-                    self.tool = Tool::None;
-                }
-            }
-        });
         ui.separator();
         self.straightening = false;
         if let Some(reason) = &self.failure {
@@ -717,13 +750,103 @@ impl PhotoEditor {
         // The buttons that apply to everything stay at the bottom.
         egui::TopBottomPanel::bottom("photo_editor_buttons").frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(0.0, 6.0)))
             .show_inside(ui, |ui| self.bottom_buttons(ui, folder));
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.tab {
-            Tab::Basic => self.basic_tab(ui),
-            Tab::Tuning => self.tuning_tab(ui),
-            Tab::Effects => self.effects_tab(ui),
-            Tab::Saved => self.saved_tab(ui),
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| for (i, (section, title)) in SECTIONS.into_iter().enumerate() {
+            let in_use = self.in_use(section);
+            let top = ui.cursor().min;
+            if crate::ui::tree_panel::draw_minimizable_section_header(ui, title, None, self.open[i]) {
+                self.open[i] ^= true;
+                self.tool = Tool::None;
+                self.opened = self.open[i].then_some(section);
+                ui.data_mut(|d| d.insert_temp(open_id(), self.open));
+            }
+            if in_use {
+                let wide = ui.fonts(|f| f.layout_no_wrap(title.into(), egui::FontId::proportional(11.0), Color32::BLACK).size().x);
+                in_use_dot(ui, top + Vec2::new(19.0 + wide + 9.0, 11.5), 4.0);
+            }
+            if !self.open[i] { continue; }
+            ui.push_id(title, |ui| match section {
+                Section::Basic => self.basic_section(ui),
+                Section::Light => self.light_section(ui),
+                Section::Color => self.color_section(ui),
+                Section::Detail => self.detail_section(ui),
+                Section::Effects => self.effects_section(ui),
+                Section::Frame => self.frame_section(ui),
+                Section::Saved => self.saved_section(ui),
+            });
+            ui.add_space(6.0);
+            if self.opened == Some(section) {
+                self.opened = None;
+                // All of it if there is room, and its top if not.
+                let all = Rect::from_min_max(top, Pos2::new(ui.max_rect().right(), ui.cursor().top()));
+                let align = (all.height() > ui.clip_rect().height()).then_some(egui::Align::TOP);
+                ui.scroll_to_rect(all, align);
+            }
         });
         done
+    }
+
+    fn is_open(&self, section: Section) -> bool {
+        self.open[section as usize]
+    }
+
+    /// Opens one section and closes the rest.
+    pub fn show_only(&mut self, section: Section) {
+        self.open = [false; 7];
+        self.open[section as usize] = true;
+        self.tool = Tool::None;
+    }
+
+    /// Whether anything in a section changes the photo.
+    fn in_use(&self, section: Section) -> bool {
+        let e = &self.edits;
+        let t = e.tune;
+        match section {
+            Section::Basic => {
+                let basic = Edits { tune: Tuning::default(), effects: Default::default(), focus: None, frame: None, ..e.clone() };
+                !basic.is_none()
+            }
+            Section::Light => [t.exposure, t.contrast, t.highlights, t.shadows, t.whites, t.blacks].iter().any(|v| *v != 0.0),
+            Section::Color => [t.temperature, t.tint, t.vibrance, t.saturation].iter().any(|v| *v != 0.0),
+            Section::Detail => [t.texture, t.clarity, t.dehaze].iter().any(|v| *v != 0.0),
+            Section::Effects => e.effects.iter().any(|e| e.is_some()),
+            Section::Frame => e.frame.is_some(),
+            Section::Saved => false,
+        }
+    }
+
+    /// Off, Vertical and Horizontal, for the bar above the photo. It is laid out from the right.
+    pub fn compare_icons(&mut self, ui: &mut Ui) {
+        ui.add_enabled_ui(self.tool != Tool::Crop, |ui| for (split, hint) in [
+            (Split::Horizontal, "Compare: before above, after below. Drag the line on the photo to move it."),
+            (Split::Vertical, "Compare: before on the left, after on the right. Drag the line on the photo to move it."),
+            (Split::Off, "Show only the edited photo"),
+        ] {
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(28.0, 22.0), Sense::hover());
+            let resp = ui.interact(rect, compare_id(split), Sense::click()).on_hover_text(hint);
+            let on = self.split == split;
+            let fill = if on { palette::ALIST_SELECTED } else if resp.hovered() { Color32::from_rgb(0x50, 0x55, 0x5E) } else { Color32::from_rgb(0x3B, 0x3F, 0x46) };
+            ui.painter().rect_filled(rect, Rounding::same(3.0), fill);
+            let page = Rect::from_center_size(rect.center(), Vec2::new(17.0, 13.0));
+            let line = Stroke::new(1.5_f32, Color32::WHITE);
+            let mut before = page;
+            match split {
+                Split::Off => before.max = before.min,
+                Split::Vertical => before.max.x = page.center().x,
+                Split::Horizontal => before.max.y = page.center().y,
+            }
+            if split != Split::Off { ui.painter().rect_filled(before, Rounding::ZERO, Color32::from_white_alpha(150)); }
+            ui.painter().rect_stroke(page, Rounding::same(1.5), line);
+            match split {
+                Split::Off => {}
+                Split::Vertical => { ui.painter().vline(page.center().x, page.expand(2.5).y_range(), line); }
+                Split::Horizontal => { ui.painter().hline(page.expand(2.5).x_range(), page.center().y, line); }
+            }
+            if resp.clicked() {
+                self.split = split;
+                self.split_at = 0.5;
+                self.original_on = false;
+            }
+        });
     }
 
     /// The levels of the picture on screen, from black on the left to white on the right.
@@ -799,20 +922,6 @@ impl PhotoEditor {
                 self.tool = Tool::None;
             }
         });
-        ui.add_enabled_ui(self.tool != Tool::Crop, |ui| ui.horizontal(|ui| {
-            ui.label("Compare").on_hover_text("Shows the photo before and after your edits. Drag the line on the photo to move it.");
-            for (split, label, hint) in [
-                (Split::Off, "Off", "Show only the edited photo"),
-                (Split::Vertical, "Vertical", "Before on the left, after on the right"),
-                (Split::Horizontal, "Horizontal", "Before above, after below"),
-            ] {
-                if ui.selectable_label(self.split == split, label).on_hover_text(hint).clicked() {
-                    self.split = split;
-                    self.split_at = 0.5;
-                    self.original_on = false;
-                }
-            }
-        }));
         let mut button = egui::Button::new(if self.original_on { RichText::new("Showing Original").color(Color32::WHITE) } else { RichText::new("Show Original") });
         if self.original_on { button = button.fill(palette::ALIST_SELECTED); }
         let switch = ui.add(button.sense(Sense::click_and_drag()).min_size(Vec2::new(ui.available_width(), 24.0)))
@@ -830,7 +939,7 @@ impl PhotoEditor {
         }
     }
 
-    fn basic_tab(&mut self, ui: &mut Ui) {
+    fn basic_section(&mut self, ui: &mut Ui) {
         self.tool_button(ui, Tool::Crop, "Crop", "Keep part of the photo. Drag on the photo to choose it.");
         if self.tool == Tool::Crop {
             ui.indent("crop_options", |ui| {
@@ -898,36 +1007,59 @@ impl PhotoEditor {
         });
     }
 
-    fn tuning_tab(&mut self, ui: &mut Ui) {
+    fn light_section(&mut self, ui: &mut Ui) {
         let t = &mut self.edits.tune;
-        let both = || -1.0..=1.0;
-        amount(ui, "Brightness", "Darkens or brightens everything but pure black and white", &mut t.brightness, both());
-        amount(ui, "Contrast", "Flatter to the left, stronger to the right", &mut t.contrast, both());
-        amount(ui, "Fill Light", "Brightens the darker half of the photo, like light from a flash", &mut t.fill_light, 0.0..=1.0);
-        amount(ui, "Highlights", "Darkens the lightest parts to the left, brightens them to the right", &mut t.highlights, both());
-        amount(ui, "Shadows", "Darkens the darkest parts to the left, brightens them to the right", &mut t.shadows, both());
-        amount(ui, "Dehaze", "Adds haze to the left, clears it to the right", &mut t.dehaze, both());
-        amount(ui, "Temperature", "Cooler to the left, warmer to the right", &mut t.temperature, both());
-        amount(ui, "Saturation", "Weaker color to the left, stronger to the right", &mut t.saturation, both());
-        ui.add_space(4.0);
-        if ui.add_enabled(*t != Tuning::default(), egui::Button::new("Reset Tuning")).clicked() { *t = Tuning::default(); }
+        stops(ui, "Exposure", "Darkens or brightens the whole photo, in camera stops. Each stop halves or doubles the light", &mut t.exposure);
+        both(ui, "Contrast", "Flatter to the left, stronger to the right", &mut t.contrast);
+        both(ui, "Highlights", "Darkens the lighter tones to the left, brightens them to the right", &mut t.highlights);
+        both(ui, "Shadows", "Darkens the darker tones to the left, brightens them to the right", &mut t.shadows);
+        both(ui, "Whites", "Sets how bright the very lightest parts are", &mut t.whites);
+        both(ui, "Blacks", "Sets how dark the very darkest parts are", &mut t.blacks);
+        reset(ui, "Reset Light", &mut [&mut t.exposure, &mut t.contrast, &mut t.highlights, &mut t.shadows, &mut t.whites, &mut t.blacks]);
+    }
+
+    fn color_section(&mut self, ui: &mut Ui) {
+        let on = self.tool == Tool::Neutral;
+        if wide_button(ui, "Pick a Neutral Gray", on)
+            .on_hover_text("Then click something in the photo that should be gray or white, such as pavement or a shirt. Temperature and Tint are set to match.").clicked()
+        {
+            self.tool = if on { Tool::None } else { Tool::Neutral };
+            self.bad_gray = false;
+        }
+        if on {
+            note(ui, if self.bad_gray { "That spot is too dark or too bright to tell. Try another." } else { "Click something that should be gray or white." });
+        }
+        let t = &mut self.edits.tune;
+        both(ui, "Temperature", "Cooler to the left, warmer to the right", &mut t.temperature);
+        both(ui, "Tint", "Greener to the left, pinker to the right", &mut t.tint);
+        both(ui, "Vibrance", "Strengthens weak colors most and goes easy on skin. To the left, colors fade", &mut t.vibrance);
+        both(ui, "Saturation", "Weakens all colors to the left, strengthens them to the right", &mut t.saturation);
+        reset(ui, "Reset Color", &mut [&mut t.temperature, &mut t.tint, &mut t.vibrance, &mut t.saturation]);
+    }
+
+    fn detail_section(&mut self, ui: &mut Ui) {
+        let t = &mut self.edits.tune;
+        both(ui, "Texture", "Smooths fine detail such as skin to the left, brings it out to the right", &mut t.texture);
+        both(ui, "Clarity", "Softens the shapes of things to the left, makes them stand out to the right", &mut t.clarity);
+        both(ui, "Dehaze", "Adds haze to the left, clears it to the right", &mut t.dehaze);
+        reset(ui, "Reset Detail", &mut [&mut t.texture, &mut t.clarity, &mut t.dehaze]);
     }
 
     /// Effects kept under a name, to use on other photos.
-    fn saved_tab(&mut self, ui: &mut Ui) {
+    fn saved_section(&mut self, ui: &mut Ui) {
         ui.label(RichText::new("Save these effects").strong());
         note(ui, "Saved effects stay on this computer, ready for any photo. The crop, fixes and frame text are not included.");
         let form = &mut self.save_form;
         ui.add(egui::TextEdit::singleline(&mut form.name).hint_text("Name").char_limit(40).desired_width(ui.available_width() - 16.0));
         let tuned = self.edits.tune != Tuning::default();
         let framed = self.edits.frame.is_some();
-        ui.add_enabled(tuned, egui::Checkbox::new(&mut form.tuning, "Include Tuning"));
+        ui.add_enabled(tuned, egui::Checkbox::new(&mut form.tuning, "Include the sliders")).on_hover_text("Everything under Light, Color and Detail");
         ui.add_enabled(framed, egui::Checkbox::new(&mut form.frame, "Include the frame"));
         let (tuning, frame) = (form.tuning && tuned, form.frame && framed);
         let something = tuning || frame || self.edits.effects.iter().any(|e| e.is_some());
         let name = form.name.trim().to_string();
         let label = if self.saved.has(&name) { "Replace Saved" } else { "Save Effects" };
-        let hint = if something { "Type a name first" } else { "Turn on an effect first, or include Tuning or a frame" };
+        let hint = if something { "Type a name first" } else { "Turn on an effect first, or include the sliders or a frame" };
         if ui.add_enabled(something && !name.is_empty(), egui::Button::new(label)).on_disabled_hover_text(hint).clicked() {
             form.message = match self.saved.save(SavedEffect::of(&name, &self.edits, tuning, frame)) {
                 Ok(()) => { form.name.clear(); format!("Saved {name}.") }
@@ -1010,7 +1142,7 @@ impl PhotoEditor {
         if back || remove { (self.open_effect, self.tool) = (None, Tool::None); }
     }
 
-    fn effects_tab(&mut self, ui: &mut Ui) {
+    fn effects_section(&mut self, ui: &mut Ui) {
         // Undo can take away the effect whose controls are open.
         self.open_effect = self.open_effect.filter(|i| self.edits.effects[*i].is_some());
         if !self.open_effect.is_some_and(|i| Effect::ALL[i].has_spot()) && self.tool == Tool::Focus { self.tool = Tool::None; }
@@ -1019,18 +1151,12 @@ impl PhotoEditor {
             return;
         }
         ui.horizontal(|ui| {
-            for (group, label) in [(Some(Group::Light), "Light"), (Some(Group::Color), "Color"), (Some(Group::Art), "Art"), (None, "Frame")] {
-                let in_use = match group {
-                    None => self.edits.frame.is_some(),
-                    Some(group) => Effect::ALL.iter().any(|e| e.group() == group && self.edits.effects[e.index()].is_some()),
-                };
+            for (group, label) in [(Group::Light, "Light"), (Group::Color, "Color"), (Group::Art, "Art")] {
+                let in_use = Effect::ALL.iter().any(|e| e.group() == group && self.edits.effects[e.index()].is_some());
                 if tab_label(ui, self.group == group, label, in_use).clicked() { self.group = group; }
             }
         });
-        let Some(group) = self.group else {
-            self.frame_tab(ui);
-            return;
-        };
+        let group = self.group;
         let cell = Vec2::new((ui.available_width() - 14.0) / 2.0, 64.0);
         egui::Grid::new("effect_buttons").num_columns(2).spacing([6.0, 6.0]).show(ui, |ui| {
             for (place, effect) in Effect::ALL.iter().filter(|e| e.group() == group).enumerate() {
@@ -1055,10 +1181,9 @@ impl PhotoEditor {
                 if place % 2 == 1 { ui.end_row(); }
             }
         });
-
     }
 
-    fn frame_tab(&mut self, ui: &mut Ui) {
+    fn frame_section(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let now = self.edits.frame.as_ref().map(|f| f.style);
             if ui.selectable_label(now.is_none(), "None").clicked() { self.edits.frame = None; }
@@ -1127,46 +1252,44 @@ impl PhotoEditor {
                 self.edits.lines = vec![[[0.3, 0.1], [0.24, 0.9]], [[0.7, 0.1], [0.76, 0.9]]];
             }
             "edit-split" => {
-                self.tab = Tab::Effects;
+                self.show_only(Section::Effects);
                 self.edits.tune.shadows = 0.35;
                 self.edits.effects[Effect::BlackWhite.index()] = Some([0.5, 0.0, -0.6, 0.35, 1.0]);
                 self.open_effect = Some(Effect::BlackWhite.index());
                 self.split = Split::Vertical;
             }
             "edit-tuning" => {
-                self.tab = Tab::Tuning;
-                self.edits.tune = Tuning { contrast: 0.45, highlights: -0.3, shadows: 0.25, dehaze: 0.4, saturation: 0.15, ..Default::default() };
+                self.open = [false, true, true, false, false, false, false];
+                self.edits.tune = Tuning { exposure: 0.35, contrast: 0.3, highlights: -0.3, shadows: 0.25, vibrance: 0.45, clarity: 0.4, ..Default::default() };
             }
             "edit-frame" => {
-                self.tab = Tab::Effects;
+                self.show_only(Section::Frame);
                 let mut frame = new_frame(FrameStyle::Instant);
                 frame.caption.lines = ["Sunrise over the hills".into(), "First morning, July 2024".into()];
                 self.edits.frame = Some(frame);
-                self.group = None;
             }
             "edit-border" => {
-                self.tab = Tab::Effects;
-                self.group = None;
+                self.show_only(Section::Frame);
                 self.edits.frame = Some(Frame { width: 0.15, color: [0xF7, 0xF5, 0xEF], outer_width: 0.5, outer_color: [0x24, 0x3B, 0x55], ..new_frame(FrameStyle::Border) });
             }
             "edit-focus" => {
-                self.tab = Tab::Effects;
+                self.show_only(Section::Effects);
                 self.edits.effects[Effect::SoftFocus.index()] = Some([1.0, 0.7, 0.35, 0.0, 0.0]);
                 self.edits.focus = Some([0.68, 0.34]);
                 self.open_effect = Some(Effect::SoftFocus.index());
                 self.tool = Tool::Focus;
             }
             "edit-saved" => {
-                self.tab = Tab::Saved;
+                self.show_only(Section::Saved);
                 for effect in [Effect::Sepia, Effect::Vignette, Effect::Grain] { self.edits.effects[effect.index()] = start(effect); }
                 for name in ["Old postcard", "Soft portrait", "Stormy black and white"] {
                     let _ = self.saved.save(SavedEffect::of(name, &self.edits, false, false));
                 }
             }
             _ => {
-                self.tab = Tab::Effects;
-                self.edits.tune.fill_light = 0.3;
-                self.group = Some(if shot == "edit-art" { Group::Art } else { Group::Color });
+                self.show_only(Section::Effects);
+                self.edits.tune.shadows = 0.2;
+                self.group = if shot == "edit-art" { Group::Art } else { Group::Color };
                 for effect in [Effect::Sepia, Effect::Vignette] { self.edits.effects[effect.index()] = start(effect); }
                 self.edits.frame = Some(Frame { width: 0.45, ..new_frame(FrameStyle::Mat) });
             }
@@ -1237,6 +1360,32 @@ fn colors(ui: &mut Ui, label: &str, chosen: &mut [u8; 3]) {
     });
 }
 
+/// Where the open sections are remembered until PicCraft closes.
+fn open_id() -> egui::Id {
+    egui::Id::new("edit_panel_sections")
+}
+
+/// A slider from -100 to 100.
+fn both(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) {
+    amount(ui, label, hint, value, -1.0..=1.0);
+}
+
+fn stops(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) {
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.label(label).on_hover_text(hint);
+        ui.add(egui::Slider::new(value, -MOST_STOPS..=MOST_STOPS).step_by(0.05).custom_formatter(|v, _| {
+            if v.abs() < 0.005 { "0.00".into() } else { format!("{v:+.2}") }
+        })).on_hover_text(hint);
+    });
+}
+
+fn reset(ui: &mut Ui, label: &str, values: &mut [&mut f32]) {
+    if ui.add_enabled(values.iter().any(|v| **v != 0.0), egui::Button::new(label)).clicked() {
+        for v in values { **v = 0.0; }
+    }
+}
+
 /// A slider shown as a percentage, close under its name.
 fn amount(ui: &mut Ui, label: &str, hint: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) {
     ui.scope(|ui| {
@@ -1260,7 +1409,7 @@ struct Job {
 }
 
 enum Work {
-    Opened { size: (usize, usize), samples: Vec<ColorImage>, histogram: Histogram },
+    Opened { size: (usize, usize), small: Pixels, samples: Vec<ColorImage>, histogram: Histogram },
     Edited { image: ColorImage, edits: Edits, inner: [f32; 4], histogram: Histogram, before: Option<ColorImage> },
 }
 
@@ -1323,7 +1472,7 @@ impl Worker {
                         e.effects[i] = Some(effect.start());
                         to_image(&render(&small, &e).pixels)
                     }).collect();
-                    let opened = Work::Opened { size: (pixels.w, pixels.h), samples, histogram: Histogram::of(pixels) };
+                    let opened = Work::Opened { size: (pixels.w, pixels.h), small, samples, histogram: Histogram::of(pixels) };
                     if !send(Ok(opened)) { return; }
                 }
                 if job.edits.is_none() { continue; }
