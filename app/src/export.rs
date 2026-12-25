@@ -350,6 +350,23 @@ fn export_one(
     Ok((path, data, resized || edge == FULL_SIZE))
 }
 
+/// A photo as PicCraft shows it, for a collage or a web page: upright, with its longest side at most
+/// `edge`. Its color profile comes with it, and nothing else about the photo.
+pub(crate) fn picture_for_page(job: &ExportJob, edge: u32) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
+    let folder = job.path.parent().ok_or("The photo has no folder")?;
+    let picasa_steps = crate::embedded_keywords::load_picasa_ini_folder(folder)
+        .rotations
+        .get(&job.path.file_name().unwrap_or_default().to_string_lossy().to_lowercase())
+        .copied()
+        .unwrap_or(0);
+    let source = decode_source_for_export(&job.path, edge, &job.camera_previews).map_err(|e| e.message().to_string())?;
+    let mut img = apply_rotation(source.image, (picasa_steps % 4) + (job.rotation % 4));
+    if img.width().max(img.height()) > edge {
+        img = img.resize(edge, edge, FilterType::Lanczos3);
+    }
+    Ok((img, source.icc_profile))
+}
+
 /// The whole edited picture, drawn again at the size it is saved at. It can come out a little larger
 /// than `edge`, when a frame goes round it.
 fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -> Result<DynamicImage, String> {
@@ -436,7 +453,7 @@ fn export_name(source: &Path, edge: u32, as_png: bool) -> (String, String) {
 
 /// Writes to the first free name (`name.jpg`, `name (1).jpg`, ...). `create_new` makes the check
 /// and the creation one step, so an existing file can never be replaced.
-fn write_new_file(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+pub(crate) fn write_new_file(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
     for n in 0..10_000 {
         let name = if n == 0 {
             format!("{stem}.{ext}")
@@ -463,7 +480,7 @@ fn write_new_file(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::R
     ))
 }
 
-fn encode(
+pub(crate) fn encode(
     img: &DynamicImage,
     as_png: bool,
     quality: u8,

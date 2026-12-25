@@ -2,6 +2,24 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T23:20:00-05:00 - Frame names, export of edits, and lines for Straighten
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Call the two borders the inner frame and the outer frame, and explain how Mat differs from Border. Close up the gap between the two lines of frame text. Allow edited photos to be exported although they can't be saved yet, with RAW files exported as JPEG and perhaps a choice of format later. Let Straighten work from drawn lines: one line turns the photo, two lines deskew it.
+
+## 2026-12-24T23:12:00-05:00 - E for Edit
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Use the E key to open the Edit panel.
+
+## 2026-12-24T23:10:00-05:00 - Effect tabs, map, collage and web page
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Sort the effects into tabs, with a dot on those in use, plain names and a look that isn't Picasa's. Add a map to the Inspector, greyed out for photos without a GPS position, that can be enlarged for a moment. Add a picture collage. Export a web page from the Photo Tray, an album or the selected photos.
+
 ## 2026-12-24T23:05:00-05:00 - Edit panel, third round
 
 Environment: XPS-8950 | Agent: Claude Code

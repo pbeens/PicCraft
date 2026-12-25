@@ -67,6 +67,8 @@ pub enum LibraryAction {
     TrashPhotos(Vec<String>),
     /// Open the Compare window for these photos.
     ComparePhotos(Vec<String>),
+    /// Make a collage or web page of these photos.
+    Create(Vec<String>, Creation),
     /// Open this photo with the Edit panel.
     EditPhoto(String),
     /// Hold these photos in the Photo Tray.
@@ -378,6 +380,40 @@ pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -
 }
 
 /// A submenu of export sizes, with the export folder choice above them.
+/// Something new made from several photos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Creation {
+    Collage,
+    WebPage,
+}
+
+/// The Create menu. `photos` is how many it would use.
+pub fn create_menu(ui: &mut Ui, photos: usize) -> Option<Creation> {
+    let mut choice = None;
+    ui.add_enabled_ui(photos > 0, |ui| {
+        let menu = ui.menu_button("Create", |ui| {
+            let most = crate::collage::MOST_PHOTOS;
+            if ui.add_enabled(photos <= most, egui::Button::new("Collage..."))
+                .on_hover_text("Put the photos together in one picture. You see it before it is saved.")
+                .on_disabled_hover_text(format!("A collage holds up to {most} photos. Choose fewer."))
+                .clicked()
+            {
+                choice = Some(Creation::Collage);
+                ui.close_menu();
+            }
+            if ui.button("Web Page...")
+                .on_hover_text("Make a folder with a page that shows the photos, for a website or a memory stick.")
+                .clicked()
+            {
+                choice = Some(Creation::WebPage);
+                ui.close_menu();
+            }
+        });
+        menu.response.on_disabled_hover_text("Select one or more photos first.");
+    });
+    choice
+}
+
 pub fn export_size_menu(
     ui: &mut Ui,
     label: String,
@@ -1324,7 +1360,8 @@ pub fn show_library_view(
                         let hover_text = if let Some(raw) = params.pairs.get(&photo.key) {
                             format!("{hover_text}\nPaired with {raw}\nTags, ratings, flags, moving, renaming and deleting apply to both files.")
                         } else { hover_text };
-                        let resp = resp.on_hover_text(hover_text);
+                        // Not while a window covers it: egui would keep a tip that was already up.
+                        let resp = if resp.contains_pointer() { resp.on_hover_text(hover_text) } else { resp };
 
                         photo_interaction(ui, params, photo, is_selected, &resp, room, most_photos, &mut action);
                     }
@@ -1535,6 +1572,9 @@ fn photo_interaction(
                     *action = Some(LibraryAction::ChangeExportFolder(change));
                 }
                 None => {}
+            }
+            if let Some(what) = create_menu(ui, marks_keys.len()) {
+                *action = Some(LibraryAction::Create(marks_keys.clone(), what));
             }
         }
 

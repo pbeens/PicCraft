@@ -6,6 +6,7 @@ mod pairing;
 mod raw_probe;
 mod raw_settings;
 mod cache_location;
+mod collage;
 mod cache_maintenance;
 mod diagnostics;
 mod disk_cache;
@@ -36,6 +37,7 @@ mod tags;
 mod theme;
 mod ui;
 mod updates;
+mod web_page;
 
 use app::{PicCraftApp, ScreenshotConfig};
 use std::path::PathBuf;

@@ -2945,6 +2945,7 @@ impl DiskCache {
         if let Some(root) = self.cache_dir() {
             let _ = fs::remove_dir_all(root.join("thumbs"));
             let _ = fs::remove_dir_all(root.join("previews"));
+            let _ = fs::remove_dir_all(root.join("map"));
             let _ = fs::remove_file(root.join("library-index.json"));
             let _ = fs::remove_file(root.join("library-index.json.tmp"));
             let _ = fs::remove_file(root.join(LAYOUT_STATE_FILENAME));

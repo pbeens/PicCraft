@@ -11,11 +11,16 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **Review only the pairs you select.** Select two or more photos, then choose **Folder → Review RAW/JPEG Pairs in N Selected Photos**, or right-click them. Either file of a pair will do. With one photo or none selected, the Folder menu still reviews the whole folder; right-clicking a folder always does.
 - **Photo Tray.** Like Picasa's, it sits in the bottom-left corner and holds photos from any folders. Select photos and press **H** or **Hold**, or drag them onto it. Then add them all to an album or export them, either to each photo's own export folder or all to one folder. **Clear** empties it. Holding never moves or changes a file, and the tray is empty when PicCraft starts.
 
-- **Edit panel (demonstration only: edits are not saved).** **Edit** in the Photo Viewer, or the `E` key, opens a panel on the left like Picasa's, for trying out edits. The photo file is never changed, and the edits go when you move to another photo or close the panel. Export and Copy Photo use the original.
-  - **Basic Fixes:** crop to a shape, straighten, red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color.
+- **Picture collage.** **Create → Collage** makes one picture from up to 100 photos: in rows, an even grid, one large photo with smaller ones around it, or scattered like prints on a table. Choose the shape, spacing, background and size. **Shuffle** changes the order, and dragging one photo onto another swaps them. It saves a new JPEG or PNG and never replaces a file.
+- **Export as a web page.** **Create → Web Page** makes a folder with a page of photos that opens in any browser or goes on any web host. Clicking a photo enlarges it, and the arrow keys move on. Captions and file names are optional. The copies leave out camera details, tags and location, and the page loads nothing from other sites.
+- **Create** is in the Photo Tray and Folder menu, and in the right-click menus of photos and albums, so both work from held photos, an album or a selection.
+- **Map in the Inspector.** It shows where a photo was taken, and is greyed out for photos without a GPS position. Drag, zoom, or **Enlarge** it for a closer look. It is off until you click **Show the Map**, because the map pictures come from OpenStreetMap, which then learns roughly which area you are viewing. The photo itself is never sent. Map pictures are kept in PicCraft's cache.
+- **Edit panel (edits can be exported, but not saved yet).** **Edit** in the Photo Viewer, or the `E` key there or in the library, opens a panel for trying out edits. The photo file is never changed, and the edits go when you move to another photo or close the panel.
+  - **Export** makes an edited copy, at 100% or a smaller size, in the photo's usual export folder. RAW files become JPEGs. The ordinary Export and Copy Photo still use the original.
+  - **Basic Fixes:** crop to a shape, straighten, red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color. **Straighten with Lines:** draw one line along something that should be level or upright to turn the photo, or two to correct leaning walls and other skew.
   - **Tuning:** brightness, contrast, fill light, highlights, shadows, dehaze, color temperature and saturation. All but Fill Light start in the middle and go both ways.
-  - **Effects:** Sharpen, Soft Focus, Glow, Warmify, B&W, Sepia, Vignette and Film Grain. Each opens its own controls, such as amount, radius and threshold for Sharpen, or reds, greens, blues and contrast for B&W. **Reset Effect** and **Remove Effect** leave other edits alone. Soft Focus can stay sharp at a spot you pick on the photo.
-  - **Frames:** Border, with a second border around the first; Mat; and Instant, with two lines of text in a font, size and color you choose. The fonts are ones already on your computer.
+  - **Effects:** nineteen, on Light, Color and Art tabs, with a dot on each tab and effect in use. Each opens its own controls. **Reset Effect** and **Remove Effect** leave other edits alone. Soft Focus can stay sharp at a spot you pick on the photo.
+  - **Frames:** Border, with an inner and an outer frame; Mat; and Instant, with two lines of text in a font, size and color you choose. The fonts are ones already on your computer.
   - **Saved effects:** keep a set of effects under a name and use it on other photos, with tuning and the frame if you like. They are the one thing the panel saves, in `effects.json` beside PicCraft's settings, never in your photo folders.
   - **Histogram** of red, green and blue that follows the edits.
   - **Compare:** a vertical or horizontal line to drag across the photo, with before on one side and after on the other. **Show Original**, or the `\` key, switches the whole photo; hold the button for a quick look.
@@ -28,7 +33,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Planned
 
-- Planned the first saved, non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. The Edit panel's frames are a demonstration of this; the storage format is still to be decided.
+- Planned the first saved, non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. The Edit panel already exports framed copies, but doesn't keep the frame; the storage format is still to be decided.
 
 ## [0.11.0] - 2026-12-24
 

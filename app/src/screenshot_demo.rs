@@ -118,6 +118,15 @@ impl PicCraftApp {
                     self.viewer.raw_shown_for = self.selected_photo_key.clone();
                 }
             }
+            "collage" | "collage-scattered" | "web-page" => {
+                use crate::ui::library_view::Creation;
+                let chosen = keys(&["Alpine_Sunrise", "Autumn", "Coastal", "Desert", "Lighthouse_03", "Orange", "Purple", "Fireworks_02", "Skyline"], &self.photos);
+                let what = if shot == "web-page" { Creation::WebPage } else { Creation::Collage };
+                self.start_creation(&chosen, "Best of 2024", what);
+                if let Some(maker) = self.collage.as_mut().filter(|_| shot == "collage-scattered") {
+                    maker.design = crate::collage::Design { layout: crate::collage::Layout::Scattered, page: 1.5, spacing: 0.25, background: [0x24, 0x3B, 0x55], seed: 4 };
+                }
+            }
             "photo-tray" => {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);

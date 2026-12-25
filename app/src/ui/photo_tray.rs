@@ -31,6 +31,7 @@ pub enum TrayAction {
     ChangeExportFolder(crate::export::FolderChange),
     AddToAlbum(String),
     NewAlbum,
+    Create(crate::ui::library_view::Creation),
 }
 
 /// The held photos, in the order they were added.
@@ -155,6 +156,7 @@ pub fn show(
                     }
                 });
             });
+            if let Some(what) = crate::ui::library_view::create_menu(ui, photos.len()) { action = Some(TrayAction::Create(what)); }
         });
     }
 

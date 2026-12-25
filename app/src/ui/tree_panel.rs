@@ -45,6 +45,8 @@ pub enum TreeAction {
     NewAlbum,
     NewSmartAlbum,
     SyncSmartAlbum(String),
+    /// Make a collage or web page of an album.
+    CreateFromAlbum(String, crate::ui::library_view::Creation),
     EditSmartAlbum(String),
     TogglePinAlbum(String),
     RenameAlbum(String),
@@ -1155,6 +1157,9 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 action = Some(TreeAction::TogglePinAlbum(album.id.clone()));
                                 ui.close_menu();
                             }
+                        }
+                        if let Some(what) = crate::ui::library_view::create_menu(ui, album.count) {
+                            action = Some(TreeAction::CreateFromAlbum(album.id.clone(), what));
                         }
                         ui.separator();
                         if ui.button("Rename Album...").clicked() {

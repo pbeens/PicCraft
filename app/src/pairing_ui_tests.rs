@@ -1069,6 +1069,60 @@ fn two_drawn_lines_deskew_and_export_saves_the_edited_copy() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// A collage and a web page start from the tray, an album and the selected photos.
+#[test]
+fn collages_and_web_pages_start_from_the_tray_an_album_or_the_selection() {
+    let mut w = Window::new(&["a.jpg", "b.jpg", "c.jpg", "a.NEF"], 0);
+    w.app.config.pair_raw_jpeg = true;
+    let names = |w: &Window| -> Vec<String> { w.app.collage.as_ref().unwrap().photos.iter().map(|p| p.filename.clone()).collect() };
+    w.app.hold_photos(&[photo("c.jpg").key, photo("a.jpg").key, photo("a.NEF").key]);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Create");
+    w.click_and_wait("Collage...");
+    assert_eq!(names(&w), ["c.jpg", "a.jpg"], "in the order held, and a pair only once");
+    assert!(w.shows("Collage of 2 Photos") && w.shows("Save Collage..."), "{:?}", w.texts);
+    w.click_and_wait("Scattered");
+    assert_eq!(w.app.collage.as_ref().unwrap().design.layout, crate::collage::Layout::Scattered);
+    // Keys don't reach the photos behind, and Esc closes only this window.
+    w.key(egui::Key::X);
+    w.key(egui::Key::Escape);
+    assert!(w.app.collage.is_none() && w.app.view_mode == ViewMode::Library);
+    assert_eq!(w.app.tag_store.rating_and_flag(&photo("a.jpg")), (0, PhotoFlag::None));
+
+    let id = w.app.album_store.create("Lake trip").unwrap();
+    w.app.album_store.add_photos(&id, &[photo("b.jpg").key, photo("a.jpg").key]);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.app.tray.clear();
+    for _ in 0..2 { w.frame(vec![]); }
+    let row = w.texts.iter().find(|(t, r)| t.contains("Lake trip") && r.left() < 300.0).expect("the album").0.clone();
+    w.click_with(&row, PointerButton::Secondary);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Create");
+    w.click_and_wait("Web Page...");
+    let dialog = w.app.web_page.as_ref().expect("the choices");
+    assert_eq!((dialog.keys.len(), dialog.options.title.as_str()), (2, "Lake trip"));
+    w.key(egui::Key::Escape);
+    assert!(w.app.web_page.is_none());
+
+    // The page itself, from real files.
+    let dir = std::env::temp_dir().join(format!("piccraft_ui_page_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    drop(w);
+    let file = dir.join("one.jpg");
+    image::RgbImage::new(90, 60).save(&file).unwrap();
+    let mut w = viewing(&file);
+    let key = w.app.photos[0].key.clone();
+    w.app.start_creation(&[key], "One", crate::ui::library_view::Creation::WebPage);
+    let (dialog, ctx) = (w.app.web_page.take().unwrap(), w.ctx.clone());
+    w.app.make_web_page(dialog, dir.clone(), &ctx);
+    for _ in 0..300 { w.frame(vec![]); if w.app.export_run.is_none() { break; } std::thread::sleep(Duration::from_millis(5)); }
+    assert!(w.app.status_message.starts_with("Made a web page with 1 photo in "), "{}", w.app.status_message);
+    assert!(dir.join("One").join("index.html").is_file());
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn the_map_asks_first_and_is_grey_without_gps() {
     use crate::ui::map_pane::{NO_GPS, NOTICE};

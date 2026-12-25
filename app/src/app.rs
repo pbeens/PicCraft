@@ -423,6 +423,7 @@ enum TrashMsg {
 enum ExportMsg {
     Progress(usize, Option<crate::export::ExportedCopy>),
     Done(crate::export::ExportReport),
+    PageDone(Result<crate::web_page::PageReport, String>),
 }
 
 /// An export running on a background thread.
@@ -609,6 +610,8 @@ pub struct PicCraftApp {
     /// Photos held in the bottom-left corner.
     tray: crate::ui::photo_tray::PhotoTray,
     map: crate::ui::map_pane::MapPane,
+    collage: Option<crate::ui::collage::CollageMaker>,
+    web_page: Option<crate::ui::web_page_dialog::WebPageDialog>,
     /// RAWs deleted in the review, waiting for the Trash move before them.
     review_deletes: Vec<String>,
     /// Whether a folder lists RAW/JPEG pairs, for the library as it was then.
@@ -1107,6 +1110,8 @@ impl PicCraftApp {
             raw_review: None,
             tray: Default::default(),
             map: crate::ui::map_pane::MapPane::new(map_folder),
+            collage: None,
+            web_page: None,
             editor: None,
             effects_path: normal_mode.then(crate::saved_effects::SavedEffects::default_path).flatten(),
             review_deletes: Vec::new(),
@@ -2536,6 +2541,155 @@ impl PicCraftApp {
         };
     }
 
+    /// These photos in the order they are on screen, then any that aren't shown.
+    fn in_shown_order(&self, keys: &[String]) -> Vec<String> {
+        let place: HashMap<&str, usize> = self.cached_filtered_indices.iter().enumerate()
+            .filter_map(|(place, &i)| Some((self.photos.get(i)?.key.as_str(), place))).collect();
+        let mut keys = keys.to_vec();
+        keys.sort_by_key(|k| place.get(k.as_str()).copied().unwrap_or(usize::MAX));
+        keys
+    }
+
+    /// The name of the album or folder on screen.
+    fn shown_title(&self) -> String {
+        self.selected_album_id.as_deref().and_then(|id| self.album_store.name_of(id)).map(str::to_string)
+            .or_else(|| {
+                let folder = self.selected_folder_key.as_deref()?;
+                Some(Path::new(folder).file_name()?.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| "My Photos".into())
+    }
+
+    fn start_creation(&mut self, keys: &[String], title: &str, what: crate::ui::library_view::Creation) {
+        use crate::ui::library_view::Creation;
+        let mut photos: Vec<PhotoItem> = keys.iter()
+            .filter_map(|k| self.photo_index_by_key.get(k)).filter_map(|&i| self.photos.get(i)).cloned().collect();
+        if self.config.pair_raw_jpeg {
+            // The JPEG stands for a pair here as it does on screen.
+            let raws: HashSet<String> = crate::pairing::find_pairs(photos.iter()).into_iter().map(|(raw, _)| raw.key.clone()).collect();
+            photos.retain(|p| !raws.contains(&p.key));
+        }
+        if photos.is_empty() {
+            self.status_message = "There are no photos to use.".into();
+            return;
+        }
+        // Keys go to the window, not to a search box left active.
+        self.repaint_ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
+        match what {
+            Creation::Collage if photos.len() > crate::collage::MOST_PHOTOS => {
+                self.status_message = format!("A collage holds up to {} photos. Choose fewer.", crate::collage::MOST_PHOTOS);
+            }
+            Creation::Collage => self.collage = Some(crate::ui::collage::CollageMaker::new(photos, format!("{title} collage"))),
+            Creation::WebPage => {
+                let captioned = photos.iter().filter(|p| !self.tag_store.caption_for_photo(p).trim().is_empty()).count();
+                let keys = photos.into_iter().map(|p| p.key).collect();
+                self.web_page = Some(crate::ui::web_page_dialog::WebPageDialog::new(keys, title.to_string(), captioned));
+            }
+        }
+    }
+
+    /// What is needed to read a photo for a collage or web page. No tags or other data go with it.
+    fn picture_job(&self, photo: &PhotoItem) -> crate::export::ExportJob {
+        let PhotoSource::Disk(path) = &photo.source;
+        crate::export::ExportJob {
+            path: path.clone(),
+            rotation: self.tag_store.rotation_for_photo(photo),
+            data: Default::default(),
+            imported: Vec::new(),
+            remove_location: true,
+            camera_previews: crate::raw_settings::CameraPreviews::from_config(&self.config),
+            edits: None,
+        }
+    }
+
+    fn run_collage(&mut self, ctx: &egui::Context) {
+        use crate::ui::collage::{CollageAction, SaveMsg};
+        let Some(mut maker) = self.collage.take() else { return };
+        if let Some(path) = maker.poll() {
+            self.watch_paths.push(path);
+            self.pending_watch_changes = Some(Instant::now());
+            self.status_message = maker.message.clone();
+        }
+        match crate::ui::collage::show(ctx, &mut maker, &mut self.image_cache) {
+            Some(CollageAction::Close) => return,
+            Some(CollageAction::ShowFile(path)) => {
+                if let Err(err) = platform::reveal_file_in_file_manager(&path) { maker.message = err; }
+            }
+            Some(CollageAction::Save(edge)) => {
+                let name: String = maker.name.chars().filter(|c| !"<>:\"/\\|?*".contains(*c)).collect();
+                let chosen = crate::freeze_log::while_waiting(|| {
+                    rfd::FileDialog::new().set_title("Save Collage").set_file_name(format!("{name}.jpg"))
+                        .add_filter("JPEG", &["jpg"]).add_filter("PNG", &["png"]).save_file()
+                });
+                if let Some(path) = chosen {
+                    let jobs: Vec<_> = maker.photos.iter().map(|p| self.picture_job(p)).collect();
+                    let (design, shapes) = (maker.design.clone(), maker.shapes());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    maker.saving = Some((rx, 0));
+                    maker.message.clear();
+                    maker.saved = None;
+                    let repaint = ctx.clone();
+                    thread::spawn(move || {
+                        let (picture, failed) = crate::collage::draw(&design, &jobs, &shapes, edge, |n| {
+                            let _ = tx.send(SaveMsg::Progress(n));
+                            repaint.request_repaint();
+                        });
+                        let result = crate::collage::save(picture, &path).map(|path| (path, failed));
+                        let _ = tx.send(SaveMsg::Done(result));
+                        repaint.request_repaint();
+                    });
+                }
+            }
+            None => {}
+        }
+        self.collage = Some(maker);
+    }
+
+    fn run_web_page_dialog(&mut self, ctx: &egui::Context) {
+        let Some(answer) = self.web_page.as_mut().and_then(|d| d.show(ctx)) else { return };
+        if !answer {
+            self.web_page = None;
+            return;
+        }
+        let chosen = crate::freeze_log::while_waiting(|| {
+            rfd::FileDialog::new().set_title("Make the web page in this folder").pick_folder()
+        });
+        // Changing one's mind about the folder goes back to the choices.
+        let Some(parent) = chosen else { return };
+        if let Some(dialog) = self.web_page.take() { self.make_web_page(dialog, parent, ctx); }
+    }
+
+    fn make_web_page(&mut self, dialog: crate::ui::web_page_dialog::WebPageDialog, parent: PathBuf, ctx: &egui::Context) {
+        if self.export_run.is_some() {
+            self.status_message = "An export is already in progress.".to_string();
+            return;
+        }
+        let photos: Vec<crate::web_page::PagePhoto> = dialog.keys.iter()
+            .filter_map(|k| self.photo_index_by_key.get(k)).filter_map(|&i| self.photos.get(i))
+            .map(|p| crate::web_page::PagePhoto {
+                job: self.picture_job(p),
+                name: p.filename.clone(),
+                caption: self.tag_store.caption_for_photo(p),
+                alt: self.tag_store.alt_text_for_photo(p),
+            })
+            .collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.export_summary = None;
+        self.export_run = Some(ExportRun {
+            started: Instant::now(), done: 0, rx, edge: dialog.options.edge, total: photos.len(), copies: Vec::new(),
+        });
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let made = crate::web_page::make(&photos, &dialog.options, &parent, |done| {
+                let _ = tx.send(ExportMsg::Progress(done, None));
+                repaint.request_repaint();
+            });
+            let _ = tx.send(ExportMsg::PageDone(made));
+            repaint.request_repaint();
+        });
+        ctx.request_repaint();
+    }
+
     /// The held photos that are in the library now.
     fn tray_photos(&self) -> Vec<&PhotoItem> {
         self.tray.keys().iter()
@@ -2569,6 +2723,7 @@ impl PicCraftApp {
             TrayAction::ChangeExportFolder(change) => self.change_export_folder(change),
             TrayAction::AddToAlbum(id) => self.add_photos_to_album(&id, &held),
             TrayAction::NewAlbum => self.open_album_dialog(None, held),
+            TrayAction::Create(what) => self.start_creation(&held, "Photo Tray", what),
         }
     }
 
@@ -2857,6 +3012,7 @@ impl PicCraftApp {
             return;
         };
         let mut finished = None;
+        let mut open_page = None;
         loop {
             match run.rx.try_recv() {
                 Ok(ExportMsg::Progress(done, copy)) => {
@@ -2870,6 +3026,16 @@ impl PicCraftApp {
                     self.watch_paths.extend(report.saved.iter().cloned());
                     self.pending_watch_changes = Some(Instant::now());
                     finished = Some((report.summary(run.edge), report.copies_to_reveal()));
+                    break;
+                }
+                Ok(ExportMsg::PageDone(made)) => {
+                    finished = Some(match made {
+                        Ok(report) => {
+                            open_page = Some(report.index.clone());
+                            (report.summary(), Vec::new())
+                        }
+                        Err(reason) => (reason, Vec::new()),
+                    });
                     break;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
@@ -2888,6 +3054,10 @@ impl PicCraftApp {
             return;
         };
         self.store_exported_data();
+        // The finished page opens in the web browser.
+        if let Some(Err(err)) = open_page.filter(|_| !cfg!(test)).map(|page| platform::open_with_default_app(&page)) {
+            summary.push_str(&format!(" {err}"));
+        }
         if let Err(err) = platform::reveal_files_in_file_manager(&reveal) {
             summary.push_str(&format!(" {err}"));
         }
@@ -6416,6 +6586,11 @@ impl PicCraftApp {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
             return false;
         }
+        // These read their own keys, and nothing behind them reacts.
+        if self.collage.is_some() || self.web_page.is_some() {
+            crate::ui::tree_panel::stop_tag_list_typing(ctx);
+            return false;
+        }
         // Esc closes the large map, and no other key reaches the photos behind it.
         if self.map.large {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
@@ -7311,6 +7486,11 @@ impl PicCraftApp {
                                 ui.close_menu();
                                 self.open_compare(ctx, &export_keys);
                             }
+                        }
+                        if let Some(what) = crate::ui::library_view::create_menu(ui, export_keys.len()) {
+                            let keys = self.in_shown_order(&export_keys);
+                            let title = self.shown_title();
+                            self.start_creation(&keys, &title, what);
                         }
                         let one = export_keys.len() == 1;
                         if ui
@@ -9164,6 +9344,18 @@ impl PicCraftApp {
                 TreeAction::SyncSmartAlbum(id) => {
                     self.sync_smart_album(&id, ctx);
                 }
+                TreeAction::CreateFromAlbum(id, what) => {
+                    let members = self.smart_album_members(&id);
+                    let plain = self.album_store.photo_set(&id).unwrap_or_default();
+                    let keys: Vec<String> = self.photos.iter()
+                        .filter(|p| members.as_ref().map_or_else(|| plain.contains(p.key.as_str()), |m| m.contains(&p.key)))
+                        .map(|p| p.key.clone())
+                        .collect();
+                    // An album on screen keeps the order it is shown in.
+                    let keys = if self.selected_album_id.as_deref() == Some(id.as_str()) { self.in_shown_order(&keys) } else { keys };
+                    let title = self.album_store.name_of(&id).unwrap_or("Album").to_string();
+                    self.start_creation(&keys, &title, what);
+                }
                 TreeAction::EditSmartAlbum(id) => {
                     let current = self
                         .album_store
@@ -9633,6 +9825,7 @@ impl PicCraftApp {
                         && self.compare.is_none()
                         && self.raw_review.is_none()
                         && !self.map.large
+                        && self.collage.is_none()
                         && ui.rect_contains_pointer(ui.max_rect())
                     {
                         // The slider is log2-based (size = base * 2^(2s)), so scaling the size
@@ -9718,6 +9911,8 @@ impl PicCraftApp {
                             keyboard_nav: self.compare.is_none()
                                 && self.raw_review.is_none()
                                 && !self.map.large
+                                && self.collage.is_none()
+                                && self.web_page.is_none()
                                 && !self.show_shortcuts
                                 && !self.show_search_shortcuts
                                 && self.pending_trash.is_none()
@@ -9952,6 +10147,11 @@ impl PicCraftApp {
                 }
                 LibraryAction::ComparePhotos(keys) => self.open_compare(ctx, &keys),
                 LibraryAction::EditPhoto(key) => self.edit_photo(key),
+                LibraryAction::Create(keys, what) => {
+                    let keys = self.in_shown_order(&keys);
+                    let title = self.shown_title();
+                    self.start_creation(&keys, &title, what);
+                }
                 LibraryAction::HoldPhotos(keys) => self.hold_photos(&keys),
                 LibraryAction::ReviewPairs(keys) => self.review_pairs_among(&keys, ctx),
                 LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),
@@ -11619,6 +11819,8 @@ impl PicCraftApp {
         }
 
         self.run_raw_review(ctx);
+        self.run_collage(ctx);
+        self.run_web_page_dialog(ctx);
 
         // Compare window
         if let Some(mut state) = self.compare.take() {
