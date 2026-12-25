@@ -47,15 +47,7 @@ impl SavedEffect {
         }
         if !Effect::ALL.iter().any(|e| e.has_spot() && edits.effects[e.index()].is_some()) { edits.focus = None; }
         if let Some(t) = self.tuning { edits.tune = t; }
-        if let Some(saved) = &self.frame {
-            let words = edits.frame.take().map(|f| f.caption.lines).unwrap_or_default();
-            let mut frame = saved.clone();
-            frame.width = frame.width.clamp(0.0, 1.0);
-            frame.outer_width = frame.outer_width.clamp(0.0, 1.0);
-            frame.caption.size = frame.caption.size.clamp(0.0, 1.0);
-            frame.caption.lines = words;
-            edits.frame = Some(frame);
-        }
+        if let Some(saved) = &self.frame { use_frame(saved, edits); }
     }
 
     /// What it holds, in words.
@@ -67,15 +59,36 @@ impl SavedEffect {
     }
 }
 
+/// Puts this frame on, and keeps the words already on the photo's own frame.
+pub fn use_frame(saved: &Frame, edits: &mut Edits) {
+    let words = edits.frame.take().map(|f| f.caption.lines).unwrap_or_default();
+    let mut frame = saved.clone();
+    frame.width = frame.width.clamp(0.0, 1.0);
+    frame.outer_width = frame.outer_width.clamp(0.0, 1.0);
+    frame.caption.size = frame.caption.size.clamp(0.0, 1.0);
+    frame.caption.lines = words;
+    edits.frame = Some(frame);
+}
+
+/// A frame saved on its own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedFrame {
+    pub name: String,
+    pub frame: Frame,
+}
+
 #[derive(Serialize, Deserialize)]
 struct EffectsFile {
     version: u32,
     #[serde(default)]
     effects: Vec<SavedEffect>,
+    #[serde(default)]
+    frames: Vec<SavedFrame>,
 }
 
 pub struct SavedEffects {
     list: Vec<SavedEffect>,
+    frames: Vec<SavedFrame>,
     path: Option<PathBuf>,
     /// The file is there but can't be read, so it must not be written over.
     unreadable: bool,
@@ -89,14 +102,14 @@ impl SavedEffects {
     /// Without a path they are only kept in memory.
     pub fn load_from(path: Option<PathBuf>) -> Self {
         let mut unreadable = false;
-        let mut list = Vec::new();
+        let (mut list, mut frames) = (Vec::new(), Vec::new());
         if let Some(path) = path.as_deref().filter(|p| p.exists()) {
             match std::fs::read_to_string(path).ok().and_then(|raw| serde_json::from_str::<EffectsFile>(&raw).ok()) {
-                Some(file) if file.version <= VERSION => list = file.effects,
+                Some(file) if file.version <= VERSION => (list, frames) = (file.effects, file.frames),
                 _ => unreadable = true,
             }
         }
-        Self { list, path, unreadable }
+        Self { list, frames, path, unreadable }
     }
 
     pub fn list(&self) -> &[SavedEffect] {
@@ -115,14 +128,39 @@ impl SavedEffects {
             None => list.push(new),
         }
         list.sort_by_key(|s| s.name.to_lowercase());
-        self.write(list)
+        self.write(list, self.frames.clone())
     }
 
     pub fn delete(&mut self, name: &str) -> Result<(), String> {
-        self.write(self.list.iter().filter(|s| s.name != name).cloned().collect())
+        self.write(self.list.iter().filter(|s| s.name != name).cloned().collect(), self.frames.clone())
     }
 
-    fn write(&mut self, list: Vec<SavedEffect>) -> Result<(), String> {
+    pub fn frames(&self) -> &[SavedFrame] {
+        &self.frames
+    }
+
+    pub fn has_frame(&self, name: &str) -> bool {
+        self.frames.iter().any(|s| s.name.eq_ignore_ascii_case(name.trim()))
+    }
+
+    /// The same as `save`, for a frame. Its words stay with the photo.
+    pub fn save_frame(&mut self, name: &str, frame: &Frame) -> Result<(), String> {
+        let mut new = SavedFrame { name: name.trim().to_string(), frame: frame.clone() };
+        new.frame.caption.lines = Default::default();
+        let mut frames = self.frames.clone();
+        match frames.iter_mut().find(|s| s.name.eq_ignore_ascii_case(&new.name)) {
+            Some(old) => *old = new,
+            None => frames.push(new),
+        }
+        frames.sort_by_key(|s| s.name.to_lowercase());
+        self.write(self.list.clone(), frames)
+    }
+
+    pub fn delete_frame(&mut self, name: &str) -> Result<(), String> {
+        self.write(self.list.clone(), self.frames.iter().filter(|s| s.name != name).cloned().collect())
+    }
+
+    fn write(&mut self, list: Vec<SavedEffect>, frames: Vec<SavedFrame>) -> Result<(), String> {
         if let Some(path) = &self.path {
             if self.unreadable {
                 return Err(format!("PicCraft can't read {}, so it was left as it is", path.display()));
@@ -130,11 +168,11 @@ impl SavedEffects {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
             }
-            let file = EffectsFile { version: VERSION, effects: list.clone() };
+            let file = EffectsFile { version: VERSION, effects: list.clone(), frames: frames.clone() };
             let json = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
             craft_atomic::atomic_write(path, json.as_bytes()).map_err(|e| format!("Could not save the effects: {e}"))?;
         }
-        self.list = list;
+        (self.list, self.frames) = (list, frames);
         Ok(())
     }
 }
@@ -184,8 +222,18 @@ mod tests {
         assert!(store.has("dreamy "));
         store.save(SavedEffect::of("DREAMY", &edits(), false, false)).unwrap();
         assert_eq!(store.list().len(), 2);
+        // A frame saved by itself leaves the effects alone, and takes no words along.
+        store.save_frame(" Polaroid ", &edits().frame.unwrap()).unwrap();
         store.delete("Bare").unwrap();
         assert_eq!(store.list().len(), 1);
+        let mut store = SavedEffects::load_from(store.path.clone());
+        assert!(store.has_frame("polaroid") && store.list().len() == 1);
+        let mut other = Edits::default();
+        other.effects[0] = Some([1.0; 5]);
+        use_frame(&store.frames()[0].frame, &mut other);
+        assert!(other.effects[0].is_some() && other.frame.is_some_and(|f| f.style == FrameStyle::Instant && f.caption.lines[0].is_empty()));
+        store.delete_frame("Polaroid").unwrap();
+        assert!(store.frames().is_empty() && store.list().len() == 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

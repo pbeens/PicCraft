@@ -6,8 +6,8 @@
 
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
-use crate::photo_edit::{neutral, render, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS};
-use crate::saved_effects::{SavedEffect, SavedEffects};
+use crate::photo_edit::{neutral, render, Clipping, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS};
+use crate::saved_effects::{use_frame, SavedEffect, SavedEffects};
 use crate::theme::palette;
 use egui::{Color32, ColorImage, Key, Pos2, Rect, RichText, Rounding, Sense, Stroke, TextureHandle, Ui, Vec2};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
@@ -73,9 +73,22 @@ struct SaveForm {
     name: String,
     tuning: bool,
     frame: bool,
+    effects: NameList,
+    frame_name: String,
+    frames: NameList,
+}
+
+/// The state of a list of saved names.
+#[derive(Default)]
+struct NameList {
     /// The one waiting for a second click to be deleted.
     deleting: Option<String>,
     message: String,
+}
+
+enum Picked {
+    Use(usize),
+    Delete(String),
 }
 
 /// Comparing by drawing the photo as it was on one side of a line.
@@ -114,6 +127,8 @@ enum CropDrag {
     /// One edge: left, top, right, bottom.
     Edge(usize),
     Move { start: [f32; 4], at: [f32; 2] },
+    /// The photo moves under a crop that stays in place on screen. `size` is the photo's there.
+    Photo { start: [f32; 4], shift: Vec2, at: Pos2, size: Vec2 },
 }
 
 struct Shown {
@@ -147,16 +162,28 @@ pub struct PhotoEditor {
     turned: bool,
     crop: [f32; 4],
     crop_drag: Option<CropDrag>,
+    /// Dragging moves the photo rather than the crop.
+    crop_moves_photo: bool,
+    /// How far the photo has been moved while cropping, as a part of its size on screen.
+    crop_shift: Vec2,
     /// Red-eye and Retouch: the circle, as a part of the longest side.
     spot: [f32; 2],
     straightening: bool,
+    demo_clipping: bool,
+    /// Where the photo was last drawn.
+    #[cfg(test)]
+    pub drawn_at: Rect,
     /// The line being drawn, on screen.
     drawing: Option<[Pos2; 2]>,
+    /// The line and the end of it being dragged.
+    handle: Option<(usize, usize)>,
     /// The last line couldn't be used.
     bad_line: bool,
     /// The clicked place was too dark or bright to be a gray.
     bad_gray: bool,
     exporting: Option<u32>,
+    /// Alt is held at a slider that can push tones past the end.
+    clipping: Option<Clipping>,
     /// The original is on screen, because it was switched on or its button is held down.
     show_original: bool,
     original_on: bool,
@@ -202,9 +229,16 @@ impl PhotoEditor {
             turned: false,
             crop: [0.0, 0.0, 1.0, 1.0],
             crop_drag: None,
+            crop_moves_photo: false,
+            crop_shift: Vec2::ZERO,
             spot: [0.012, 0.015],
             straightening: false,
+            demo_clipping: false,
+            #[cfg(test)]
+            drawn_at: Rect::NOTHING,
             drawing: None,
+            handle: None,
+            clipping: None,
             bad_line: false,
             bad_gray: false,
             exporting: None,
@@ -226,7 +260,7 @@ impl PhotoEditor {
             failure: None,
             worker: Worker::new(disk, ctx),
             saved: SavedEffects::load_from(saved),
-            save_form: SaveForm { name: String::new(), tuning: false, frame: false, deleting: None, message: String::new() },
+            save_form: SaveForm { name: String::new(), tuning: false, frame: false, effects: NameList::default(), frame_name: String::new(), frames: NameList::default() },
         }
     }
 
@@ -243,6 +277,16 @@ impl PhotoEditor {
         let wanted = self.wanted();
         self.base.is_some() && (wanted.is_none() || self.shown.as_ref().is_some_and(|s| s.edits == wanted)
             && (self.split == Split::Off || self.before.as_ref().is_some_and(|b| b.1 == wanted.geometry())))
+    }
+
+    #[cfg(test)]
+    pub fn crop_now(&self) -> [f32; 4] {
+        self.crop
+    }
+
+    #[cfg(test)]
+    pub fn clipping(&self) -> Option<Clipping> {
+        self.clipping
     }
 
     #[cfg(test)]
@@ -267,19 +311,30 @@ impl PhotoEditor {
     /// Called every frame with the photo on screen. Another photo starts with no edits.
     pub fn follow(&mut self, photo: &PhotoItem, rotation: u8, ctx: &egui::Context) {
         if self.photo.as_ref().is_none_or(|(key, r)| *key != photo.key || *r != rotation) {
+            let turned = self.photo.as_ref().filter(|(key, _)| *key == photo.key).map(|(_, r)| (rotation + 4 - r % 4) % 4);
             self.photo = Some((photo.key.clone(), rotation));
-            self.edits = Edits::default();
-            self.settled = Edits::default();
-            self.undo.clear();
-            self.redo.clear();
-            self.tool = Tool::None;
+            if let Some(quarters) = turned {
+                // The same photo, turned: everything done to it turns along.
+                for e in [&mut self.edits, &mut self.settled].into_iter().chain(&mut self.undo).chain(&mut self.redo) { *e = e.turned(quarters); }
+                self.crop = Edits { crop: Some(self.crop), ..Default::default() }.turned(quarters).crop.unwrap_or(self.crop);
+                if quarters % 2 == 1 && matches!(SHAPES[self.shape].1, Shape::Ratio(..)) { self.turned ^= true; }
+            } else {
+                self.edits = Edits::default();
+                self.settled = Edits::default();
+                self.undo.clear();
+                self.redo.clear();
+                self.tool = Tool::None;
+                self.open_effect = None;
+                self.original_on = false;
+            }
+            self.crop_shift = Vec2::ZERO;
+            self.handle = None;
             self.crop_drag = None;
             self.drawing = None;
             self.bad_line = false;
             self.bad_gray = false;
-            self.open_effect = None;
-            self.save_form.message.clear();
-            self.original_on = false;
+            self.save_form.effects.message.clear();
+            self.save_form.frames.message.clear();
             self.before = None;
             self.histogram = None;
             self.base = None;
@@ -333,6 +388,7 @@ impl PhotoEditor {
             edits.crop = None;
             edits.frame = None;
         }
+        edits.clipping = self.clipping;
         // The words are drawn on top, so typing doesn't redo the picture.
         if let Some(frame) = &mut edits.frame { frame.caption = Caption::default(); }
         edits
@@ -443,6 +499,10 @@ impl PhotoEditor {
                 CropDrag::From(at(on))
             });
         }
+        // The whole photo has nowhere to go.
+        if start && self.crop_moves_photo && (x1 - x0 < 0.998 || y1 - y0 < 0.998) && !matches!(self.crop_drag, Some(CropDrag::Edge(_))) && !self.on_corner(on, area) {
+            self.crop_drag = Some(CropDrag::Photo { start: self.crop, shift: self.crop_shift, at: on, size: area.size() });
+        }
         let [x, y] = at(on);
         const LEAST: f32 = 0.02;
         match self.crop_drag {
@@ -474,12 +534,33 @@ impl PhotoEditor {
                 let dy = (y - at[1]).clamp(-t, 1.0 - b);
                 self.crop = [l + dx, t + dy, r + dx, b + dy];
             }
+            Some(CropDrag::Photo { start: [l, t, r, b], shift, at, size }) => {
+                let dx = ((at.x - on.x) / size.x).clamp(-l, 1.0 - r);
+                let dy = ((at.y - on.y) / size.y).clamp(-t, 1.0 - b);
+                self.crop = [l + dx, t + dy, r + dx, b + dy];
+                self.crop_shift = shift - Vec2::new(dx, dy);
+            }
         }
+    }
+
+    fn on_corner(&self, p: Pos2, area: Rect) -> bool {
+        let [x0, y0, x1, y1] = self.crop;
+        [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].iter().any(|(x, y)| {
+            let away = area.lerp_inside(Vec2::new(*x, *y)) - p;
+            away.x.abs() <= GRAB && away.y.abs() <= GRAB
+        })
+    }
+
+    /// How far to move the photo on screen while it is dragged under the crop, as a part of its size.
+    pub fn crop_shift(&self) -> Vec2 {
+        if self.tool == Tool::Crop && !self.show_original { self.crop_shift } else { Vec2::ZERO }
     }
 
     /// Draws the tool in use over the photo, and acts on clicks and drags. `drawn` is where the
     /// picture is, frame included.
     pub fn on_canvas(&mut self, ui: &Ui, painter: &egui::Painter, drawn: Rect, canvas: &egui::Response) {
+        #[cfg(test)]
+        { self.drawn_at = drawn; }
         if self.straightening && !self.show_original {
             for i in 1..12 {
                 let t = i as f32 / 12.0;
@@ -508,7 +589,10 @@ impl PhotoEditor {
             }
             if canvas.drag_stopped() { self.crop_drag = None; }
             self.draw_crop(painter, drawn);
-            if canvas.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
+            if canvas.hovered() {
+                let part = self.crop[2] - self.crop[0] < 0.998 || self.crop[3] - self.crop[1] < 0.998;
+                ui.ctx().set_cursor_icon(if self.crop_moves_photo && part { egui::CursorIcon::Grab } else { egui::CursorIcon::Crosshair });
+            }
             return;
         }
         let whole = [0.0, 0.0, 1.0, 1.0];
@@ -578,31 +662,55 @@ impl PhotoEditor {
             painter.line_segment(ends, Stroke::new(2.0_f32, color));
             for end in ends { painter.circle(end, 4.5, color, Stroke::new(1.0_f32, Color32::from_black_alpha(170))); }
         };
-        for line in &edits.lines {
-            let ends = line.map(|p| edits.from_original(p, size)).map(|p| photo.lerp_inside(Vec2::new(p[0], p[1])));
-            stroke(ends, Color32::from_rgb(0x4F, 0xD0, 0xFF));
+        let place = |line: &Line| line.map(|p| edits.from_original(p, size)).map(|p| photo.lerp_inside(Vec2::new(p[0], p[1])));
+        let to_photo = |p: Pos2| edits.to_original([(p.x - photo.left()) / photo.width(), (p.y - photo.top()) / photo.height()], size);
+        let near = |p: Pos2| edits.lines.iter().enumerate().find_map(|(i, line)| {
+            place(line).iter().position(|end| end.distance(p) <= GRAB).map(|end| (i, end))
+        });
+        let press = ui.input(|i| i.pointer.press_origin());
+        if canvas.drag_started_by(egui::PointerButton::Primary) { self.handle = press.and_then(near); }
+        for (i, line) in edits.lines.iter().enumerate() {
+            if self.handle.is_none_or(|(held, _)| held != i) { stroke(place(line), Color32::from_rgb(0x4F, 0xD0, 0xFF)); }
         }
-        if canvas.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
+        if let Some(p) = canvas.hover_pos() {
+            ui.ctx().set_cursor_icon(if self.handle.is_some() { egui::CursorIcon::Grabbing } else if near(p).is_some() { egui::CursorIcon::Grab } else { egui::CursorIcon::Crosshair });
+        }
         if let Some(p) = canvas.interact_pointer_pos().filter(|_| canvas.dragged_by(egui::PointerButton::Primary)) {
-            let from = self.drawing.map_or_else(|| ui.input(|i| i.pointer.press_origin()).unwrap_or(p), |d| d[0]);
-            let ends = [photo.clamp(from), photo.clamp(p)];
+            // The end that stays: the other end of a held line, or where a new one began.
+            let from = match self.handle.and_then(|(i, end)| Some(place(edits.lines.get(i)?)[1 - end])) {
+                Some(stays) => stays,
+                None => photo.clamp(self.drawing.map_or_else(|| press.unwrap_or(p), |d| d[0])),
+            };
+            let ends = [from, photo.clamp(p)];
             self.drawing = Some(ends);
             stroke(ends, Color32::from_rgb(0xFF, 0xC8, 0x3D));
         }
         if canvas.drag_stopped() {
+            let held = self.handle.take();
             // A slip of the mouse is not a line.
             if let Some(ends) = self.drawing.take().filter(|[a, b]| a.distance(*b) > 24.0) {
-                let line = ends.map(|p| edits.to_original([(p.x - photo.left()) / photo.width(), (p.y - photo.top()) / photo.height()], size));
-                self.add_line(line);
+                match held {
+                    // The photo is put right again once the end is let go.
+                    Some((i, end)) if i < self.edits.lines.len() => {
+                        let mut lines = self.edits.lines.clone();
+                        lines[i][end] = to_photo(ends[1]);
+                        self.set_lines(lines);
+                    }
+                    _ => self.add_line(ends.map(to_photo)),
+                }
             }
         }
     }
 
     /// The first line turns the photo, the second takes out the skew, and a third starts again.
     fn add_line(&mut self, line: Line) {
-        let Some(size) = self.base else { return };
         let mut lines = if self.edits.lines.len() < 2 { self.edits.lines.clone() } else { Vec::new() };
         lines.push(line);
+        self.set_lines(lines);
+    }
+
+    fn set_lines(&mut self, lines: Vec<Line>) {
+        let Some(size) = self.base else { return };
         self.bad_line = !Edits::lines_fit(&lines, size);
         if self.bad_line { return; }
         // The lines say how the photo should stand, so an earlier turn doesn't add to them.
@@ -625,7 +733,7 @@ impl PhotoEditor {
     fn draw_split(&mut self, ui: &Ui, painter: &egui::Painter, drawn: Rect, canvas: &egui::Response) {
         // The line stays in reach when the photo is zoomed in.
         let view = drawn.intersect(canvas.rect);
-        if self.split == Split::Off || self.show_original || self.tool == Tool::Crop || !view.is_positive() {
+        if self.split == Split::Off || self.clipping.is_some() || self.show_original || self.tool == Tool::Crop || !view.is_positive() {
             (self.on_split, self.split_drag) = (false, false);
             return;
         }
@@ -738,6 +846,7 @@ impl PhotoEditor {
             });
         ui.separator();
         self.straightening = false;
+        self.clipping = None;
         if let Some(reason) = &self.failure {
             ui.label(format!("This photo can't be edited: {}", crate::disk_cache::failure_detail(reason)));
             return done;
@@ -935,6 +1044,7 @@ impl PhotoEditor {
         let on = self.tool == tool;
         if wide_button(ui, label, on).on_hover_text(hint).clicked() {
             self.tool = if on { Tool::None } else { tool };
+            self.crop_shift = Vec2::ZERO;
             if self.tool == Tool::Crop { self.crop = self.edits.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]); }
         }
     }
@@ -950,7 +1060,17 @@ impl PhotoEditor {
                 let can_turn = !matches!(SHAPES[self.shape].1, Shape::Free | Shape::Ratio(1.0, 1.0));
                 ui.add_enabled(can_turn, egui::Checkbox::new(&mut self.turned, "Turn the shape on its side"));
                 if before != (self.shape, self.turned) { self.fit_crop_to_shape(); }
-                note(ui, "Drag on the photo to draw a crop. Drag inside it to move it, or a corner to resize it.");
+                ui.horizontal(|ui| {
+                    ui.label("Drag moves");
+                    for (photo, label, hint) in [(false, "The Crop", "Dragging inside the crop moves it over the photo"), (true, "The Photo", "The crop stays in place, and dragging moves the photo under it")] {
+                        if ui.selectable_label(self.crop_moves_photo == photo, label).on_hover_text(hint).clicked() { self.crop_moves_photo = photo; }
+                    }
+                });
+                note(ui, if self.crop_moves_photo {
+                    "Drag a corner or edge to make the crop smaller, then drag the photo to where you want it."
+                } else {
+                    "Drag on the photo to draw a crop. Drag inside it to move it, or a corner to resize it."
+                });
                 ui.horizontal(|ui| {
                     if ui.button("Apply Crop").on_hover_text("Enter").clicked() { self.apply_crop(); }
                     if ui.button("Cancel").on_hover_text("Esc").clicked() { self.tool = Tool::None; }
@@ -961,6 +1081,7 @@ impl PhotoEditor {
         ui.add_space(2.0);
         ui.label("Straighten");
         let slider = ui.add(egui::Slider::new(&mut self.edits.straighten, -15.0..=15.0).suffix("°").fixed_decimals(1));
+        reset_on_double_click(ui, &slider, &mut self.edits.straighten, 0.0);
         self.straightening = slider.dragged() || slider.has_focus();
         self.tool_button(ui, Tool::Lines, "Straighten with Lines", "Draw along things in the photo that should be level or upright.");
         if self.tool == Tool::Lines || !self.edits.lines.is_empty() {
@@ -968,8 +1089,8 @@ impl PhotoEditor {
                 note(ui, match self.edits.lines.len() {
                     _ if self.bad_line => "Those two lines can't both be put right. Try one along something else.",
                     0 => "Drag along something that should be level or upright, such as the horizon or a wall. The photo turns to match.",
-                    1 => "Draw a second line to take out the skew too, such as another wall that leans the other way.",
-                    _ => "Both lines are straight now. Draw another to start again.",
+                    1 => "Draw a second line to take out the skew too, such as another wall that leans the other way. Drag the end of a line to adjust it.",
+                    _ => "Both lines are straight now. Drag the end of a line to adjust it, or draw another to start again.",
                 });
                 if ui.add_enabled(!self.edits.lines.is_empty(), egui::Button::new("Remove Lines")).clicked() {
                     self.edits.lines.clear();
@@ -1009,18 +1130,28 @@ impl PhotoEditor {
 
     fn light_section(&mut self, ui: &mut Ui) {
         let t = &mut self.edits.tune;
-        stops(ui, "Exposure", "Darkens or brightens the whole photo, in camera stops. Each stop halves or doubles the light", &mut t.exposure);
-        both(ui, "Contrast", "Flatter to the left, stronger to the right", &mut t.contrast);
-        both(ui, "Highlights", "Darkens the lighter tones to the left, brightens them to the right", &mut t.highlights);
-        both(ui, "Shadows", "Darkens the darker tones to the left, brightens them to the right", &mut t.shadows);
-        both(ui, "Whites", "Sets how bright the very lightest parts are", &mut t.whites);
-        both(ui, "Blacks", "Sets how dark the very darkest parts are", &mut t.blacks);
+        let sliders = [
+            (stops(ui, "Exposure", "Darkens or brightens the whole photo, in camera stops. Each stop halves or doubles the light", &mut t.exposure), Some(Clipping::Highlights)),
+            (both(ui, "Contrast", "Flatter to the left, stronger to the right", &mut t.contrast), None),
+            (both(ui, "Highlights", "Darkens the lighter tones to the left, brightens them to the right", &mut t.highlights), Some(Clipping::Highlights)),
+            (both(ui, "Shadows", "Darkens the darker tones to the left, brightens them to the right", &mut t.shadows), Some(Clipping::Shadows)),
+            (both(ui, "Whites", "Sets how bright the very lightest parts are", &mut t.whites), Some(Clipping::Highlights)),
+            (both(ui, "Blacks", "Sets how dark the very darkest parts are", &mut t.blacks), Some(Clipping::Shadows)),
+        ];
+        let held = |r: &egui::Response| r.dragged() || (r.hovered() && !ui.input(|i| i.pointer.any_down()));
+        self.clipping = sliders.iter().find(|(r, _)| held(r)).and_then(|(_, end)| *end).filter(|_| ui.input(|i| i.modifiers.alt));
+        if self.demo_clipping { self.clipping = Some(Clipping::Highlights); }
+        note(ui, &match self.clipping {
+            Some(Clipping::Highlights) => "Clipped highlights: black is fine. White or a color has lost detail.".to_string(),
+            Some(Clipping::Shadows) => "Clipped shadows: white is fine. Black or a color has lost detail.".to_string(),
+            None => crate::platform::keys("Hold Alt at a slider other than Contrast to see clipping, where detail is lost."),
+        });
         reset(ui, "Reset Light", &mut [&mut t.exposure, &mut t.contrast, &mut t.highlights, &mut t.shadows, &mut t.whites, &mut t.blacks]);
     }
 
     fn color_section(&mut self, ui: &mut Ui) {
         let on = self.tool == Tool::Neutral;
-        if wide_button(ui, "Pick a Neutral Gray", on)
+        if wide_button(ui, "Pick a Neutral Gray or White", on)
             .on_hover_text("Then click something in the photo that should be gray or white, such as pavement or a shirt. Temperature and Tint are set to match.").clicked()
         {
             self.tool = if on { Tool::None } else { Tool::Neutral };
@@ -1061,42 +1192,18 @@ impl PhotoEditor {
         let label = if self.saved.has(&name) { "Replace Saved" } else { "Save Effects" };
         let hint = if something { "Type a name first" } else { "Turn on an effect first, or include the sliders or a frame" };
         if ui.add_enabled(something && !name.is_empty(), egui::Button::new(label)).on_disabled_hover_text(hint).clicked() {
-            form.message = match self.saved.save(SavedEffect::of(&name, &self.edits, tuning, frame)) {
+            form.effects.message = match self.saved.save(SavedEffect::of(&name, &self.edits, tuning, frame)) {
                 Ok(()) => { form.name.clear(); format!("Saved {name}.") }
                 Err(e) => e,
             };
         }
-        if !form.message.is_empty() { note(ui, &form.message); }
-
         ui.separator();
         ui.label(RichText::new("Your saved effects").strong());
-        if self.saved.list().is_empty() { note(ui, "None yet."); }
-        let (mut load, mut delete) = (None, None);
-        for saved in self.saved.list() {
-            ui.horizontal(|ui| {
-                let asking = form.deleting.as_ref() == Some(&saved.name);
-                let room = ui.available_width() - if asking { 122.0 } else { 34.0 };
-                let button = egui::Button::new(&saved.name).truncate().min_size(Vec2::new(room, 24.0));
-                if ui.add_sized(Vec2::new(room, 24.0), button)
-                    .on_hover_text(format!("{}\nClick to use it in place of the effects that are on. Undo takes it back.", saved.contents())).clicked()
-                {
-                    load = Some(saved.clone());
-                }
-                if asking {
-                    if ui.button("Delete").clicked() { delete = Some(saved.name.clone()); }
-                    if ui.button("Keep").clicked() { form.deleting = None; }
-                } else if ui.button("x").on_hover_text("Delete this saved effect").clicked() {
-                    form.deleting = Some(saved.name.clone());
-                }
-            });
-        }
-        if let Some(saved) = load {
-            saved.apply(&mut self.edits);
-            form.message = format!("Using {}.", saved.name);
-        }
-        if let Some(name) = delete {
-            form.message = match self.saved.delete(&name) { Ok(()) => format!("Deleted {name}."), Err(e) => e };
-            form.deleting = None;
+        let list: Vec<(String, String)> = self.saved.list().iter().map(|s| (s.name.clone(), s.contents())).collect();
+        match name_list(ui, &list, &mut form.effects, "Click to use it in place of the effects that are on. Undo takes it back.") {
+            Some(Picked::Use(i)) => self.saved.list()[i].apply(&mut self.edits),
+            Some(Picked::Delete(name)) => if let Err(e) = self.saved.delete(&name) { form.effects.message = e; },
+            None => {}
         }
     }
 
@@ -1112,10 +1219,10 @@ impl PhotoEditor {
         ui.add_space(2.0);
         for (value, control) in values.iter_mut().zip(effect.controls()) {
             if control.hue {
-                hue_slider(ui, control.label, control.hint, value);
+                hue_slider(ui, control.label, control.hint, value, control.start);
                 continue;
             }
-            amount(ui, control.label, control.hint, value, control.least..=1.0);
+            amount(ui, control.label, control.hint, value, control.least..=1.0, control.start);
         }
         let picked = effect.has_spot() && self.edits.focus.is_some();
         if effect.has_spot() {
@@ -1202,23 +1309,24 @@ impl PhotoEditor {
                 }
             }
         });
+        self.saved_frames(ui);
         let Some(frame) = &mut self.edits.frame else { return };
         match frame.style {
             FrameStyle::Mat => {
-                amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0);
+                amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0, 0.4);
                 colors(ui, "Color", &mut frame.color);
             }
             FrameStyle::Border => {
                 ui.label(RichText::new("Inner Frame").size(12.5).strong());
-                amount(ui, "Inner Width", "How wide the frame beside the photo is", &mut frame.width, 0.0..=1.0);
+                amount(ui, "Inner Width", "How wide the frame beside the photo is", &mut frame.width, 0.0..=1.0, 0.4);
                 colors(ui, "Inner Color", &mut frame.color);
                 ui.add_space(4.0);
                 ui.label(RichText::new("Outer Frame").size(12.5).strong());
-                amount(ui, "Outer Width", "How wide the frame around it is. 0 leaves it out", &mut frame.outer_width, 0.0..=1.0);
+                amount(ui, "Outer Width", "How wide the frame around it is. 0 leaves it out", &mut frame.outer_width, 0.0..=1.0, 0.0);
                 colors(ui, "Outer Color", &mut frame.outer_color);
             }
             FrameStyle::Instant => {
-                amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0);
+                amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0, 0.4);
                 colors(ui, "Color", &mut frame.color);
                 ui.add_space(4.0);
                 ui.label(RichText::new("Text").size(12.5).strong());
@@ -1232,10 +1340,41 @@ impl PhotoEditor {
                         for name in crate::ui::caption_fonts::names() { ui.selectable_value(&mut words.font, name.to_string(), *name); }
                     });
                 });
-                amount(ui, "Text Size", "Long lines are made smaller to fit", &mut words.size, 0.0..=1.0);
+                amount(ui, "Text Size", "Long lines are made smaller to fit", &mut words.size, 0.0..=1.0, 0.4);
                 colors(ui, "Text Color", &mut words.color);
             }
         }
+    }
+
+    /// Frames kept under a name, above the controls of the one in use.
+    fn saved_frames(&mut self, ui: &mut Ui) {
+        if self.saved.frames().is_empty() && self.edits.frame.is_none() { return; }
+        let form = &mut self.save_form;
+        egui::CollapsingHeader::new("Saved Frames").id_salt("saved_frames").show(ui, |ui| {
+            if let Some(frame) = &self.edits.frame {
+                let name = form.frame_name.trim().to_string();
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut form.frame_name).hint_text("Frame name").char_limit(40).desired_width(110.0));
+                    let label = if self.saved.has_frame(&name) { "Replace" } else { "Save Frame" };
+                    if ui.add_enabled(!name.is_empty(), egui::Button::new(label))
+                        .on_hover_text("Keep this frame to use on other photos. The words on it are not included.")
+                        .on_disabled_hover_text("Type a name first").clicked()
+                    {
+                        form.frames.message = match self.saved.save_frame(&name, frame) {
+                            Ok(()) => { form.frame_name.clear(); format!("Saved {name}.") }
+                            Err(e) => e,
+                        };
+                    }
+                });
+            }
+            let list: Vec<(String, String)> = self.saved.frames().iter().map(|s| (s.name.clone(), format!("{:?}", s.frame.style))).collect();
+            match name_list(ui, &list, &mut form.frames, "Click to put this frame on. Other edits stay.") {
+                Some(Picked::Use(i)) => use_frame(&self.saved.frames()[i].frame, &mut self.edits),
+                Some(Picked::Delete(name)) => if let Err(e) = self.saved.delete_frame(&name) { form.frames.message = e; },
+                None => {}
+            }
+        });
+        ui.add_space(4.0);
     }
 
     /// For the release screenshots.
@@ -1246,6 +1385,11 @@ impl PhotoEditor {
                 self.shape = 2;
                 self.fit_crop_to_shape();
                 self.tool = Tool::Crop;
+            }
+            "edit-clipping" => {
+                self.show_only(Section::Light);
+                self.edits.tune.exposure = 1.1;
+                self.demo_clipping = true;
             }
             "edit-lines" => {
                 self.tool = Tool::Lines;
@@ -1297,6 +1441,43 @@ impl PhotoEditor {
     }
 }
 
+/// Saved names to click, each with a delete button that asks again.
+fn name_list(ui: &mut Ui, list: &[(String, String)], state: &mut NameList, hint: &str) -> Option<Picked> {
+    let mut picked = None;
+    if !state.message.is_empty() { note(ui, &state.message); }
+    if list.is_empty() { note(ui, "None yet."); }
+    for (i, (name, about)) in list.iter().enumerate() {
+        ui.horizontal(|ui| {
+            let asking = state.deleting.as_ref() == Some(name);
+            let room = ui.available_width() - if asking { 122.0 } else { 34.0 };
+            let button = egui::Button::new(name).truncate().min_size(Vec2::new(room, 24.0));
+            if ui.add_sized(Vec2::new(room, 24.0), button).on_hover_text(format!("{about}\n{hint}")).clicked() {
+                state.message = format!("Using {name}.");
+                picked = Some(Picked::Use(i));
+            }
+            if asking {
+                if ui.button("Delete").clicked() {
+                    state.message = format!("Deleted {name}.");
+                    state.deleting = None;
+                    picked = Some(Picked::Delete(name.clone()));
+                }
+                if ui.button("Keep").clicked() { state.deleting = None; }
+            } else if ui.button("x").on_hover_text("Delete this from the list").clicked() {
+                state.deleting = Some(name.clone());
+            }
+        });
+    }
+    picked
+}
+
+/// Double-clicking a slider puts it back where it starts. The number box beside it is left out, as
+/// a double-click there selects the number.
+fn reset_on_double_click(ui: &Ui, slider: &egui::Response, value: &mut f32, start: f32) {
+    let track = Rect::from_min_size(slider.rect.min, Vec2::new(ui.spacing().slider_width, slider.rect.height()));
+    let on = slider.enabled() && ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary) && i.pointer.interact_pos().is_some_and(|p| track.contains(p)));
+    if on && ui.clip_rect().intersects(track) && slider.contains_pointer() { *value = start; }
+}
+
 fn note(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).size(11.5).color(palette::TEXT_MUTED)).wrap());
 }
@@ -1324,14 +1505,15 @@ fn tab_label(ui: &mut Ui, selected: bool, label: &str, in_use: bool) -> egui::Re
 }
 
 /// A slider around the rainbow, with the colour it is on beside its name.
-fn hue_slider(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) {
+fn hue_slider(ui: &mut Ui, label: &str, hint: &str, value: &mut f32, start: f32) {
     ui.horizontal(|ui| {
         ui.label(label).on_hover_text(hint);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(26.0, 12.0), Sense::hover());
         let [r, g, b] = crate::photo_edit::hue_color(*value, 0.75, 0.9).map(|v| (v * 255.0) as u8);
         ui.painter().rect_filled(rect, Rounding::same(3.0), Color32::from_rgb(r, g, b));
     });
-    ui.scope(|ui| ui.add(egui::Slider::new(value, 0.0..=1.0).show_value(false)).on_hover_text(hint));
+    let slider = ui.add(egui::Slider::new(value, 0.0..=1.0).show_value(false)).on_hover_text(hint);
+    reset_on_double_click(ui, &slider, value, start);
 }
 
 fn new_frame(style: FrameStyle) -> Frame {
@@ -1366,18 +1548,20 @@ fn open_id() -> egui::Id {
 }
 
 /// A slider from -100 to 100.
-fn both(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) {
-    amount(ui, label, hint, value, -1.0..=1.0);
+fn both(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) -> egui::Response {
+    amount(ui, label, hint, value, -1.0..=1.0, 0.0)
 }
 
-fn stops(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) {
+fn stops(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) -> egui::Response {
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
         ui.label(label).on_hover_text(hint);
-        ui.add(egui::Slider::new(value, -MOST_STOPS..=MOST_STOPS).step_by(0.05).custom_formatter(|v, _| {
+        let slider = ui.add(egui::Slider::new(value, -MOST_STOPS..=MOST_STOPS).step_by(0.05).custom_formatter(|v, _| {
             if v.abs() < 0.005 { "0.00".into() } else { format!("{v:+.2}") }
-        })).on_hover_text(hint);
-    });
+        })).on_hover_text(format!("{hint}\nDouble-click to reset"));
+        reset_on_double_click(ui, &slider, value, 0.0);
+        slider
+    }).inner
 }
 
 fn reset(ui: &mut Ui, label: &str, values: &mut [&mut f32]) {
@@ -1387,15 +1571,17 @@ fn reset(ui: &mut Ui, label: &str, values: &mut [&mut f32]) {
 }
 
 /// A slider shown as a percentage, close under its name.
-fn amount(ui: &mut Ui, label: &str, hint: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) {
+fn amount(ui: &mut Ui, label: &str, hint: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>, start: f32) -> egui::Response {
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
         ui.label(label).on_hover_text(hint);
-        ui.add(egui::Slider::new(value, range)
+        let slider = ui.add(egui::Slider::new(value, range)
             .custom_formatter(|v, _| format!("{:.0}", v * 100.0))
             .custom_parser(|s| s.trim().parse::<f64>().ok().map(|v| v / 100.0)))
-            .on_hover_text(hint);
-    });
+            .on_hover_text(format!("{hint}\nDouble-click to reset"));
+        reset_on_double_click(ui, &slider, value, start);
+        slider
+    }).inner
 }
 
 struct Job {

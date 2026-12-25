@@ -305,6 +305,12 @@ pub fn show_right_panel(
             let avail_h = ui.available_height();
             let map_open_id = egui::Id::new((state.id_prefix, "right_map_open"));
             let mut map_open: bool = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(map_open_id, true));
+            // Closed without a position. Until the photo has been read, it stays as it was for the last one.
+            let gps = state.single_info.as_ref().and_then(|i| i.details.as_ref()).map(|d| d.gps.is_some());
+            let gps_id = egui::Id::new((state.id_prefix, "right_map_gps"));
+            if let Some(gps) = gps { ui.ctx().data_mut(|d| d.insert_temp(gps_id, gps)); }
+            let map_wanted = map_open;
+            map_open &= gps.or_else(|| ui.ctx().data(|d| d.get_temp(gps_id))).unwrap_or(false);
             let map_h = (avail_h * 0.22).clamp(110.0, 200.0);
             let map_chrome = 23.0 + if map_open { map_h + 2.0 } else { 0.0 };
             let chrome_h = 3.0 * 23.0 + 2.0 * 8.0 + 14.0 + albums_chrome + map_chrome;
@@ -604,9 +610,13 @@ pub fn show_right_panel(
             }
 
             // 4. MAP: where the photo was taken.
-            if draw_minimizable_section_header(ui, "MAP", None, map_open) {
+            let map_top = ui.cursor().min;
+            let map_title = if gps == Some(false) { crate::ui::map_pane::NO_GPS_TITLE } else { "MAP" };
+            let map_clicked = draw_minimizable_section_header(ui, map_title, None, map_open);
+            if let Some(gps) = gps { crate::ui::map_pane::gps_mark(ui, map_top, map_title, gps); }
+            if map_clicked && gps != Some(false) {
                 if map_hidden { state.tag_editor_ui.opened_for = None; }
-                else { ui.ctx().data_mut(|d| d.insert_persisted(map_open_id, !map_open)); }
+                else { ui.ctx().data_mut(|d| d.insert_persisted(map_open_id, !map_wanted)); }
             }
             if map_open {
                 let info = state.single_info.as_ref();

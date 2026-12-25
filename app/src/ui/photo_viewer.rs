@@ -432,7 +432,7 @@ fn raw_switch(ui: &mut Ui, raw_shown: bool) -> bool {
 #[allow(clippy::too_many_arguments)]
 /// Room the top bar's left and right groups need, not counting the filename.
 const NAVIGATION_WIDTH: f32 = 390.0;
-const VIEW_CONTROLS_WIDTH: f32 = 690.0;
+const VIEW_CONTROLS_WIDTH: f32 = 730.0;
 const RAW_SWITCH_WIDTH: f32 = 70.0;
 
 pub fn show_photo_viewer(
@@ -695,36 +695,21 @@ pub fn show_photo_viewer(
                         viewer.step_zoom(-0.125);
                     }
 
-                    let zoom_lbl = if viewer.is_fit() {
-                        "Fit".to_string()
-                    } else {
-                        let pct = viewer.effective_scale(viewer.last_fit_scale) * 100.0;
-                        if (pct - 100.0).abs() < 1.0 {
-                            "1:1 (100%)".to_string()
-                        } else {
-                            format!("{:.0}%", pct)
-                        }
-                    };
-                    if ui
-                        .add_sized(
-                            Vec2::new(86.0, 22.0),
-                            egui::Button::new(
-                                egui::RichText::new(zoom_lbl)
-                                    .color(Color32::WHITE)
-                                    .size(12.0),
-                            )
-                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
-                        )
-                        .on_hover_text("Toggle Fit / 1:1 (100%). Keys: F = fit, Z = 1:1")
-                        .clicked()
-                    {
-                        if viewer.is_fit() {
-                            viewer.set_1to1();
-                            viewer.inspect_original = true;
-                        } else {
-                            viewer.set_fit();
-                            viewer.inspect_original = false;
-                        }
+                    // Each button does what it says, and is lit while the photo is shown that way.
+                    let scale = viewer.effective_scale(viewer.last_fit_scale);
+                    let full = !viewer.is_fit() && (scale - 1.0).abs() < 0.01;
+                    let zoom_btn = |label: &str, on: bool| egui::Button::new(egui::RichText::new(label).color(Color32::WHITE).size(12.0))
+                        .fill(if on { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
+                    ui.add_sized(Vec2::new(40.0, 22.0), egui::Label::new(
+                        egui::RichText::new(format!("{:.0}%", scale * 100.0)).size(12.0).color(Color32::from_rgb(0xD5, 0xD8, 0xDC))))
+                        .on_hover_text("How large the photo is shown. 100% is one screen dot for each of its own.");
+                    if ui.add(zoom_btn("1:1", full)).on_hover_text("Show the photo at full size, 100% (Z)").clicked() {
+                        viewer.set_1to1();
+                        viewer.inspect_original = true;
+                    }
+                    if ui.add(zoom_btn("Fit", viewer.is_fit())).on_hover_text("Fit the whole photo in the window (F)").clicked() {
+                        viewer.set_fit();
+                        viewer.inspect_original = false;
                     }
                     if let Some(editor) = editor.as_deref_mut() {
                         ui.add_space(8.0);
@@ -1014,6 +999,7 @@ pub fn show_photo_viewer(
                 let scale = viewer.effective_scale(fit_scale);
                 Rect::from_center_size(canvas_rect.center() + viewer.pan_offset, image_size * scale)
             };
+            let draw_rect = draw_rect.translate(editor.as_ref().map_or(Vec2::ZERO, |e| e.crop_shift()) * draw_rect.size());
             painter.rect_filled(
                 draw_rect.translate(Vec2::new(3.0, 4.0)),
                 Rounding::ZERO,

@@ -394,6 +394,13 @@ pub fn neutral(original: &Pixels, edits: &Edits, at: [f32; 2]) -> Option<(f32, f
 /// The two ends of a drawn line, from 0 to 1 across and down the original.
 pub type Line = [[f32; 2]; 2];
 
+/// Which end of the tones to look for lost detail in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Clipping {
+    Highlights,
+    Shadows,
+}
+
 /// Everything done to one photo. The default changes nothing.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Edits {
@@ -414,9 +421,24 @@ pub struct Edits {
     /// picked.
     pub focus: Option<[f32; 2]>,
     pub frame: Option<Frame>,
+    /// Show where detail is lost instead of the photo. Only for looking, never for a copy.
+    pub clipping: Option<Clipping>,
 }
 
 impl Edits {
+    /// The same edits for the photo turned clockwise by this many quarter turns.
+    pub fn turned(&self, quarters: u8) -> Edits {
+        let mut e = self.clone();
+        for _ in 0..quarters % 4 {
+            let turn = |[x, y]: [f32; 2]| [1.0 - y, x];
+            for fix in &mut e.fixes { fix.at = turn(fix.at); }
+            for line in &mut e.lines { *line = line.map(turn); }
+            e.focus = e.focus.map(turn);
+            e.crop = e.crop.map(|[l, t, r, b]| [1.0 - b, l, 1.0 - t, r]);
+        }
+        e
+    }
+
     pub fn is_none(&self) -> bool {
         *self == Self::default()
     }
@@ -487,6 +509,15 @@ pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
     }
     let mut picture = turn_and_crop(fixed.as_ref().unwrap_or(original), edits);
     adjust(&mut picture, edits);
+    if let Some(end) = edits.clipping {
+        let histogram = Histogram::of(&picture);
+        show_clipping(&mut picture, end);
+        let (pixels, inner) = match &edits.frame {
+            Some(frame) => add_frame(picture, frame),
+            None => (picture, [0.0, 0.0, 1.0, 1.0]),
+        };
+        return Rendered { pixels, inner, histogram };
+    }
     let focus = edits.focus.map_or([0.5, 0.5], |at| edits.from_original(at, (original.w, original.h)));
     for (effect, values) in Effect::ALL.iter().zip(&edits.effects) {
         if let Some(values) = values {
@@ -839,6 +870,18 @@ fn adjust(img: &mut Pixels, e: &Edits) {
     // Fine detail first, then larger shapes.
     if t.texture != 0.0 { local_contrast(img, t.texture, img.short_side().max(1000.0) * 0.004, 0.12); }
     if t.clarity != 0.0 { local_contrast(img, t.clarity, img.short_side() * 0.035, 0.35); }
+}
+
+/// Highlights: black, with each colour that is as bright as it can be. Shadows: white, without each
+/// colour that is as dark as it can be.
+fn show_clipping(img: &mut Pixels, end: Clipping) {
+    let w = img.w;
+    each_row(&mut img.px, w, |_, row| for p in row {
+        *p = p.map(|v| match end {
+            Clipping::Highlights => f32::from(v > 254.5 / 255.0),
+            Clipping::Shadows => f32::from(v >= 0.5 / 255.0),
+        });
+    });
 }
 
 fn light_and_color(img: &mut Pixels, e: &Edits) {
@@ -1564,6 +1607,36 @@ mod tests {
     }
 
     #[test]
+    fn clipping_shows_only_what_is_lost() {
+        let src = picture(3, 1, |x, _| if x < 0.3 { [1.0, 0.5, 0.0] } else if x < 0.6 { [0.5; 3] } else { [0.9, 0.9, 0.1] });
+        let show = |end, exposure| edited(&src, |e| { e.clipping = Some(end); e.tune.exposure = exposure; }).px;
+        assert_eq!(show(Clipping::Highlights, 0.0), [[1.0, 0.0, 0.0], [0.0; 3], [0.0; 3]]);
+        assert_eq!(show(Clipping::Shadows, 0.0), [[1.0, 1.0, 0.0], [1.0; 3], [1.0; 3]]);
+        assert_eq!(show(Clipping::Highlights, 1.0)[2], [1.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn edits_turn_with_the_photo() {
+        let quarter = |p: &Pixels| Pixels { w: p.h, h: p.w, px: (0..p.w).flat_map(|y| (0..p.h).map(move |x| (x, y))).map(|(x, y)| p.px[(p.h - 1 - x) * p.w + y]).collect() };
+        let src = busy();
+        let mut e = Edits {
+            lines: vec![[[0.3, 0.1], [0.27, 0.9]], [[0.7, 0.1], [0.74, 0.9]]], crop: Some([0.1, 0.2, 0.7, 0.9]), focus: Some([0.3, 0.4]),
+            fixes: vec![Fix { kind: FixKind::Retouch, at: [0.4, 0.6], radius: 0.03 }], ..Default::default()
+        };
+        e.effects[Effect::SoftFocus.index()] = Some(Effect::SoftFocus.start());
+        for lines in [e.lines.clone(), vec![e.lines[0]], vec![]] {
+            if lines.is_empty() { e.straighten = 5.0; }
+            e.lines = lines;
+            let (after, before) = (quarter(&render(&src, &e).pixels), render(&quarter(&src), &e.turned(1)).pixels);
+            assert_eq!((after.w, after.h), (before.w, before.h));
+            let off = after.px.iter().zip(&before.px).map(|(a, b)| (0..3).map(|c| (a[c] - b[c]).abs()).sum::<f32>()).sum::<f32>() / after.px.len() as f32;
+            assert!(off < 0.03, "{off}");
+        }
+        let back = e.turned(3).turned(1).crop.unwrap();
+        assert!(back.iter().zip(e.crop.unwrap()).all(|(a, b)| (a - b).abs() < 1e-5));
+    }
+
+    #[test]
     fn vibrance_helps_weak_colors_most_and_tint_can_be_picked() {
         let one = |p: Rgb, change: &dyn Fn(&mut Tuning)| edited(&picture(8, 8, |_, _| p), |e| change(&mut e.tune)).px[9];
         let color = |p: Rgb| p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2]);
@@ -1805,6 +1878,7 @@ mod tests {
                 focus: Some([0.0, 1.0]), effects: [Some([1.0; MOST_CONTROLS]); Effect::ALL.len()],
                 frame: Some(frame(FrameStyle::Mat, 1.0, [0; 3])),
                 fixes: vec![Fix { kind: FixKind::RedEye, at: [0.5, 0.5], radius: 0.1 }],
+                clipping: None,
             };
             let out = render(&src, &e).pixels;
             assert!(out.px.iter().flatten().all(|v| v.is_finite()));

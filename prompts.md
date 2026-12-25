@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-25T06:59:00-05:00 - Edit panel, sixth round
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show clipping while Alt is held at the Light sliders, as Lightroom does. Make the Fit and 1:1 buttons do what they say. Keep the edits when the photo is rotated. Let the ends of straightening lines be moved, double-clicks reset sliders, and frames be saved and loaded. Say "or white" on the neutral gray picker. Close the map section and mark its title when a photo has no GPS data. While cropping, allow dragging either the crop or the photo.
+
 ## 2026-12-25T06:26:00-05:00 - Edit panel sections and new sliders
 
 Environment: XPS-8950 | Agent: Claude Code

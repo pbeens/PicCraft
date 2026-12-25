@@ -29,7 +29,25 @@ const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// Said before the map is turned on.
 pub const NOTICE: &str = "The map comes from OpenStreetMap, which would see roughly where the photo was taken. Your photo is never sent.";
-pub const NO_GPS: &str = "This photo has no GPS position.";
+pub const NO_GPS: &str = "This photo has no GPS position, so there is no map to show.";
+/// The pane's header for such a photo.
+pub const NO_GPS_TITLE: &str = "MAP: NO GPS DATA";
+
+/// A green tick or a red cross after the pane's title, so the colour isn't all there is to go by.
+pub fn gps_mark(ui: &Ui, header: Pos2, title: &str, has: bool) {
+    let wide = ui.fonts(|f| f.layout_no_wrap(title.into(), FontId::proportional(11.0), Color32::BLACK).size().x);
+    let c = header + Vec2::new(19.0 + wide + 12.0, 11.5);
+    let at = |x: f32, y: f32| c + Vec2::new(x, y);
+    if has {
+        let line = Stroke::new(2.0_f32, Color32::from_rgb(0x2E, 0x8B, 0x3D));
+        ui.painter().line_segment([at(-4.5, 0.0), at(-1.5, 3.5)], line);
+        ui.painter().line_segment([at(-1.5, 3.5), at(4.5, -4.0)], line);
+    } else {
+        let line = Stroke::new(2.0_f32, Color32::from_rgb(0xC0, 0x39, 0x2B));
+        ui.painter().line_segment([at(-3.5, -3.5), at(3.5, 3.5)], line);
+        ui.painter().line_segment([at(-3.5, 3.5), at(3.5, -3.5)], line);
+    }
+}
 
 /// Zoom level, then the column and row of a square.
 type TileId = (u8, u32, u32);
@@ -97,7 +115,7 @@ impl MapPane {
         }
     }
 
-    /// The small map in the Inspector. `at` is `None` for a photo with no position.
+    /// The small map in the Inspector. `at` is `None` while the photo is being read.
     pub fn show_small(&mut self, ui: &mut Ui, height: f32, photo: &str, at: Option<GpsPosition>, on: bool) -> MapOutcome {
         let mut out = MapOutcome::default();
         let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
@@ -105,7 +123,6 @@ impl MapPane {
         let Some(at) = at else {
             self.large = false;
             grey_map(ui, rect);
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, NO_GPS, FontId::proportional(12.0), palette::TEXT_MUTED);
             return out;
         };
         if !on {

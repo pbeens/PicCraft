@@ -1525,7 +1525,9 @@ pub(crate) fn draw_minimizable_section_header(
     } else {
         palette::ALAYOUT_TITLE_TEXT
     };
-    if expanded {
+    if title == crate::ui::map_pane::NO_GPS_TITLE {
+        // Nothing to open.
+    } else if expanded {
         // Classic horizontal underscore minimize bar (`_`)
         let y = icon_rect.bottom() - 4.0;
         painter.line_segment(
@@ -1561,6 +1563,7 @@ pub(crate) fn draw_minimizable_section_header(
     } else {
         format!("Click to restore {}", title)
     };
+    if title == crate::ui::map_pane::NO_GPS_TITLE { tip = crate::ui::map_pane::NO_GPS.into(); }
     if title == "ADD TO ALBUMS" {
         tip.push_str(
             "\n\nTo put an album in this panel, right-click it in the Albums list on the left and choose \"Show in Add to Albums panel\".",

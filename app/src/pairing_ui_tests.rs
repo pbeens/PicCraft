@@ -16,6 +16,8 @@ struct Window {
     app: PicCraftApp,
     time: f64,
     texts: Vec<(String, Rect)>,
+    /// Alt is held down.
+    alt: bool,
     _turn: std::sync::MutexGuard<'static, ()>,
 }
 
@@ -66,7 +68,7 @@ impl Window {
         app.photos_generation += 1;
         app.rebuild_tree_structures();
         app.update_selected_folder(Some(FOLDER.into()));
-        let mut window = Self { ctx, app, time: 0.0, texts: Vec::new(), _turn: turn };
+        let mut window = Self { ctx, app, time: 0.0, texts: Vec::new(), alt: false, _turn: turn };
         for _ in 0..4 { window.frame(vec![]); }
         window
     }
@@ -77,7 +79,7 @@ impl Window {
         let modifiers = events.iter().find_map(|e| match e {
             Event::Key { modifiers, .. } => Some(*modifiers),
             _ => None,
-        }).unwrap_or_default();
+        }).unwrap_or(egui::Modifiers { alt: self.alt, ..Default::default() });
         let input = RawInput {
             modifiers,
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))),
@@ -95,6 +97,24 @@ impl Window {
     fn panel(&mut self, section: Section) {
         self.app.editor.as_mut().unwrap().show_only(section);
         for _ in 0..3 { self.frame(vec![]); }
+    }
+
+    fn edit_ready(&mut self) {
+        for _ in 0..600 {
+            self.frame(vec![]);
+            if self.app.editor.as_ref().is_some_and(|e| e.is_ready()) { self.frame(vec![]); return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    }
+
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+        self.frame(vec![Event::PointerMoved(from)]);
+        self.frame(vec![button(from, true)]);
+        for i in 1..=5 { self.frame(vec![Event::PointerMoved(from + (to - from) * (i as f32 / 5.0))]); }
+        self.frame(vec![button(to, false)]);
+        self.frame(vec![]);
     }
 
     fn click(&mut self, label: &str) {
@@ -1154,7 +1174,7 @@ fn collages_and_web_pages_start_from_the_tray_an_album_or_the_selection() {
 
 #[test]
 fn the_map_asks_first_and_is_grey_without_gps() {
-    use crate::ui::map_pane::{NO_GPS, NOTICE};
+    use crate::ui::map_pane::{NO_GPS_TITLE, NOTICE};
     let dir = std::env::temp_dir().join(format!("piccraft_mapped_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -1182,7 +1202,13 @@ fn the_map_asks_first_and_is_grey_without_gps() {
     let mut w = viewing(&without);
     w.app.config.right_panel_open = true;
     w.settle();
-    assert!(w.shows("MAP") && w.shows(NO_GPS) && !w.shows("Show the Map"), "{:?}", w.texts);
+    for _ in 0..300 {
+        w.frame(vec![]);
+        if w.shows(NO_GPS_TITLE) { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.click_and_wait(NO_GPS_TITLE);
+    assert!(w.shows(NO_GPS_TITLE) && !w.shows("Show the Map"), "{:?}", w.texts);
     drop(w);
     let mut w = viewing(&with);
     w.app.config.right_panel_open = true;
@@ -1201,6 +1227,123 @@ fn the_map_asks_first_and_is_grey_without_gps() {
     w.key(egui::Key::Escape);
     assert!(!w.app.map.large && w.app.view_mode == ViewMode::Viewer);
     drop(w);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Turning the photo keeps its edits, line ends and the photo under a crop can be dragged, and the
+/// sliders reset and show clipping.
+#[test]
+fn turning_keeps_edits_and_lines_crops_and_sliders_can_be_adjusted_by_hand() {
+    let dir = std::env::temp_dir().join(format!("piccraft_hands_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("settings")).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90])).save(&file).unwrap();
+    let mut w = viewing(&file);
+    w.app.effects_path = Some(dir.join("settings").join("effects.json"));
+    for _ in 0..3 { w.frame(vec![]); }
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+
+    // Each zoom button does what it says, however often it is clicked.
+    for _ in 0..2 {
+        w.click_and_wait("1:1");
+        assert!(!w.app.viewer.is_fit() && w.shows("100%"));
+    }
+    for _ in 0..2 {
+        w.click_and_wait("Fit");
+        assert!(w.app.viewer.is_fit());
+    }
+
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    // A line, then one end of it moved. The other end stays on the same thing in the photo.
+    w.panel(Section::Basic);
+    w.click_and_wait("Straighten with Lines");
+    w.drag(Pos2::new(900.0, 300.0), Pos2::new(880.0, 560.0));
+    w.edit_ready();
+    let first = edits(&w).lines[0];
+    // The line is upright now. Its ends are the two circles.
+    let shown = |w: &Window, at: [f32; 2]| {
+        let area = w.app.editor.as_ref().unwrap().drawn_at;
+        let [x, y] = edits(w).from_original(at, (1200, 800));
+        area.lerp_inside(Vec2::new(x, y))
+    };
+    let end = shown(&w, first[1]);
+    w.drag(end, end + Vec2::new(30.0, 0.0));
+    w.edit_ready();
+    let second = edits(&w).lines;
+    assert_eq!(second.len(), 1, "moved, not a new line");
+    assert!((second[0][0][0] - first[0][0]).abs() < 1e-4 && (second[0][1][0] - first[1][0]).abs() > 0.01, "{first:?} {second:?}");
+
+    // Turned with the button: the edits turn along, and so does Undo.
+    w.panel(Section::Light);
+    let label = w.texts.iter().find(|(t, _)| t == "Exposure").unwrap().1;
+    let slider = label.left_bottom() + egui::vec2(120.0, 10.0);
+    let click = |w: &mut Window, pos: Pos2, times: usize| {
+        w.frame(vec![Event::PointerMoved(pos)]);
+        for _ in 0..times { for pressed in [true, false] {
+            w.frame(vec![Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+        } }
+        w.frame(vec![]);
+    };
+    click(&mut w, slider, 1);
+    assert!(edits(&w).tune.exposure > 0.5);
+    let before = edits(&w);
+    w.click_and_wait("Rot R");
+    w.edit_ready();
+    assert_eq!(edits(&w), before.turned(1));
+    w.click_and_wait("Undo");
+    assert_eq!(edits(&w).tune.exposure, 0.0);
+    assert_eq!(edits(&w).lines.len(), 1);
+    w.click_and_wait("Redo");
+    w.click_and_wait("Rot L");
+    w.edit_ready();
+    assert!(edits(&w).tune == before.tune && edits(&w).lines.len() == 1);
+
+    // Alt at a slider shows clipping without changing anything, and a double-click resets.
+    let now = edits(&w);
+    w.frame(vec![Event::PointerMoved(slider)]);
+    w.alt = true;
+    for _ in 0..2 { w.frame(vec![]); }
+    assert!(w.app.editor.as_ref().unwrap().clipping().is_some());
+    w.edit_ready();
+    w.alt = false;
+    for _ in 0..2 { w.frame(vec![]); }
+    assert!(w.app.editor.as_ref().unwrap().clipping().is_none() && edits(&w) == now);
+    w.time += 2.0;
+    click(&mut w, slider, 2);
+    assert_eq!(edits(&w).tune.exposure, 0.0);
+    w.click_and_wait("Reset All");
+
+    // Moving the photo under a crop: the crop stays where it is on screen.
+    w.panel(Section::Basic);
+    w.click_and_wait("Crop");
+    w.edit_ready();
+    w.drag(Pos2::new(900.0, 300.0), Pos2::new(1200.0, 520.0));
+    let crop = |w: &Window| w.app.editor.as_ref().unwrap().crop_now();
+    let place = |w: &Window| w.app.editor.as_ref().unwrap().drawn_at.lerp_inside(Vec2::new(crop(w)[0], crop(w)[1]));
+    let (old, corner) = (crop(&w), place(&w));
+    w.drag(Pos2::new(1050.0, 420.0), Pos2::new(1090.0, 440.0));
+    assert!(crop(&w)[0] > old[0] && place(&w).x > corner.x + 20.0, "the crop moved");
+    w.click_and_wait("The Photo");
+    let (old, corner) = (crop(&w), place(&w));
+    w.drag(Pos2::new(1050.0, 420.0), Pos2::new(1090.0, 440.0));
+    assert!(crop(&w)[0] < old[0] && crop(&w)[1] < old[1] && place(&w).distance(corner) < 1.0, "{old:?} {:?}", crop(&w));
+    w.key(egui::Key::Escape);
+
+    // A frame is saved and put back on without touching the effects.
+    w.panel(Section::Frame);
+    w.click_and_wait("Mat");
+    w.click_and_wait("Saved Frames");
+    for _ in 0..12 { w.frame(vec![]); }
+    w.click_and_wait("Frame name");
+    w.frame(vec![Event::Text("Gallery".into())]);
+    w.click_and_wait("Save Frame");
+    assert!(w.shows("Gallery") && w.shows("Saved Gallery."), "{:?}", w.texts);
+    w.click_and_wait("None");
+    assert!(edits(&w).frame.is_none());
+    w.click_and_wait("Gallery");
+    assert!(edits(&w).frame.is_some_and(|f| f.style == crate::photo_edit::FrameStyle::Mat));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -1231,7 +1374,7 @@ fn sections_open_and_close_and_a_gray_can_be_picked() {
     for label in ["Temperature", "Tint", "Vibrance", "Saturation", "Texture", "Clarity", "Dehaze"] { assert!(w.shows(label), "{label}"); }
     assert!(!w.shows("Exposure"));
 
-    w.click_and_wait("Pick a Neutral Gray");
+    w.click_and_wait("Pick a Neutral Gray or White");
     let at = Pos2::new(1000.0, 400.0);
     w.frame(vec![Event::PointerMoved(at)]);
     for pressed in [true, false] {
