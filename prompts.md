@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-25T08:04:00-05:00 - AI Denoise in LightCraft
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Consider LightCraft's AI Denoise as well when choosing how PicCraft reduces noise.
+
+## 2026-12-25T08:02:00-05:00 - Noise reduction and simpler Compare icons
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Drop the third Compare icon, so that clicking the one in use turns it off. Add noise reduction, after checking how LightCraft and PhotoCraft do it and whether an ArtCraft shared library covers it.
+
 ## 2026-12-25T07:42:00-05:00 - Edit panel, seventh round
 
 Environment: XPS-8950 | Agent: Claude Code

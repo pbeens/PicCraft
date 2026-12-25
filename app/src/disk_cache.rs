@@ -2205,6 +2205,15 @@ impl DiskCache {
         self.existing_artifact_path_for(photo, tier).is_some()
     }
 
+    /// The whole picture with every pixel, even past what the graphics card takes in one piece.
+    pub fn full_picture(&self, photo: &PhotoDescriptor, rotation_steps: u8) -> Result<ColorImage, DecodeError> {
+        let mut cfg = self.config.lock().map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?.clone();
+        cfg.preview_max_edge = 0;
+        let PhotoSource::Disk(path) = &photo.source;
+        let (img, _) = decode_source_safely(path, &cfg, self.picasa_rotation_steps_for(path))?;
+        Ok(dynamic_to_color_image(apply_rotation(img, rotation_steps)))
+    }
+
     /// Loads a thumbnail, medium preview, or (explicitly requested) original image.
     ///
     /// - For `Thumbnail` and `Preview`, always checks the persistent disk cache first.

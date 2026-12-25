@@ -310,6 +310,9 @@ pub struct Tuning {
     pub texture: f32,
     pub clarity: f32,
     pub dehaze: f32,
+    /// These two go from 0 to 1, and `noise_reduction.rs` acts on them before anything else is done.
+    pub noise: f32,
+    pub color_noise: f32,
 }
 
 /// As read from saved effects. The first ones had Brightness and Fill Light, which are now covered
@@ -332,6 +335,8 @@ struct StoredTuning {
     texture: f32,
     clarity: f32,
     dehaze: f32,
+    noise: f32,
+    color_noise: f32,
 }
 
 impl From<StoredTuning> for Tuning {
@@ -341,6 +346,7 @@ impl From<StoredTuning> for Tuning {
             contrast: s.contrast, highlights: s.highlights, whites: s.whites, blacks: s.blacks,
             temperature: s.temperature, tint: s.tint, vibrance: s.vibrance, saturation: s.saturation,
             texture: s.texture, clarity: s.clarity, dehaze: s.dehaze,
+            noise: s.noise, color_noise: s.color_noise,
         }
         .in_range()
     }
@@ -355,6 +361,7 @@ impl Tuning {
             whites: both(self.whites), blacks: both(self.blacks), temperature: both(self.temperature),
             tint: both(self.tint), vibrance: both(self.vibrance), saturation: both(self.saturation),
             texture: both(self.texture), clarity: both(self.clarity), dehaze: both(self.dehaze),
+            noise: self.noise.clamp(0.0, 1.0), color_noise: self.color_noise.clamp(0.0, 1.0),
         }
     }
 
@@ -498,6 +505,7 @@ impl Histogram {
     }
 }
 
+/// Everything but noise reduction, which comes first and is kept between changes, as it is slower.
 pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
     let mut fixed = None;
     for fix in &edits.fixes {
@@ -602,7 +610,7 @@ fn smoothstep(from: f32, to: f32, v: f32) -> f32 {
 }
 
 /// Runs `work` on each row, sharing the rows between the processor's cores.
-fn each_row(px: &mut [Rgb], w: usize, work: impl Fn(usize, &mut [Rgb]) + Sync) {
+pub(crate) fn each_row(px: &mut [Rgb], w: usize, work: impl Fn(usize, &mut [Rgb]) + Sync) {
     if w == 0 || px.is_empty() {
         return;
     }
@@ -865,7 +873,7 @@ fn dehaze(img: &mut Pixels, amount: f32) {
 fn adjust(img: &mut Pixels, e: &Edits) {
     let t = &e.tune;
     if t.dehaze != 0.0 { dehaze(img, t.dehaze); }
-    let by_pixel = Tuning { dehaze: 0.0, texture: 0.0, clarity: 0.0, ..*t };
+    let by_pixel = Tuning { dehaze: 0.0, texture: 0.0, clarity: 0.0, noise: 0.0, color_noise: 0.0, ..*t };
     if e.auto_color || e.auto_contrast || by_pixel != Tuning::default() { light_and_color(img, e); }
     // Fine detail first, then larger shapes.
     if t.texture != 0.0 { local_contrast(img, t.texture, img.short_side().max(1000.0) * 0.004, 0.12); }
@@ -1899,7 +1907,7 @@ mod tests {
             let e = Edits {
                 lines: vec![[[0.2, 0.2], [0.25, 0.8]], [[0.7, 0.2], [0.65, 0.8]]],
                 straighten: 9.0, crop: Some([0.4, 0.4, 0.5, 0.5]), auto_color: true, auto_contrast: true,
-                tune: Tuning { exposure: 5.0, contrast: 1.0, highlights: 1.0, shadows: 1.0, whites: 1.0, blacks: 1.0, temperature: 1.0, tint: 1.0, vibrance: 1.0, saturation: 1.0, texture: 1.0, clarity: 1.0, dehaze: 1.0 },
+                tune: Tuning { exposure: 5.0, contrast: 1.0, highlights: 1.0, shadows: 1.0, whites: 1.0, blacks: 1.0, temperature: 1.0, tint: 1.0, vibrance: 1.0, saturation: 1.0, texture: 1.0, clarity: 1.0, dehaze: 1.0, noise: 1.0, color_noise: 1.0 },
                 focus: Some([0.0, 1.0]), effects: [Some([1.0; MOST_CONTROLS]); Effect::ALL.len()],
                 frame: Some(frame(FrameStyle::Mat, 1.0, [0; 3])),
                 fixes: vec![Fix { kind: FixKind::RedEye, at: [0.5, 0.5], radius: 0.1 }],

@@ -2966,6 +2966,7 @@ dependencies = [
  "chrono",
  "craft-atomic",
  "craft-develop",
+ "craft-develop-model",
  "craft-metadata",
  "craft-raw",
  "directories",

@@ -25,12 +25,12 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
   - For a RAW/JPEG pair, **Edit** asks which file to edit. `J` and `R` answer too, and `Enter` takes the one on screen.
   - In the color picker, pointing at **U8** or **F** says what it means and what a click changes it to.
   - **Color:** Temperature, Tint, Vibrance and Saturation. **Pick a Neutral Gray or White** sets Temperature and Tint from something in the photo that should be gray or white.
-  - **Detail:** Texture, Clarity and Dehaze.
+  - **Detail:** Noise Reduction, Color Noise, Texture, Clarity and Dehaze. A small view shows part of the photo at its actual size, because noise hardly shows when the whole photo is on screen. Drag in it, or use **Choose a Spot**, to look elsewhere. Noise reduction works on any photo, uses the same shared library as LightCraft's sliders, and is included in exports.
   - **Effects:** nineteen, on Light, Color and Art tabs, with a dot on each tab and effect in use. Each opens its own controls. **Reset Effect** and **Remove Effect** leave other edits alone. Soft Focus can stay sharp at a spot you pick on the photo.
   - **Frames:** Border, with an inner and an outer frame; Mat; and Instant, with two lines of text in a font, size and color you choose. The fonts are ones already on your computer. Frames can be saved under a name for other photos. **Pick from the Photo**, in the color picker, takes a frame color from the photo itself.
   - **Saved effects:** keep a set of effects under a name and use it on other photos, with the sliders and the frame if you like. They are the one thing the panel saves, in `effects.json` beside PicCraft's settings, never in your photo folders.
   - **Histogram** of red, green and blue that follows the edits.
-  - **Compare**, from three icons above the photo: a vertical or horizontal line to drag across the photo, with before on one side and after on the other. **Show Original**, or the `\` key, switches the whole photo; hold the button for a quick look.
+  - **Compare**, from two icons above the photo: a vertical or horizontal line to drag across the photo, with before on one side and after on the other. Click the icon again to turn it off. **Show Original**, or the `\` key, switches the whole photo; hold the button for a quick look.
   - Undo, Redo and Reset All.
 
 ### Changed (Beta 12)

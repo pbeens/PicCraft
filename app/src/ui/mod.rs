@@ -10,6 +10,7 @@ pub mod json_cleanup;
 pub mod licences;
 pub mod caption_fonts;
 pub mod photo_editor;
+pub mod noise_view;
 pub mod photo_tray;
 pub mod photo_viewer;
 pub mod raw_review;

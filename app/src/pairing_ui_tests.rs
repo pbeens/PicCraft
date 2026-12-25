@@ -1476,6 +1476,64 @@ fn sections_open_and_close_and_a_gray_can_be_picked() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Noise reduction has its sliders, and a view at actual size that can be dragged and aimed.
+#[test]
+fn noise_reduction_shows_the_photo_at_actual_size() {
+    let dir = std::env::temp_dir().join(format!("piccraft_noise_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("grainy.png");
+    image::RgbImage::from_fn(3000, 2000, |x, y| {
+        let n = (x.wrapping_mul(7919) ^ y.wrapping_mul(104_729)).wrapping_mul(2_654_435_761) >> 26;
+        image::Rgb([90 + n as u8, 100 + (n / 2) as u8, 120])
+    }).save(&file).unwrap();
+    let original = std::fs::read(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.panel(Section::Detail);
+    assert!(!w.shows("Choose a Spot"), "the full photo is opened only when asked");
+    w.click_and_wait("Show Actual Size");
+    let seen = |w: &Window| w.app.editor.as_ref().unwrap().noise_seen();
+    let look = |w: &mut Window| {
+        for _ in 0..1000 {
+            w.frame(vec![]);
+            if seen(w).is_some() { return; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("never shown: {:?}", w.texts);
+    };
+    look(&mut w);
+    assert_eq!(seen(&w), Some(([3000, 2000], [0.5, 0.5])));
+
+    // Dragging moves over the photo, pixel for pixel.
+    let spot = w.texts.iter().find(|(t, _)| t == "Choose a Spot").unwrap().1.left_top() + egui::vec2(80.0, -80.0);
+    w.drag(spot, spot - egui::vec2(60.0, 0.0));
+    let at = seen(&w).unwrap().1;
+    assert!(at[0] > 0.51 && at[0] < 0.53 && at[1] == 0.5, "{at:?}");
+    w.click_and_wait("Choose a Spot");
+    let photo = w.app.editor.as_ref().unwrap().drawn_at;
+    w.click_at(photo.lerp_inside(Vec2::new(0.25, 0.75)), 1);
+    w.frame(vec![]);
+    let at = seen(&w).unwrap().1;
+    assert!((at[0] - 0.25).abs() < 0.01 && (at[1] - 0.75).abs() < 0.01, "{at:?}");
+
+    // The slider is one edit, and the view stays open while it is in use.
+    let track = w.texts.iter().find(|(t, _)| t == "Noise Reduction").unwrap().1.left_bottom() + egui::vec2(85.0, 10.0);
+    w.click_at(track, 1);
+    w.edit_ready();
+    let noise = |w: &Window| w.app.editor.as_ref().unwrap().edits().tune.noise;
+    assert!((noise(&w) - 0.5).abs() < 0.1, "{}", noise(&w));
+    w.click_and_wait("Undo");
+    assert_eq!(noise(&w), 0.0);
+    w.click_and_wait("Close View");
+    assert!(!w.shows("Choose a Spot") && seen(&w).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Each effect is adjusted, reset and removed on its own, and the comparison views change nothing.
 #[test]
 fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
@@ -1548,6 +1606,15 @@ fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
         assert!(compare(&w).1 > 0.55, "{label} {:?}", compare(&w));
         assert_eq!(w.app.viewer.pan_offset, pan);
     }
+    // A click on the one in use turns it off, and there is no third button.
+    assert!(w.ctx.read_response(compare_id(Split::Off)).is_none());
+    let icon = w.ctx.read_response(compare_id(Split::Horizontal)).unwrap().rect.center();
+    w.click_at(icon, 1);
+    w.frame(vec![]);
+    assert!(compare(&w).0 == Split::Off && !w.shows("Before"));
+    w.click_at(icon, 1);
+    ready(&mut w);
+    assert!(compare(&w).0 == Split::Horizontal && w.shows("Before"));
 
     // The switch shows the original until it is used again, or something is changed.
     let before = edits(&w);

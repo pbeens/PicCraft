@@ -24,6 +24,7 @@ mod model;
 #[cfg(windows)]
 mod open_with;
 mod photo_details;
+mod noise_reduction;
 mod photo_edit;
 mod platform;
 mod sample_gallery;

@@ -26,6 +26,8 @@ craft-metadata = { git = "https://github.com/storytold/craft-libs", rev = "e90dd
 # Opt-in RAW discovery and preview support (Beta 11 RAW workflow).
 craft-raw = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 craft-develop = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
+# The settings craft-develop reads; it was already part of craft-develop. Used by `noise_reduction.rs`.
+craft-develop-model = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 
 # Finder's "open these files" message (see `mac_open.rs`). winit already depends on these.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -36,6 +38,8 @@ objc2-app-kit = { version = "0.2", features = ["NSApplication", "NSResponder"] }
 
 # Compile image codec & resizing dependencies with optimizations even in dev builds so
 # thumbnail caching and cached JPEG decoding stay fast while keeping PicCraft rebuilds quick.
+[profile.dev.package.craft-develop]
+opt-level = 3
 [profile.dev.package.image]
 opt-level = 3
 [profile.dev.package.serde_json]

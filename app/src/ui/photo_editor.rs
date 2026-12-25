@@ -9,6 +9,7 @@ use crate::model::PhotoItem;
 use crate::photo_edit::{neutral, render, Clipping, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS};
 use crate::saved_effects::{use_frame, SavedEffect, SavedEffects};
 use crate::theme::palette;
+use crate::ui::noise_view::{NoiseView, Wanted};
 use egui::{Color32, ColorImage, Key, Pos2, Rect, RichText, Rounding, Sense, Stroke, TextureHandle, Ui, Vec2};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 
@@ -44,7 +45,7 @@ pub fn compare_id(split: Split) -> egui::Id {
 }
 
 /// Room for `compare_icons` beside the other buttons.
-pub const COMPARE_WIDTH: f32 = 106.0;
+pub const COMPARE_WIDTH: f32 = 70.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -58,6 +59,8 @@ pub enum Tool {
     Lines,
     /// Clicking something that should be gray.
     Neutral,
+    /// Clicking the place to look at in actual size.
+    NoiseSpot,
     /// Clicking a colour for a part of the frame.
     FrameColor(FramePart),
 }
@@ -159,6 +162,7 @@ pub struct Picture {
 
 pub struct PhotoEditor {
     photo: Option<(String, u8)>,
+    item: Option<PhotoItem>,
     edits: Edits,
     /// As they were at the last finished change. Undo goes back to these.
     settled: Edits,
@@ -224,6 +228,13 @@ pub struct PhotoEditor {
     samples: Vec<TextureHandle>,
     failure: Option<String>,
     worker: Worker,
+    disk: Arc<DiskCache>,
+    /// The photo at its actual size, under Detail, while it is asked for.
+    noise_on: bool,
+    noise_view: Option<NoiseView>,
+    noise_at: [f32; 2],
+    /// What it shows, for which photo, and the whole photo's size.
+    noise_seen: Option<((String, u8), Result<(TextureHandle, [usize; 2]), String>)>,
     saved: SavedEffects,
     save_form: SaveForm,
 }
@@ -232,6 +243,7 @@ impl PhotoEditor {
     pub fn new(disk: Arc<DiskCache>, ctx: egui::Context, saved: Option<std::path::PathBuf>) -> Self {
         Self {
             photo: None,
+            item: None,
             edits: Edits::default(),
             settled: Edits::default(),
             undo: Vec::new(),
@@ -273,7 +285,12 @@ impl PhotoEditor {
             asked: None,
             samples: Vec::new(),
             failure: None,
-            worker: Worker::new(disk, ctx),
+            worker: Worker::new(disk.clone(), ctx),
+            disk,
+            noise_on: false,
+            noise_view: None,
+            noise_at: [0.5, 0.5],
+            noise_seen: None,
             saved: SavedEffects::load_from(saved),
             save_form: SaveForm { name: String::new(), tuning: false, frame: false, effects: NameList::default(), frame_name: String::new(), frames: NameList::default() },
         }
@@ -305,6 +322,11 @@ impl PhotoEditor {
     }
 
     #[cfg(test)]
+    pub fn noise_seen(&self) -> Option<([usize; 2], [f32; 2])> {
+        self.noise_seen.as_ref()?.1.as_ref().ok().map(|(_, whole)| (*whole, self.noise_at))
+    }
+
+    #[cfg(test)]
     pub fn tool(&self) -> Tool {
         self.tool
     }
@@ -325,6 +347,7 @@ impl PhotoEditor {
 
     /// Called every frame with the photo on screen. Another photo starts with no edits.
     pub fn follow(&mut self, photo: &PhotoItem, rotation: u8, ctx: &egui::Context) {
+        self.item = Some(photo.clone());
         if self.photo.as_ref().is_none_or(|(key, r)| *key != photo.key || *r != rotation) {
             let turned = self.photo.as_ref().filter(|(key, _)| *key == photo.key).map(|(_, r)| (rotation + 4 - r % 4) % 4);
             self.photo = Some((photo.key.clone(), rotation));
@@ -332,6 +355,7 @@ impl PhotoEditor {
                 // The same photo, turned: everything done to it turns along.
                 for e in [&mut self.edits, &mut self.settled].into_iter().chain(&mut self.undo).chain(&mut self.redo) { *e = e.turned(quarters); }
                 self.crop = Edits { crop: Some(self.crop), ..Default::default() }.turned(quarters).crop.unwrap_or(self.crop);
+                self.noise_at = (0..quarters).fold(self.noise_at, |[x, y], _| [1.0 - y, x]);
                 if quarters % 2 == 1 && matches!(SHAPES[self.shape].1, Shape::Ratio(..)) { self.turned ^= true; }
             } else {
                 self.edits = Edits::default();
@@ -341,6 +365,7 @@ impl PhotoEditor {
                 self.tool = Tool::None;
                 self.open_effect = None;
                 self.original_on = false;
+                self.noise_at = [0.5, 0.5];
             }
             self.crop_shift = Vec2::ZERO;
             self.handle = None;
@@ -644,6 +669,14 @@ impl PhotoEditor {
             }
             return;
         }
+        if self.tool == Tool::NoiseSpot {
+            if let Some(p) = canvas.interact_pointer_pos().filter(|p| canvas.clicked() && photo.contains(*p)) {
+                self.noise_at = edits.to_original([(p.x - photo.left()) / photo.width(), (p.y - photo.top()) / photo.height()], (w, h)).map(|v| v.clamp(0.0, 1.0));
+                self.tool = Tool::None;
+            }
+            if canvas.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
+            return;
+        }
         if self.tool == Tool::Neutral {
             if let (Some(p), Some(small)) = (canvas.interact_pointer_pos().filter(|p| canvas.clicked() && photo.contains(*p)), &self.small) {
                 let at = edits.to_original([(p.x - photo.left()) / photo.width(), (p.y - photo.top()) / photo.height()], (w, h));
@@ -857,6 +890,7 @@ impl PhotoEditor {
     pub fn show_panel(&mut self, ui: &mut Ui, folder: &str) -> Option<PanelAction> {
         self.popup_open = ui.memory(|m| m.any_popup_open());
         let done = self.panel(ui, folder);
+        if !self.noise_on || !self.open[Section::Detail as usize] { (self.noise_view, self.noise_seen) = (None, None); }
         match self.exporting.take() {
             _ if done => Some(PanelAction::Close),
             edge => edge.map(PanelAction::Export),
@@ -954,42 +988,40 @@ impl PhotoEditor {
             }
             Section::Light => [t.exposure, t.contrast, t.highlights, t.shadows, t.whites, t.blacks].iter().any(|v| *v != 0.0),
             Section::Color => [t.temperature, t.tint, t.vibrance, t.saturation].iter().any(|v| *v != 0.0),
-            Section::Detail => [t.texture, t.clarity, t.dehaze].iter().any(|v| *v != 0.0),
+            Section::Detail => [t.texture, t.clarity, t.dehaze, t.noise, t.color_noise].iter().any(|v| *v != 0.0),
             Section::Effects => e.effects.iter().any(|e| e.is_some()),
             Section::Frame => e.frame.is_some(),
             Section::Saved => false,
         }
     }
 
-    /// Off, Vertical and Horizontal, for the bar above the photo. It is laid out from the right.
+    /// Vertical and Horizontal, for the bar above the photo. It is laid out from the right. A click on
+    /// the one in use turns it off.
     pub fn compare_icons(&mut self, ui: &mut Ui) {
         ui.add_enabled_ui(self.tool != Tool::Crop, |ui| for (split, hint) in [
             (Split::Horizontal, "Compare: before above, after below. Drag the line on the photo to move it."),
             (Split::Vertical, "Compare: before on the left, after on the right. Drag the line on the photo to move it."),
-            (Split::Off, "Show only the edited photo"),
         ] {
             let (rect, _) = ui.allocate_exact_size(Vec2::new(28.0, 22.0), Sense::hover());
-            let resp = ui.interact(rect, compare_id(split), Sense::click()).on_hover_text(hint);
+            let resp = ui.interact(rect, compare_id(split), Sense::click());
             let on = self.split == split;
+            let resp = resp.on_hover_text(if on { "Click again to stop comparing" } else { hint });
             let fill = if on { palette::ALIST_SELECTED } else if resp.hovered() { Color32::from_rgb(0x50, 0x55, 0x5E) } else { Color32::from_rgb(0x3B, 0x3F, 0x46) };
             ui.painter().rect_filled(rect, Rounding::same(3.0), fill);
             let page = Rect::from_center_size(rect.center(), Vec2::new(17.0, 13.0));
             let line = Stroke::new(1.5_f32, Color32::WHITE);
             let mut before = page;
-            match split {
-                Split::Off => before.max = before.min,
-                Split::Vertical => before.max.x = page.center().x,
-                Split::Horizontal => before.max.y = page.center().y,
-            }
-            if split != Split::Off { ui.painter().rect_filled(before, Rounding::ZERO, Color32::from_white_alpha(150)); }
+            let down = split == Split::Vertical;
+            if down { before.max.x = page.center().x; } else { before.max.y = page.center().y; }
+            ui.painter().rect_filled(before, Rounding::ZERO, Color32::from_white_alpha(150));
             ui.painter().rect_stroke(page, Rounding::same(1.5), line);
-            match split {
-                Split::Off => {}
-                Split::Vertical => { ui.painter().vline(page.center().x, page.expand(2.5).y_range(), line); }
-                Split::Horizontal => { ui.painter().hline(page.expand(2.5).x_range(), page.center().y, line); }
+            if down {
+                ui.painter().vline(page.center().x, page.expand(2.5).y_range(), line);
+            } else {
+                ui.painter().hline(page.expand(2.5).x_range(), page.center().y, line);
             }
             if resp.clicked() {
-                self.split = split;
+                self.split = if on { Split::Off } else { split };
                 self.split_at = 0.5;
                 self.original_on = false;
             }
@@ -1208,10 +1240,70 @@ impl PhotoEditor {
 
     fn detail_section(&mut self, ui: &mut Ui) {
         let t = &mut self.edits.tune;
+        amount(ui, "Noise Reduction", "Smooths the grain of dim or high-ISO photos. High amounts also soften fine detail", &mut t.noise, 0.0..=1.0, 0.0);
+        amount(ui, "Color Noise", "Takes out specks and blotches of color, and leaves the detail. About 25 is enough for most photos", &mut t.color_noise, 0.0..=1.0, 0.0);
+        self.actual_size(ui);
+        let t = &mut self.edits.tune;
         both(ui, "Texture", "Smooths fine detail such as skin to the left, brings it out to the right", &mut t.texture);
         both(ui, "Clarity", "Softens the shapes of things to the left, makes them stand out to the right", &mut t.clarity);
         both(ui, "Dehaze", "Adds haze to the left, clears it to the right", &mut t.dehaze);
-        reset(ui, "Reset Detail", &mut [&mut t.texture, &mut t.clarity, &mut t.dehaze]);
+        reset(ui, "Reset Detail", &mut [&mut t.texture, &mut t.clarity, &mut t.dehaze, &mut t.noise, &mut t.color_noise]);
+    }
+
+    /// Part of the photo at its actual size, where noise can be seen.
+    fn actual_size(&mut self, ui: &mut Ui) {
+        if !self.noise_on && !crate::noise_reduction::in_use(&self.edits.tune) {
+            self.noise_on = ui.button("Show Actual Size").on_hover_text("Noise hardly shows when the whole photo is on screen. This opens a small view of part of it, pixel for pixel.").clicked();
+            return;
+        }
+        self.noise_on = true;
+        let (Some(item), Some((_, rotation))) = (self.item.clone(), self.photo.clone()) else { return };
+        let photo = (item.key.clone(), rotation);
+        let (area, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width() - 6.0, 160.0), Sense::drag());
+        let scale = ui.ctx().pixels_per_point();
+        let size = [area.width(), area.height()].map(|v| (v * scale).round().max(1.0) as usize);
+        let (disk, ctx) = (&self.disk, ui.ctx());
+        let view = self.noise_view.get_or_insert_with(|| NoiseView::new(disk.clone(), ctx.clone()));
+        if let Some(seen) = view.newest() {
+            let from = (seen.wanted.photo.key.clone(), seen.wanted.rotation);
+            let result = seen.result.map(|(image, whole)| (ctx.load_texture("noise-view", image, egui::TextureOptions::NEAREST), whole));
+            self.noise_seen = Some((from, result));
+        }
+        ui.painter().rect_filled(area, Rounding::ZERO, Color32::from_rgb(0x26, 0x28, 0x2C));
+        let words = |text: &str| { ui.painter().text(area.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(12.0), Color32::from_gray(0xD0)); };
+        match self.noise_seen.as_ref().filter(|(from, _)| *from == photo).map(|(_, r)| r) {
+            None => words("Opening the full photo..."),
+            Some(Err(_)) => words("The full photo can't be opened"),
+            Some(Ok((texture, whole))) => {
+                // Whole screen pixels, or it would be blurred.
+                let shown = texture.size_vec2() / scale;
+                let corner = ((area.center() - shown / 2.0).to_vec2() * scale).round() / scale;
+                let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+                ui.painter_at(area).image(texture.id(), Rect::from_min_size(corner.to_pos2(), shown), uv, Color32::WHITE);
+                if resp.dragged() {
+                    let moved = resp.drag_delta() * scale;
+                    for (i, by) in [moved.x, moved.y].into_iter().enumerate() {
+                        // Stops where the view reaches the photo's edge.
+                        let edge = (size[i] as f32 / 2.0 / whole[i] as f32).min(0.5);
+                        self.noise_at[i] = (self.noise_at[i].clamp(edge, 1.0 - edge) - by / whole[i] as f32).clamp(edge, 1.0 - edge);
+                    }
+                }
+            }
+        }
+        let resp = resp.on_hover_text("Actual size, one pixel for each of the photo's. Drag to see another part.");
+        if resp.dragged() { ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing); } else if resp.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Grab); }
+        let tune = if self.show_original { Tuning::default() } else { self.edits.tune };
+        view.want(Wanted { photo: item, rotation, tune, at: self.noise_at, size });
+        ui.horizontal(|ui| {
+            let on = self.tool == Tool::NoiseSpot;
+            if ui.selectable_label(on, "Choose a Spot").on_hover_text("Then click the place on the photo to see at its actual size").clicked() {
+                self.tool = if on { Tool::None } else { Tool::NoiseSpot };
+            }
+            if ui.add_enabled(!crate::noise_reduction::in_use(&self.edits.tune), egui::Button::new("Close View")).on_disabled_hover_text("It stays open while noise reduction is in use").clicked() {
+                self.noise_on = false;
+                self.tool = Tool::None;
+            }
+        });
     }
 
     /// Effects kept under a name, to use on other photos.
@@ -1450,6 +1542,11 @@ impl PhotoEditor {
                 self.open = [false, true, true, false, false, false, false];
                 self.edits.tune = Tuning { exposure: 0.35, contrast: 0.3, highlights: -0.3, shadows: 0.25, vibrance: 0.45, clarity: 0.4, ..Default::default() };
             }
+            "edit-noise" => {
+                self.show_only(Section::Detail);
+                self.edits.tune = Tuning { noise: 0.5, color_noise: 0.5, ..Default::default() };
+                self.noise_at = [0.3, 0.52];
+            }
             "edit-frame" => {
                 self.show_only(Section::Frame);
                 let mut frame = new_frame(FrameStyle::Instant);
@@ -1681,7 +1778,9 @@ impl Worker {
         let (tx, done) = mpsc::channel();
         let shared = waiting.clone();
         std::thread::spawn(move || {
-            let mut open: Option<((String, u8), Pixels)> = None;
+            let mut open: Option<((String, u8), Pixels, f32)> = None;
+            // The photo with less noise, and the two sliders it was made with.
+            let mut clean: Option<([f32; 2], Pixels)> = None;
             // How the last "before" picture sent was straightened and cropped.
             let mut before_sent: Option<Edits> = None;
             loop {
@@ -1700,14 +1799,14 @@ impl Worker {
                     ctx.request_repaint();
                     sent
                 };
-                if open.as_ref().is_none_or(|(key, _)| *key != photo) {
-                    open = None;
+                if open.as_ref().is_none_or(|(key, ..)| *key != photo) {
+                    (open, clean) = (None, None);
                     match open_photo(&disk, &job) {
                         Err(reason) => { if !send(Err(reason)) { return; } continue; }
-                        Ok(pixels) => open = Some((photo.clone(), pixels)),
+                        Ok((pixels, scale)) => open = Some((photo.clone(), pixels, scale)),
                     }
                 }
-                let Some((_, pixels)) = &open else { continue };
+                let Some((_, pixels, scale)) = &open else { continue };
                 // Also when coming straight back to a photo that is still open here.
                 if job.open {
                     before_sent = None;
@@ -1721,7 +1820,14 @@ impl Worker {
                     if !send(Ok(opened)) { return; }
                 }
                 if job.edits.is_none() { continue; }
-                let out = render(pixels, &job.edits);
+                let tune = &job.edits.tune;
+                let sliders = [tune.noise, tune.color_noise];
+                if !crate::noise_reduction::in_use(tune) {
+                    clean = None;
+                } else if clean.as_ref().is_none_or(|(made, _)| *made != sliders) {
+                    clean = Some((sliders, crate::noise_reduction::reduce(pixels, tune, *scale, None)));
+                }
+                let out = render(clean.as_ref().map_or(pixels, |(_, p)| p), &job.edits);
                 let geometry = job.edits.geometry();
                 let before = (job.before && before_sent.as_ref() != Some(&geometry))
                     .then(|| to_image(&render(pixels, &geometry).pixels));
@@ -1752,14 +1858,16 @@ impl Drop for Worker {
     }
 }
 
-fn open_photo(disk: &DiskCache, job: &Job) -> Result<Pixels, String> {
+/// The preview-size copy, and how many pixels it has for each of the photo's.
+fn open_photo(disk: &DiskCache, job: &Job) -> Result<(Pixels, f32), String> {
     let artifact = disk
         .load_or_generate(&PhotoDescriptor::from_item(&job.photo), ImageTier::Preview, job.rotation, true)
         .map_err(|e| e.message().to_string())?;
     let image = artifact.image.ok_or("The picture could not be read")?;
     let [w, h] = image.size;
     if w == 0 || h == 0 { return Err("The picture is empty".into()); }
-    Ok(Pixels::from_rgba(w, h, image.pixels.iter().map(|p| p.to_array())))
+    let scale = artifact.original_dims.map_or(1.0, |(ow, oh)| w.max(h) as f32 / ow.max(oh).max(1) as f32).min(1.0);
+    Ok((Pixels::from_rgba(w, h, image.pixels.iter().map(|p| p.to_array())), scale))
 }
 
 fn to_image(pixels: &Pixels) -> ColorImage {

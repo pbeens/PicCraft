@@ -374,17 +374,22 @@ fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -
     let mut img = flatten_onto_light_background(&img);
     let [x0, y0, x1, y1] = edits.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]);
     let kept = ((x1 - x0) * img.width() as f32).max((y1 - y0) * img.height() as f32);
+    let mut scale = 1.0;
     if edge != FULL_SIZE && kept > edge as f32 {
         // Made smaller first, which is much faster and gives the same look.
         let part = edge as f32 / kept;
+        scale = part;
         let size = [img.width(), img.height()].map(|v| ((v as f32 * part).round() as u32).max(1));
         img = image::imageops::resize(&img, size[0], size[1], FilterType::Lanczos3);
     }
     if u64::from(img.width()) * u64::from(img.height()) > MOST_EDITED_PIXELS {
         return Err("This photo is too large to edit at full size. Choose a size in pixels instead".into());
     }
-    let pixels = Pixels::from_image(&img);
+    let mut pixels = Pixels::from_image(&img);
     drop(img);
+    if crate::noise_reduction::in_use(&edits.tune) {
+        pixels = crate::noise_reduction::reduce(&pixels, &edits.tune, scale, None);
+    }
     let out = crate::photo_edit::render(&pixels, edits);
     drop(pixels);
     let mut picture = out.pixels;
@@ -963,6 +968,30 @@ mod tests {
             }
         }
         assert_eq!(fs::read(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn noise_reduction_reaches_the_exported_copy() {
+        use crate::photo_edit::{Edits, Tuning};
+        let dir = TempDir::new("noise");
+        let path = dir.0.join("p.png");
+        let grain = |x: u32, y: u32, c: u32| ((x * 7919) ^ (y * 104_729) ^ (c * 611_953)).wrapping_mul(2_654_435_761) >> 27;
+        RgbImage::from_fn(900, 600, |x, y| Rgb([0, 1, 2].map(|c| (100 + grain(x, y, c)) as u8))).save(&path).unwrap();
+        let rough = |edge: u32, tune: Tuning| {
+            let edits = Edits { tune, ..Default::default() };
+            let report = export_photos_to_directory(&[ExportJob { edits: Some(Box::new(edits)), ..job(&path, 0) }], edge, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            let p = image::open(&report.saved[0]).unwrap().to_rgb8();
+            let green: Vec<f32> = p.pixels().map(|p| f32::from(p.0[1])).collect();
+            let mean = green.iter().sum::<f32>() / green.len() as f32;
+            (green.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / green.len() as f32).sqrt()
+        };
+        let clean = Tuning { noise: 0.7, color_noise: 0.7, ..Default::default() };
+        let almost_none = Tuning { exposure: 0.001, ..Default::default() };
+        for (edge, most) in [(FULL_SIZE, 0.5), (600, 0.8)] {
+            let (before, after) = (rough(edge, almost_none), rough(edge, clean));
+            assert!(after < most * before, "{edge}: {before} to {after}");
+        }
     }
 
     /// How long a large photo takes: `cargo test --release edited_export_speed -- --ignored --nocapture`
