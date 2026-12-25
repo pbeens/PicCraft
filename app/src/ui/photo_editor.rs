@@ -58,6 +58,16 @@ pub enum Tool {
     Lines,
     /// Clicking something that should be gray.
     Neutral,
+    /// Clicking a colour for a part of the frame.
+    FrameColor(FramePart),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FramePart {
+    /// The only colour, or the inner frame's.
+    Main,
+    Outer,
+    Text,
 }
 
 /// What the panel asks the window to do.
@@ -133,6 +143,8 @@ enum CropDrag {
 
 struct Shown {
     texture: TextureHandle,
+    /// The same picture, to pick colours from.
+    image: Arc<ColorImage>,
     edits: Edits,
     inner: [f32; 4],
     histogram: Histogram,
@@ -157,6 +169,8 @@ pub struct PhotoEditor {
     /// The one just opened, to bring into view.
     opened: Option<Section>,
     tool: Tool,
+    /// A color picker or list was open when this frame began. It closes before the keys are read.
+    popup_open: bool,
     shape: usize,
     /// The shape turned on its side.
     turned: bool,
@@ -225,6 +239,7 @@ impl PhotoEditor {
             open: ctx.data(|d| d.get_temp(open_id())).unwrap_or(OPEN),
             opened: None,
             tool: Tool::None,
+            popup_open: false,
             shape: 0,
             turned: false,
             crop: [0.0, 0.0, 1.0, 1.0],
@@ -364,8 +379,9 @@ impl PhotoEditor {
                         let texture = ctx.load_texture("photo-before-edits", image, egui::TextureOptions::LINEAR);
                         self.before = Some((texture, edits.geometry()));
                     }
-                    let texture = ctx.load_texture("edited-photo", image, egui::TextureOptions::LINEAR);
-                    self.shown = Some(Shown { texture, edits, inner, histogram });
+                    let image = Arc::new(image);
+                    let texture = ctx.load_texture("edited-photo", image.clone(), egui::TextureOptions::LINEAR);
+                    self.shown = Some(Shown { texture, image, edits, inner, histogram });
                 }
             }
         }
@@ -425,7 +441,10 @@ impl PhotoEditor {
     /// Returns whether a key was used. Esc leaves the tool in use first.
     pub fn handle_keys(&mut self, ctx: &egui::Context) -> bool {
         let command = |key: Key, shift: bool| ctx.input(|i| i.modifiers.command && i.modifiers.shift == shift && i.key_pressed(key));
-        if command(Key::Z, false) {
+        if self.popup_open && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            // An open color picker or list closes, and nothing else.
+            ctx.memory_mut(|m| m.close_popup());
+        } else if command(Key::Z, false) {
             self.step(true);
         } else if command(Key::Y, false) || command(Key::Z, true) {
             self.step(false);
@@ -605,6 +624,24 @@ impl PhotoEditor {
         let Some((w, h)) = self.base else { return };
         if self.tool == Tool::Lines {
             self.draw_lines(ui, painter, photo, &edits, canvas);
+            return;
+        }
+        if let Tool::FrameColor(part) = self.tool {
+            let Some(p) = canvas.hover_pos().filter(|p| photo.contains(*p)) else { return };
+            let (Some(shown), Some(frame)) = (shown, &mut self.edits.frame) else { return };
+            let color = color_at(&shown.image, [(p.x - drawn.left()) / drawn.width(), (p.y - drawn.top()) / drawn.height()]);
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            let swatch = Rect::from_min_size(p + Vec2::new(14.0, -42.0), Vec2::splat(28.0));
+            painter.rect(swatch.expand(1.0), Rounding::same(4.0), Color32::WHITE, Stroke::new(1.0_f32, Color32::from_black_alpha(150)));
+            painter.rect_filled(swatch.shrink(1.0), Rounding::same(3.0), Color32::from_rgb(color[0], color[1], color[2]));
+            if canvas.clicked() {
+                *match part {
+                    FramePart::Main => &mut frame.color,
+                    FramePart::Outer => &mut frame.outer_color,
+                    FramePart::Text => &mut frame.caption.color,
+                } = color;
+                self.tool = Tool::None;
+            }
             return;
         }
         if self.tool == Tool::Neutral {
@@ -818,6 +855,7 @@ impl PhotoEditor {
 
     /// Draws the panel. `folder` is where exported copies go.
     pub fn show_panel(&mut self, ui: &mut Ui, folder: &str) -> Option<PanelAction> {
+        self.popup_open = ui.memory(|m| m.any_popup_open());
         let done = self.panel(ui, folder);
         match self.exporting.take() {
             _ if done => Some(PanelAction::Close),
@@ -1310,24 +1348,29 @@ impl PhotoEditor {
             }
         });
         self.saved_frames(ui);
+        if matches!(self.tool, Tool::FrameColor(_)) {
+            note(ui, "Click the color you want on the photo, or press Esc.");
+            if self.edits.frame.is_none() { self.tool = Tool::None; }
+        }
+        let mut pick = None;
         let Some(frame) = &mut self.edits.frame else { return };
         match frame.style {
             FrameStyle::Mat => {
                 amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0, 0.4);
-                colors(ui, "Color", &mut frame.color);
+                if colors(ui, "Color", &mut frame.color) { pick = Some(FramePart::Main); }
             }
             FrameStyle::Border => {
                 ui.label(RichText::new("Inner Frame").size(12.5).strong());
                 amount(ui, "Inner Width", "How wide the frame beside the photo is", &mut frame.width, 0.0..=1.0, 0.4);
-                colors(ui, "Inner Color", &mut frame.color);
+                if colors(ui, "Inner Color", &mut frame.color) { pick = Some(FramePart::Main); }
                 ui.add_space(4.0);
                 ui.label(RichText::new("Outer Frame").size(12.5).strong());
                 amount(ui, "Outer Width", "How wide the frame around it is. 0 leaves it out", &mut frame.outer_width, 0.0..=1.0, 0.0);
-                colors(ui, "Outer Color", &mut frame.outer_color);
+                if colors(ui, "Outer Color", &mut frame.outer_color) { pick = Some(FramePart::Outer); }
             }
             FrameStyle::Instant => {
                 amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0, 0.4);
-                colors(ui, "Color", &mut frame.color);
+                if colors(ui, "Color", &mut frame.color) { pick = Some(FramePart::Main); }
                 ui.add_space(4.0);
                 ui.label(RichText::new("Text").size(12.5).strong());
                 let words = &mut frame.caption;
@@ -1341,9 +1384,10 @@ impl PhotoEditor {
                     });
                 });
                 amount(ui, "Text Size", "Long lines are made smaller to fit", &mut words.size, 0.0..=1.0, 0.4);
-                colors(ui, "Text Color", &mut words.color);
+                if colors(ui, "Text Color", &mut words.color) { pick = Some(FramePart::Text); }
             }
         }
+        if let Some(part) = pick { (self.tool, self.original_on) = (Tool::FrameColor(part), false); }
     }
 
     /// Frames kept under a name, above the controls of the one in use.
@@ -1527,8 +1571,23 @@ fn new_frame(style: FrameStyle) -> Frame {
     Frame { style, width: 0.4, color, outer_width: 0.0, outer_color: [0xF7, 0xF5, 0xEF], caption }
 }
 
-/// A few colours to click, and a button for any other.
-fn colors(ui: &mut Ui, label: &str, chosen: &mut [u8; 3]) {
+/// The colour at a place from 0 to 1 across and down, evened out over a few pixels.
+fn color_at(image: &ColorImage, at: [f32; 2]) -> [u8; 3] {
+    let [w, h] = image.size;
+    let (x, y) = ((at[0] * w as f32) as usize, (at[1] * h as f32) as usize);
+    let (mut sum, mut count) = ([0u32; 3], 0);
+    for y in y.saturating_sub(1)..(y + 2).min(h) {
+        for x in x.saturating_sub(1)..(x + 2).min(w) {
+            let p = image.pixels[y * w + x];
+            for (s, v) in sum.iter_mut().zip([p.r(), p.g(), p.b()]) { *s += u32::from(v); }
+            count += 1;
+        }
+    }
+    sum.map(|s| ((s + count / 2) / count.max(1)) as u8)
+}
+
+/// A few colours to click, and a button for any other. Returns whether to pick one from the photo.
+fn colors(ui: &mut Ui, label: &str, chosen: &mut [u8; 3]) -> bool {
     ui.label(label);
     ui.horizontal(|ui| {
         for color in [[0x1E; 3], [0xF7, 0xF5, 0xEF], [0x8A; 3], [0x3A, 0x2A, 0x20], [0x24, 0x3B, 0x55]] {
@@ -1538,8 +1597,8 @@ fn colors(ui: &mut Ui, label: &str, chosen: &mut [u8; 3]) {
             if resp.clicked() { *chosen = color; }
         }
         ui.add_space(4.0);
-        ui.color_edit_button_srgb(chosen).on_hover_text("Choose any color");
-    });
+        crate::ui::color_button::color_button(ui, chosen, true)
+    }).inner
 }
 
 /// Where the open sections are remembered until PicCraft closes.

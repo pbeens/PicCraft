@@ -612,6 +612,8 @@ pub struct PicCraftApp {
     map: crate::ui::map_pane::MapPane,
     collage: Option<crate::ui::collage::CollageMaker>,
     web_page: Option<crate::ui::web_page_dialog::WebPageDialog>,
+    /// Asking which file of a pair to edit.
+    edit_choice: Option<crate::ui::edit_choice::EditChoice>,
     /// RAWs deleted in the review, waiting for the Trash move before them.
     review_deletes: Vec<String>,
     /// Whether a folder lists RAW/JPEG pairs, for the library as it was then.
@@ -1112,6 +1114,7 @@ impl PicCraftApp {
             map: crate::ui::map_pane::MapPane::new(map_folder),
             collage: None,
             web_page: None,
+            edit_choice: None,
             editor: None,
             effects_path: normal_mode.then(crate::saved_effects::SavedEffects::default_path).flatten(),
             review_deletes: Vec::new(),
@@ -2523,8 +2526,38 @@ impl PicCraftApp {
         };
     }
 
+    /// Opens or closes the Edit panel in the viewer.
+    fn edit_shown_photo(&mut self) {
+        let key = self.current_photo_keys().first().cloned();
+        if self.editor.is_some() || !key.is_some_and(|key| self.ask_which_to_edit(key)) { self.toggle_editor(); }
+    }
+
+    /// Asks which file to edit, if this is a pair.
+    fn ask_which_to_edit(&mut self, key: String) -> bool {
+        let name = |key: &str| self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i)).map(|p| p.filename.clone());
+        let Some((jpeg, raw)) = self.pairs.visible.get(&key).and_then(|raw| Some((name(&key)?, name(raw)?))) else { return false };
+        let raw_shown = self.view_mode == ViewMode::Viewer && self.viewer.shows_raw_of(&key);
+        self.edit_choice = Some(crate::ui::edit_choice::EditChoice { key, jpeg, raw, raw_shown });
+        true
+    }
+
+    fn run_edit_choice(&mut self, ctx: &egui::Context) {
+        use crate::ui::edit_choice::Chosen;
+        let Some(answer) = self.edit_choice.as_ref().and_then(|c| c.show(ctx)) else { return };
+        let Some(choice) = self.edit_choice.take() else { return };
+        ctx.request_repaint();
+        let raw = match answer { Chosen::Neither => return, Chosen::Jpeg => false, Chosen::Raw => true };
+        if self.view_mode != ViewMode::Viewer { self.open_to_edit(choice.key.clone()); }
+        self.viewer.raw_shown_for = raw.then_some(choice.key);
+        if self.editor.is_none() { self.toggle_editor(); }
+    }
+
     /// Opens a photo from the library with the Edit panel beside it.
     fn edit_photo(&mut self, key: String) {
+        if !self.ask_which_to_edit(key.clone()) { self.open_to_edit(key); }
+    }
+
+    fn open_to_edit(&mut self, key: String) {
         self.set_single_photo_selection(Some(key));
         self.view_mode = ViewMode::Viewer;
         self.viewer.reset_view();
@@ -6589,7 +6622,7 @@ impl PicCraftApp {
             return false;
         }
         // These read their own keys, and nothing behind them reacts.
-        if self.collage.is_some() || self.web_page.is_some() {
+        if self.collage.is_some() || self.web_page.is_some() || self.edit_choice.is_some() {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
             return false;
         }
@@ -6659,7 +6692,7 @@ impl PicCraftApp {
                 if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { return true; }
             }
             if self.rename_dialog.is_none() && plain_key(ctx, egui::Key::E) {
-                self.toggle_editor();
+                self.edit_shown_photo();
                 return true;
             }
         }
@@ -9827,6 +9860,7 @@ impl PicCraftApp {
                         && self.raw_review.is_none()
                         && !self.map.large
                         && self.collage.is_none()
+                        && self.edit_choice.is_none()
                         && ui.rect_contains_pointer(ui.max_rect())
                     {
                         // The slider is log2-based (size = base * 2^(2s)), so scaling the size
@@ -9914,6 +9948,7 @@ impl PicCraftApp {
                                 && !self.map.large
                                 && self.collage.is_none()
                                 && self.web_page.is_none()
+                                && self.edit_choice.is_none()
                                 && !self.show_shortcuts
                                 && !self.show_search_shortcuts
                                 && self.pending_trash.is_none()
@@ -10191,7 +10226,7 @@ impl PicCraftApp {
                     self.view_mode = ViewMode::Library;
                 }
                 ViewerAction::StartSlideshow => self.start_slideshow(ctx),
-                ViewerAction::ToggleEditor => self.toggle_editor(),
+                ViewerAction::ToggleEditor => self.edit_shown_photo(),
                 ViewerAction::HoldCurrent => self.hold_photos(&self.current_photo_keys()),
                 ViewerAction::AddToAlbum(id) => {
                     if let Some(k) = self.selected_photo_key.clone() {
@@ -11822,6 +11857,7 @@ impl PicCraftApp {
         self.run_raw_review(ctx);
         self.run_collage(ctx);
         self.run_web_page_dialog(ctx);
+        self.run_edit_choice(ctx);
 
         // Compare window
         if let Some(mut state) = self.compare.take() {

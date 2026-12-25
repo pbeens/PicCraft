@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-25T07:42:00-05:00 - Edit panel, seventh round
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: When a JPEG and RAW are paired, ask which one to edit. Make the Highlights slider less touchy. Let a frame color be picked from the photo, perhaps from the existing color picker. In the color picker, have the F button's hint also say what a click changes it to.
+
 ## 2026-12-25T06:59:00-05:00 - Edit panel, sixth round
 
 Environment: XPS-8950 | Agent: Claude Code

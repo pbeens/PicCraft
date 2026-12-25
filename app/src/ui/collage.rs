@@ -113,7 +113,8 @@ pub fn show(ctx: &egui::Context, state: &mut CollageMaker, cache: &mut ImageCach
             ui.set_width(size.x + 20.0);
             let title = format!("Collage of {} Photo{}", state.photos.len(), if state.photos.len() == 1 { "" } else { "s" });
             let close = crate::theme::window_title_bar(ui, &title);
-            let close = close || ctx.input(|i| i.key_pressed(egui::Key::Escape));
+            // Esc closes an open color picker or list first.
+            let close = close || (!ctx.memory(|m| m.any_popup_open()) && ctx.input(|i| i.key_pressed(egui::Key::Escape)));
             if close && state.saving.is_none() { action = Some(CollageAction::Close); }
             crate::theme::window_body(ui, |ui| ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(Vec2::new(CONTROLS, size.y), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -164,7 +165,7 @@ fn controls(ui: &mut Ui, state: &mut CollageMaker) -> Option<CollageAction> {
                 ui.painter().rect(rect.shrink(1.0), Rounding::same(3.0), Color32::from_rgb(color[0], color[1], color[2]), edge);
                 if resp.clicked() { state.design.background = color; }
             }
-            ui.color_edit_button_srgb(&mut state.design.background).on_hover_text("Choose any color");
+            crate::ui::color_button::color_button(ui, &mut state.design.background, false);
         });
         ui.add_space(4.0);
         if ui.button("Shuffle").on_hover_text("Put the photos in another order").clicked() { state.shuffle(); }

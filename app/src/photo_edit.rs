@@ -884,6 +884,13 @@ fn show_clipping(img: &mut Pixels, end: Clipping) {
     });
 }
 
+/// Highlights near the middle of its slider moves the tones little, so that small changes are easy
+/// to make. Brightening also stops short, as light tones soon run out of room.
+fn gentle(amount: f32) -> f32 {
+    let eased = amount * (0.35 + 0.65 * amount.abs());
+    if amount > 0.0 { 0.6 * eased } else { eased }
+}
+
 fn light_and_color(img: &mut Pixels, e: &Edits) {
     let t = &e.tune;
     let auto = if e.auto_color { color_balance(img) } else { [1.0; 3] };
@@ -896,6 +903,7 @@ fn light_and_color(img: &mut Pixels, e: &Edits) {
     let (black, white) = (-0.2 * t.blacks, 1.0 - 0.3 * t.whites);
     let ends = 1.0 / (white - black);
     let by_tone = t.shadows != 0.0 || t.highlights != 0.0;
+    let high = gentle(t.highlights);
     let w = img.w;
     each_row(&mut img.px, w, |_, row| {
         for p in row {
@@ -907,8 +915,14 @@ fn light_and_color(img: &mut Pixels, e: &Edits) {
             if by_tone {
                 let l = luma(v).clamp(1e-4, 1.0);
                 let new = if t.shadows > 0.0 { lift(l, t.shadows) } else { shade(l, -t.shadows) };
-                let new = if t.highlights > 0.0 { raise(new.min(1.0), t.highlights) } else { lower(new, -t.highlights) };
-                v = v.map(|c| (c * new / l).min(1.0));
+                let new = if high > 0.0 { raise(new.min(1.0), high) } else { lower(new, -high) };
+                v = v.map(|c| c * new / l);
+                // A colour that would pass white is made paler instead, so it keeps its brightness.
+                let top = v[0].max(v[1]).max(v[2]);
+                if top > 1.0 {
+                    let pale = (1.0 - new).max(0.0) / (top - new).max(1e-4);
+                    v = v.map(|c| (new + (c - new) * pale).clamp(0.0, 1.0));
+                }
             }
             if t.vibrance != 0.0 || t.saturation != 0.0 {
                 let l = luma(v);
@@ -1604,6 +1618,17 @@ mod tests {
         for v in [0.0, 1.0] {
             assert!((tone(v, &|t| t.highlights = 1.0) - v).abs() < 1e-3 && (tone(v, &|t| t.shadows = -1.0) - v).abs() < 1e-3);
         }
+    }
+
+    #[test]
+    fn highlights_start_gently_and_keep_colors() {
+        let one = |p: Rgb, v: f32| edited(&picture(4, 4, |_, _| p), |e| e.tune.highlights = v).px[0];
+        for v in [-0.2, 0.2] { assert!((one([0.75; 3], v)[0] - 0.75).abs() < 0.03, "{v}"); }
+        let steps: Vec<f32> = (-20..=20).filter(|i| *i != 0).map(|i| one([0.75; 3], i as f32 / 20.0)[0]).collect();
+        assert!(steps.windows(2).all(|s| s[1] > s[0] && s[1] - s[0] < 0.035), "{steps:?}");
+        // A bright orange stays orange, with nothing cut off.
+        let orange = one([1.0, 0.75, 0.4], 1.0);
+        assert!(orange[0] <= 1.0 && orange[0] - orange[1] > 0.05 && orange[1] - orange[2] > 0.1, "{orange:?}");
     }
 
     #[test]

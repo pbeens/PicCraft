@@ -16,6 +16,8 @@ pub mod raw_review;
 pub mod rename_dialog;
 pub mod right_panel;
 pub mod collage;
+pub mod color_button;
+pub mod edit_choice;
 pub mod map_pane;
 pub mod web_page_dialog;
 pub mod shortcuts;

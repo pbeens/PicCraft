@@ -677,6 +677,14 @@ impl Window {
         for _ in 0..3 { self.frame(vec![]); }
     }
 
+    fn click_at(&mut self, pos: Pos2, times: usize) {
+        self.frame(vec![Event::PointerMoved(pos)]);
+        for _ in 0..times { for pressed in [true, false] {
+            self.frame(vec![Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+        } }
+        self.frame(vec![]);
+    }
+
     fn click_and_wait(&mut self, label: &str) {
         self.click(label);
         for _ in 0..3 { self.frame(vec![]); }
@@ -1132,6 +1140,13 @@ fn collages_and_web_pages_start_from_the_tray_an_album_or_the_selection() {
     assert!(w.shows("Collage of 2 Photos") && w.shows("Save Collage..."), "{:?}", w.texts);
     w.click_and_wait("Scattered");
     assert_eq!(w.app.collage.as_ref().unwrap().design.layout, crate::collage::Layout::Scattered);
+    // Esc closes an open color picker first, and leaves the collage.
+    let more = w.texts.iter().find(|(t, _)| t == "Background").unwrap().1.left_bottom() + egui::vec2(5.0 * 28.0 + 20.0, 16.0);
+    w.click_at(more, 1);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("U8"), "{:?}", w.texts);
+    w.key(egui::Key::Escape);
+    assert!(w.app.collage.is_some() && !w.shows("U8"));
     // Keys don't reach the photos behind, and Esc closes only this window.
     w.key(egui::Key::X);
     w.key(egui::Key::Escape);
@@ -1230,6 +1245,48 @@ fn the_map_asks_first_and_is_grey_without_gps() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Editing a pair asks which file, from the thumbnails and in the viewer.
+#[test]
+fn editing_a_pair_asks_for_the_jpeg_or_the_raw() {
+    let mut w = Window::new(&["a.jpg", "a.NEF", "b.jpg"], 0);
+    w.click_and_wait("Pair RAW/JPEG");
+    assert_eq!(w.app.pairs.visible.len(), 1);
+    let (a, title) = (photo("a.jpg").key, "Edit the JPEG or the RAW?");
+    w.app.set_single_photo_selection(Some(a.clone()));
+    w.key(egui::Key::E);
+    w.frame(vec![]);
+    assert!(w.shows(title) && w.shows("a.NEF") && w.app.editor.is_none(), "{:?}", w.texts);
+    w.key(egui::Key::Escape);
+    w.frame(vec![]);
+    assert!(!w.shows(title) && w.app.editor.is_none() && w.app.view_mode == ViewMode::Library);
+    w.key(egui::Key::E);
+    w.frame(vec![]);
+    w.click_and_wait("Edit the RAW  (R)");
+    let editing = |w: &Window| w.app.editor.as_ref().and_then(|e| e.photo_key().map(str::to_owned));
+    assert_eq!(editing(&w), Some(photo("a.NEF").key));
+    assert!(w.app.view_mode == ViewMode::Viewer && w.app.viewer.shows_raw_of(&a));
+
+    // Closing doesn't ask. Opening again does, and Enter keeps the one on screen.
+    w.click_and_wait("Done");
+    assert!(w.app.editor.is_none() && !w.shows(title));
+    w.click_and_wait("Edit");
+    assert!(w.shows(title));
+    w.key(egui::Key::Enter);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(editing(&w), Some(photo("a.NEF").key));
+    w.click_and_wait("Done");
+    w.key(egui::Key::E);
+    w.key(egui::Key::J);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(editing(&w), Some(a));
+    w.click_and_wait("Done");
+
+    // A photo by itself, and files that aren't shown as a pair, open at once.
+    w.app.set_single_photo_selection(Some(photo("b.jpg").key));
+    w.click_and_wait("Edit");
+    assert_eq!(editing(&w), Some(photo("b.jpg").key));
+}
+
 /// Turning the photo keeps its edits, line ends and the photo under a crop can be dragged, and the
 /// sliders reset and show clipping.
 #[test]
@@ -1279,14 +1336,7 @@ fn turning_keeps_edits_and_lines_crops_and_sliders_can_be_adjusted_by_hand() {
     w.panel(Section::Light);
     let label = w.texts.iter().find(|(t, _)| t == "Exposure").unwrap().1;
     let slider = label.left_bottom() + egui::vec2(120.0, 10.0);
-    let click = |w: &mut Window, pos: Pos2, times: usize| {
-        w.frame(vec![Event::PointerMoved(pos)]);
-        for _ in 0..times { for pressed in [true, false] {
-            w.frame(vec![Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
-        } }
-        w.frame(vec![]);
-    };
-    click(&mut w, slider, 1);
+    w.click_at(slider, 1);
     assert!(edits(&w).tune.exposure > 0.5);
     let before = edits(&w);
     w.click_and_wait("Rot R");
@@ -1311,7 +1361,7 @@ fn turning_keeps_edits_and_lines_crops_and_sliders_can_be_adjusted_by_hand() {
     for _ in 0..2 { w.frame(vec![]); }
     assert!(w.app.editor.as_ref().unwrap().clipping().is_none() && edits(&w) == now);
     w.time += 2.0;
-    click(&mut w, slider, 2);
+    w.click_at(slider, 2);
     assert_eq!(edits(&w).tune.exposure, 0.0);
     w.click_and_wait("Reset All");
 
@@ -1331,8 +1381,37 @@ fn turning_keeps_edits_and_lines_crops_and_sliders_can_be_adjusted_by_hand() {
     assert!(crop(&w)[0] < old[0] && crop(&w)[1] < old[1] && place(&w).distance(corner) < 1.0, "{old:?} {:?}", crop(&w));
     w.key(egui::Key::Escape);
 
-    // A frame is saved and put back on without touching the effects.
+    // A colour for the frame, picked from the photo.
     w.panel(Section::Frame);
+    w.click_and_wait("Border");
+    w.edit_ready();
+    let more = w.texts.iter().find(|(t, _)| t == "Outer Color").unwrap().1.left_bottom() + egui::vec2(160.0, 16.0);
+    w.click_at(more, 1);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("Pick from the Photo"), "{:?}", w.texts);
+    let numbers = w.texts.iter().find(|(t, _)| t == "U8").expect("starts as 0 to 255").1.center();
+    w.click_at(numbers, 1);
+    w.frame(vec![]);
+    assert!(w.shows("F") && !w.shows("U8"));
+    w.time += 2.0;
+    w.click_at(numbers, 1);
+    w.frame(vec![]);
+    assert!(w.shows("U8"));
+    // Esc closes the picker and leaves the panel.
+    w.key(egui::Key::Escape);
+    w.frame(vec![]);
+    assert!(!w.shows("Pick from the Photo") && w.app.editor.is_some());
+    w.click_at(more, 1);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Pick from the Photo");
+    w.time += 2.0;
+    w.click_at(Pos2::new(1000.0, 400.0), 1);
+    let frame = edits(&w).frame.unwrap();
+    // The test photo gets redder to the right and greener downwards, with the same blue everywhere.
+    assert!(frame.outer_color[2] == 90 && frame.outer_color[0] > 60 && frame.outer_color[1] > 70, "{:?}", frame.outer_color);
+    assert!(w.app.editor.as_ref().unwrap().tool() == crate::ui::photo_editor::Tool::None);
+
+    // A frame is saved and put back on without touching the effects.
     w.click_and_wait("Mat");
     w.click_and_wait("Saved Frames");
     for _ in 0..12 { w.frame(vec![]); }

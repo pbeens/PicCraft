@@ -31,6 +31,7 @@ impl PicCraftApp {
         // Once the photo has been opened for editing.
         if self.frame_count as usize == CLICK_FRAME {
             if let Some(editor) = self.editor.as_mut() { editor.show_for_demo(&shot); }
+            if shot == "edit-choice" { self.edit_shown_photo(); }
         }
         if self.frame_count as usize != SETUP_FRAME {
             return;
@@ -126,6 +127,15 @@ impl PicCraftApp {
                 if let Some(maker) = self.collage.as_mut().filter(|_| shot == "collage-scattered") {
                     maker.design = crate::collage::Design { layout: crate::collage::Layout::Scattered, page: 1.5, spacing: 0.25, background: [0x24, 0x3B, 0x55], seed: 4 };
                 }
+            }
+            "edit-choice" => {
+                self.demo_add_raws(&gallery);
+                self.config.pair_raw_jpeg = true;
+                self.selected_photo_key = self.photos.iter()
+                    .find(|p| p.filename.eq_ignore_ascii_case("Alpine_Sunrise.jpg")).map(|p| p.key.clone());
+                self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
             }
             "photo-tray" => {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
