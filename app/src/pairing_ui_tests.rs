@@ -783,6 +783,60 @@ fn the_folder_menu_opens_the_review_only_where_there_are_pairs() {
     assert!(w.shows("Pair 1 of 1"));
 }
 
+/// With photos selected, only their pairs are reviewed, whichever file of a pair is selected and
+/// whether or not pairs are shown as one photo.
+#[test]
+fn the_review_covers_only_the_pairs_among_the_selected_photos() {
+    let names = ["a.jpg", "a.NEF", "b.jpg", "b.NEF", "c.jpg", "c.NEF", "d.jpg"];
+    let mut w = Window::new(&names, 5);
+    let select = |w: &mut Window, names: &[&str]| {
+        w.app.selected_photo_keys = names.iter().map(|n| photo(n).key).collect();
+        w.app.selected_photo_key = names.first().map(|n| photo(n).key);
+        w.frame(vec![]);
+    };
+    let review = |w: &mut Window, label: &str| {
+        w.click("Folder");
+        for _ in 0..3 { w.frame(vec![]); }
+        w.click_and_wait(label);
+    };
+    let title = "Review RAW/JPEG Pairs: Selected Photos";
+
+    select(&mut w, &["a.NEF", "c.jpg", "d.jpg"]);
+    review(&mut w, "Review RAW/JPEG Pairs in 3 Selected Photos...");
+    assert!(w.shows(title) && w.shows("Pair 1 of 2"), "{:?}", w.texts);
+    assert_eq!(w.reviewing(), "a.jpg a.NEF");
+    w.key(egui::Key::ArrowRight);
+    assert_eq!(w.reviewing(), "c.jpg c.NEF");
+    w.key(egui::Key::Escape);
+    assert!(w.app.raw_review.is_none());
+
+    // Two photos without a pair between them say so, and don't fall back to the whole folder.
+    let ctx = w.ctx.clone();
+    w.app.review_pairs_among(&[photo("d.jpg").key], &ctx);
+    assert!(w.app.raw_review.is_none());
+    assert_eq!(w.app.status_message, crate::ui::raw_review::NONE_SELECTED);
+
+    // Both files selected make one pair, and pairs shown as one photo work too.
+    w.app.review_pairs_among(&["b.jpg", "b.NEF"].map(|n| photo(n).key), &ctx);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("Pair 1 of 1"));
+    w.key(egui::Key::Escape);
+    w.app.config.pair_raw_jpeg = true;
+    w.app.filter_cache_key = None;
+    select(&mut w, &["a.jpg", "b.jpg"]);
+    review(&mut w, "Review RAW/JPEG Pairs in 2 Selected Photos...");
+    assert!(w.shows("Pair 1 of 2"));
+    w.key(egui::Key::Escape);
+
+    // One clicked photo, or none, still reviews the folder.
+    for chosen in [&["d.jpg"][..], &[]] {
+        select(&mut w, chosen);
+        review(&mut w, "Review RAW/JPEG Pairs...");
+        assert!(w.shows("Pair 1 of 3") && !w.shows(title));
+        w.key(egui::Key::Escape);
+    }
+}
+
 /// Reads real pairs, only to look at them: `PICCRAFT_REVIEW_FOLDER=... cargo test --release real_pairs -- --ignored --nocapture`
 #[test]
 #[ignore]

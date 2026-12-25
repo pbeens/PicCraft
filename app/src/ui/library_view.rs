@@ -67,6 +67,8 @@ pub enum LibraryAction {
     TrashPhotos(Vec<String>),
     /// Open the Compare window for these photos.
     ComparePhotos(Vec<String>),
+    /// Review the RAW/JPEG pairs among these photos.
+    ReviewPairs(Vec<String>),
     /// Ask for a new name for these photos.
     RenamePhotos(Vec<String>),
     /// Save copies of these photos with the longest side at most `edge` pixels.
@@ -1578,6 +1580,18 @@ fn photo_interaction(
                 *action = Some(LibraryAction::ComparePhotos(
                     params.selected_photo_keys.iter().cloned().collect(),
                 ));
+                ui.close_menu();
+            }
+        }
+        use crate::raw_probe::RawControl;
+        if matches!(params.raw_control, RawControl::Pair | RawControl::PairAndScan) {
+            let (label, hint) = if multi_selected {
+                (format!("Review RAW/JPEG Pairs in {selected_count} Selected Photos..."), crate::ui::raw_review::SELECTED_HINT)
+            } else {
+                ("Review This RAW/JPEG Pair...".to_string(), "Compare the RAW with its JPEG, and delete the RAW if you don't need it.")
+            };
+            if ui.button(label).on_hover_text(hint).clicked() {
+                *action = Some(LibraryAction::ReviewPairs(marks_keys.clone()));
                 ui.close_menu();
             }
         }

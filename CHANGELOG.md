@@ -6,10 +6,13 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added (Beta 12)
+
+- **Review only the pairs you select.** Select two or more photos, then choose **Folder → Review RAW/JPEG Pairs in N Selected Photos**, or right-click them. Either file of a pair will do. With one photo or none selected, the Folder menu still reviews the whole folder; right-clicking a folder always does.
+
 ### Planned for Beta 12
 
 - A Photo Tray, like Picasa's, to hold photos from several folders and then export them or add them to an album.
-- Review RAW/JPEG Pairs will cover only the selected photos when some are selected.
 - Planned the first non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. Storage format and the initial frame controls remain design decisions for Beta 12 implementation.
 
 ## [0.11.0] - 2026-12-24

@@ -8,7 +8,7 @@ This roadmap organizes every major feature from our target desktop photo organiz
 
 - [ ] **Photo Tray:** hold photos from several folders, then Clear, Add to Album or Export. See item 17 below and the root `tasks.md`.
 
-- [ ] **Review only the selected RAW/JPEG pairs (owner, 2026-12-24).** When photos are selected, **Review RAW/JPEG Pairs** goes through only the pairs among them, whether or not **Pair RAW/JPEG** is ticked. With nothing selected, it reviews the whole folder and its subfolders, as now.
+- [x] **Review only the selected RAW/JPEG pairs (owner, 2026-12-24; built the same day, awaiting the owner's test).** One clicked photo doesn't count as a selection in the Folder menu, because opening or clicking a photo would otherwise shrink the review to it. When photos are selected, **Review RAW/JPEG Pairs** goes through only the pairs among them, whether or not **Pair RAW/JPEG** is ticked. With nothing selected, it reviews the whole folder and its subfolders, as now.
   - Selecting either file of a pair is enough. Decide what to show when the selection holds no pairs, and what the folder's right-click menu does when that folder isn't the one with the selection.
 
 - [ ] **Non-destructive frames and framed export:** add the first pending edit in the future Photo Viewer editing panel. Keep the source image untouched and persist frame parameters as PicCraft edit metadata, with the exact sidecar representation to be designed before implementation. Render the frame in the viewer and regenerate the derived thumbnail/preview; when exporting, encode a new copy with the frame automatically applied. Include undo/revert/clear, rotation and resize ordering, metadata preservation, and regression tests proving that the source file is unchanged.

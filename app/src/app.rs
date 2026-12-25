@@ -4127,9 +4127,36 @@ impl PicCraftApp {
         has
     }
 
+    /// Reviews every pair in a folder and its subfolders.
     fn open_raw_review(&mut self, folder: &str, ctx: &egui::Context) {
-        let pairs: Vec<(PhotoItem, PhotoItem)> = self.raw_pairs_in(folder).into_iter()
+        let pairs = self.raw_pairs_in(folder).into_iter()
             .map(|(raw, jpeg)| (raw.clone(), jpeg.clone())).collect();
+        self.start_raw_review(folder, crate::ui::raw_review::TITLE, pairs, ctx);
+    }
+
+    /// Reviews only the pairs among these photos. Either file of a pair will do.
+    fn review_pairs_among(&mut self, keys: &[String], ctx: &egui::Context) {
+        let keys: HashSet<&String> = keys.iter().collect();
+        // Only the folders these photos are in, so a large library isn't searched for pairs.
+        let folders: HashSet<&String> = keys.iter()
+            .filter_map(|k| self.photo_index_by_key.get(*k))
+            .map(|&i| &self.photos[i].folder_key).collect();
+        let pairs: Vec<(PhotoItem, PhotoItem)> = crate::pairing::find_pairs(
+            self.photos.iter().filter(|p| folders.contains(&p.folder_key)))
+            .into_iter()
+            .filter(|(raw, jpeg)| keys.contains(&raw.key) || keys.contains(&jpeg.key))
+            .map(|(raw, jpeg)| (raw.clone(), jpeg.clone())).collect();
+        if pairs.is_empty() {
+            self.status_message = crate::ui::raw_review::NONE_SELECTED.into();
+            return;
+        }
+        let folder = self.selected_folder_key.clone().unwrap_or_default();
+        self.start_raw_review(&folder, crate::ui::raw_review::TITLE_SELECTED, pairs, ctx);
+    }
+
+    fn start_raw_review(
+        &mut self, folder: &str, title: &'static str, pairs: Vec<(PhotoItem, PhotoItem)>, ctx: &egui::Context,
+    ) {
         if pairs.is_empty() {
             self.status_message = crate::ui::tree_panel::NO_PAIRS_HINT.into();
             return;
@@ -4138,7 +4165,7 @@ impl PicCraftApp {
         // The keys go to the review, not to a search box left active.
         ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
         self.raw_review = Some(crate::ui::raw_review::RawReview::open(
-            folder, pairs, self.image_cache.disk_cache_handle(), ctx));
+            folder, title, pairs, self.image_cache.disk_cache_handle(), ctx));
     }
 
     /// Shows Review RAW/JPEG Pairs and deletes what it asks. These deletes name exact RAW files, so
@@ -7305,9 +7332,26 @@ impl PicCraftApp {
                         }
                         ui.separator();
                         let selected = self.selected_folder_key.clone();
-                        let pairs = selected.as_deref().is_some_and(|f| self.has_raw_pairs(f));
-                        if ui.add_enabled(pairs, egui::Button::new("Review RAW/JPEG Pairs..."))
-                            .on_hover_text(crate::ui::tree_panel::REVIEW_HINT)
+                        // Opening a folder or clicking one photo isn't choosing photos to review.
+                        let chosen = if self.view_mode == ViewMode::Library {
+                            self.visible_selected_keys()
+                        } else {
+                            Vec::new()
+                        };
+                        let only_chosen = chosen.len() > 1;
+                        let pairs = only_chosen
+                            || selected.as_deref().is_some_and(|f| self.has_raw_pairs(f));
+                        let label = if only_chosen {
+                            format!("Review RAW/JPEG Pairs in {} Selected Photos...", chosen.len())
+                        } else {
+                            "Review RAW/JPEG Pairs...".to_string()
+                        };
+                        if ui.add_enabled(pairs, egui::Button::new(label))
+                            .on_hover_text(if only_chosen {
+                                crate::ui::raw_review::SELECTED_HINT
+                            } else {
+                                crate::ui::tree_panel::REVIEW_HINT
+                            })
                             .on_disabled_hover_text(if selected.is_some() {
                                 crate::ui::tree_panel::NO_PAIRS_HINT
                             } else {
@@ -7316,7 +7360,11 @@ impl PicCraftApp {
                             .clicked()
                         {
                             ui.close_menu();
-                            if let Some(folder) = &selected { self.open_raw_review(folder, ctx); }
+                            if only_chosen {
+                                self.review_pairs_among(&chosen, ctx);
+                            } else if let Some(folder) = &selected {
+                                self.open_raw_review(folder, ctx);
+                            }
                         }
                         ui.separator();
                         let delete = ui.add_enabled(
@@ -9650,6 +9698,7 @@ impl PicCraftApp {
                     }
                 }
                 LibraryAction::ComparePhotos(keys) => self.open_compare(ctx, &keys),
+                LibraryAction::ReviewPairs(keys) => self.review_pairs_among(&keys, ctx),
                 LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),
                 LibraryAction::ExportPhotos { keys, edge } => self.export_photos(&keys, edge, ctx),
                 LibraryAction::ExportPhotosCustomSize(keys) => self.open_custom_export_dialog(keys),

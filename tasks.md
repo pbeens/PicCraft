@@ -58,7 +58,7 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
 
 ## Beta 12 planning — RAW/JPEG review
 
-- [ ] **Review only the selected RAW/JPEG pairs (owner, 2026-12-24).** When photos are selected, **Review RAW/JPEG Pairs** goes through only the pairs among them, whether or not **Pair RAW/JPEG** is ticked. With nothing selected, it reviews the whole folder and its subfolders, as now.
+- [x] **Review only the selected RAW/JPEG pairs (owner, 2026-12-24; built the same day, awaiting the owner's test).** One clicked photo doesn't count as a selection in the Folder menu, because opening or clicking a photo would otherwise shrink the review to it. When photos are selected, **Review RAW/JPEG Pairs** goes through only the pairs among them, whether or not **Pair RAW/JPEG** is ticked. With nothing selected, it reviews the whole folder and its subfolders, as now.
 
 ## Beta 12 planning — Photo Tray
 

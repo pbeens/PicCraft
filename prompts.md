@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T20:39:00-05:00 - Scope of one Beta 12 build
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: After listing the outstanding major features, ask whether the selected-pairs review, Photo Tray, frames, basic fixes, light and colour, and effects could be built in one pass, with the editing tools as demonstrations that save nothing.
+
+## 2026-12-24T20:35:00-05:00 - Start Beta 12
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Start a new branch for Beta 12 work, now that the Beta 11 changes are committed and pushed.
+
 ## 2026-12-24T15:19:00-05:00 - Switch between a pair's JPEG and RAW in the viewer
 
 Environment: XPS-8950 | Agent: Claude Code
