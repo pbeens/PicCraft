@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T22:42:00-05:00 - Beta 12 build says Beta 11
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Correct the version number, as the Beta 12 build still calls itself Beta 11. Preliminary builds should always show the time they were made as well.
+
 ## 2026-12-24T21:57:00-05:00 - Edit panel feedback
 
 Environment: XPS-8950 | Agent: Claude Code

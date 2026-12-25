@@ -22,6 +22,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Changed (Beta 12)
 
+- The version number is 0.12.0. Test builds also show when they were made.
 - Automated tests and `--screenshot` runs no longer open the saved albums list, so they can't show or change it.
 
 ### Planned
