@@ -526,6 +526,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "block-buffer"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "block2"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -790,6 +799,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "const-oid"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
 name = "constant_time_eq"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -848,12 +863,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpufeatures"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "craft-atomic"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119"
 dependencies = [
  "rustix 1.1.6",
- "sha2",
+ "sha2 0.10.9",
  "winapi-util",
 ]
 
@@ -861,6 +885,15 @@ dependencies = [
 name = "craft-cms"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119"
+dependencies = [
+ "md-5",
+ "rayon",
+]
+
+[[package]]
+name = "craft-cms"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=ef61dfcc77558e2c2caea9664c19b35c31a54456#ef61dfcc77558e2c2caea9664c19b35c31a54456"
 dependencies = [
  "md-5",
  "rayon",
@@ -875,12 +908,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-color"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=ef61dfcc77558e2c2caea9664c19b35c31a54456#ef61dfcc77558e2c2caea9664c19b35c31a54456"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "craft-color-transform"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119"
 dependencies = [
- "craft-cms",
- "craft-color",
+ "craft-cms 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119)",
+ "craft-color 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119)",
+ "serde",
+]
+
+[[package]]
+name = "craft-color-transform"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=ef61dfcc77558e2c2caea9664c19b35c31a54456#ef61dfcc77558e2c2caea9664c19b35c31a54456"
+dependencies = [
+ "craft-cms 0.1.0 (git+https://github.com/storytold/craft-libs?rev=ef61dfcc77558e2c2caea9664c19b35c31a54456)",
+ "craft-color 0.1.0 (git+https://github.com/storytold/craft-libs?rev=ef61dfcc77558e2c2caea9664c19b35c31a54456)",
  "serde",
 ]
 
@@ -905,9 +956,9 @@ name = "craft-develop"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119"
 dependencies = [
- "craft-cms",
- "craft-color",
- "craft-color-transform",
+ "craft-cms 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119)",
+ "craft-color 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119)",
+ "craft-color-transform 0.1.0 (git+https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119)",
  "craft-crop-geom",
  "craft-develop-model",
  "craft-raw",
@@ -1027,6 +1078,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crypto-common"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1038,8 +1098,19 @@ version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
- "block-buffer",
- "crypto-common",
+ "block-buffer 0.10.4",
+ "crypto-common 0.1.7",
+]
+
+[[package]]
+name = "digest"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+dependencies = [
+ "block-buffer 0.12.3",
+ "const-oid",
+ "crypto-common 0.2.2",
 ]
 
 [[package]]
@@ -1793,6 +1864,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dfa686283ad6dd069f105e5ab091b04c62850d3e4cf5d67debad1933f55023df"
 
 [[package]]
+name = "hybrid-array"
+version = "0.4.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
+dependencies = [
+ "typenum",
+]
+
+[[package]]
 name = "iana-time-zone"
 version = "0.1.65"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2315,6 +2395,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "lightcraft-color"
+version = "0.24.0"
+source = "git+https://github.com/storytold/lightcraft?rev=cc97511474b2742570d03a103ac6f4d0ab9737e9#cc97511474b2742570d03a103ac6f4d0ab9737e9"
+dependencies = [
+ "craft-color-transform 0.1.0 (git+https://github.com/storytold/craft-libs?rev=ef61dfcc77558e2c2caea9664c19b35c31a54456)",
+ "lightcraft-geom",
+ "serde",
+]
+
+[[package]]
+name = "lightcraft-denoise-core"
+version = "0.24.0"
+source = "git+https://github.com/storytold/lightcraft?rev=cc97511474b2742570d03a103ac6f4d0ab9737e9#cc97511474b2742570d03a103ac6f4d0ab9737e9"
+dependencies = [
+ "lightcraft-raster",
+ "miniz_oxide 0.9.1",
+ "rayon",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "web-time",
+]
+
+[[package]]
+name = "lightcraft-geom"
+version = "0.24.0"
+source = "git+https://github.com/storytold/lightcraft?rev=cc97511474b2742570d03a103ac6f4d0ab9737e9#cc97511474b2742570d03a103ac6f4d0ab9737e9"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "lightcraft-raster"
+version = "0.24.0"
+source = "git+https://github.com/storytold/lightcraft?rev=cc97511474b2742570d03a103ac6f4d0ab9737e9#cc97511474b2742570d03a103ac6f4d0ab9737e9"
+dependencies = [
+ "lightcraft-color",
+ "lightcraft-geom",
+ "rayon",
+ "serde",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2369,7 +2493,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
 dependencies = [
  "cfg-if",
- "digest",
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -2973,10 +3097,12 @@ dependencies = [
  "eframe",
  "egui",
  "image",
+ "lightcraft-denoise-core",
  "notify",
  "objc2 0.5.3",
  "objc2-app-kit 0.2.2",
  "objc2-foundation 0.2.2",
+ "rayon",
  "rfd",
  "serde",
  "serde_json",
@@ -3523,8 +3649,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
 dependencies = [
  "cfg-if",
- "cpufeatures",
- "digest",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -3534,8 +3660,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
- "cpufeatures",
- "digest",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
+ "digest 0.11.3",
 ]
 
 [[package]]

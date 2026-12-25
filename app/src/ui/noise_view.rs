@@ -4,6 +4,7 @@
 use crate::disk_cache::{DiskCache, PhotoDescriptor};
 use crate::model::PhotoItem;
 use crate::noise_reduction as noise;
+use crate::raw_denoise::CleanRaw;
 use crate::photo_edit::{render, Edits, Pixels, Tuning};
 use egui::{Color32, ColorImage};
 use std::sync::{mpsc, Arc};
@@ -19,6 +20,8 @@ pub struct Wanted {
     /// As in `Edits::camera_start`.
     pub camera: Option<bool>,
     pub tune: Tuning,
+    /// The RAW without its noise, and how much of it to use.
+    pub clean: Option<(Arc<CleanRaw>, f32)>,
     /// The middle, from 0 to 1 across and down the photo.
     pub at: [f32; 2],
     /// Size in pixels.
@@ -28,6 +31,7 @@ pub struct Wanted {
 impl PartialEq for Wanted {
     fn eq(&self, o: &Self) -> bool {
         self.photo.key == o.photo.key && self.rotation == o.rotation && self.camera == o.camera && self.tune == o.tune && self.at == o.at && self.size == o.size
+            && match (&self.clean, &o.clean) { (None, None) => true, (Some((a, x)), Some((b, y))) => Arc::ptr_eq(a, b) && x == y, _ => false }
     }
 }
 
@@ -47,7 +51,10 @@ pub struct NoiseView {
 struct Open {
     photo: (String, u8, Option<bool>),
     image: ColorImage,
-    colors: craft_develop::nrc_joint::JointNoise,
+    /// The RAW without its noise, as large as `image`.
+    clean: Option<(Arc<CleanRaw>, ColorImage)>,
+    /// How noisy the colors are, and the amount of `clean` that was measured with.
+    colors: Option<(f32, craft_develop::nrc_joint::JointNoise)>,
 }
 
 impl NoiseView {
@@ -63,14 +70,18 @@ impl NoiseView {
                 if open.as_ref().is_none_or(|o| o.photo != photo) {
                     open = None;
                     match read(&disk, &wanted) {
-                        Ok(image) => {
-                            let whole = cut(&image, [0, 0], image.size);
-                            open = Some(Open { photo, colors: noise::measure(&whole), image });
-                        }
+                        Ok(image) => open = Some(Open { photo, image, clean: None, colors: None }),
                         Err(reason) => failed = Some(reason),
                     }
                 }
-                let result = match &open {
+                if let (Some(open), Some((clean, _))) = (&mut open, &wanted.clean) {
+                    if open.clean.as_ref().is_none_or(|(c, _)| !Arc::ptr_eq(c, clean)) {
+                        let image = disk.clean_copy(&PhotoDescriptor::from_item(&wanted.photo), wanted.rotation, &clean.image, None);
+                        open.clean = (image.size == open.image.size).then(|| (clean.clone(), image));
+                        open.colors = None;
+                    }
+                }
+                let result = match &mut open {
                     Some(open) => Ok((draw(open, &wanted), open.image.size)),
                     None => Err(failed.unwrap_or_default()),
                 };
@@ -109,14 +120,27 @@ fn corner(whole: [usize; 2], at: [f32; 2], size: [usize; 2]) -> [usize; 2] {
     [0, 1].map(|i| ((at[i] * whole[i] as f32) as usize).saturating_sub(size[i] / 2).min(whole[i] - size[i]))
 }
 
-fn draw(open: &Open, wanted: &Wanted) -> ColorImage {
+/// Part of the photo, with as much of the clean RAW as is wanted.
+fn mixed(open: &Open, amount: f32, at: [usize; 2], size: [usize; 2]) -> Pixels {
+    let plain = cut(&open.image, at, size);
+    match &open.clean {
+        Some((_, clean)) if amount > 0.0 => plain.toward(&cut(clean, at, size), amount),
+        _ => plain,
+    }
+}
+
+fn draw(open: &mut Open, wanted: &Wanted) -> ColorImage {
+    let amount = wanted.clean.as_ref().map_or(0.0, |(_, amount)| *amount);
+    if noise::in_use(&wanted.tune) && open.colors.as_ref().is_none_or(|(a, _)| *a != amount) {
+        open.colors = Some((amount, noise::measure(&mixed(open, amount, [0, 0], open.image.size))));
+    }
     let whole = open.image.size;
     let size = [0, 1].map(|i| wanted.size[i].clamp(1, whole[i]));
     let start = corner(whole, wanted.at, size);
     let from = start.map(|v| v.saturating_sub(AROUND));
     let to = [0, 1].map(|i| (start[i] + size[i] + AROUND).min(whole[i]));
-    let part = cut(&open.image, from, [to[0] - from[0], to[1] - from[1]]);
-    let part = noise::reduce(&part, &wanted.tune, 1.0, Some(&open.colors));
+    let part = mixed(open, amount, from, [to[0] - from[0], to[1] - from[1]]);
+    let part = noise::reduce(&part, &wanted.tune, 1.0, open.colors.as_ref().map(|(_, c)| c));
     // Light and Color change how much the noise shows. The rest needs the whole photo.
     let tune = Tuning { texture: 0.0, clarity: 0.0, dehaze: 0.0, noise: 0.0, color_noise: 0.0, ..wanted.tune };
     let part = render(&part, &Edits { tune, ..Default::default() }).pixels;

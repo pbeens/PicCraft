@@ -71,6 +71,8 @@ block 0.1.6 | MIT
     https://crates.io/crates/block/0.1.6
 block-buffer 0.10.4 | MIT OR Apache-2.0
     https://crates.io/crates/block-buffer/0.10.4
+block-buffer 0.12.3 | MIT OR Apache-2.0
+    https://crates.io/crates/block-buffer/0.12.3
 block2 0.5.1 | MIT
     https://crates.io/crates/block2/0.5.1
 block2 0.6.2 | MIT
@@ -105,6 +107,8 @@ com_macros 0.6.0 | MIT
     https://crates.io/crates/com_macros/0.6.0
 com_macros_support 0.6.0 | MIT
     https://crates.io/crates/com_macros_support/0.6.0
+const-oid 0.10.3 | Apache-2.0 OR MIT
+    https://crates.io/crates/const-oid/0.10.3
 constant_time_eq 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0
     https://crates.io/crates/constant_time_eq/0.6.2
 core-foundation 0.9.4 | MIT OR Apache-2.0
@@ -117,14 +121,22 @@ core-graphics-types 0.1.3 | MIT OR Apache-2.0
     https://crates.io/crates/core-graphics-types/0.1.3
 cpufeatures 0.2.17 | MIT OR Apache-2.0
     https://crates.io/crates/cpufeatures/0.2.17
+cpufeatures 0.3.2 | MIT OR Apache-2.0
+    https://crates.io/crates/cpufeatures/0.3.2
 craft-atomic 0.1.0 | MIT OR Apache-2.0
     https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119
 craft-cms 0.1.0 | MIT OR Apache-2.0
     https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119
+craft-cms 0.1.0 | MIT OR Apache-2.0
+    https://github.com/storytold/craft-libs?rev=ef61dfcc77558e2c2caea9664c19b35c31a54456#ef61dfcc77558e2c2caea9664c19b35c31a54456
 craft-color 0.1.0 | MIT OR Apache-2.0
     https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119
+craft-color 0.1.0 | MIT OR Apache-2.0
+    https://github.com/storytold/craft-libs?rev=ef61dfcc77558e2c2caea9664c19b35c31a54456#ef61dfcc77558e2c2caea9664c19b35c31a54456
 craft-color-transform 0.1.0 | MIT OR Apache-2.0
     https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119
+craft-color-transform 0.1.0 | MIT OR Apache-2.0
+    https://github.com/storytold/craft-libs?rev=ef61dfcc77558e2c2caea9664c19b35c31a54456#ef61dfcc77558e2c2caea9664c19b35c31a54456
 craft-crop-geom 0.1.0 | MIT OR Apache-2.0
     https://github.com/storytold/craft-libs?rev=e90ddedd477fcfe939ae6d4286bdd11e256cf119#e90ddedd477fcfe939ae6d4286bdd11e256cf119
 craft-crw 0.1.0 | MIT OR Apache-2.0
@@ -151,10 +163,14 @@ crossbeam-utils 0.8.23 | MIT OR Apache-2.0
     https://crates.io/crates/crossbeam-utils/0.8.23
 crypto-common 0.1.7 | MIT OR Apache-2.0
     https://crates.io/crates/crypto-common/0.1.7
+crypto-common 0.2.2 | MIT OR Apache-2.0
+    https://crates.io/crates/crypto-common/0.2.2
 cursor-icon 1.2.0 | MIT OR Apache-2.0 OR Zlib
     https://crates.io/crates/cursor-icon/1.2.0
 digest 0.10.7 | MIT OR Apache-2.0
     https://crates.io/crates/digest/0.10.7
+digest 0.11.3 | MIT OR Apache-2.0
+    https://crates.io/crates/digest/0.11.3
 directories 5.0.1 | MIT OR Apache-2.0
     https://crates.io/crates/directories/5.0.1
 dirs-sys 0.4.1 | MIT OR Apache-2.0
@@ -255,6 +271,8 @@ hassle-rs 0.11.0 | MIT
     https://crates.io/crates/hassle-rs/0.11.0
 hexf-parse 0.2.1 | CC0-1.0
     https://crates.io/crates/hexf-parse/0.2.1
+hybrid-array 0.4.16 | MIT OR Apache-2.0
+    https://crates.io/crates/hybrid-array/0.4.16
 iana-time-zone 0.1.65 | MIT OR Apache-2.0
     https://crates.io/crates/iana-time-zone/0.1.65
 icu_collections 2.4.0 | Unicode-3.0
@@ -317,6 +335,14 @@ libc 0.2.191 | MIT OR Apache-2.0
     https://crates.io/crates/libc/0.2.191
 libloading 0.8.9 | ISC
     https://crates.io/crates/libloading/0.8.9
+lightcraft-color 0.24.0 | MIT OR Apache-2.0
+    https://github.com/storytold/lightcraft?rev=cc97511474b2742570d03a103ac6f4d0ab9737e9#cc97511474b2742570d03a103ac6f4d0ab9737e9
+lightcraft-denoise-core 0.24.0 | MIT OR Apache-2.0
+    https://github.com/storytold/lightcraft?rev=cc97511474b2742570d03a103ac6f4d0ab9737e9#cc97511474b2742570d03a103ac6f4d0ab9737e9
+lightcraft-geom 0.24.0 | MIT OR Apache-2.0
+    https://github.com/storytold/lightcraft?rev=cc97511474b2742570d03a103ac6f4d0ab9737e9#cc97511474b2742570d03a103ac6f4d0ab9737e9
+lightcraft-raster 0.24.0 | MIT OR Apache-2.0
+    https://github.com/storytold/lightcraft?rev=cc97511474b2742570d03a103ac6f4d0ab9737e9#cc97511474b2742570d03a103ac6f4d0ab9737e9
 litemap 0.8.3 | Unicode-3.0
     https://crates.io/crates/litemap/0.8.3
 litrs 1.1.0 | MIT OR Apache-2.0
@@ -455,6 +481,8 @@ serde_json 1.0.157 | MIT OR Apache-2.0
     https://crates.io/crates/serde_json/1.0.157
 sha2 0.10.9 | MIT OR Apache-2.0
     https://crates.io/crates/sha2/0.10.9
+sha2 0.11.3 | MIT OR Apache-2.0
+    https://crates.io/crates/sha2/0.11.3
 simd-adler32 0.3.10 | MIT
     https://crates.io/crates/simd-adler32/0.3.10
 smallvec 1.16.6 | MIT OR Apache-2.0
@@ -633,7 +661,10 @@ Applies to:
   arboard 3.7.0 (LICENSE-APACHE.txt)
   craft-atomic 0.1.0 (LICENSE-APACHE)
   craft-cms 0.1.0 (LICENSE-APACHE)
+  craft-cms 0.1.0 (LICENSE-APACHE)
   craft-color 0.1.0 (LICENSE-APACHE)
+  craft-color 0.1.0 (LICENSE-APACHE)
+  craft-color-transform 0.1.0 (LICENSE-APACHE)
   craft-color-transform 0.1.0 (LICENSE-APACHE)
   craft-crop-geom 0.1.0 (LICENSE-APACHE)
   craft-crw 0.1.0 (LICENSE-APACHE)
@@ -646,6 +677,10 @@ Applies to:
   half 2.7.1 (LICENSE-APACHE)
   image 0.25.10 (LICENSE-APACHE)
   image-webp 0.2.5 (LICENSE-APACHE)
+  lightcraft-color 0.24.0 (LICENSE-APACHE)
+  lightcraft-denoise-core 0.24.0 (LICENSE-APACHE)
+  lightcraft-geom 0.24.0 (LICENSE-APACHE)
+  lightcraft-raster 0.24.0 (LICENSE-APACHE)
   miniz_oxide 0.8.9 (LICENSE-APACHE.md)
   miniz_oxide 0.9.1 (LICENSE-APACHE.md)
   naga 22.1.0 (LICENSE.APACHE)
@@ -2168,11 +2203,18 @@ DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 Applies to:
   block-buffer 0.10.4 (LICENSE-APACHE)
+  block-buffer 0.12.3 (LICENSE-APACHE)
+  const-oid 0.10.3 (LICENSE-APACHE)
   cpufeatures 0.2.17 (LICENSE-APACHE)
+  cpufeatures 0.3.2 (LICENSE-APACHE)
   crypto-common 0.1.7 (LICENSE-APACHE)
+  crypto-common 0.2.2 (LICENSE-APACHE)
   digest 0.10.7 (LICENSE-APACHE)
+  digest 0.11.3 (LICENSE-APACHE)
+  hybrid-array 0.4.16 (LICENSE-APACHE)
   md-5 0.10.6 (LICENSE-APACHE)
   sha2 0.10.9 (LICENSE-APACHE)
+  sha2 0.11.3 (LICENSE-APACHE)
 
                               Apache License
                         Version 2.0, January 2004
@@ -2381,6 +2423,36 @@ Applies to:
   block-buffer 0.10.4 (LICENSE-MIT)
 
 Copyright (c) 2018-2019 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+Applies to:
+  block-buffer 0.12.3 (LICENSE-MIT)
+
+Copyright (c) 2018-2025 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -3318,6 +3390,37 @@ Applies to:
 
 ------------------------------------------------------------------------------
 Applies to:
+  const-oid 0.10.3 (LICENSE-MIT)
+  cpufeatures 0.3.2 (LICENSE-MIT)
+
+Copyright (c) 2020-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+Applies to:
   constant_time_eq 0.6.2 (LICENSE-CC0)
 
 Creative Commons Legal Code
@@ -3495,7 +3598,10 @@ DEALINGS IN THE SOFTWARE.
 Applies to:
   craft-atomic 0.1.0 (LICENSE-MIT)
   craft-cms 0.1.0 (LICENSE-MIT)
+  craft-cms 0.1.0 (LICENSE-MIT)
   craft-color 0.1.0 (LICENSE-MIT)
+  craft-color 0.1.0 (LICENSE-MIT)
+  craft-color-transform 0.1.0 (LICENSE-MIT)
   craft-color-transform 0.1.0 (LICENSE-MIT)
   craft-crop-geom 0.1.0 (LICENSE-MIT)
   craft-crw 0.1.0 (LICENSE-MIT)
@@ -4429,6 +4535,36 @@ DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 Applies to:
+  crypto-common 0.2.2 (LICENSE-MIT)
+
+Copyright (c) 2021-2026 RustCrypto Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+Applies to:
   cursor-icon 1.2.0 (LICENSE-APACHE)
 
                                  Apache License
@@ -4677,6 +4813,37 @@ Permission is granted to anyone to use this software for any purpose, including 
 Applies to:
   digest 0.10.7 (LICENSE-MIT)
 
+Copyright (c) 2017 Artyom Pavlov
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+Applies to:
+  digest 0.11.3 (LICENSE-MIT)
+
+Copyright (c) 2017-2025 RustCrypto Developers
 Copyright (c) 2017 Artyom Pavlov
 
 Permission is hereby granted, free of charge, to any
@@ -6766,6 +6933,36 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
 Applies to:
+  hybrid-array 0.4.16 (LICENSE-MIT)
+
+Copyright (c) 2022-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+Applies to:
   iana-time-zone 0.1.65 (LICENSE-APACHE)
 
                               Apache License
@@ -7424,6 +7621,35 @@ AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR 
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
 NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
+
+------------------------------------------------------------------------------
+Applies to:
+  lightcraft-color 0.24.0 (LICENSE-MIT)
+  lightcraft-denoise-core 0.24.0 (LICENSE-MIT)
+  lightcraft-geom 0.24.0 (LICENSE-MIT)
+  lightcraft-raster 0.24.0 (LICENSE-MIT)
+
+MIT License
+
+Copyright (c) 2026 ArtCraft Team and the LightCraft contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ------------------------------------------------------------------------------
 Applies to:
@@ -9834,6 +10060,39 @@ Applies to:
   scopeguard 1.2.0 (LICENSE-MIT)
 
 Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+Applies to:
+  sha2 0.11.3 (LICENSE-MIT)
+
+Copyright (c) 2016-2026 The RustCrypto Project Developers
+Copyright (c) 2016 Artyom Pavlov
+Copyright (c) 2009-2013 Mozilla Foundation
+Copyright (c) 2006-2009 Graydon Hoare
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

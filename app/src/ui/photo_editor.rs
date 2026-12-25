@@ -7,6 +7,7 @@
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
 use crate::photo_edit::{neutral, render, Clipping, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS, WARM};
+use crate::raw_denoise::{self, CleanRaw, Progress};
 use crate::saved_effects::{use_frame, SavedEffect, SavedEffects};
 use crate::theme::palette;
 use crate::ui::noise_view::{NoiseView, Wanted};
@@ -149,7 +150,37 @@ enum CropDrag {
     Photo { start: [f32; 4], shift: Vec2, at: Pos2, size: Vec2 },
 }
 
+/// How much of the cleaned RAW is used at first.
+const DENOISE: f32 = 0.6;
+
+/// Denoise RAW at work on its own thread. It stops when this is dropped.
+struct Denoising {
+    progress: Arc<Progress>,
+    result: mpsc::Receiver<Result<Arc<CleanRaw>, String>>,
+}
+
+impl Denoising {
+    fn start(path: std::path::PathBuf, ctx: egui::Context) -> Self {
+        let progress = Arc::new(Progress::default());
+        let (tx, result) = mpsc::channel();
+        let shared = progress.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(raw_denoise::clean(&path, &shared));
+            ctx.request_repaint();
+        });
+        Self { progress, result }
+    }
+}
+
+impl Drop for Denoising {
+    fn drop(&mut self) {
+        self.progress.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 struct Shown {
+    /// The cleaned RAW is in it.
+    clean: bool,
     texture: TextureHandle,
     /// The same picture, to pick colours from.
     image: Arc<ColorImage>,
@@ -235,8 +266,12 @@ pub struct PhotoEditor {
     /// A small copy of the photo before its edits, to read colors from.
     small: Option<Pixels>,
     shown: Option<Shown>,
-    /// What was last asked for, and whether the photo before the edits was too.
-    asked: Option<(Edits, bool)>,
+    /// What was last asked for, whether the photo before the edits was too, and the cleaned RAW.
+    asked: Option<(Edits, bool, bool)>,
+    denoising: Option<Denoising>,
+    /// This photo without its noise, once that was asked for.
+    clean: Option<Arc<CleanRaw>>,
+    denoise_failure: Option<String>,
     samples: Vec<TextureHandle>,
     failure: Option<String>,
     worker: Worker,
@@ -299,6 +334,9 @@ impl PhotoEditor {
             small: None,
             shown: None,
             asked: None,
+            denoising: None,
+            clean: None,
+            denoise_failure: None,
             samples: Vec::new(),
             failure: None,
             worker: Worker::new(disk.clone(), ctx),
@@ -320,10 +358,11 @@ impl PhotoEditor {
         self.photo.as_ref().map(|(key, _)| key.as_str())
     }
 
-    #[cfg(test)]
+    /// Everything asked for is on screen.
     pub fn is_ready(&self) -> bool {
         let wanted = self.wanted();
         self.base.is_some() && self.seen_start == wanted.camera_start && (wanted.is_none() || self.shown.as_ref().is_some_and(|s| s.edits == wanted)
+            && (wanted.raw_denoise == 0.0 || !self.from_sensor() || self.shown.as_ref().is_some_and(|s| s.clean))
             && (self.split == Split::Off || self.before.as_ref().is_some_and(|b| b.1 == wanted.geometry())))
     }
 
@@ -340,6 +379,11 @@ impl PhotoEditor {
     #[cfg(test)]
     pub fn noise_seen(&self) -> Option<([usize; 2], [f32; 2])> {
         self.noise_seen.as_ref()?.1.as_ref().ok().map(|(_, whole)| (*whole, self.noise_at))
+    }
+
+    #[cfg(test)]
+    pub fn denoised(&self) -> bool {
+        self.clean.is_some()
     }
 
     #[cfg(test)]
@@ -382,6 +426,7 @@ impl PhotoEditor {
                 self.open_effect = None;
                 self.original_on = false;
                 self.noise_at = [0.5, 0.5];
+                (self.denoising, self.clean, self.denoise_failure) = (None, None, None);
             }
             self.crop_shift = Vec2::ZERO;
             self.handle = None;
@@ -401,7 +446,7 @@ impl PhotoEditor {
             self.failure = None;
             self.asked_start = self.edits.camera_start;
             let edits = Edits { camera_start: self.asked_start, ..Default::default() };
-            self.worker.ask(Job { photo: photo.clone(), rotation, edits, open: true, before: false });
+            self.worker.ask(Job { photo: photo.clone(), rotation, edits, open: true, before: false, clean: None });
         }
         for done in self.worker.finished() {
             if self.photo.as_ref() != Some(&done.photo) {
@@ -418,14 +463,14 @@ impl PhotoEditor {
                         .map(|(i, image)| ctx.load_texture(format!("edit-sample-{i}"), image, egui::TextureOptions::LINEAR))
                         .collect();
                 }
-                Ok(Work::Edited { image, edits, inner, histogram, before }) => {
+                Ok(Work::Edited { image, edits, inner, histogram, before, clean }) => {
                     if let Some(image) = before {
                         let texture = ctx.load_texture("photo-before-edits", image, egui::TextureOptions::LINEAR);
                         self.before = Some((texture, edits.geometry()));
                     }
                     let image = Arc::new(image);
                     let texture = ctx.load_texture("edited-photo", image.clone(), egui::TextureOptions::LINEAR);
-                    self.shown = Some(Shown { texture, image, edits, inner, histogram });
+                    self.shown = Some(Shown { clean, texture, image, edits, inner, histogram });
                 }
             }
         }
@@ -433,17 +478,51 @@ impl PhotoEditor {
         if self.edits != self.settled { self.original_on = false; }
         // One undo step for each change, however long the slider was dragged or the words are.
         if !ctx.input(|i| i.pointer.any_down()) && !ctx.wants_keyboard_input() { self.settle(); }
+        self.denoise(photo, ctx);
         let wanted = self.wanted();
         let before = self.split != Split::Off;
+        let clean = self.clean.clone().filter(|_| wanted.raw_denoise > 0.0 && self.from_sensor());
         if self.base.is_some() && self.asked_start != wanted.camera_start {
             self.asked_start = wanted.camera_start;
             (self.asked, self.before) = (None, None);
-            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted.clone(), open: true, before });
+            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted.clone(), open: true, before, clean: clean.clone() });
         }
-        if self.base.is_some() && !wanted.is_none() && self.asked.as_ref().is_none_or(|(e, b)| *e != wanted || *b != before) {
-            self.asked = Some((wanted.clone(), before));
-            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted, open: false, before });
+        if self.base.is_some() && !wanted.is_none() && self.asked.as_ref().is_none_or(|(e, b, c)| *e != wanted || *b != before || *c != clean.is_some()) {
+            self.asked = Some((wanted.clone(), before, clean.is_some()));
+            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted, open: false, before, clean });
         }
+    }
+
+    /// Whether the picture being edited was made from a RAW's sensor data.
+    fn from_sensor(&self) -> bool {
+        let Some(crate::model::PhotoSource::Disk(path)) = self.item.as_ref().map(|p| &p.source) else { return false };
+        crate::scanner::is_raw_extension(path) && match (self.edits.camera_start, self.from_camera) {
+            (Some(true), None) => false,
+            (Some(_), Some((camera, _))) => !camera,
+            (Some(false), None) => true,
+            (None, _) => !self.disk.shows_camera_picture(path),
+        }
+    }
+
+    /// Starts, stops or finishes Denoise RAW, as the edits ask.
+    fn denoise(&mut self, photo: &PhotoItem, ctx: &egui::Context) {
+        if self.edits.raw_denoise == 0.0 || !self.from_sensor() {
+            self.denoising = None;
+            return;
+        }
+        if self.clean.is_some() { return; }
+        let crate::model::PhotoSource::Disk(path) = &photo.source;
+        match self.denoising.get_or_insert_with(|| Denoising::start(path.clone(), ctx.clone())).result.try_recv() {
+            Err(mpsc::TryRecvError::Empty) => { ctx.request_repaint_after(std::time::Duration::from_millis(150)); return; }
+            Ok(Ok(clean)) => self.clean = Some(clean),
+            failed => {
+                self.denoise_failure = Some(if let Ok(Err(reason)) = failed { reason } else { "The RAW could not be denoised".into() });
+                // Not an edit, as nothing came of it.
+                self.edits.raw_denoise = 0.0;
+                self.settled.raw_denoise = 0.0;
+            }
+        }
+        self.denoising = None;
     }
 
     /// What a RAW starts from: what was last chosen, until PicCraft closes. `None` for what RAW
@@ -1044,12 +1123,12 @@ impl PhotoEditor {
         let t = e.tune;
         match section {
             Section::Basic => {
-                let basic = Edits { tune: Tuning::default(), effects: Default::default(), focus: None, frame: None, camera_start: None, ..e.clone() };
+                let basic = Edits { tune: Tuning::default(), effects: Default::default(), focus: None, frame: None, camera_start: None, raw_denoise: 0.0, ..e.clone() };
                 !basic.is_none()
             }
             Section::Light => [t.exposure, t.contrast, t.highlights, t.shadows, t.whites, t.blacks].iter().any(|v| *v != 0.0),
             Section::Color => [t.temperature, t.tint, t.vibrance, t.saturation].iter().any(|v| *v != 0.0),
-            Section::Detail => [t.texture, t.clarity, t.dehaze, t.noise, t.color_noise].iter().any(|v| *v != 0.0),
+            Section::Detail => [t.texture, t.clarity, t.dehaze, t.noise, t.color_noise, e.raw_denoise].iter().any(|v| *v != 0.0),
             Section::Effects => e.effects.iter().any(|e| e.is_some()),
             Section::Frame => e.frame.is_some(),
             Section::Saved => false,
@@ -1312,21 +1391,53 @@ impl PhotoEditor {
         reset(ui, "Reset Color", &mut [&mut t.temperature, &mut t.tint, &mut t.vibrance, &mut t.saturation]);
     }
 
+    /// Denoise RAW: a button, then its progress, then how strong it is.
+    fn raw_denoise(&mut self, ui: &mut Ui) {
+        let raw = matches!(self.item.as_ref().map(|p| &p.source), Some(crate::model::PhotoSource::Disk(path)) if crate::scanner::is_raw_extension(path));
+        if !raw { return; }
+        if !self.from_sensor() {
+            note(ui, "Denoise RAW works on the sensor data. To use it, choose Plain RAW above.");
+        } else if let Some(work) = &self.denoising {
+            ui.label("Denoising the RAW...");
+            ui.horizontal(|ui| {
+                ui.add(egui::ProgressBar::new(work.progress.part()).desired_width(ui.available_width() - 70.0).show_percentage());
+                if ui.button("Cancel").clicked() { self.edits.raw_denoise = 0.0; }
+            });
+        } else if self.edits.raw_denoise == 0.0 {
+            let button = egui::Button::new("Denoise RAW").min_size(Vec2::new(ui.available_width() - 6.0, 24.0));
+            if ui.add_enabled(self.base.is_some(), button).on_hover_text("Measures this photo's noise and takes it out of the sensor data, before colors are made from it. It keeps more detail than the sliders below, and takes several seconds.").clicked() {
+                self.edits.raw_denoise = DENOISE;
+                self.denoise_failure = None;
+            }
+        } else {
+            amount(ui, "Denoise RAW", "How much of the noise to take out", &mut self.edits.raw_denoise, 0.01..=1.0, DENOISE);
+            if ui.button("Remove Denoise").clicked() { self.edits.raw_denoise = 0.0; }
+        }
+        if let Some(reason) = &self.denoise_failure { note(ui, reason); }
+    }
+
+    /// Something that takes noise out is in use.
+    fn less_noise(&self) -> bool {
+        self.edits.raw_denoise > 0.0 || crate::noise_reduction::in_use(&self.edits.tune)
+    }
+
     fn detail_section(&mut self, ui: &mut Ui) {
+        self.raw_denoise(ui);
         let t = &mut self.edits.tune;
         amount(ui, "Noise Reduction", "Smooths the grain of dim or high-ISO photos. High amounts also soften fine detail", &mut t.noise, 0.0..=1.0, 0.0);
         amount(ui, "Color Noise Reduction", "Takes out random specks and blotches of color, and leaves the detail. About 25 is enough for most photos.\nIt shows most in the dark parts of high-ISO RAW files. In a JPEG the camera has usually done it already", &mut t.color_noise, 0.0..=1.0, 0.0);
         self.actual_size(ui);
+        let denoise = &mut self.edits.raw_denoise;
         let t = &mut self.edits.tune;
         both(ui, "Texture", "Smooths fine detail such as skin to the left, brings it out to the right", &mut t.texture);
         both(ui, "Clarity", "Softens the shapes of things to the left, makes them stand out to the right", &mut t.clarity);
         both(ui, "Dehaze", "Adds haze to the left, clears it to the right", &mut t.dehaze);
-        reset(ui, "Reset Detail", &mut [&mut t.texture, &mut t.clarity, &mut t.dehaze, &mut t.noise, &mut t.color_noise]);
+        reset(ui, "Reset Detail", &mut [&mut t.texture, &mut t.clarity, &mut t.dehaze, &mut t.noise, &mut t.color_noise, denoise]);
     }
 
     /// Part of the photo at its actual size, where noise can be seen.
     fn actual_size(&mut self, ui: &mut Ui) {
-        if !self.noise_on && !crate::noise_reduction::in_use(&self.edits.tune) {
+        if !self.noise_on && !self.less_noise() {
             self.noise_on = ui.button("Show Actual Size").on_hover_text("Noise hardly shows when the whole photo is on screen. This opens a small view of part of it, pixel for pixel.").clicked();
             return;
         }
@@ -1336,6 +1447,7 @@ impl PhotoEditor {
         let (area, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width() - 6.0, 160.0), Sense::drag());
         let scale = ui.ctx().pixels_per_point();
         let size = [area.width(), area.height()].map(|v| (v * scale).round().max(1.0) as usize);
+        let clean = self.clean.clone().filter(|_| self.edits.raw_denoise > 0.0 && !self.show_original && self.from_sensor()).map(|c| (c, self.edits.raw_denoise));
         let (disk, ctx) = (&self.disk, ui.ctx());
         let view = self.noise_view.get_or_insert_with(|| NoiseView::new(disk.clone(), ctx.clone()));
         if let Some(seen) = view.newest() {
@@ -1367,13 +1479,13 @@ impl PhotoEditor {
         let resp = resp.on_hover_text("Actual size, one pixel for each of the photo's. Drag to see another part.\nHold Show Original, below, to see it without the noise reduction.");
         if resp.dragged() { ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing); } else if resp.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Grab); }
         let tune = if self.show_original { Tuning::default() } else { self.edits.tune };
-        view.want(Wanted { photo: item, rotation, camera: self.edits.camera_start, tune, at: self.noise_at, size });
+        view.want(Wanted { photo: item, rotation, camera: self.edits.camera_start, tune, clean, at: self.noise_at, size });
         ui.horizontal(|ui| {
             let on = self.tool == Tool::NoiseSpot;
             if ui.selectable_label(on, "Choose a Spot").on_hover_text("Then click the place on the photo to see at its actual size").clicked() {
                 self.tool = if on { Tool::None } else { Tool::NoiseSpot };
             }
-            if ui.add_enabled(!crate::noise_reduction::in_use(&self.edits.tune), egui::Button::new("Close View")).on_disabled_hover_text("It stays open while noise reduction is in use").clicked() {
+            if ui.add_enabled(!self.less_noise(), egui::Button::new("Close View")).on_disabled_hover_text("It stays open while noise reduction is in use").clicked() {
                 self.noise_on = false;
                 self.tool = Tool::None;
             }
@@ -1623,6 +1735,13 @@ impl PhotoEditor {
                 self.edits.tune = Tuning { exposure: 0.35, contrast: 0.3, highlights: -0.3, shadows: 0.25, vibrance: 0.45, clarity: 0.4, ..Default::default() };
             }
             "edit-raw" => self.show_only(Section::Light),
+            "edit-denoise" => {
+                self.show_only(Section::Detail);
+                self.noise_on = true;
+                self.noise_at = [0.4, 0.55];
+                self.split = Split::Vertical;
+                self.edits.raw_denoise = 1.0;
+            }
             "edit-noise" => {
                 self.show_only(Section::Detail);
                 self.edits.tune = Tuning { noise: 0.5, color_noise: 0.5, ..Default::default() };
@@ -1789,13 +1908,35 @@ fn both(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) -> egui::Response
     amount(ui, label, hint, value, -1.0..=1.0, 0.0)
 }
 
+/// Exposure for a place on its slider, from -1 to 1. Halfway is one stop, which leaves room for small
+/// changes, and the ends still go all the way.
+fn stops_at(place: f32) -> f32 {
+    MOST_STOPS * place * (0.2 + 0.8 * place * place)
+}
+
+/// The other way round.
+fn place_of(stops: f32) -> f32 {
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..24 {
+        let middle = (low + high) / 2.0;
+        if stops_at(middle) < stops.abs() { low = middle } else { high = middle }
+    }
+    if stops == 0.0 { 0.0 } else { high * stops.signum() }
+}
+
 fn stops(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) -> egui::Response {
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
         ui.label(label).on_hover_text(hint);
-        let slider = ui.add(egui::Slider::new(value, -MOST_STOPS..=MOST_STOPS).step_by(0.05).custom_formatter(|v, _| {
+        // The slider's own place, from -1 to 1. Typing in its box still takes stops.
+        let was = place_of(*value);
+        let mut place = was;
+        let slider = ui.add(egui::Slider::new(&mut place, -1.0..=1.0).smart_aim(false).custom_formatter(|v, _| {
+            let v = stops_at(v as f32);
             if v.abs() < 0.005 { "0.00".into() } else { format!("{v:+.2}") }
-        })).on_hover_text(format!("{hint}\nDouble-click to reset"));
+        }).custom_parser(|text| Some(f64::from(place_of(text.trim().trim_start_matches('+').parse().ok()?)))))
+            .on_hover_text(format!("{hint}\nDouble-click to reset"));
+        if place != was { *value = (stops_at(place) * 100.0).round() / 100.0; }
         reset_on_double_click(ui, &slider, value, 0.0);
         slider
     }).inner
@@ -1829,11 +1970,13 @@ struct Job {
     open: bool,
     /// Send the photo before the edits too, unless it was sent already.
     before: bool,
+    /// The RAW without its noise, to mix in.
+    clean: Option<Arc<CleanRaw>>,
 }
 
 enum Work {
     Opened { size: (usize, usize), small: Pixels, samples: Vec<ColorImage>, histogram: Histogram, start: Option<bool>, from_camera: Option<(bool, [u32; 2])> },
-    Edited { image: ColorImage, edits: Edits, inner: [f32; 4], histogram: Histogram, before: Option<ColorImage> },
+    Edited { image: ColorImage, edits: Edits, inner: [f32; 4], histogram: Histogram, before: Option<ColorImage>, clean: bool },
 }
 
 struct Done {
@@ -1860,8 +2003,10 @@ impl Worker {
         let shared = waiting.clone();
         std::thread::spawn(move || {
             let mut open: Option<((String, u8, Option<bool>), Opened)> = None;
-            // The photo with less noise, and the two sliders it was made with.
-            let mut clean: Option<([f32; 2], Pixels)> = None;
+            // The photo with less noise, and the three sliders it was made with.
+            let mut clean: Option<([f32; 3], Pixels)> = None;
+            // The cleaned RAW, at the size being edited.
+            let mut from_raw: Option<(Arc<CleanRaw>, Pixels)> = None;
             // How the last "before" picture sent was straightened and cropped.
             let mut before_sent: Option<Edits> = None;
             loop {
@@ -1884,7 +2029,7 @@ impl Worker {
                 let key = (photo.0.clone(), photo.1, start);
                 let fresh = open.as_ref().is_none_or(|(k, _)| *k != key);
                 if fresh {
-                    (open, clean) = (None, None);
+                    (open, clean, from_raw) = (None, None, None);
                     match open_photo(&disk, &job) {
                         Err(reason) => { if !send(Err(reason)) { return; } continue; }
                         Ok(opened) => open = Some((key, opened)),
@@ -1905,18 +2050,26 @@ impl Worker {
                 }
                 if job.edits.is_none() { continue; }
                 let tune = &job.edits.tune;
-                let sliders = [tune.noise, tune.color_noise];
-                if !crate::noise_reduction::in_use(tune) {
+                let mixed = if job.clean.is_some() { job.edits.raw_denoise } else { 0.0 };
+                let sliders = [tune.noise, tune.color_noise, mixed];
+                if let Some(raw) = &job.clean {
+                    if from_raw.as_ref().is_none_or(|(c, _)| !Arc::ptr_eq(c, raw)) {
+                        let image = disk.clean_copy(&PhotoDescriptor::from_item(&job.photo), job.rotation, &raw.image, Some([pixels.w, pixels.h]));
+                        from_raw = Some((raw.clone(), to_pixels(image)));
+                    }
+                }
+                if sliders == [0.0; 3] {
                     clean = None;
                 } else if clean.as_ref().is_none_or(|(made, _)| *made != sliders) {
-                    clean = Some((sliders, crate::noise_reduction::reduce(pixels, tune, *scale, None)));
+                    let start = from_raw.as_ref().filter(|_| mixed > 0.0).map(|(_, c)| pixels.toward(c, mixed));
+                    clean = Some((sliders, crate::noise_reduction::reduce(start.as_ref().unwrap_or(pixels), tune, *scale, None)));
                 }
                 let out = render(clean.as_ref().map_or(pixels, |(_, p)| p), &job.edits);
                 let geometry = job.edits.geometry();
                 let before = (job.before && before_sent.as_ref() != Some(&geometry))
                     .then(|| to_image(&render(pixels, &geometry).pixels));
                 if before.is_some() { before_sent = Some(geometry); }
-                let work = Work::Edited { image: to_image(&out.pixels), edits: job.edits, inner: out.inner, histogram: out.histogram, before };
+                let work = Work::Edited { image: to_image(&out.pixels), edits: job.edits, inner: out.inner, histogram: out.histogram, before, clean: job.clean.is_some() };
                 if !send(Ok(work)) { return; }
             }
         });
@@ -1951,8 +2104,11 @@ struct Opened {
     from_camera: Option<(bool, [u32; 2])>,
 }
 
+fn to_pixels(image: ColorImage) -> Pixels {
+    Pixels::from_rgba(image.size[0], image.size[1], image.pixels.iter().map(|p| p.to_array()))
+}
+
 fn open_photo(disk: &DiskCache, job: &Job) -> Result<Opened, String> {
-    let to_pixels = |image: ColorImage| Pixels::from_rgba(image.size[0], image.size[1], image.pixels.iter().map(|p| p.to_array()));
     if let Some(camera) = job.edits.camera_start {
         let (image, (w, h), from_camera) = disk.raw_start(&PhotoDescriptor::from_item(&job.photo), job.rotation, camera).map_err(|e| e.message().to_string())?;
         if image.size.contains(&0) { return Err("The picture is empty".into()); }
@@ -1973,4 +2129,19 @@ fn open_photo(disk: &DiskCache, job: &Job) -> Result<Opened, String> {
 fn to_image(pixels: &Pixels) -> ColorImage {
     let rgb = pixels.to_rgb8();
     ColorImage { size: [pixels.w, pixels.h], pixels: rgb.iter().map(|p| Color32::from_rgb(p[0], p[1], p[2])).collect() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exposure_moves_gently_near_its_middle() {
+        assert!((stops_at(0.5) - 1.0).abs() < 1e-6 && (stops_at(-1.0) + MOST_STOPS).abs() < 1e-6);
+        // A tenth of the way was half a stop when the slider was even.
+        assert!(stops_at(0.1) < 0.11);
+        for stops in [-5.0, -1.25, -0.05, 0.0, 0.01, 0.35, 2.0, 5.0] {
+            assert!((stops_at(place_of(stops)) - stops).abs() < 1e-3, "{stops}");
+        }
+    }
 }

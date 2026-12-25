@@ -1350,7 +1350,11 @@ fn turning_keeps_edits_and_lines_crops_and_sliders_can_be_adjusted_by_hand() {
     let label = w.texts.iter().find(|(t, _)| t == "Exposure").unwrap().1;
     let slider = label.left_bottom() + egui::vec2(120.0, 10.0);
     w.click_at(slider, 1);
-    assert!(edits(&w).tune.exposure > 0.5);
+    // Three quarters along is a modest amount, as the slider is gentle near its middle.
+    assert!(edits(&w).tune.exposure > 0.5 && edits(&w).tune.exposure < 1.7, "{}", edits(&w).tune.exposure);
+    let set = edits(&w);
+    w.edit_ready();
+    assert_eq!(edits(&w), set, "showing the slider doesn't move it");
     let before = edits(&w);
     w.click_and_wait("Rot R");
     w.edit_ready();
@@ -1529,6 +1533,61 @@ fn a_raw_being_edited_can_start_from_the_camera_look() {
     w.edit_ready();
     assert!(edits(&w).is_none());
     assert_eq!(std::fs::read(&file).unwrap(), original);
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Denoise RAW works in the background, can be stopped, and is one edit whose strength can be changed.
+#[test]
+fn denoise_raw_is_one_edit_with_a_strength() {
+    let dir = std::env::temp_dir().join(format!("piccraft_denoise_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("IMG_1.dng");
+    let original = crate::export::tests::dng_of(400, 300, &crate::raw_denoise::tests::noisy_sensor(400, 300), 1);
+    std::fs::write(&file, &original).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    let amount = |w: &Window| w.app.editor.as_ref().unwrap().edits().raw_denoise;
+    let finish = |w: &mut Window| {
+        for _ in 0..3000 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().unwrap().denoised() { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(w.app.editor.as_ref().unwrap().denoised(), "{:?}", w.texts);
+        w.edit_ready();
+    };
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.panel(Section::Detail);
+    w.click("Denoise RAW");
+    w.frame(vec![]);
+    assert!(amount(&w) > 0.0);
+    finish(&mut w);
+    assert!(w.shows("Remove Denoise") && w.shows("Choose a Spot"));
+    w.click_and_wait("Remove Denoise");
+    w.edit_ready();
+    assert!(amount(&w) == 0.0 && w.app.editor.as_ref().unwrap().denoised(), "kept in case it is wanted again");
+    w.click_and_wait("Undo");
+    w.edit_ready();
+    assert!(amount(&w) > 0.0);
+    w.click_and_wait("Rot R");
+    finish(&mut w);
+    assert!(amount(&w) > 0.0, "turning the photo keeps it");
+    w.click_and_wait("Reset All");
+    assert_eq!(amount(&w), 0.0);
+    // Without sensor data to work on there is nothing to press.
+    let plain = dir.join("IMG_2.png");
+    image::RgbImage::new(60, 40).save(&plain).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    drop(w);
+    let mut w = viewing(&plain);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.panel(Section::Detail);
+    assert!(w.shows("Noise Reduction") && !w.shows("Denoise RAW"));
     drop(w);
     let _ = std::fs::remove_dir_all(&dir);
 }

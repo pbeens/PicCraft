@@ -27,6 +27,11 @@ craft-metadata = { git = "https://github.com/storytold/craft-libs", rev = "e90dd
 craft-raw = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 craft-develop = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 # The settings craft-develop reads; it was already part of craft-develop. Used by `noise_reduction.rs`.
+# AI Denoise for RAW files, LightCraft's own (MIT OR Apache-2.0), used by `raw_denoise.rs`. It brings a few
+# small craft-libs crates at LightCraft's version; it shares only plain numbers with ours, so they can differ.
+lightcraft-denoise-core = { git = "https://github.com/storytold/lightcraft", rev = "cc97511474b2742570d03a103ac6f4d0ab9737e9" }
+# Already part of both; named here so Denoise RAW gets threads of its own.
+rayon = "1"
 craft-develop-model = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
 
 # Finder's "open these files" message (see `mac_open.rs`). winit already depends on these.
@@ -39,6 +44,8 @@ objc2-app-kit = { version = "0.2", features = ["NSApplication", "NSResponder"] }
 # Compile image codec & resizing dependencies with optimizations even in dev builds so
 # thumbnail caching and cached JPEG decoding stay fast while keeping PicCraft rebuilds quick.
 [profile.dev.package.craft-develop]
+opt-level = 3
+[profile.dev.package.lightcraft-denoise-core]
 opt-level = 3
 [profile.dev.package.image]
 opt-level = 3

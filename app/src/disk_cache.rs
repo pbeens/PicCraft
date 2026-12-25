@@ -2238,6 +2238,17 @@ impl DiskCache {
         Ok((dynamic_to_color_image(apply_rotation(img, rotation_steps)), dims, from_camera))
     }
 
+    /// A RAW cleaned by `raw_denoise`, turned as the photo is shown and made this size, or its own.
+    pub fn clean_copy(&self, photo: &PhotoDescriptor, rotation_steps: u8, clean: &image::RgbImage, size: Option<[usize; 2]>) -> ColorImage {
+        let PhotoSource::Disk(path) = &photo.source;
+        let img = apply_rotation(DynamicImage::ImageRgb8(clean.clone()), (self.picasa_rotation_steps_for(path) + rotation_steps) % 4);
+        let img = match size.map(|s| s.map(|v| v as u32)) {
+            Some([w, h]) if (w, h) != (img.width(), img.height()) => img.resize_exact(w, h, image::imageops::FilterType::Lanczos3),
+            _ => img,
+        };
+        dynamic_to_color_image(img)
+    }
+
     /// Loads a thumbnail, medium preview, or (explicitly requested) original image.
     ///
     /// - For `Thumbnail` and `Preview`, always checks the persistent disk cache first.
@@ -3557,17 +3568,29 @@ fn develop_raw_preview(bytes: &[u8], target_edge: u32) -> Result<DynamicImage, D
     } else {
         None
     };
-    let mut image = match developed {
+    let image = match developed {
         Some(image) => image,
         None => raw.develop(craft_develop::sensor::Method::Ahd)
             .map_err(|e| DecodeError::UnsupportedOrCorrupt(format!("Unable to develop RAW sensor data: {e}")))?,
     };
-    let white = craft_develop::sensor::color::as_shot_white_xy(&raw);
-    let transform = craft_develop::sensor::color::camera_transform(&raw, white);
+    Ok(DynamicImage::ImageRgb8(raw_colors(&raw, image)))
+}
+
+/// A RAW at full size with its noise taken out of the sensor data. See `raw_denoise`.
+pub(crate) fn develop_raw_clean(bytes: &[u8], progress: &crate::raw_denoise::Progress) -> Result<image::RgbImage, String> {
+    let raw = craft_raw::decode(bytes).map_err(|e| format!("Unable to decode RAW sensor data: {e}"))?;
+    let image = crate::raw_denoise::develop(&raw, progress)?;
+    Ok(raw_colors(&raw, image))
+}
+
+/// From the sensor's own red, green and blue to the screen's, with the camera's white balance, upright.
+fn raw_colors(raw: &craft_raw::RawImage, image: craft_develop::raster::Rgb32f) -> image::RgbImage {
+    let white = craft_develop::sensor::color::as_shot_white_xy(raw);
+    let transform = craft_develop::sensor::color::camera_transform(raw, white);
     let wb = transform.wb;
     let matrix = transform.matrix;
     let gain = 2.0f32.powf(transform.baseline_exposure as f32);
-    image = image.map(|p| {
+    let image = image.map(|p| {
         let v = matrix.apply([
             (p[0] * wb[0]) as f64,
             (p[1] * wb[1]) as f64,
@@ -3598,7 +3621,7 @@ fn develop_raw_preview(bytes: &[u8], target_edge: u32) -> Result<DynamicImage, D
         image::metadata::Orientation::from_exif(raw.orientation.to_exif() as u8)
             .unwrap_or(image::metadata::Orientation::NoTransforms),
     );
-    Ok(img)
+    img.into_rgb8()
 }
 
 /// A full-resolution photo, turned upright, with what an exported copy should carry over.
@@ -3612,6 +3635,8 @@ pub(crate) struct ExportSource {
     pub iptc: Option<Vec<u8>>,
     /// Keywords and people's names found inside the file.
     pub embedded_tags: Vec<String>,
+    /// The picture is the one a camera stored in a RAW.
+    pub from_camera: bool,
 }
 
 /// Decodes a photo at full resolution for export, within the same safety limits as the viewer.
@@ -3631,7 +3656,7 @@ pub(crate) fn decode_source_for_export(
             camera_previews: camera_previews.clone(),
             ..cfg.clone()
         };
-        let (image, _) = decode_source_safely(path, &cfg, 0)?;
+        let (image, _, from_camera) = decode_source(path, &cfg, 0)?;
         let bytes = fs::read(path).map_err(|e| DecodeError::Io(format!("Unable to read file: {}", e)))?;
         let meta = crate::embedded_keywords::extract_embedded_metadata_from_bytes(&bytes);
         let mut embedded_tags = meta.keywords;
@@ -3647,6 +3672,7 @@ pub(crate) fn decode_source_for_export(
             xmp: None,
             iptc: None,
             embedded_tags,
+            from_camera,
         });
     }
     let bytes = if crate::snagit::is_snagx(path) {
@@ -3675,7 +3701,7 @@ pub(crate) fn decode_source_for_export(
     image.apply_orientation(orientation);
     let mut embedded_tags = meta.keywords;
     embedded_tags.extend(meta.people);
-    Ok(ExportSource { image, format, icc_profile, exif, xmp, iptc, embedded_tags })
+    Ok(ExportSource { image, format, icc_profile, exif, xmp, iptc, embedded_tags, from_camera: false })
 }
 
 /// Decodes the finished (annotated) picture of a Snagit capture, within the usual limits.

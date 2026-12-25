@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-25T08:55:00-05:00 - Denoise RAW and a gentler Exposure
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the Exposure slider less touchy, and add LightCraft's denoise code to PicCraft as a new library.
+
 ## 2026-12-25T08:27:00-05:00 - RAW starting point, Straighten angle and Warm
 
 Environment: XPS-8950 | Agent: Claude Code

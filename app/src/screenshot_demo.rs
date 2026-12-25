@@ -137,10 +137,10 @@ impl PicCraftApp {
                 self.view_mode = ViewMode::Viewer;
                 self.viewer.reset_view();
             }
-            "edit-raw" => {
+            "edit-raw" | "edit-denoise" => {
                 self.demo_add_raws(&gallery);
                 self.selected_photo_key = self.photos.iter()
-                    .find(|p| p.filename.eq_ignore_ascii_case("Alpine_Sunrise.dng")).map(|p| p.key.clone());
+                    .find(|p| p.filename.eq_ignore_ascii_case(if shot == "edit-raw" { "Alpine_Sunrise.dng" } else { "Evening_Fjord.dng" })).map(|p| p.key.clone());
                 self.view_mode = ViewMode::Viewer;
                 self.viewer.reset_view();
                 self.toggle_editor();

@@ -6995,6 +6995,10 @@ impl PicCraftApp {
         // Keep redrawing even when unfocused / covered so we reliably hit target_frames
         ctx.request_repaint();
 
+        // Edits are drawn on another thread. The small view of the photo follows a little later.
+        if self.editor.as_ref().is_some_and(|e| !e.is_ready()) {
+            self.frame_count = self.frame_count.min(cfg.target_frames.saturating_sub(40));
+        }
         if !self.screenshot_requested && self.frame_count >= cfg.target_frames {
             self.screenshot_requested = true;
             ctx.send_viewport_cmd(ViewportCommand::Screenshot);

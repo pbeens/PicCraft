@@ -311,7 +311,14 @@ fn export_one(
     }
 
     let previews = job.camera_previews.starting_from(job.edits.as_ref().and_then(|e| e.camera_start));
-    let source = decode_source_for_export(&job.path, edge, &previews).map_err(|e| e.message().to_string())?;
+    let denoise = job.edits.as_ref().map_or(0.0, |e| e.raw_denoise);
+    // Cleaned at full size, so it is needed at that size to mix with.
+    let read_edge = if denoise > 0.0 { FULL_SIZE } else { edge };
+    let mut source = decode_source_for_export(&job.path, read_edge, &previews).map_err(|e| e.message().to_string())?;
+    if denoise > 0.0 && !source.from_camera && crate::scanner::is_raw_extension(&job.path) {
+        let clean = crate::raw_denoise::clean(&job.path, &Default::default())?;
+        source.image = DynamicImage::ImageRgb8(crate::raw_denoise::mix(source.image.into_rgb8(), &clean.image, denoise));
+    }
     let mut img = apply_rotation(source.image, (picasa_steps % 4) + (job.rotation % 4));
     if let Some(edits) = &job.edits {
         img = apply_edits(img, edits, edge)?;
@@ -825,8 +832,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// A small DNG: grey sensor data, stored sideways (orientation 6).
-    /// The same with a plain red picture of this size, like the one a camera stores in a RAW.
+    /// `small_dng` with a plain red picture of this size, like the one a camera stores in a RAW.
     pub(crate) fn dng_with_camera_picture(width: u16, height: u16, picture: (u32, u32)) -> Vec<u8> {
         let mut out = small_dng(width, height);
         let mut jpg = Vec::new();
@@ -847,8 +853,14 @@ pub(crate) mod tests {
         out
     }
 
+    /// A small DNG: grey sensor data, stored sideways (orientation 6).
     fn small_dng(width: u16, height: u16) -> Vec<u8> {
-        let pixels: Vec<u8> = (0..width as usize * height as usize).flat_map(|_| 20_000u16.to_le_bytes()).collect();
+        dng_of(width, height, &vec![20_000; width as usize * height as usize], 6)
+    }
+
+    /// A DNG from a Bayer sensor (RGGB) that saw this.
+    pub(crate) fn dng_of(width: u16, height: u16, sensor: &[u16], orientation: u16) -> Vec<u8> {
+        let pixels: Vec<u8> = sensor.iter().flat_map(|v| v.to_le_bytes()).collect();
         let short = |v: u16| (3u16, 1u32, [v.to_le_bytes(), [0, 0]].concat());
         let mut matrix = Vec::new();
         for n in [1i32, 0, 0, 0, 1, 0, 0, 0, 1] {
@@ -866,7 +878,7 @@ pub(crate) mod tests {
             (271, (2, 6, b"Nikon\0".to_vec())),
             (272, (2, 6, b"Zcam1\0".to_vec())),
             (273, (4, 1, Vec::new())), // where the pixels start, filled in below
-            (274, short(6)),
+            (274, short(orientation)),
             (277, short(1)),
             (278, short(height)),
             (279, (4, 1, (pixels.len() as u32).to_le_bytes().to_vec())),
@@ -926,6 +938,24 @@ pub(crate) mod tests {
         fs::write(&raw, small_dng(96, 64)).unwrap();
         assert_eq!(color(Some(true)), ((32, 96), false));
         assert_ne!(fs::read(&raw).unwrap(), original);
+    }
+
+    #[test]
+    fn denoise_raw_reaches_the_copy() {
+        use crate::photo_edit::Edits;
+        use crate::raw_denoise::tests::{noisy_sensor, roughness};
+        let dir = TempDir::new("raw_denoise");
+        let raw = dir.0.join("IMG_1.DNG");
+        fs::write(&raw, dng_of(400, 300, &noisy_sensor(400, 300), 1)).unwrap();
+        let copy = |amount: f32, edge: u32| {
+            let edits = Edits { raw_denoise: amount, auto_contrast: false, straighten: 0.0, crop: Some([0.0, 0.0, 1.0, 0.99]), ..Default::default() };
+            let report = export_photos_to_directory(&[ExportJob { edits: Some(Box::new(edits)), ..job(&raw, 0) }], edge, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            image::open(&report.saved[0]).unwrap().to_rgb8()
+        };
+        let [none, half, all] = [0.0, 0.5, 1.0].map(|a| roughness(&copy(a, FULL_SIZE)));
+        assert!(all < half * 0.7 && half < none * 0.7, "{none} {half} {all}");
+        assert_eq!(copy(1.0, 200).width(), 200);
     }
 
     #[test]

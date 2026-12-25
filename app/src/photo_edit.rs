@@ -436,6 +436,8 @@ pub struct Edits {
     /// For a RAW: start from the camera's own picture (`true`) or from the sensor data, in place of
     /// what RAW Settings says.
     pub camera_start: Option<bool>,
+    /// How much of the RAW cleaned by `raw_denoise` to use, from 0 to 1. Mixed in before `render`.
+    pub raw_denoise: f32,
 }
 
 impl Edits {
@@ -557,6 +559,15 @@ pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
 }
 
 impl Pixels {
+    /// Part of the way (0 to 1) from this picture to another of the same size.
+    pub fn toward(&self, other: &Pixels, amount: f32) -> Pixels {
+        let mut out = self.clone();
+        each_row(&mut out.px, self.w, |y, row| for (p, q) in row.iter_mut().zip(&other.px[y * self.w..]) {
+            for c in 0..3 { p[c] += (q[c] - p[c]) * amount; }
+        });
+        out
+    }
+
     pub fn from_rgba(w: usize, h: usize, rgba: impl Iterator<Item = [u8; 4]>) -> Self {
         let px = rgba.map(|p| [0, 1, 2].map(|c| f32::from(p[c]) / 255.0)).collect();
         Self { w, h, px }
@@ -1940,6 +1951,7 @@ mod tests {
             let src = picture(w, h, |x, y| [x, y, 0.3]);
             let e = Edits {
                 camera_start: None,
+                raw_denoise: 0.0,
                 lines: vec![[[0.2, 0.2], [0.25, 0.8]], [[0.7, 0.2], [0.65, 0.8]]],
                 straighten: 9.0, crop: Some([0.4, 0.4, 0.5, 0.5]), auto_color: true, auto_contrast: true,
                 tune: Tuning { exposure: 5.0, contrast: 1.0, highlights: 1.0, shadows: 1.0, whites: 1.0, blacks: 1.0, temperature: 1.0, tint: 1.0, vibrance: 1.0, saturation: 1.0, texture: 1.0, clarity: 1.0, dehaze: 1.0, noise: 1.0, color_noise: 1.0 },
