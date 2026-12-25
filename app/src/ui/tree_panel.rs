@@ -70,6 +70,10 @@ pub enum TreeAction {
     SidebarLayoutChanged,
 }
 
+/// The scroll requests below are shared, so tests that draw the folder list take turns.
+#[cfg(test)]
+pub static ONE_WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 static SCROLL_TO_SELECTED_FOLDER: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
@@ -2440,6 +2444,7 @@ mod tests {
             })
             .collect();
         let ctx = egui::Context::default();
+        let _turn = super::ONE_WINDOW.lock().unwrap_or_else(|e| e.into_inner());
         // Draws the list, optionally scrolled to `start`, and returns where it ends up.
         let draw = |selected: Option<String>, start: Option<f32>| -> f32 {
             let mut offset = 0.0;

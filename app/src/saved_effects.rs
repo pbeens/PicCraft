@@ -45,7 +45,7 @@ impl SavedEffect {
                 values
             });
         }
-        if edits.effects[Effect::SOFT_FOCUS].is_none() { edits.focus = None; }
+        if !Effect::ALL.iter().any(|e| e.has_spot() && edits.effects[e.index()].is_some()) { edits.focus = None; }
         if let Some(t) = self.tuning {
             let both = |v: f32| v.clamp(-1.0, 1.0);
             edits.tune = Tuning {
@@ -153,7 +153,7 @@ mod tests {
 
     fn edits() -> Edits {
         let mut e = Edits { crop: Some([0.1, 0.1, 0.9, 0.9]), focus: Some([0.2, 0.3]), ..Default::default() };
-        e.effects[Effect::SOFT_FOCUS] = Some([0.5, 0.25, 0.75, 0.0, 0.0]);
+        e.effects[Effect::SoftFocus.index()] = Some([0.5, 0.25, 0.75, 0.0, 0.0]);
         e.tune.contrast = 0.5;
         let caption = Caption { lines: ["Paris".into(), "2026".into()], font: "Georgia".into(), size: 0.5, color: [1, 2, 3] };
         e.frame = Some(Frame { style: FrameStyle::Instant, width: 0.5, color: [9; 3], outer_width: 0.0, outer_color: [0; 3], caption });
@@ -213,7 +213,7 @@ mod tests {
         let store = SavedEffects::load_from(Some(path));
         let mut e = Edits::default();
         store.list()[0].apply(&mut e);
-        assert_eq!(e.effects[5].unwrap()[0], 1.0);
+        assert_eq!(e.effects[Effect::Sepia.index()].unwrap()[0], 1.0);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

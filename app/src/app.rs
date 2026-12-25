@@ -2510,6 +2510,14 @@ impl PicCraftApp {
         };
     }
 
+    /// Opens a photo from the library with the Edit panel beside it.
+    fn edit_photo(&mut self, key: String) {
+        self.set_single_photo_selection(Some(key));
+        self.view_mode = ViewMode::Viewer;
+        self.viewer.reset_view();
+        if self.editor.is_none() { self.toggle_editor(); }
+    }
+
     fn hold_photos(&mut self, keys: &[String]) {
         let added = self.tray.hold(keys);
         let total = self.tray.keys().len();
@@ -6576,6 +6584,19 @@ impl PicCraftApp {
             }
         }
 
+        if self.view_mode == ViewMode::Library
+            && self.pending_trash.is_none()
+            && self.rename_dialog.is_none()
+            && self.custom_export_dialog.is_none()
+            && self.tutorial.is_none()
+            && plain_key(ctx, egui::Key::E)
+        {
+            if let Some(key) = self.current_photo_keys().first().cloned() {
+                self.edit_photo(key);
+                return true;
+            }
+        }
+
         let mut mutated = false;
         if self.view_mode == ViewMode::Viewer {
             let cur_idx = self
@@ -9872,6 +9893,7 @@ impl PicCraftApp {
                     }
                 }
                 LibraryAction::ComparePhotos(keys) => self.open_compare(ctx, &keys),
+                LibraryAction::EditPhoto(key) => self.edit_photo(key),
                 LibraryAction::HoldPhotos(keys) => self.hold_photos(&keys),
                 LibraryAction::ReviewPairs(keys) => self.review_pairs_among(&keys, ctx),
                 LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),

@@ -67,6 +67,8 @@ pub enum LibraryAction {
     TrashPhotos(Vec<String>),
     /// Open the Compare window for these photos.
     ComparePhotos(Vec<String>),
+    /// Open this photo with the Edit panel.
+    EditPhoto(String),
     /// Hold these photos in the Photo Tray.
     HoldPhotos(Vec<String>),
     /// Review the RAW/JPEG pairs among these photos.
@@ -1482,6 +1484,14 @@ fn photo_interaction(
                 }
             }
         });
+
+        if ui.add(egui::Button::new("Edit (Demo)").shortcut_text("E"))
+            .on_hover_text("Opens this photo with the Edit panel beside it. Nothing is saved.")
+            .clicked()
+        {
+            *action = Some(LibraryAction::EditPhoto(photo_key.clone()));
+            ui.close_menu();
+        }
 
         let label = if marks_keys.len() > 1 {
             format!("Hold {} Photos in the Photo Tray", marks_keys.len())

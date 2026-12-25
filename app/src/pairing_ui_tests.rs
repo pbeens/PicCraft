@@ -1,5 +1,6 @@
 //! Drives the real window code with pretend clicks, so pairing is checked from the checkbox all
 //! the way to the thumbnails that are painted.
+use crate::photo_edit::Effect;
 use super::*;
 use egui::{Event, PointerButton, Pos2, RawInput, Rect, Shape, Vec2};
 
@@ -7,7 +8,7 @@ use egui::{Event, PointerButton, Pos2, RawInput, Rect, Shape, Vec2};
 const FOLDER: &str = r"D:\Pictures\2025\PicCraft tests\2025-06 Wolf Sanctuary";
 
 /// Each window starts every worker thread, so only one is open at a time.
-static ONE_WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::ui::tree_panel::ONE_WINDOW;
 
 struct Window {
     ctx: egui::Context,
@@ -940,15 +941,17 @@ fn the_edit_panel_tries_edits_without_changing_anything() {
     w.click_and_wait("Auto Contrast");
     ready(&mut w);
     w.click_and_wait("Effects");
+    w.click_and_wait("Color");
     w.click_and_wait("Sepia");
     // Its own controls take the place of the list, and Esc goes back.
-    assert!(w.shows("Tone") && w.shows("Fade") && !w.shows("Vignette"), "{:?}", w.texts);
+    assert!(w.shows("Tone") && w.shows("Fade") && !w.shows("Infrared"), "{:?}", w.texts);
     w.key(egui::Key::Escape);
-    assert!(w.shows("Vignette") && w.app.editor.is_some());
+    assert!(w.shows("Infrared") && w.app.editor.is_some());
+    w.click_and_wait("Frame");
     w.click_and_wait("Mat");
     ready(&mut w);
     let now = edits(&w);
-    assert!(now.auto_contrast && now.effects[5].is_some() && now.frame.is_some());
+    assert!(now.auto_contrast && now.effects[Effect::Sepia.index()].is_some() && now.frame.is_some());
 
     // A square crop, drawn by dragging on the photo, on top of the other edits.
     w.click_and_wait("Basic Fixes");
@@ -1031,8 +1034,10 @@ fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
     w.click_and_wait("Edit");
     ready(&mut w);
     w.click_and_wait("Effects");
+    w.click_and_wait("Color");
     w.click_and_wait("Sepia");
     w.click_and_wait("< Effects");
+    w.click_and_wait("Light");
     w.click_and_wait("Sharpen");
     let start = edits(&w).effects[0].expect("on");
     // A slider's track is just under its name.
@@ -1046,7 +1051,7 @@ fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
     assert!(moved[1] != start[1] && moved[0] == start[0], "{moved:?}");
     w.click_and_wait("Reset Effect");
     assert_eq!(edits(&w).effects[0], Some(start));
-    assert!(edits(&w).effects[5].is_some());
+    assert!(edits(&w).effects[Effect::Sepia.index()].is_some());
 
     // The line follows a drag, and the photo stays where it is.
     for (label, split, to) in [("Vertical", Split::Vertical, egui::vec2(150.0, 0.0)), ("Horizontal", Split::Horizontal, egui::vec2(0.0, 100.0))] {
@@ -1084,7 +1089,7 @@ fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
     w.key(egui::Key::Backslash);
     w.click_and_wait("Remove Effect");
     w.frame(vec![]);
-    assert!(!compare(&w).2 && edits(&w).effects[0].is_none() && edits(&w).effects[5].is_some());
+    assert!(!compare(&w).2 && edits(&w).effects[0].is_none() && edits(&w).effects[Effect::Sepia.index()].is_some());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -1128,6 +1133,7 @@ fn a_spot_can_be_picked_words_typed_and_effects_saved() {
     w.click_and_wait("< Effects");
 
     // Letters that are shortcuts elsewhere (E, H, P, X, J and 5) must only be typed.
+    w.click_and_wait("Frame");
     w.click_and_wait("Instant");
     ready(&mut w);
     w.click_and_wait("First line");
@@ -1196,6 +1202,19 @@ fn the_panel_opens_again_on_a_photo_it_just_left() {
         }
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn e_edits_the_selected_photo_from_the_thumbnails() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    w.key(egui::Key::E);
+    assert!(w.app.editor.is_none(), "nothing is selected");
+    w.app.set_single_photo_selection(Some(photo("b.jpg").key));
+    w.key(egui::Key::E);
+    assert!(w.app.editor.is_some() && w.app.view_mode == ViewMode::Viewer);
+    assert_eq!(w.app.selected_photo_key.as_deref(), Some(photo("b.jpg").key.as_str()));
+    w.key(egui::Key::E);
+    assert!(w.app.editor.is_none() && w.app.view_mode == ViewMode::Viewer);
 }
 
 /// Another photo starts without the edits of the one before.

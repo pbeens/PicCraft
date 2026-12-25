@@ -66,6 +66,7 @@ const SECTIONS: &[Section] = &[
             ("X", "Reject"),
             ("U", "Remove the pick or reject flag"),
             ("H", "Hold in the Photo Tray"),
+            ("E", "Edit the photo"),
             ("F2", "Rename"),
             ("Delete, or Ctrl+Backspace", "Move to the Trash or Recycle Bin"),
             ("Ctrl+Z", "Undo the last photo move"),

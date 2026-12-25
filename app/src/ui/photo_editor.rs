@@ -6,7 +6,7 @@
 
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
-use crate::photo_edit::{render, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Histogram, Tuning, Pixels, HISTOGRAM_BARS};
+use crate::photo_edit::{render, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Tuning, Pixels, HISTOGRAM_BARS};
 use crate::saved_effects::{SavedEffect, SavedEffects};
 use crate::theme::palette;
 use egui::{Color32, ColorImage, Key, Pos2, Rect, RichText, Rounding, Sense, Stroke, TextureHandle, Ui, Vec2};
@@ -130,8 +130,8 @@ pub struct PhotoEditor {
     histogram: Option<Histogram>,
     /// The effect whose controls are open, as a place in `Effect::ALL`.
     open_effect: Option<usize>,
-    /// The frame's controls are open instead.
-    open_frame: bool,
+    /// Which effects are listed. `None` is the frame.
+    group: Option<Group>,
     /// Size of the preview-size copy that is edited.
     base: Option<(usize, usize)>,
     shown: Option<Shown>,
@@ -169,7 +169,7 @@ impl PhotoEditor {
             before: None,
             histogram: None,
             open_effect: None,
-            open_frame: false,
+            group: Some(Group::Light),
             base: None,
             shown: None,
             asked: None,
@@ -222,7 +222,7 @@ impl PhotoEditor {
             self.redo.clear();
             self.tool = Tool::None;
             self.crop_drag = None;
-            (self.open_effect, self.open_frame) = (None, false);
+            self.open_effect = None;
             self.save_form.message.clear();
             self.original_on = false;
             self.before = None;
@@ -320,8 +320,8 @@ impl PhotoEditor {
             self.tool = Tool::None;
         } else if self.tool == Tool::Crop && ctx.input(|i| i.key_pressed(Key::Enter)) {
             self.apply_crop();
-        } else if self.tab == Tab::Effects && (self.open_effect.is_some() || self.open_frame) && ctx.input(|i| i.key_pressed(Key::Escape)) {
-            (self.open_effect, self.open_frame) = (None, false);
+        } else if self.tab == Tab::Effects && self.open_effect.is_some() && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.open_effect = None;
         } else if ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Backslash)) {
             self.original_on ^= true;
         } else {
@@ -613,8 +613,15 @@ impl PhotoEditor {
                 ui.label(RichText::new(NOTICE_MORE).size(11.5));
             });
         ui.horizontal(|ui| {
-            for (tab, label) in [(Tab::Basic, "Basic Fixes"), (Tab::Tuning, "Tuning"), (Tab::Effects, "Effects"), (Tab::Saved, "Saved")] {
-                if ui.selectable_label(self.tab == tab, label).clicked() {
+            let e = &self.edits;
+            let basic = Edits { tune: Tuning::default(), effects: Default::default(), focus: None, frame: None, ..e.clone() };
+            for (tab, label, in_use) in [
+                (Tab::Basic, "Basic Fixes", !basic.is_none()),
+                (Tab::Tuning, "Tuning", e.tune != Tuning::default()),
+                (Tab::Effects, "Effects", e.frame.is_some() || e.effects.iter().any(|e| e.is_some())),
+                (Tab::Saved, "Saved", false),
+            ] {
+                if tab_label(ui, self.tab == tab, label, in_use).clicked() {
                     self.tab = tab;
                     self.tool = Tool::None;
                 }
@@ -858,10 +865,14 @@ impl PhotoEditor {
         });
         ui.add_space(2.0);
         for (value, control) in values.iter_mut().zip(effect.controls()) {
+            if control.hue {
+                hue_slider(ui, control.label, control.hint, value);
+                continue;
+            }
             amount(ui, control.label, control.hint, value, control.least..=1.0);
         }
-        let picked = i == Effect::SOFT_FOCUS && self.edits.focus.is_some();
-        if i == Effect::SOFT_FOCUS {
+        let picked = effect.has_spot() && self.edits.focus.is_some();
+        if effect.has_spot() {
             let on = self.tool == Tool::Focus;
             if wide_button(ui, "Pick the Sharp Spot", on).on_hover_text("Then click or drag on the photo. Before that, the middle is sharp.").clicked() {
                 self.tool = if on { Tool::None } else { Tool::Focus };
@@ -879,7 +890,8 @@ impl PhotoEditor {
         });
         if remove {
             self.edits.effects[i] = None;
-            if i == Effect::SOFT_FOCUS { self.edits.focus = None; }
+            let others = Effect::ALL.iter().any(|e| e.has_spot() && self.edits.effects[e.index()].is_some());
+            if !others { self.edits.focus = None; }
         }
         if back || remove { (self.open_effect, self.tool) = (None, Tool::None); }
     }
@@ -887,19 +899,28 @@ impl PhotoEditor {
     fn effects_tab(&mut self, ui: &mut Ui) {
         // Undo can take away the effect whose controls are open.
         self.open_effect = self.open_effect.filter(|i| self.edits.effects[*i].is_some());
-        if self.open_effect != Some(Effect::SOFT_FOCUS) && self.tool == Tool::Focus { self.tool = Tool::None; }
+        if !self.open_effect.is_some_and(|i| Effect::ALL[i].has_spot()) && self.tool == Tool::Focus { self.tool = Tool::None; }
         if let Some(i) = self.open_effect {
             self.effect_controls(ui, i);
             return;
         }
-        self.open_frame &= self.edits.frame.is_some();
-        if self.open_frame {
-            self.frame_controls(ui);
+        ui.horizontal(|ui| {
+            for (group, label) in [(Some(Group::Light), "Light"), (Some(Group::Color), "Color"), (Some(Group::Art), "Art"), (None, "Frame")] {
+                let in_use = match group {
+                    None => self.edits.frame.is_some(),
+                    Some(group) => Effect::ALL.iter().any(|e| e.group() == group && self.edits.effects[e.index()].is_some()),
+                };
+                if tab_label(ui, self.group == group, label, in_use).clicked() { self.group = group; }
+            }
+        });
+        let Some(group) = self.group else {
+            self.frame_tab(ui);
             return;
-        }
+        };
         let cell = Vec2::new((ui.available_width() - 14.0) / 2.0, 64.0);
         egui::Grid::new("effect_buttons").num_columns(2).spacing([6.0, 6.0]).show(ui, |ui| {
-            for (i, effect) in Effect::ALL.iter().enumerate() {
+            for (place, effect) in Effect::ALL.iter().filter(|e| e.group() == group).enumerate() {
+                let i = effect.index();
                 let on = self.edits.effects[i].is_some();
                 let (rect, resp) = ui.allocate_exact_size(cell, Sense::click());
                 let label = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 18.0), rect.max);
@@ -916,44 +937,28 @@ impl PhotoEditor {
                     self.edits.effects[i].get_or_insert(effect.start());
                     self.open_effect = Some(i);
                 }
-                if i % 2 == 1 { ui.end_row(); }
+                if on { in_use_dot(ui, rect.right_top() + Vec2::new(-8.0, 8.0), 4.0); }
+                if place % 2 == 1 { ui.end_row(); }
             }
         });
 
-        ui.separator();
-        ui.label(RichText::new("Frame").strong());
-        ui.horizontal(|ui| {
-            if ui.selectable_label(self.edits.frame.is_none(), "None").clicked() { self.edits.frame = None; }
-            self.frame_styles(ui);
-        });
     }
 
-    /// Chooses a style and opens its controls.
-    fn frame_styles(&mut self, ui: &mut Ui) {
-        let now = self.edits.frame.as_ref().map(|f| f.style);
-        for (style, label) in [(FrameStyle::Border, "Border"), (FrameStyle::Mat, "Mat"), (FrameStyle::Instant, "Instant")] {
-            if !ui.selectable_label(now == Some(style), label).clicked() { continue; }
-            self.open_frame = true;
-            if now == Some(style) { continue; }
-            let start = new_frame(style);
-            // The width and words stay when trying another style.
-            self.edits.frame = Some(match self.edits.frame.take() {
-                Some(old) => Frame { style, color: start.color, ..old },
-                None => start,
-            });
-        }
-    }
-
-    /// The frame's own controls, in place of the list of effects.
-    fn frame_controls(&mut self, ui: &mut Ui) {
+    fn frame_tab(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            if ui.button("< Effects").on_hover_text("Back to the list. The frame stays on. (Esc)").clicked() { self.open_frame = false; }
-            ui.label(RichText::new("Frame").strong().size(14.0));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Remove").on_hover_text("Take the frame off. Other edits stay.").clicked() { self.edits.frame = None; }
-            });
+            let now = self.edits.frame.as_ref().map(|f| f.style);
+            if ui.selectable_label(now.is_none(), "None").clicked() { self.edits.frame = None; }
+            for (style, label) in [(FrameStyle::Border, "Border"), (FrameStyle::Mat, "Mat"), (FrameStyle::Instant, "Instant")] {
+                if ui.selectable_label(now == Some(style), label).clicked() && now != Some(style) {
+                    let start = new_frame(style);
+                    // The width and words stay when trying another style.
+                    self.edits.frame = Some(match self.edits.frame.take() {
+                        Some(old) => Frame { style, color: start.color, ..old },
+                        None => start,
+                    });
+                }
+            }
         });
-        ui.horizontal(|ui| self.frame_styles(ui));
         let Some(frame) = &mut self.edits.frame else { return };
         match frame.style {
             FrameStyle::Mat => {
@@ -1002,8 +1007,8 @@ impl PhotoEditor {
             "edit-split" => {
                 self.tab = Tab::Effects;
                 self.edits.tune.shadows = 0.35;
-                self.edits.effects[4] = Some([0.5, 0.0, -0.6, 0.35, 1.0]);
-                self.open_effect = Some(4);
+                self.edits.effects[Effect::BlackWhite.index()] = Some([0.5, 0.0, -0.6, 0.35, 1.0]);
+                self.open_effect = Some(Effect::BlackWhite.index());
                 self.split = Split::Vertical;
             }
             "edit-tuning" => {
@@ -1015,25 +1020,23 @@ impl PhotoEditor {
                 let mut frame = new_frame(FrameStyle::Instant);
                 frame.caption.lines = ["Sunrise over the hills".into(), "First morning, July 2024".into()];
                 self.edits.frame = Some(frame);
-                self.open_frame = true;
+                self.group = None;
             }
             "edit-border" => {
                 self.tab = Tab::Effects;
-                self.open_frame = true;
+                self.group = None;
                 self.edits.frame = Some(Frame { width: 0.15, color: [0xF7, 0xF5, 0xEF], outer_width: 0.5, outer_color: [0x24, 0x3B, 0x55], ..new_frame(FrameStyle::Border) });
             }
             "edit-focus" => {
                 self.tab = Tab::Effects;
-                self.edits.effects[Effect::SOFT_FOCUS] = Some([1.0, 0.7, 0.35, 0.0, 0.0]);
+                self.edits.effects[Effect::SoftFocus.index()] = Some([1.0, 0.7, 0.35, 0.0, 0.0]);
                 self.edits.focus = Some([0.68, 0.34]);
-                self.open_effect = Some(Effect::SOFT_FOCUS);
+                self.open_effect = Some(Effect::SoftFocus.index());
                 self.tool = Tool::Focus;
             }
             "edit-saved" => {
                 self.tab = Tab::Saved;
-                self.edits.effects[5] = start(Effect::Sepia);
-                self.edits.effects[6] = start(Effect::Vignette);
-                self.edits.effects[7] = start(Effect::Grain);
+                for effect in [Effect::Sepia, Effect::Vignette, Effect::Grain] { self.edits.effects[effect.index()] = start(effect); }
                 for name in ["Old postcard", "Soft portrait", "Stormy black and white"] {
                     let _ = self.saved.save(SavedEffect::of(name, &self.edits, false, false));
                 }
@@ -1041,8 +1044,8 @@ impl PhotoEditor {
             _ => {
                 self.tab = Tab::Effects;
                 self.edits.tune.fill_light = 0.3;
-                self.edits.effects[5] = start(Effect::Sepia);
-                self.edits.effects[6] = start(Effect::Vignette);
+                self.group = Some(if shot == "edit-art" { Group::Art } else { Group::Color });
+                for effect in [Effect::Sepia, Effect::Vignette] { self.edits.effects[effect.index()] = start(effect); }
                 self.edits.frame = Some(Frame { width: 0.45, ..new_frame(FrameStyle::Mat) });
             }
         }
@@ -1062,6 +1065,28 @@ fn wide_button(ui: &mut Ui, label: &str, on: bool) -> egui::Response {
         egui::Button::new(text)
     };
     ui.add(button.min_size(Vec2::new(width, 26.0)))
+}
+
+/// Shows that something behind a tab or button is in use.
+fn in_use_dot(ui: &Ui, at: Pos2, radius: f32) {
+    ui.painter().circle(at, radius, Color32::from_rgb(0xE8, 0x7A, 0x1D), Stroke::new(1.0_f32, Color32::WHITE));
+}
+
+fn tab_label(ui: &mut Ui, selected: bool, label: &str, in_use: bool) -> egui::Response {
+    let tab = ui.selectable_label(selected, label);
+    if in_use { in_use_dot(ui, tab.rect.right_top() + Vec2::new(-2.0, 3.0), 3.5); }
+    if in_use { tab.on_hover_text("The dot means that something here is in use.") } else { tab }
+}
+
+/// A slider around the rainbow, with the colour it is on beside its name.
+fn hue_slider(ui: &mut Ui, label: &str, hint: &str, value: &mut f32) {
+    ui.horizontal(|ui| {
+        ui.label(label).on_hover_text(hint);
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(26.0, 12.0), Sense::hover());
+        let [r, g, b] = crate::photo_edit::hue_color(*value, 0.75, 0.9).map(|v| (v * 255.0) as u8);
+        ui.painter().rect_filled(rect, Rounding::same(3.0), Color32::from_rgb(r, g, b));
+    });
+    ui.scope(|ui| ui.add(egui::Slider::new(value, 0.0..=1.0).show_value(false)).on_hover_text(hint));
 }
 
 fn new_frame(style: FrameStyle) -> Frame {

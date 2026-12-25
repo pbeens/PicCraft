@@ -36,30 +36,78 @@ pub struct Fix {
 pub enum Effect {
     Sharpen,
     SoftFocus,
+    Dramatic,
     Glow,
-    Warmify,
+    Warm,
     BlackWhite,
+    Infrared,
     Sepia,
+    CrossProcess,
+    Faded,
+    TwoTone,
+    Negative,
+    Posterize,
+    Pixelate,
+    ZoomBlur,
+    Sketch,
+    Halftone,
     Vignette,
     Grain,
 }
 
-impl Effect {
-    /// Its place in `ALL`.
-    pub const SOFT_FOCUS: usize = 1;
+/// How the panel sorts the effects into tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    Light,
+    Color,
+    Art,
+}
 
+impl Effect {
     /// In the order they are applied.
-    pub const ALL: [Effect; 8] = [
-        Effect::Sharpen, Effect::SoftFocus, Effect::Glow, Effect::Warmify,
-        Effect::BlackWhite, Effect::Sepia, Effect::Vignette, Effect::Grain,
+    pub const ALL: [Effect; 19] = [
+        Effect::Sharpen, Effect::SoftFocus, Effect::Dramatic, Effect::Glow, Effect::Warm,
+        Effect::BlackWhite, Effect::Infrared, Effect::Sepia, Effect::CrossProcess, Effect::Faded,
+        Effect::TwoTone, Effect::Negative, Effect::Posterize, Effect::Pixelate, Effect::ZoomBlur,
+        Effect::Sketch, Effect::Halftone, Effect::Vignette, Effect::Grain,
     ];
+
+    /// Its place in `ALL`, and so in `Edits::effects`.
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn group(self) -> Group {
+        match self {
+            Effect::Sharpen | Effect::SoftFocus | Effect::ZoomBlur | Effect::Glow | Effect::Dramatic | Effect::Vignette => Group::Light,
+            Effect::Warm | Effect::BlackWhite | Effect::Infrared | Effect::Sepia | Effect::CrossProcess
+            | Effect::Faded | Effect::TwoTone | Effect::Negative => Group::Color,
+            Effect::Posterize | Effect::Pixelate | Effect::Sketch | Effect::Halftone | Effect::Grain => Group::Art,
+        }
+    }
+
+    /// Whether it keeps a picked spot sharp. Two in use together share the spot.
+    pub fn has_spot(self) -> bool {
+        matches!(self, Effect::SoftFocus | Effect::ZoomBlur)
+    }
 
     pub fn label(self) -> &'static str {
         match self {
             Effect::Sharpen => "Sharpen",
             Effect::SoftFocus => "Soft Focus",
             Effect::Glow => "Glow",
-            Effect::Warmify => "Warmify",
+            Effect::Warm => "Warm",
+            Effect::Dramatic => "Dramatic",
+            Effect::Infrared => "Infrared",
+            Effect::CrossProcess => "Cross Process",
+            Effect::Faded => "Faded",
+            Effect::TwoTone => "Two-Tone",
+            Effect::Negative => "Negative",
+            Effect::Posterize => "Posterize",
+            Effect::Pixelate => "Pixelate",
+            Effect::ZoomBlur => "Zoom Blur",
+            Effect::Sketch => "Pencil Sketch",
+            Effect::Halftone => "Halftone",
             Effect::BlackWhite => "B&W",
             Effect::Sepia => "Sepia",
             Effect::Vignette => "Vignette",
@@ -69,11 +117,14 @@ impl Effect {
 
     pub fn controls(self) -> &'static [Control] {
         const fn way(label: &'static str, hint: &'static str, start: f32) -> Control {
-            Control { label, hint, least: 0.0, start }
+            Control { label, hint, least: 0.0, start, hue: false }
         }
         /// Starts in the middle and goes both ways.
         const fn both(label: &'static str, hint: &'static str) -> Control {
-            Control { label, hint, least: -1.0, start: 0.0 }
+            Control { label, hint, least: -1.0, start: 0.0, hue: false }
+        }
+        const fn hue(label: &'static str, hint: &'static str, start: f32) -> Control {
+            Control { label, hint, least: 0.0, start, hue: true }
         }
         const STRENGTH: &str = "How strong the effect is";
         match self {
@@ -92,7 +143,58 @@ impl Effect {
                 way("Radius", "How far the light spreads", 0.4),
                 way("Threshold", "At 0 everything glows. Higher, only the brightest parts do", 0.0),
             ] },
-            Effect::Warmify => const { &[
+            Effect::Dramatic => const { &[
+                way("Strength", "How much the texture and shape of things stand out", 0.5),
+                way("Radius", "Low picks out fine texture, high whole shapes", 0.5),
+                both("Color", "Weaker color to the left, stronger to the right"),
+            ] },
+            Effect::Infrared => const { &[
+                way("Foliage", "How bright leaves and grass become, and how dark blue sky", 0.6),
+                way("Glow", "How much the bright parts bloom", 0.4),
+                both("Contrast", "Flatter to the left, stronger to the right"),
+            ] },
+            Effect::CrossProcess => const { &[
+                way("Strength", STRENGTH, 0.6),
+                both("Tone", "Greener to the left, bluer to the right"),
+            ] },
+            Effect::Faded => const { &[
+                way("Strength", STRENGTH, 0.6),
+                both("Tint", "Cooler to the left, warmer to the right"),
+            ] },
+            Effect::TwoTone => const { &[
+                hue("Dark Color", "The color of the shadows", 0.62),
+                hue("Light Color", "The color of the light parts", 0.11),
+                both("Contrast", "Flatter to the left, stronger to the right"),
+                way("Strength", "Lower lets some of the photo's own color through", 1.0),
+            ] },
+            Effect::Negative => const { &[
+                way("Strength", STRENGTH, 1.0),
+                way("Orange Base", "Takes away the orange of a scanned color negative", 0.0),
+            ] },
+            Effect::Posterize => const { &[
+                way("Levels", "How many steps from dark to light", 0.3),
+                way("Smoothness", "Joins small areas together", 0.3),
+                way("Strength", STRENGTH, 1.0),
+            ] },
+            Effect::Pixelate => const { &[
+                way("Size", "How large the squares are", 0.3),
+                way("Strength", STRENGTH, 1.0),
+            ] },
+            Effect::ZoomBlur => const { &[
+                way("Strength", "How far things streak away from the spot", 0.5),
+                way("Sharp Area", "How much around the spot stays sharp", 0.3),
+            ] },
+            Effect::Sketch => const { &[
+                way("Line Width", "Fine lines, or broad soft ones", 0.3),
+                way("Darkness", "How hard the pencil presses", 0.5),
+                way("Color", "A gray pencil at 0, colored pencils higher up", 0.0),
+            ] },
+            Effect::Halftone => const { &[
+                way("Dot Size", "How large the printed dots are", 0.25),
+                way("Color", "Black dots at 0, dots in the photo's colors higher up", 0.0),
+                way("Strength", "Lower lets the photo show through", 1.0),
+            ] },
+            Effect::Warm => const { &[
                 way("Warmth", "How golden the photo becomes", 0.5),
                 both("Tint", "Greener to the left, pinker to the right"),
             ] },
@@ -109,7 +211,7 @@ impl Effect {
                 way("Fade", "Washes out the blacks, like an old print", 0.0),
             ] },
             Effect::Vignette => const { &[
-                Control { label: "Strength", hint: "Lightens the corners to the left, darkens them to the right", least: -1.0, start: 0.5 },
+                Control { label: "Strength", hint: "Lightens the corners to the left, darkens them to the right", least: -1.0, start: 0.5, hue: false },
                 way("Size", "How much of the middle is left alone", 0.4),
                 way("Softness", "How gradually it fades in", 0.7),
             ] },
@@ -141,6 +243,16 @@ pub struct Control {
     /// 0, or -1 for one that goes both ways.
     pub least: f32,
     pub start: f32,
+    /// It chooses a colour from around the rainbow.
+    pub hue: bool,
+}
+
+/// The colour for a place around the rainbow, from 0 to 1.
+pub fn hue_color(hue: f32, saturation: f32, value: f32) -> [f32; 3] {
+    [0.0, 2.0 / 3.0, 1.0 / 3.0].map(|shift| {
+        let away = (((hue + shift).fract() * 6.0 - 3.0).abs() - 1.0).clamp(0.0, 1.0);
+        value * (1.0 - saturation + saturation * away)
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,8 +315,8 @@ pub struct Edits {
     pub auto_color: bool,
     pub tune: Tuning,
     /// The settings of each effect in use, in the order of `Effect::ALL`.
-    pub effects: [Option<Values>; 8],
-    /// The spot Soft Focus keeps sharp, from 0 to 1 across and down the original. The middle if not
+    pub effects: [Option<Values>; Effect::ALL.len()],
+    /// The spot Soft Focus and Zoom Blur keep sharp, from 0 to 1 across and down the original. The middle if not
     /// picked.
     pub focus: Option<[f32; 2]>,
     pub frame: Option<Frame>,
@@ -625,7 +737,7 @@ fn grain(x: usize, y: usize, size: f32, kind: u32) -> f32 {
 }
 
 /// `values` are those of the effect's `controls`. Sizes follow the picture, so they look the same
-/// on a small copy. `focus` is where Soft Focus stays sharp.
+/// on a small copy. `focus` is the spot that stays sharp.
 fn apply_effect(img: &mut Pixels, effect: Effect, values: &Values, focus: [f32; 2]) {
     let w = img.w;
     let short = img.short_side();
@@ -669,7 +781,142 @@ fn apply_effect(img: &mut Pixels, effect: Effect, values: &Values, focus: [f32; 
                 *p = [0, 1, 2].map(|c| 1.0 - (1.0 - p[c]) * (1.0 - s[c]));
             });
         }
-        Effect::Warmify => {
+        Effect::Dramatic => {
+            let [strength, radius, color, ..] = *values;
+            let soft = blur(img, short * (0.006 + 0.05 * radius));
+            by_distance(img, |x, y, _, p| {
+                let (l, around) = (luma(*p), luma(soft.px[y * w + x]));
+                // More detail, with the large bright and dark areas brought together.
+                let new = (l + strength * (1.8 * (l - around) + 0.45 * (0.5 - around))).clamp(0.0, 1.0);
+                let k = new / l.max(0.02);
+                *p = p.map(|v| (new + (v * k - l * k) * (1.0 + 0.8 * color)).clamp(0.0, 1.0));
+            });
+        }
+        Effect::Infrared => {
+            let [foliage, glow, steep, ..] = *values;
+            // Leaves shine in infrared and blue sky is dark. The three add up to 1, so greys stay.
+            let share = [0.5, 0.5 + 1.1 * foliage, -1.1 * foliage];
+            by_distance(img, |_, _, _, p| {
+                let v = (0..3).map(|c| p[c] * share[c]).sum::<f32>().clamp(0.0, 1.0);
+                *p = [contrast(v, steep); 3];
+            });
+            let soft = blur(img, short * 0.02);
+            by_distance(img, |x, y, _, p| {
+                let s = soft.px[y * w + x][0].powi(2) * glow * 0.7;
+                *p = p.map(|v| 1.0 - (1.0 - v) * (1.0 - s));
+            });
+        }
+        Effect::CrossProcess => {
+            let [strength, tone, ..] = *values;
+            by_distance(img, |_, _, _, p| {
+                let new = [
+                    contrast(p[0], 0.8),
+                    contrast(p[1], 0.45) * (1.0 - 0.12 * tone.max(0.0)) + 0.06 * (-tone).max(0.0) * p[1],
+                    0.16 + 0.12 * tone + (0.66 - 0.08 * tone.abs()) * p[2],
+                ];
+                *p = mix(*p, new.map(|v| v.clamp(0.0, 1.0)), strength);
+            });
+        }
+        Effect::Faded => {
+            let [strength, tint, ..] = *values;
+            let paper = [0.2 + 0.05 * tint, 0.19, 0.19 - 0.06 * tint];
+            by_distance(img, |_, _, _, p| {
+                let l = luma(*p);
+                let new = [0, 1, 2].map(|c| (l + (p[c] - l) * 0.6) * 0.72 + paper[c]);
+                *p = mix(*p, new.map(|v| v.min(1.0)), strength);
+            });
+        }
+        Effect::TwoTone => {
+            let [dark, light, steep, strength, ..] = *values;
+            let (dark, light) = (hue_color(dark, 0.8, 0.3), hue_color(light, 0.4, 1.0));
+            by_distance(img, |_, _, _, p| *p = mix(*p, mix(dark, light, contrast(luma(*p), steep)), strength));
+        }
+        Effect::Negative => {
+            let [strength, base, ..] = *values;
+            // Film's orange base lets through less green, and less blue still.
+            let gain = [1.0, 1.0 + 0.6 * base, 1.0 + 1.3 * base];
+            by_distance(img, |_, _, _, p| {
+                let new = [0, 1, 2].map(|c| 1.0 - (p[c] * gain[c]).min(1.0));
+                *p = mix(*p, new, strength);
+            });
+        }
+        Effect::Posterize => {
+            let [levels, smooth, strength, ..] = *values;
+            let steps = 1.0 + (levels * 9.0).round();
+            let soft = blur(img, short * 0.008 * smooth);
+            by_distance(img, |x, y, _, p| {
+                let new = soft.px[y * w + x].map(|v| (v * steps).round() / steps);
+                *p = mix(*p, new, strength);
+            });
+        }
+        Effect::Pixelate => {
+            let [size, strength, ..] = *values;
+            let size = ((short * (0.006 + 0.09 * size)).round() as usize).max(2);
+            let across = w.div_ceil(size);
+            let mut sums = vec![([0.0f32; 3], 0.0f32); across * img.h.div_ceil(size)];
+            for (i, p) in img.px.iter().enumerate() {
+                let square = &mut sums[i / w / size * across + i % w / size];
+                for c in 0..3 { square.0[c] += p[c]; }
+                square.1 += 1.0;
+            }
+            by_distance(img, |x, y, _, p| {
+                let (sum, count) = sums[y / size * across + x / size];
+                *p = mix(*p, sum.map(|v| (v / count).min(1.0)), strength);
+            });
+        }
+        Effect::ZoomBlur => {
+            let [strength, sharp, ..] = *values;
+            const STEPS: usize = 24;
+            let from = img.clone();
+            let (cx, cy) = (focus[0] * w as f32, focus[1] * img.h as f32);
+            by_distance_from(img, focus, |x, y, d, p| {
+                let reach = 0.3 * strength * smoothstep(sharp * 0.8, sharp * 0.8 + 0.5, d);
+                if reach <= 0.0 { return; }
+                let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+                // A little unevenness hides the separate steps.
+                let start = noise(x as usize, y as usize, 9) * 0.5 + 0.5;
+                let mut sum = [0.0; 3];
+                for i in 0..STEPS {
+                    let t = 1.0 - reach * (i as f32 + start) / STEPS as f32;
+                    let q = from.sample(cx + (x - cx) * t, cy + (y - cy) * t);
+                    for c in 0..3 { sum[c] += q[c]; }
+                }
+                *p = sum.map(|v| (v / STEPS as f32).clamp(0.0, 1.0));
+            });
+        }
+        Effect::Sketch => {
+            let [wide, dark, color, ..] = *values;
+            let soft = blur(img, short.max(300.0) * (0.0015 + 0.02 * wide));
+            by_distance(img, |x, y, _, p| {
+                let l = luma(*p);
+                // Paper wherever a place is as light as its surroundings, and a line where darker.
+                let line = ((l + 0.02) / (luma(soft.px[y * w + x]) + 0.02)).min(1.0).powf(1.0 + 9.0 * dark);
+                let tint = p.map(|v| 1.0 - (1.0 - (v / l.max(0.05)).min(1.6) * 0.62).clamp(0.0, 1.0) * color);
+                *p = tint.map(|t| (line * t).clamp(0.0, 1.0));
+            });
+        }
+        Effect::Halftone => {
+            let [size, color, strength, ..] = *values;
+            let cell = 2.5 + short * (0.003 + 0.03 * size);
+            let soft = blur(img, cell * 0.35);
+            let turn = std::f32::consts::FRAC_1_SQRT_2;
+            by_distance(img, |x, y, _, p| {
+                // Rows of dots on the slant, as in a newspaper. A dot is as large as its place is dark.
+                let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+                let (u, v) = ((x + y) * turn / cell, (y - x) * turn / cell);
+                let (mu, mv) = (u.floor() + 0.5, v.floor() + 0.5);
+                let at = soft.sample((mu - mv) * turn * cell, (mu + mv) * turn * cell);
+                let l = luma(at);
+                // The dot covers as much of its square as the place is dark, and all of it when black.
+                let dark = (1.0 - l).clamp(0.0, 1.0);
+                let radius = (dark / std::f32::consts::PI).sqrt() * (1.0 + 0.26 * dark.powi(4));
+                let away = ((u - mu).powi(2) + (v - mv).powi(2)).sqrt();
+                let ink = ((radius - away) * cell + 0.5).clamp(0.0, 1.0);
+                let ink_color = at.map(|c| (c / l.max(0.05) * 0.45).min(1.0) * color);
+                *p = mix(*p, mix([0.98, 0.975, 0.96], ink_color, ink), strength);
+            });
+        }
+        Effect::Warm => {
             let [k, tint, ..] = *values;
             let gain = [1.0 + 0.16 * k + 0.05 * tint, 1.0 + 0.04 * k - 0.1 * tint, 1.0 - 0.18 * k + 0.05 * tint];
             by_distance(img, |_, _, _, p| *p = [0, 1, 2].map(|c| (p[c] * gain[c]).min(1.0)));
@@ -887,7 +1134,8 @@ mod tests {
     fn no_edits_change_nothing_and_every_edit_changes_something() {
         let src = scene();
         assert_eq!(render(&src, &Edits::default()).pixels.px, src.px);
-        for i in 0..8 {
+        for (i, effect) in Effect::ALL.iter().enumerate() {
+            assert_eq!(effect.index(), i);
             let out = edited(&src, |e| e.effects[i] = Some(Effect::ALL[i].start()));
             assert_eq!((out.w, out.h), (300, 200));
             assert!(out.px != src.px, "{}", Effect::ALL[i].label());
@@ -923,11 +1171,10 @@ mod tests {
 
     #[test]
     fn effect_controls_move_the_right_way() {
-        let i = |effect| Effect::ALL.iter().position(|e| *e == effect).unwrap();
         let with = |src: &Pixels, effect: Effect, set: &[(usize, f32)]| edited(src, |e| {
             let mut values = effect.start();
             for (n, v) in set { values[*n] = *v; }
-            e.effects[i(effect)] = Some(values);
+            e.effects[effect.index()] = Some(values);
         });
         // Black and white: each colour's slider changes that colour, and greys stay put.
         for c in 0..3 {
@@ -954,6 +1201,45 @@ mod tests {
         let mid = 100 * 300 + 150;
         assert_eq!(with(&src, Effect::SoftFocus, &[]).px[mid], src.px[mid]);
         assert!(with(&src, Effect::SoftFocus, &[(2, 0.0)]).px[mid + 1] != src.px[mid + 1]);
+    }
+
+    #[test]
+    fn color_and_art_effects_do_what_their_names_say() {
+        let with = |src: &Pixels, effect: Effect, set: &[(usize, f32)]| edited(src, |e| {
+            let mut values = effect.start();
+            for (n, v) in set { values[*n] = *v; }
+            e.effects[effect.index()] = Some(values);
+        });
+        let flat = |c: Rgb| picture(60, 60, |_, _| c);
+        let one = |c: Rgb, effect: Effect, set: &[(usize, f32)]| with(&flat(c), effect, set).px[60 * 30 + 30];
+        // Infrared: leaves turn light and sky dark.
+        let (leaf, sky) = (one([0.25, 0.45, 0.15], Effect::Infrared, &[]), one([0.35, 0.5, 0.85], Effect::Infrared, &[]));
+        assert!(leaf[0] > 0.55 && sky[0] < 0.3, "{leaf:?} {sky:?}");
+        // Negative: twice is the photo again.
+        let once = one([0.2, 0.5, 0.9], Effect::Negative, &[]);
+        assert!(one(once, Effect::Negative, &[]).iter().zip([0.2, 0.5, 0.9]).all(|(a, b)| (a - b).abs() < 1e-4));
+        // Two-Tone: dark parts take the first colour and light parts the second.
+        let red_green = [(0, 0.0), (1, 1.0 / 3.0)];
+        let (dark, light) = (one([0.05; 3], Effect::TwoTone, &red_green), one([0.95; 3], Effect::TwoTone, &red_green));
+        assert!(dark[0] > dark[1] * 2.0 && light[1] > light[0] * 1.3, "{dark:?} {light:?}");
+        assert_eq!(hue_color(0.0, 1.0, 1.0), [1.0, 0.0, 0.0]);
+        // Posterize leaves few tones, and Pixelate makes each square one colour.
+        let src = busy();
+        let mut tones: Vec<i32> = with(&src, Effect::Posterize, &[(0, 0.0)]).px.iter().map(|p| (p[0] * 1000.0) as i32).collect();
+        tones.sort_unstable();
+        tones.dedup();
+        assert_eq!(tones, [0, 1000]);
+        let squares = with(&src, Effect::Pixelate, &[]);
+        assert!(squares.px[0] == squares.px[1] && squares.px[0] == squares.px[300] && squares.px[0] != squares.px[60]);
+        // Pencil: an even area is blank paper, and an edge is drawn.
+        assert!(one([0.3; 3], Effect::Sketch, &[])[0] > 0.98);
+        let edge = with(&picture(200, 200, |x, _| [if x < 0.5 { 0.2 } else { 0.8 }; 3]), Effect::Sketch, &[]);
+        assert!(edge.px[100 * 200 + 98][0] < 0.5);
+        // Halftone: as dark on average as the photo, near enough.
+        for tone in [0.3, 0.7] {
+            let printed = luma(mean(&with(&picture(300, 300, |_, _| [tone; 3]), Effect::Halftone, &[])));
+            assert!((printed - tone).abs() < 0.16, "{tone} {printed}");
+        }
     }
 
     #[test]
@@ -1047,13 +1333,15 @@ mod tests {
     fn soft_focus_stays_sharp_at_the_picked_spot_whatever_the_crop() {
         let src = busy();
         let spot = [0.3, 0.6];
-        for (straighten, crop) in [(0.0, None), (8.0, Some([0.1, 0.2, 0.7, 0.9]))] {
+        for (effect, straighten, crop) in [
+            (Effect::SoftFocus, 0.0, None), (Effect::SoftFocus, 8.0, Some([0.1, 0.2, 0.7, 0.9])), (Effect::ZoomBlur, 0.0, None),
+        ] {
             let base = Edits { straighten, crop, ..Default::default() };
             let there = base.from_original(spot, (src.w, src.h));
             let back = base.to_original(there, (src.w, src.h));
             assert!((0..2).all(|i| (back[i] - spot[i]).abs() < 1e-4), "{back:?}");
             let mut soft = Edits { focus: Some(spot), ..base.clone() };
-            soft.effects[1] = Some([1.0, 0.5, 0.4, 0.0, 0.0]);
+            soft.effects[effect.index()] = Some(if effect == Effect::SoftFocus { [1.0, 0.5, 0.4, 0.0, 0.0] } else { [1.0, 0.4, 0.0, 0.0, 0.0] });
             let (before, after) = (render(&src, &base).pixels, render(&src, &soft).pixels);
             let change = |at: [f32; 2]| {
                 let i = (at[1] * after.h as f32) as usize * after.w + (at[0] * after.w as f32) as usize;
@@ -1168,7 +1456,7 @@ mod tests {
             let e = Edits {
                 straighten: 9.0, crop: Some([0.4, 0.4, 0.5, 0.5]), auto_color: true, auto_contrast: true,
                 tune: Tuning { brightness: 1.0, contrast: 1.0, fill_light: 1.0, highlights: 1.0, shadows: 1.0, dehaze: 1.0, temperature: 1.0, saturation: 1.0 },
-                focus: Some([0.0, 1.0]), effects: [Some([1.0; MOST_CONTROLS]); 8],
+                focus: Some([0.0, 1.0]), effects: [Some([1.0; MOST_CONTROLS]); Effect::ALL.len()],
                 frame: Some(frame(FrameStyle::Mat, 1.0, [0; 3])),
                 fixes: vec![Fix { kind: FixKind::RedEye, at: [0.5, 0.5], radius: 0.1 }],
             };
@@ -1192,12 +1480,12 @@ mod tests {
         let tune = Tuning { brightness: 0.2, contrast: 0.3, fill_light: 0.5, highlights: -0.3, saturation: 0.3, ..Default::default() };
         time("tuning", Edits { tune, ..Default::default() });
         time("dehaze", Edits { tune: Tuning { dehaze: 0.5, ..Default::default() }, ..Default::default() });
-        for i in 0..8 {
+        for i in 0..Effect::ALL.len() {
             let mut e = Edits::default();
             e.effects[i] = Some(Effect::ALL[i].start());
             time(Effect::ALL[i].label(), e);
         }
-        time("everything", Edits { straighten: 4.0, tune: Tuning { dehaze: 0.5, ..tune }, effects: [Some([0.5; MOST_CONTROLS]); 8], ..Default::default() });
+        time("everything", Edits { straighten: 4.0, tune: Tuning { dehaze: 0.5, ..tune }, effects: [Some([0.5; MOST_CONTROLS]); Effect::ALL.len()], ..Default::default() });
         let t = std::time::Instant::now();
         Histogram::of(&src);
         println!("histogram: {:?}", t.elapsed());
