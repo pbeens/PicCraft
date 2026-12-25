@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-25T06:18:00-05:00 - Export in the Edit panel
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make Export easy to find in the Edit panel, and stop an ordinary export from leaving out the edits.
+
 ## 2026-12-24T23:20:00-05:00 - Frame names, export of edits, and lines for Straighten
 
 Environment: XPS-8950 | Agent: Claude Code

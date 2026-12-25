@@ -446,7 +446,7 @@ pub fn export_size_menu(
         }
         if ui
             .button("100% (full size)")
-            .on_hover_text("Saves each photo at its own size. With no rotation to apply, the copy is the original file, unchanged.")
+            .on_hover_text("Saves each photo at its own size. With no edits or rotation to apply, the copy is the original file, unchanged.")
             .clicked()
         {
             choice = Some(ExportChoice::Size(crate::export::FULL_SIZE));

@@ -1,8 +1,8 @@
 //! The Edit panel of the Photo Viewer, laid out like Picasa's: Basic Fixes, Tuning and Effects.
 //!
 //! Edits live in memory, are drawn on the preview-size copy of the photo, and go when the person
-//! moves to another photo. The panel's own Export draws them again on the full-size photo and saves
-//! a copy. Nothing here writes to the original, and the other Export menus and Copy Photo keep using it.
+//! moves to another photo. Exporting the photo, from here or any menu, draws them again at full size and saves
+//! a copy. Nothing here writes to the original, and Copy Photo still uses it.
 
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
@@ -766,7 +766,10 @@ impl PhotoEditor {
 
     fn export_menu(&mut self, ui: &mut Ui, folder: &str) {
         ui.add_enabled_ui(!self.edits.is_none(), |ui| {
-            let button = ui.menu_button("Export", |ui| {
+            let label = egui::Button::new(RichText::new("Export Edited Photo").color(Color32::WHITE))
+                .fill(palette::ALIST_SELECTED)
+                .min_size(Vec2::new(ui.available_width(), 26.0));
+            let button = egui::menu::menu_custom_button(ui, label, |ui| {
                 ui.label(RichText::new(format!("Saves an edited copy in {folder}")).size(11.0).color(palette::TEXT_MUTED));
                 ui.label(RichText::new("Longest side").size(11.0).color(palette::TEXT_MUTED));
                 let sizes = crate::export::EXPORT_EDGES.iter().map(|&e| (e, crate::export::size_label(e)));
@@ -795,7 +798,6 @@ impl PhotoEditor {
                 self.edits = Edits::default();
                 self.tool = Tool::None;
             }
-            self.export_menu(ui, folder);
         });
         ui.add_enabled_ui(self.tool != Tool::Crop, |ui| ui.horizontal(|ui| {
             ui.label("Compare").on_hover_text("Shows the photo before and after your edits. Drag the line on the photo to move it.");
@@ -817,6 +819,7 @@ impl PhotoEditor {
             .on_hover_text("Click to switch between the original and the edited photo, or hold for a quick look. Key: \\");
         if switch.clicked() { self.original_on ^= true; }
         self.show_original = self.original_on || switch.is_pointer_button_down_on();
+        self.export_menu(ui, folder);
     }
 
     fn tool_button(&mut self, ui: &mut Ui, tool: Tool, label: &str, hint: &str) {

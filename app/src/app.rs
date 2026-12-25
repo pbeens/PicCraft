@@ -2443,11 +2443,12 @@ impl PicCraftApp {
 
     /// Saves resized copies of these photos on a background thread (see `poll_export_worker`).
     fn export_photos(&mut self, keys: &[String], edge: u32, ctx: &egui::Context) {
-        self.export_photos_into(keys, edge, None, None, ctx);
+        self.export_photos_into(keys, edge, None, ctx);
     }
 
-    /// As above, with every copy in `folder` if one is given, and with the Edit panel's changes.
-    fn export_photos_into(&mut self, keys: &[String], edge: u32, folder: Option<PathBuf>, edits: Option<Box<crate::photo_edit::Edits>>, ctx: &egui::Context) {
+    /// As above, with every copy in `folder` if one is given. The photo open in the Edit panel is
+    /// exported as it looks there, whichever menu the export came from.
+    fn export_photos_into(&mut self, keys: &[String], edge: u32, folder: Option<PathBuf>, ctx: &egui::Context) {
         if self.export_run.is_some() {
             self.status_message = "An export is already in progress.".to_string();
             return;
@@ -2463,6 +2464,7 @@ impl PicCraftApp {
         }
         let remove_location = self.config.export_folders.remove_location;
         let camera_previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
+        let editor = self.editor.as_ref().filter(|e| !e.edits().is_none());
         let (photos, tag_store) = (&self.photos, &mut self.tag_store);
         let jobs: Vec<crate::export::ExportJob> = indices
             .into_iter()
@@ -2477,7 +2479,7 @@ impl PicCraftApp {
                     imported,
                     remove_location,
                     camera_previews: camera_previews.clone(),
-                    edits: edits.clone(),
+                    edits: editor.filter(|e| e.photo_key() == Some(p.key.as_str())).map(|e| Box::new(e.edits().clone())),
                 }
             })
             .collect();
@@ -2718,7 +2720,7 @@ impl PicCraftApp {
                 let chosen = crate::freeze_log::while_waiting(|| {
                     rfd::FileDialog::new().set_title("Export to this folder").pick_folder()
                 });
-                if let Some(folder) = chosen { self.export_photos_into(&held, edge, Some(folder), None, ctx); }
+                if let Some(folder) = chosen { self.export_photos_into(&held, edge, Some(folder), ctx); }
             }
             TrayAction::ChangeExportFolder(change) => self.change_export_folder(change),
             TrayAction::AddToAlbum(id) => self.add_photos_to_album(&id, &held),
@@ -9097,9 +9099,8 @@ impl PicCraftApp {
                     ui_state_mutated = Some("editor_closed");
                 }
                 Some(crate::ui::photo_editor::PanelAction::Export(edge)) => {
-                    let edits = Some(Box::new(editor.edits().clone()));
                     if let Some(key) = editor.photo_key().map(str::to_owned) {
-                        self.export_photos_into(&[key], edge, None, edits, ctx);
+                        self.export_photos(&[key], edge, ctx);
                     }
                 }
                 None => {}

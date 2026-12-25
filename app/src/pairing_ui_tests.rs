@@ -1055,7 +1055,7 @@ fn two_drawn_lines_deskew_and_export_saves_the_edited_copy() {
     }
 
     // The window is closed before it would open the folder.
-    w.click_and_wait("Export");
+    w.click_and_wait("Export Edited Photo");
     w.click("640 px");
     assert!(w.app.export_run.is_some(), "{}", w.app.status_message);
     let copy = dir.join("exports").join("scene_edited_640 px.jpg");
@@ -1064,6 +1064,28 @@ fn two_drawn_lines_deskew_and_export_saves_the_edited_copy() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(image::image_dimensions(&copy).unwrap(), (640, 427));
+
+    // The ordinary Export in the photo's right-click menu includes the edits too.
+    let settle_export = |w: &mut Window| for _ in 0..600 {
+        w.frame(vec![]);
+        if w.app.export_run.is_none() { return; }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    settle_export(&mut w);
+    w.app.export_summary = None;
+    let _ = std::fs::remove_file(&copy);
+    for _ in 0..3 { w.frame(vec![]); }
+    let at = Pos2::new(1000.0, 400.0);
+    w.frame(vec![Event::PointerMoved(at)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed, modifiers: Default::default() }]);
+    }
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Export");
+    w.click("640 px");
+    assert!(w.app.export_run.is_some(), "{}", w.app.status_message);
+    settle_export(&mut w);
+    assert_eq!(image::image_dimensions(&copy).unwrap(), (640, 427), "the menu's copy has the edits");
     assert_eq!(std::fs::read(&file).unwrap(), before);
     drop(w);
     std::fs::remove_dir_all(&dir).unwrap();
