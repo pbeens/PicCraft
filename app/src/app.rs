@@ -602,6 +602,8 @@ pub struct PicCraftApp {
     opened_photo: Option<open_file::OpenedPhoto>,
     compare: Option<crate::ui::compare::CompareState>,
     raw_review: Option<crate::ui::raw_review::RawReview>,
+    /// Photos held in the bottom-left corner.
+    tray: crate::ui::photo_tray::PhotoTray,
     /// RAWs deleted in the review, waiting for the Trash move before them.
     review_deletes: Vec<String>,
     /// Whether a folder lists RAW/JPEG pairs, for the library as it was then.
@@ -1072,7 +1074,12 @@ impl PicCraftApp {
             export_summary: None,
             demo_shot,
             demo_anchor: None,
-            album_store: crate::albums::AlbumStore::load(),
+            // Tests and screenshots must never see or change the person's albums.
+            album_store: if normal_mode {
+                crate::albums::AlbumStore::load()
+            } else {
+                crate::albums::AlbumStore::load_from(None)
+            },
             sample_only_since: chrono::Utc::now().timestamp(),
             selected_album_id: None,
             album_dialog: None,
@@ -1090,6 +1097,7 @@ impl PicCraftApp {
             opened_photo: None,
             compare: None,
             raw_review: None,
+            tray: Default::default(),
             review_deletes: Vec::new(),
             raw_pairs_known: None,
             tutorial: None,
@@ -1918,6 +1926,7 @@ impl PicCraftApp {
                 &mv.old_path.to_string_lossy(),
                 &mv.new_path.to_string_lossy(),
             );
+            self.tray.moved(&mv.old_key, &mv.new_path.to_string_lossy());
         }
         let pairs = moves
             .iter()
@@ -2103,6 +2112,7 @@ impl PicCraftApp {
         }
         self.photos.retain(|p| !keys.contains(&p.key));
         self.selected_photo_keys.retain(|k| !keys.contains(k));
+        self.tray.retain(|k| !keys.contains(k));
         if viewing_removed {
             self.selected_photo_key = None;
             self.view_mode = ViewMode::Library;
@@ -2417,6 +2427,11 @@ impl PicCraftApp {
 
     /// Saves resized copies of these photos on a background thread (see `poll_export_worker`).
     fn export_photos(&mut self, keys: &[String], edge: u32, ctx: &egui::Context) {
+        self.export_photos_into(keys, edge, None, ctx);
+    }
+
+    /// As above, with every copy in `folder` if one is given.
+    fn export_photos_into(&mut self, keys: &[String], edge: u32, folder: Option<PathBuf>, ctx: &egui::Context) {
         if self.export_run.is_some() {
             self.status_message = "An export is already in progress.".to_string();
             return;
@@ -2468,13 +2483,82 @@ impl PicCraftApp {
         let folder_name = self.config.export_folders.target().to_string();
         let repaint = ctx.clone();
         thread::spawn(move || {
-            let report = crate::export::export_photos(&jobs, edge, &folder_name, |done, copy| {
+            let progress = |done, copy| {
                 let _ = tx.send(ExportMsg::Progress(done, copy));
                 repaint.request_repaint();
-            });
+            };
+            let report = match folder {
+                Some(folder) => crate::export::export_photos_to_directory(&jobs, edge, &folder, progress),
+                None => crate::export::export_photos(&jobs, edge, &folder_name, progress),
+            };
             let _ = tx.send(ExportMsg::Done(report));
             repaint.request_repaint();
         });
+    }
+
+    fn hold_photos(&mut self, keys: &[String]) {
+        let added = self.tray.hold(keys);
+        let total = self.tray.keys().len();
+        let plural = |n: usize| if n == 1 { "" } else { "s" };
+        self.status_message = match (added, keys.len()) {
+            (_, 0) => "Select some photos to hold first.".into(),
+            (0, 1) => "That photo is already in the tray.".into(),
+            (0, _) => "Those photos are already in the tray.".into(),
+            _ => format!("Holding {added} more photo{}, {total} in the tray.", plural(added)),
+        };
+    }
+
+    /// The held photos that are in the library now.
+    fn tray_photos(&self) -> Vec<&PhotoItem> {
+        self.tray.keys().iter()
+            .filter_map(|k| self.photo_index_by_key.get(k))
+            .filter_map(|&i| self.photos.get(i))
+            .collect()
+    }
+
+    fn run_tray_action(&mut self, action: crate::ui::photo_tray::TrayAction, ctx: &egui::Context) {
+        use crate::ui::photo_tray::TrayAction;
+        let held: Vec<String> = self.tray_photos().iter().map(|p| p.key.clone()).collect();
+        match action {
+            TrayAction::HoldSelected => self.hold_photos(&self.current_photo_keys()),
+            TrayAction::HoldDragged => {
+                if let Some(keys) = self.dragging_photo_keys.take() { self.hold_photos(&keys); }
+            }
+            TrayAction::Remove(key) => self.tray.retain(|k| k != key),
+            TrayAction::Clear => {
+                self.tray.clear();
+                self.status_message = "The Photo Tray is empty. The photos are still in their folders.".into();
+            }
+            TrayAction::Show(key) => self.show_photo_in_its_folder(&key),
+            TrayAction::Export(edge) => self.export_photos(&held, edge, ctx),
+            TrayAction::ExportCustomSize => self.open_custom_export_dialog(held),
+            TrayAction::ExportToOneFolder(edge) => {
+                let chosen = crate::freeze_log::while_waiting(|| {
+                    rfd::FileDialog::new().set_title("Export to this folder").pick_folder()
+                });
+                if let Some(folder) = chosen { self.export_photos_into(&held, edge, Some(folder), ctx); }
+            }
+            TrayAction::ChangeExportFolder(change) => self.change_export_folder(change),
+            TrayAction::AddToAlbum(id) => self.add_photos_to_album(&id, &held),
+            TrayAction::NewAlbum => self.open_album_dialog(None, held),
+        }
+    }
+
+    /// Selects a photo in its own folder, clearing whatever would hide it there.
+    fn show_photo_in_its_folder(&mut self, key: &str) {
+        let Some(&i) = self.photo_index_by_key.get(key) else { return };
+        let folder = self.photos[i].folder_key.clone();
+        self.search_query.clear();
+        self.selected_tag_key = None;
+        self.selected_album_id = None;
+        self.marks_filter = MarksFilter::default();
+        self.date_range.clear();
+        self.view_mode = ViewMode::Library;
+        crate::ui::tree_panel::set_focus_folder(None);
+        self.update_selected_folder(Some(folder.clone()));
+        expand_ancestors_of_folder(&self.tree_roots, &folder, &mut self.expanded_keys);
+        crate::ui::tree_panel::request_scroll_to_selected_folder();
+        self.set_single_photo_selection(Some(key.to_string()));
     }
 
     fn sync_smart_album(&mut self, album_id: &str, ctx: &egui::Context) {
@@ -6448,6 +6532,19 @@ impl PicCraftApp {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
         }
 
+        if self.pending_trash.is_none()
+            && self.rename_dialog.is_none()
+            && self.custom_export_dialog.is_none()
+            && self.tutorial.is_none()
+            && plain_key(ctx, egui::Key::H)
+        {
+            let keys = self.current_photo_keys();
+            if !keys.is_empty() {
+                self.hold_photos(&keys);
+                return true;
+            }
+        }
+
         let mut mutated = false;
         if self.view_mode == ViewMode::Viewer {
             let cur_idx = self
@@ -8712,6 +8809,7 @@ impl PicCraftApp {
         frame_sample.filter_sort_ms += t_sc.elapsed().as_secs_f64() * 1000.0;
         let t_sidebar = Instant::now();
         let mut tree_action: Option<TreeAction> = None;
+        let mut tray_action = None;
         let album_summaries = self.shown_albums(self.album_store.summaries());
         let album_recent = self.shown_albums(self.album_store.recent_summaries());
         let mut sidebar_watched = shown_watched_folders(&self.config);
@@ -8743,6 +8841,30 @@ impl PicCraftApp {
                         .search_counts_cache_key
                         .as_ref()
                         .is_some_and(|k| !k.search_query.trim().is_empty() || k.marks.is_some());
+                    let tray = egui::TopBottomPanel::bottom("photo_tray")
+                        .resizable(false)
+                        .frame(egui::Frame::none()
+                            .fill(palette::ALIST_CATEGORY_BG)
+                            .inner_margin(egui::Margin::symmetric(7.0, 5.0)))
+                        .show_inside(ui, |ui| {
+                            let held: Vec<&PhotoItem> = self.tray.keys().iter()
+                                .filter_map(|k| self.photo_index_by_key.get(k))
+                                .filter_map(|&i| self.photos.get(i))
+                                .collect();
+                            let selected = if self.view_mode == ViewMode::Viewer {
+                                usize::from(self.selected_photo_key.is_some())
+                            } else {
+                                self.selected_photo_keys.len()
+                            };
+                            tray_action = crate::ui::photo_tray::show(
+                                ui, &held, |p| self.pairs.name_of(p), selected,
+                                self.dragging_photo_keys.is_some(), &album_add_targets,
+                                &self.config.export_folders, &mut self.image_cache,
+                            );
+                        });
+                    // Rows scrolled out of sight behind the tray must not take what is dropped on it.
+                    let over_tray = ui.ctx().input(|i| i.pointer.hover_pos())
+                        .is_some_and(|p| tray.response.rect.contains(p));
                     self.update_raw_menu(ui.ctx());
                     crate::ui::tree_panel::set_raw_folders(ui.ctx(), self.config.raw_scan_folders.iter()
                         .map(|p| normalize_folder_key(p)).collect());
@@ -8778,7 +8900,7 @@ impl PicCraftApp {
                         watch_filter: &mut self.watch_list_filter,
                         renaming_tag_key: &mut self.sidebar_renaming_tag,
                         rename_tag_buf: &mut self.sidebar_rename_buf,
-                        is_dragging_photos: self.dragging_photo_keys.is_some(),
+                        is_dragging_photos: self.dragging_photo_keys.is_some() && !over_tray,
                         newly_created_keys: &self.newly_created_folder_keys,
                         show_empty_folders_in_search: &mut self.show_empty_folders_in_search,
                         search_folder_visibility: self.config.search_folder_visibility,
@@ -8787,6 +8909,10 @@ impl PicCraftApp {
                 });
             });
         frame_sample.sidebar_render_ms += t_sidebar.elapsed().as_secs_f64() * 1000.0;
+        if let Some(action) = tray_action {
+            ui_state_mutated = Some("tray_action");
+            self.run_tray_action(action, ctx);
+        }
 
         if let Some(act) = tree_action {
             self.image_cache.notify_user_interaction(Instant::now());
@@ -9698,6 +9824,7 @@ impl PicCraftApp {
                     }
                 }
                 LibraryAction::ComparePhotos(keys) => self.open_compare(ctx, &keys),
+                LibraryAction::HoldPhotos(keys) => self.hold_photos(&keys),
                 LibraryAction::ReviewPairs(keys) => self.review_pairs_among(&keys, ctx),
                 LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),
                 LibraryAction::ExportPhotos { keys, edge } => self.export_photos(&keys, edge, ctx),
@@ -9735,6 +9862,7 @@ impl PicCraftApp {
                     self.view_mode = ViewMode::Library;
                 }
                 ViewerAction::StartSlideshow => self.start_slideshow(ctx),
+                ViewerAction::HoldCurrent => self.hold_photos(&self.current_photo_keys()),
                 ViewerAction::AddToAlbum(id) => {
                     if let Some(k) = self.selected_photo_key.clone() {
                         self.add_photos_to_album(&id, &[k]);
@@ -10041,7 +10169,7 @@ impl PicCraftApp {
                             .show(ui, |ui| {
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "Move {} photo{} on disk — drop on a folder",
+                                        "Move {} photo{} on disk — drop on a folder, or on the Photo Tray to hold",
                                         count,
                                         if count == 1 { "" } else { "s" }
                                     ))
@@ -12358,8 +12486,13 @@ fn find_empty_disk_subfolders(
 /// `(rating, flag)`. Ignored while Ctrl/Cmd or Alt is held, and while the sidebar tag list has the
 /// keyboard.
 fn compare_shortcut(ctx: &egui::Context) -> bool {
+    plain_key(ctx, egui::Key::C)
+}
+
+/// Whether a letter was pressed on its own, and not to find a tag in the sidebar's list.
+fn plain_key(ctx: &egui::Context, key: egui::Key) -> bool {
     !crate::ui::tree_panel::tag_list_takes_typing(ctx)
-        && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::C))
+        && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(key))
 }
 
 fn library_mark_shortcut(ctx: &egui::Context) -> Option<(Option<u8>, Option<PhotoFlag>)> {

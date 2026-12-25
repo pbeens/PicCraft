@@ -249,6 +249,8 @@ pub enum ViewerAction {
     AddToAlbum(String),
     /// Ask for a name, create an album, and put the current photo in it.
     NewAlbumForCurrent,
+    /// Hold the current photo in the Photo Tray.
+    HoldCurrent,
 }
 
 /// Height of the rating / flag bar along the bottom of the Photo Viewer.
@@ -825,6 +827,10 @@ pub fn show_photo_viewer(
                     crate::ui::library_view::AlbumChoice::Existing(id) => ViewerAction::AddToAlbum(id),
                     crate::ui::library_view::AlbumChoice::New => ViewerAction::NewAlbumForCurrent,
                 });
+                ui.close_menu();
+            }
+            if ui.add(egui::Button::new("Hold in the Photo Tray").shortcut_text("H")).clicked() {
+                action = Some(ViewerAction::HoldCurrent);
                 ui.close_menu();
             }
             if is_disk {

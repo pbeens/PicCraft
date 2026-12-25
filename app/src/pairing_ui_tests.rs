@@ -837,6 +837,69 @@ fn the_review_covers_only_the_pairs_among_the_selected_photos() {
     }
 }
 
+/// Holding photos from two folders, then using them together, without touching the files.
+#[test]
+fn the_photo_tray_holds_photos_from_several_folders() {
+    let (mut w, dir, folder) = window_on_disk("tray", &["a.jpg", "b.jpg"]);
+    let find = |w: &Window, name: &str| w.app.photos.iter().find(|p| p.filename == name).unwrap().key.clone();
+    let (a, b, other) = (find(&w, "a.jpg"), find(&w, "b.jpg"), find(&w, "other_3.jpg"));
+    assert!(w.shows("Photo Tray") && !w.shows("Clear"));
+    w.app.selected_photo_keys = [a.clone(), b.clone()].into();
+    w.frame(vec![]);
+    w.click_and_wait("Hold");
+    assert_eq!(w.app.tray_photos().len(), 2);
+    w.app.update_selected_folder(Some(r"D:\Pictures\Other".into()));
+    w.app.set_single_photo_selection(Some(other.clone()));
+    w.settle();
+    w.key(egui::Key::H);
+    w.key(egui::Key::H);
+    assert!(w.shows("Photo Tray (3)"), "{:?}", w.texts);
+    assert!(w.app.status_message.contains("already in the tray"));
+
+    // The album gets all three, and the tray keeps them.
+    let id = w.app.album_store.create("Best").unwrap(); // In memory: tests never open the real list.
+    let ctx = w.ctx.clone();
+    w.app.run_tray_action(crate::ui::photo_tray::TrayAction::AddToAlbum(id.clone()), &ctx);
+    assert_eq!(w.app.album_store.photo_set(&id).unwrap().len(), 3);
+    assert_eq!(w.app.tray_photos().len(), 3);
+
+    // Dropping photos on the tray holds them, and moves nothing on disk.
+    let at = w.texts.iter().find(|(t, _)| t == "Photo Tray (3)").unwrap().1.center();
+    let extra = find(&w, "other_4.jpg");
+    w.app.dragging_photo_keys = Some(vec![extra.clone()]);
+    w.frame(vec![Event::PointerMoved(at)]);
+    w.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: true, modifiers: Default::default() }]);
+    w.app.dragging_photo_keys = Some(vec![extra.clone()]);
+    w.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Default::default() }]);
+    assert!(w.app.tray.keys().contains(&extra) && w.app.dragging_photo_keys.is_none());
+    assert!(w.app.move_photos_dialog.is_none());
+
+    // It follows a photo that is moved, and lets go of one that is deleted.
+    let old = PathBuf::from(&a);
+    let plan = file_ops::plan_photo_moves(&[(a.clone(), old)], &dir.join("Empty"), file_ops::MoveConflictPolicy::Skip).unwrap();
+    let report = w.app.run_photo_move_plan(&plan);
+    w.app.carry_photo_data_along(&report.succeeded);
+    w.app.apply_completed_moves_to_library(&report.succeeded, true);
+    assert_eq!(w.app.tray_photos().len(), 4, "{:?}", w.app.tray.keys());
+    assert!(!w.app.tray.keys().contains(&a));
+    w.app.remove_photos_from_library(&[b.clone()].into());
+    assert_eq!(w.app.tray_photos().len(), 3);
+
+    // Clicking a held photo shows it in its folder, even with a filter that would hide it.
+    w.app.search_query = "nothing like it".into();
+    let moved = w.app.tray_photos()[0].key.clone();
+    w.app.run_tray_action(crate::ui::photo_tray::TrayAction::Show(moved.clone()), &ctx);
+    w.settle();
+    assert_eq!(w.app.selected_photo_key.as_ref(), Some(&moved));
+    assert!(w.app.cached_filtered_indices.iter().any(|&i| w.app.photos[i].key == moved));
+    assert_ne!(w.app.selected_folder_key.as_deref(), Some(folder.as_str()));
+
+    w.click_and_wait("Clear");
+    assert!(w.app.tray.keys().is_empty() && w.shows("Photo Tray"));
+    assert!(dir.join("Empty").join("a.jpg").is_file() && dir.join("b.jpg").is_file());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Reads real pairs, only to look at them: `PICCRAFT_REVIEW_FOLDER=... cargo test --release real_pairs -- --ignored --nocapture`
 #[test]
 #[ignore]

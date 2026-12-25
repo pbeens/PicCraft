@@ -67,6 +67,8 @@ pub enum LibraryAction {
     TrashPhotos(Vec<String>),
     /// Open the Compare window for these photos.
     ComparePhotos(Vec<String>),
+    /// Hold these photos in the Photo Tray.
+    HoldPhotos(Vec<String>),
     /// Review the RAW/JPEG pairs among these photos.
     ReviewPairs(Vec<String>),
     /// Ask for a new name for these photos.
@@ -1480,6 +1482,19 @@ fn photo_interaction(
                 }
             }
         });
+
+        let label = if marks_keys.len() > 1 {
+            format!("Hold {} Photos in the Photo Tray", marks_keys.len())
+        } else {
+            "Hold in the Photo Tray".to_string()
+        };
+        if ui.add(egui::Button::new(label).shortcut_text("H"))
+            .on_hover_text("The tray, in the bottom-left corner, keeps photos from any folders together so you can export them or add them to an album.")
+            .clicked()
+        {
+            *action = Some(LibraryAction::HoldPhotos(marks_keys.clone()));
+            ui.close_menu();
+        }
 
         if is_disk {
             let label = if marks_keys.len() > 1 {

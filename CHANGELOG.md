@@ -9,10 +9,14 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 ### Added (Beta 12)
 
 - **Review only the pairs you select.** Select two or more photos, then choose **Folder → Review RAW/JPEG Pairs in N Selected Photos**, or right-click them. Either file of a pair will do. With one photo or none selected, the Folder menu still reviews the whole folder; right-clicking a folder always does.
+- **Photo Tray.** Like Picasa's, it sits in the bottom-left corner and holds photos from any folders. Select photos and press **H** or **Hold**, or drag them onto it. Then add them all to an album or export them, either to each photo's own export folder or all to one folder. **Clear** empties it. Holding never moves or changes a file, and the tray is empty when PicCraft starts.
+
+### Changed (Beta 12)
+
+- Automated tests and `--screenshot` runs no longer open the saved albums list, so they can't show or change it.
 
 ### Planned for Beta 12
 
-- A Photo Tray, like Picasa's, to hold photos from several folders and then export them or add them to an album.
 - Planned the first non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. Storage format and the initial frame controls remain design decisions for Beta 12 implementation.
 
 ## [0.11.0] - 2026-12-24

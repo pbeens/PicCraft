@@ -62,7 +62,7 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
 
 ## Beta 12 planning — Photo Tray
 
-- [ ] **Photo Tray, Picasa's "hold" section (owner, 2026-12-24).** A place in the bottom-left corner to hold photos from several folders, then use them together. The owner chose to build it for Beta 12.
+- [x] **Photo Tray, Picasa's "hold" section (owner, 2026-12-24; first version built the same day, awaiting the owner's test).** A place in the bottom-left corner to hold photos from several folders, then use them together. The owner chose to build it for Beta 12.
   - **What Picasa offered for held photos, from the owner's list:** upload to Google Photos, email, print, export, add to album.
   - **First version:** Hold, Clear, Add to Album and Export. Email and print can join later, as their own tasks. Uploading to an online service is out of scope, because PicCraft stays local.
   - When it ships, update `PICASA_PARITY.md` and `website/picasa.qmd`, which list it as Missing (P2).
@@ -84,7 +84,7 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
 - [x] **One-page Quarto website (2026-12-13):** source in `website/`, rendered to `docs/`, covering beta 5 with screenshots, features, install steps and plans. Keep its claims aligned with the README and `CHANGELOG.md` at each release (checklist in `website/README.md`).
 - [x] GitHub Pages is on (`main`, `/docs`): https://piccraft.dev/ (moved from `peter.beens.ca/PicCraft/` via `website/CNAME`)
 - [x] Add the website address to the GitHub repository page. Done by the owner (2026-12-14).
-- [ ] **Keep real albums out of `--screenshot` runs:** they load the real `albums.json`, so album names appear in captures, and the folder tree shows the temporary folder's full path, including the user name.
+- [ ] **Keep real paths out of `--screenshot` runs** (real albums are kept out since 2026-12-24): the folder tree shows the temporary folder's full path, including the user name.
 - [x] **Website: Revisions page and a page for each release (2026-12-14):** `website/revisions/`, covering betas 1 to 6, with annotated screenshots for beta 6. Every later release needs the same; the steps are in `website/README.md` and the rule is in `AGENTS.md`.
 - [x] **Website: a page for each main feature (2026-12-14):** all 16 features on `website/features/index.qmd` have their own pages, and the home page's feature list is shortened to match. Live once `beta-7-mac` reaches `main`. The pages for search, people, the viewer and large libraries were checked against the code, not tried by hand in the app.
 - [x] **Website: feature the one-file-per-folder design (2026-12-14):** on the home page, under "Your photos stay as they are". Keep it accurate: renaming or moving a photo *outside* PicCraft leaves its notes behind, and other programs don't read this file.

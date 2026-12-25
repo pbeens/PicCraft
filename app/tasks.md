@@ -6,7 +6,7 @@ This roadmap organizes every major feature from our target desktop photo organiz
 
 ## Beta 12 planned work
 
-- [ ] **Photo Tray:** hold photos from several folders, then Clear, Add to Album or Export. See item 17 below and the root `tasks.md`.
+- [x] **Photo Tray** (built 2026-12-24, awaiting the owner's test; `app/src/ui/photo_tray.rs`; kept in memory only): hold photos from several folders, then Clear, Add to Album or Export. See item 17 below and the root `tasks.md`.
 
 - [x] **Review only the selected RAW/JPEG pairs (owner, 2026-12-24; built the same day, awaiting the owner's test).** One clicked photo doesn't count as a selection in the Folder menu, because opening or clicking a photo would otherwise shrink the review to it. When photos are selected, **Review RAW/JPEG Pairs** goes through only the pairs among them, whether or not **Pair RAW/JPEG** is ticked. With nothing selected, it reviews the whole folder and its subfolders, as now.
   - Selecting either file of a pair is enough. Decide what to show when the selection holds no pairs, and what the folder's right-click menu does when that folder isn't the one with the selection.
