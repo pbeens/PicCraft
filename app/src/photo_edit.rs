@@ -231,6 +231,9 @@ impl Effect {
     }
 }
 
+/// Where the Warm effect puts Temperature.
+pub const WARM: f32 = 0.4;
+
 pub const MOST_CONTROLS: usize = 5;
 
 /// One effect's settings, in the order of its `controls`. The rest are 0.
@@ -430,6 +433,9 @@ pub struct Edits {
     pub frame: Option<Frame>,
     /// Show where detail is lost instead of the photo. Only for looking, never for a copy.
     pub clipping: Option<Clipping>,
+    /// For a RAW: start from the camera's own picture (`true`) or from the sensor data, in place of
+    /// what RAW Settings says.
+    pub camera_start: Option<bool>,
 }
 
 impl Edits {
@@ -452,7 +458,17 @@ impl Edits {
 
     /// Only what moves things about, so a "before" picture lines up with the edited one.
     pub fn geometry(&self) -> Edits {
-        Edits { straighten: self.straighten, lines: self.lines.clone(), crop: self.crop, ..Default::default() }
+        Edits { straighten: self.straighten, lines: self.lines.clone(), crop: self.crop, camera_start: self.camera_start, ..Default::default() }
+    }
+
+    /// How far the photo is turned, in degrees, by the slider or by one line. Two lines also take out
+    /// skew, which no angle describes, so for them it is only what the slider adds.
+    pub fn angle(&self, size: (usize, usize)) -> f32 {
+        let line = match &self.lines[..] {
+            [_] => put_right(&self.lines, size.0 as f32, size.1 as f32).map_or(0.0, |m| m[0][1].atan2(m[0][0]).to_degrees()),
+            _ => 0.0,
+        };
+        self.straighten + line
     }
 
     /// Whether the picture can be put right by these lines without losing most of it.
@@ -1221,6 +1237,7 @@ fn apply_effect(img: &mut Pixels, effect: Effect, values: &Values, focus: [f32; 
                 *p = mix(*p, mix([0.98, 0.975, 0.96], ink_color, ink), strength);
             });
         }
+        // The panel moves Temperature instead (see `WARM`), so this is no longer chosen there.
         Effect::Warm => {
             let [k, tint, ..] = *values;
             let gain = [1.0 + 0.16 * k + 0.05 * tint, 1.0 + 0.04 * k - 0.1 * tint, 1.0 - 0.18 * k + 0.05 * tint];
@@ -1433,6 +1450,23 @@ mod tests {
         change(&mut e);
         assert!(!e.is_none());
         render(src, &e).pixels
+    }
+
+    #[test]
+    fn one_line_gives_the_angle_the_slider_would_need() {
+        let src = scene();
+        let size = (src.w, src.h);
+        for line in [[[0.2, 0.5], [0.8, 0.56]], [[0.8, 0.45], [0.2, 0.5]], [[0.5, 0.1], [0.54, 0.9]], [[0.46, 0.9], [0.5, 0.1]]] {
+            let lined = Edits { lines: vec![line], ..Default::default() };
+            let angle = lined.angle(size);
+            assert!(angle.abs() > 1.0 && angle.abs() < 15.0, "{angle}");
+            let turned = Edits { straighten: angle, ..Default::default() };
+            assert_eq!(turned.angle(size), angle);
+            for at in [[0.5, 0.5], [0.2, 0.3], [0.9, 0.8]] {
+                let (a, b) = (lined.to_original(at, size), turned.to_original(at, size));
+                assert!((a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01, "{a:?} {b:?}");
+            }
+        }
     }
 
     #[test]
@@ -1905,6 +1939,7 @@ mod tests {
         for (w, h) in [(1, 1), (1, 9), (5, 2)] {
             let src = picture(w, h, |x, y| [x, y, 0.3]);
             let e = Edits {
+                camera_start: None,
                 lines: vec![[[0.2, 0.2], [0.25, 0.8]], [[0.7, 0.2], [0.65, 0.8]]],
                 straighten: 9.0, crop: Some([0.4, 0.4, 0.5, 0.5]), auto_color: true, auto_contrast: true,
                 tune: Tuning { exposure: 5.0, contrast: 1.0, highlights: 1.0, shadows: 1.0, whites: 1.0, blacks: 1.0, temperature: 1.0, tint: 1.0, vibrance: 1.0, saturation: 1.0, texture: 1.0, clarity: 1.0, dehaze: 1.0, noise: 1.0, color_noise: 1.0 },

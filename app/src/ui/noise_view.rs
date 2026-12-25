@@ -16,6 +16,8 @@ const AROUND: usize = 96;
 pub struct Wanted {
     pub photo: PhotoItem,
     pub rotation: u8,
+    /// As in `Edits::camera_start`.
+    pub camera: Option<bool>,
     pub tune: Tuning,
     /// The middle, from 0 to 1 across and down the photo.
     pub at: [f32; 2],
@@ -25,7 +27,7 @@ pub struct Wanted {
 
 impl PartialEq for Wanted {
     fn eq(&self, o: &Self) -> bool {
-        self.photo.key == o.photo.key && self.rotation == o.rotation && self.tune == o.tune && self.at == o.at && self.size == o.size
+        self.photo.key == o.photo.key && self.rotation == o.rotation && self.camera == o.camera && self.tune == o.tune && self.at == o.at && self.size == o.size
     }
 }
 
@@ -43,7 +45,7 @@ pub struct NoiseView {
 }
 
 struct Open {
-    photo: (String, u8),
+    photo: (String, u8, Option<bool>),
     image: ColorImage,
     colors: craft_develop::nrc_joint::JointNoise,
 }
@@ -56,7 +58,7 @@ impl NoiseView {
             let mut open: Option<Open> = None;
             while let Ok(mut wanted) = jobs.recv() {
                 while let Ok(newer) = jobs.try_recv() { wanted = newer; }
-                let photo = (wanted.photo.key.clone(), wanted.rotation);
+                let photo = (wanted.photo.key.clone(), wanted.rotation, wanted.camera);
                 let mut failed = None;
                 if open.as_ref().is_none_or(|o| o.photo != photo) {
                     open = None;
@@ -92,7 +94,7 @@ impl NoiseView {
 }
 
 fn read(disk: &DiskCache, wanted: &Wanted) -> Result<ColorImage, String> {
-    let image = disk.full_picture(&PhotoDescriptor::from_item(&wanted.photo), wanted.rotation).map_err(|e| e.message().to_string())?;
+    let image = disk.full_picture(&PhotoDescriptor::from_item(&wanted.photo), wanted.rotation, wanted.camera).map_err(|e| e.message().to_string())?;
     if image.size.contains(&0) { return Err("The picture is empty".into()); }
     Ok(image)
 }

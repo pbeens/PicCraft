@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 #[derive(Clone, Default, Debug)]
-pub struct CameraPreviews(Arc<HashSet<&'static str>>);
+pub struct CameraPreviews(Arc<HashSet<&'static str>>, Option<bool>);
 
 impl CameraPreviews {
     pub fn from_config(config: &AppConfig) -> Self {
@@ -19,11 +19,21 @@ impl CameraPreviews {
                 )
             })
             .collect();
-        Self(Arc::new(enabled))
+        Self(Arc::new(enabled), None)
+    }
+
+    /// The same settings, but one photo starts from the camera's picture (`true`) or the sensor data.
+    pub fn starting_from(&self, camera: Option<bool>) -> Self {
+        Self(self.0.clone(), camera)
+    }
+
+    /// The camera's picture was asked for by name, whatever its size.
+    pub fn camera_chosen(&self) -> bool {
+        self.1 == Some(true)
     }
 
     pub fn enabled(&self, path: &Path) -> bool {
-        raw_format(path).is_some_and(|fmt| self.0.contains(fmt))
+        self.1.unwrap_or_else(|| raw_format(path).is_some_and(|fmt| self.0.contains(fmt)))
     }
 }
 

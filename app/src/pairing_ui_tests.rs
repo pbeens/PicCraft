@@ -1319,6 +1319,9 @@ fn turning_keeps_edits_and_lines_crops_and_sliders_can_be_adjusted_by_hand() {
     w.drag(Pos2::new(900.0, 300.0), Pos2::new(880.0, 560.0));
     w.edit_ready();
     let first = edits(&w).lines[0];
+    // The slider shows the line's angle.
+    let angle = edits(&w).angle((1200, 800));
+    assert!(angle.abs() > 2.0 && w.shows(&format!("{angle:.1}°")), "{angle} {:?}", w.texts);
     // The line is upright now. Its ends are the two circles.
     let shown = |w: &Window, at: [f32; 2]| {
         let area = w.app.editor.as_ref().unwrap().drawn_at;
@@ -1331,6 +1334,16 @@ fn turning_keeps_edits_and_lines_crops_and_sliders_can_be_adjusted_by_hand() {
     let second = edits(&w).lines;
     assert_eq!(second.len(), 1, "moved, not a new line");
     assert!((second[0][0][0] - first[0][0]).abs() < 1e-4 && (second[0][1][0] - first[1][0]).abs() > 0.01, "{first:?} {second:?}");
+
+    // The slider starts from the line's angle and takes over from it.
+    let kept = edits(&w);
+    let track = w.texts.iter().find(|(t, _)| t == "Straighten").unwrap().1.left_bottom() + egui::vec2(100.0, 10.0);
+    w.click_at(track, 1);
+    w.edit_ready();
+    assert!(edits(&w).lines.is_empty() && edits(&w).straighten != 0.0);
+    w.click_and_wait("Undo");
+    w.edit_ready();
+    assert_eq!(edits(&w), kept);
 
     // Turned with the button: the edits turn along, and so does Undo.
     w.panel(Section::Light);
@@ -1474,6 +1487,50 @@ fn sections_open_and_close_and_a_gray_can_be_picked() {
     w.frame(vec![]);
     assert!(w.shows("Clarity") && !w.shows("Crop"), "as they were left");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A RAW can start from the camera's picture, for that photo and the next ones, and not the library.
+#[test]
+fn a_raw_being_edited_can_start_from_the_camera_look() {
+    let dir = std::env::temp_dir().join(format!("piccraft_start_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("IMG_1.dng");
+    let original = crate::export::tests::dng_with_camera_picture(96, 64, (1200, 800));
+    std::fs::write(&file, &original).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    assert!(edits(&w).is_none() && w.shows("Plain RAW"));
+    w.click_and_wait("Camera Look");
+    w.edit_ready();
+    assert_eq!(edits(&w).camera_start, Some(true));
+    assert!(w.shows("The camera's picture is 800 x 1200. An edited copy can't be larger."), "{:?}", w.texts);
+    assert!(w.app.config.raw_camera_previews.is_empty() && !w.app.config.use_embedded_raw_previews);
+    w.click_and_wait("Undo");
+    w.edit_ready();
+    assert!(edits(&w).is_none());
+    // Opened again, it starts as last chosen, and that is not something to undo or reset.
+    w.click_and_wait("Done");
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    assert_eq!(edits(&w).camera_start, Some(true));
+    w.panel(Section::Color);
+    w.panel(Section::Effects);
+    w.click_and_wait("Color");
+    w.click_and_wait("Warm");
+    w.edit_ready();
+    assert_eq!((edits(&w).tune.temperature, edits(&w).effects.iter().flatten().count()), (crate::photo_edit::WARM, 0));
+    w.click_and_wait("Reset All");
+    assert_eq!((edits(&w).tune.temperature, edits(&w).camera_start), (0.0, Some(true)));
+    w.click_and_wait("Plain RAW");
+    w.edit_ready();
+    assert!(edits(&w).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Noise reduction has its sliders, and a view at actual size that can be dragged and aimed.

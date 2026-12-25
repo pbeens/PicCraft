@@ -310,7 +310,8 @@ fn export_one(
         return Ok((path, data, true));
     }
 
-    let source = decode_source_for_export(&job.path, edge, &job.camera_previews).map_err(|e| e.message().to_string())?;
+    let previews = job.camera_previews.starting_from(job.edits.as_ref().and_then(|e| e.camera_start));
+    let source = decode_source_for_export(&job.path, edge, &previews).map_err(|e| e.message().to_string())?;
     let mut img = apply_rotation(source.image, (picasa_steps % 4) + (job.rotation % 4));
     if let Some(edits) = &job.edits {
         img = apply_edits(img, edits, edge)?;
@@ -803,7 +804,7 @@ fn upright_exif(mut exif: Vec<u8>) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use image::{metadata::Orientation, ImageDecoder, ImageReader, Rgb, RgbImage};
 
@@ -825,6 +826,27 @@ mod tests {
     }
 
     /// A small DNG: grey sensor data, stored sideways (orientation 6).
+    /// The same with a plain red picture of this size, like the one a camera stores in a RAW.
+    pub(crate) fn dng_with_camera_picture(width: u16, height: u16, picture: (u32, u32)) -> Vec<u8> {
+        let mut out = small_dng(width, height);
+        let mut jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpg).encode_image(&RgbImage::from_pixel(picture.0, picture.1, Rgb([200, 40, 40]))).unwrap();
+        while out.len() % 2 == 1 { out.push(0); }
+        let (at, count) = (out.len() as u32, u16::from_le_bytes([out[8], out[9]]) as usize);
+        let next = 10 + count * 12;
+        out[next..next + 4].copy_from_slice(&at.to_le_bytes());
+        out.extend(2u16.to_le_bytes());
+        for (tag, value) in [(513u16, at + 30), (514, jpg.len() as u32)] {
+            out.extend(tag.to_le_bytes());
+            out.extend(4u16.to_le_bytes());
+            out.extend(1u32.to_le_bytes());
+            out.extend(value.to_le_bytes());
+        }
+        out.extend([0; 4]);
+        out.extend(jpg);
+        out
+    }
+
     fn small_dng(width: u16, height: u16) -> Vec<u8> {
         let pixels: Vec<u8> = (0..width as usize * height as usize).flat_map(|_| 20_000u16.to_le_bytes()).collect();
         let short = |v: u16| (3u16, 1u32, [v.to_le_bytes(), [0, 0]].concat());
@@ -882,6 +904,30 @@ mod tests {
     }
 
     /// The ordinary decoder sees only the thumbnail inside a RAW, so exports were 160 px wide.
+    #[test]
+    fn a_raw_can_start_from_the_cameras_picture() {
+        use crate::photo_edit::Edits;
+        let dir = TempDir::new("raw_start");
+        let raw = dir.0.join("IMG_1.DNG");
+        let original = dng_with_camera_picture(96, 64, (1200, 800));
+        fs::write(&raw, &original).unwrap();
+        let color = |camera: Option<bool>| {
+            let edits = Edits { camera_start: camera, crop: Some([0.0, 0.0, 0.5, 1.0]), ..Default::default() };
+            let report = export_photos_to_directory(&[ExportJob { edits: Some(Box::new(edits)), ..job(&raw, 0) }], FULL_SIZE, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            let copy = image::open(&report.saved[0]).unwrap().to_rgb8();
+            let p = copy.get_pixel(5, 5).0;
+            (copy.dimensions(), p[0] > p[1].saturating_add(100))
+        };
+        assert_eq!(color(Some(true)), ((400, 1200), true), "upright, at the camera picture's size");
+        assert_eq!(color(Some(false)), ((32, 96), false));
+        assert_eq!(color(None), color(Some(false)), "as RAW Settings says");
+        // Without a picture inside, the sensor data does.
+        fs::write(&raw, small_dng(96, 64)).unwrap();
+        assert_eq!(color(Some(true)), ((32, 96), false));
+        assert_ne!(fs::read(&raw).unwrap(), original);
+    }
+
     #[test]
     fn a_raw_is_developed_for_its_copy() {
         let dir = TempDir::new("raw_export");

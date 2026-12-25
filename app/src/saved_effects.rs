@@ -3,7 +3,7 @@
 //! They are kept in one versioned, portable JSON file (`effects.json`) beside the app config.
 //! Effects and their sliders are stored by name, so a later version can add or reorder them.
 
-use crate::photo_edit::{Edits, Effect, Frame, Tuning};
+use crate::photo_edit::{Edits, Effect, Frame, Tuning, WARM};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -47,6 +47,12 @@ impl SavedEffect {
         }
         if !Effect::ALL.iter().any(|e| e.has_spot() && edits.effects[e.index()].is_some()) { edits.focus = None; }
         if let Some(t) = self.tuning { edits.tune = t; }
+        // Warm is now a setting of the Color sliders.
+        if let Some([warmth, tint, ..]) = edits.effects[Effect::Warm.index()].take() {
+            let (old_warm, old_tint) = self.tuning.map_or((0.0, 0.0), |t| (t.temperature, t.tint));
+            edits.tune.temperature = (old_warm + 2.0 * WARM * warmth).clamp(-1.0, 1.0);
+            edits.tune.tint = (old_tint + 0.5 * tint).clamp(-1.0, 1.0);
+        }
         if let Some(saved) = &self.frame { use_frame(saved, edits); }
     }
 
@@ -189,6 +195,18 @@ mod tests {
         let caption = Caption { lines: ["Paris".into(), "2026".into()], font: "Georgia".into(), size: 0.5, color: [1, 2, 3] };
         e.frame = Some(Frame { style: FrameStyle::Instant, width: 0.5, color: [9; 3], outer_width: 0.0, outer_color: [0; 3], caption });
         e
+    }
+
+    #[test]
+    fn an_older_saved_warm_moves_the_color_sliders() {
+        let mut old = Edits::default();
+        old.effects[Effect::Warm.index()] = Some([0.5, 0.4, 0.0, 0.0, 0.0]);
+        let saved = SavedEffect::of("Golden", &old, false, false);
+        let mut e = Edits::default();
+        // Using it twice is the same as once.
+        for _ in 0..2 { saved.apply(&mut e); }
+        assert!((e.tune.temperature - WARM).abs() < 1e-5 && (e.tune.tint - 0.2).abs() < 1e-5, "{:?}", e.tune);
+        assert!(e.effects.iter().all(|v| v.is_none()));
     }
 
     #[test]

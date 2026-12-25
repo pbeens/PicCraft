@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-25T08:27:00-05:00 - RAW starting point, Straighten angle and Warm
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let a RAW being edited start from the camera's own look without changing RAW Settings, and add or list starting profiles. Show the angle of a drawn line on the Straighten slider. Have Warm, and similar effects, move the Color sliders. Add AI noise reduction like LightCraft's if possible. Make clear what the Color Noise slider does.
+
 ## 2026-12-25T08:04:00-05:00 - AI Denoise in LightCraft
 
 Environment: XPS-8950 | Agent: Claude Code

@@ -6,7 +6,7 @@
 
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
-use crate::photo_edit::{neutral, render, Clipping, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS};
+use crate::photo_edit::{neutral, render, Clipping, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS, WARM};
 use crate::saved_effects::{use_frame, SavedEffect, SavedEffects};
 use crate::theme::palette;
 use crate::ui::noise_view::{NoiseView, Wanted};
@@ -38,6 +38,11 @@ const SECTIONS: [(Section, &str); 7] = [
 ];
 /// Which are open the first time.
 const OPEN: [bool; 7] = [true, true, false, false, false, false, false];
+
+/// Remembers what RAWs start from, until PicCraft closes.
+fn start_id() -> egui::Id {
+    egui::Id::new("photo_editor_raw_start")
+}
 
 /// The widget that chooses this kind of comparison, above the photo.
 pub fn compare_id(split: Split) -> egui::Id {
@@ -187,6 +192,13 @@ pub struct PhotoEditor {
     /// Red-eye and Retouch: the circle, as a part of the longest side.
     spot: [f32; 2],
     straightening: bool,
+    /// The Straighten slider goes further, to have room for a drawn line's angle.
+    wide_angle: bool,
+    /// What the picture being edited was asked to start from, and what came: whether it is the
+    /// camera's own, for a RAW started one way or the other.
+    asked_start: Option<bool>,
+    seen_start: Option<bool>,
+    from_camera: Option<(bool, [u32; 2])>,
     demo_clipping: bool,
     /// Where the photo was last drawn.
     #[cfg(test)]
@@ -260,6 +272,10 @@ impl PhotoEditor {
             crop_shift: Vec2::ZERO,
             spot: [0.012, 0.015],
             straightening: false,
+            wide_angle: false,
+            asked_start: None,
+            seen_start: None,
+            from_camera: None,
             demo_clipping: false,
             #[cfg(test)]
             drawn_at: Rect::NOTHING,
@@ -307,7 +323,7 @@ impl PhotoEditor {
     #[cfg(test)]
     pub fn is_ready(&self) -> bool {
         let wanted = self.wanted();
-        self.base.is_some() && (wanted.is_none() || self.shown.as_ref().is_some_and(|s| s.edits == wanted)
+        self.base.is_some() && self.seen_start == wanted.camera_start && (wanted.is_none() || self.shown.as_ref().is_some_and(|s| s.edits == wanted)
             && (self.split == Split::Off || self.before.as_ref().is_some_and(|b| b.1 == wanted.geometry())))
     }
 
@@ -358,8 +374,8 @@ impl PhotoEditor {
                 self.noise_at = (0..quarters).fold(self.noise_at, |[x, y], _| [1.0 - y, x]);
                 if quarters % 2 == 1 && matches!(SHAPES[self.shape].1, Shape::Ratio(..)) { self.turned ^= true; }
             } else {
-                self.edits = Edits::default();
-                self.settled = Edits::default();
+                self.edits = Edits { camera_start: self.usual_start(photo, ctx), ..Default::default() };
+                self.settled = self.edits.clone();
                 self.undo.clear();
                 self.redo.clear();
                 self.tool = Tool::None;
@@ -383,7 +399,9 @@ impl PhotoEditor {
             self.asked = None;
             self.samples.clear();
             self.failure = None;
-            self.worker.ask(Job { photo: photo.clone(), rotation, edits: Edits::default(), open: true, before: false });
+            self.asked_start = self.edits.camera_start;
+            let edits = Edits { camera_start: self.asked_start, ..Default::default() };
+            self.worker.ask(Job { photo: photo.clone(), rotation, edits, open: true, before: false });
         }
         for done in self.worker.finished() {
             if self.photo.as_ref() != Some(&done.photo) {
@@ -391,7 +409,8 @@ impl PhotoEditor {
             }
             match done.result {
                 Err(reason) => self.failure = Some(reason),
-                Ok(Work::Opened { size, small, samples, histogram }) => {
+                Ok(Work::Opened { size, small, samples, histogram, start, from_camera }) => {
+                    (self.seen_start, self.from_camera) = (start, from_camera);
                     self.small = Some(small);
                     self.base = Some(size);
                     self.histogram = Some(histogram);
@@ -416,9 +435,50 @@ impl PhotoEditor {
         if !ctx.input(|i| i.pointer.any_down()) && !ctx.wants_keyboard_input() { self.settle(); }
         let wanted = self.wanted();
         let before = self.split != Split::Off;
+        if self.base.is_some() && self.asked_start != wanted.camera_start {
+            self.asked_start = wanted.camera_start;
+            (self.asked, self.before) = (None, None);
+            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted.clone(), open: true, before });
+        }
         if self.base.is_some() && !wanted.is_none() && self.asked.as_ref().is_none_or(|(e, b)| *e != wanted || *b != before) {
             self.asked = Some((wanted.clone(), before));
             self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted, open: false, before });
+        }
+    }
+
+    /// What a RAW starts from: what was last chosen, until PicCraft closes. `None` for what RAW
+    /// Settings already gives.
+    fn usual_start(&self, photo: &PhotoItem, ctx: &egui::Context) -> Option<bool> {
+        let crate::model::PhotoSource::Disk(path) = &photo.source;
+        if !crate::scanner::is_raw_extension(path) { return None; }
+        ctx.data(|d| d.get_temp::<bool>(start_id())).filter(|camera| *camera != self.disk.shows_camera_picture(path))
+    }
+
+    /// For a RAW, the choice between the camera's own picture and the plain sensor data.
+    fn start_choice(&mut self, ui: &mut Ui) {
+        let Some(crate::model::PhotoSource::Disk(path)) = self.item.as_ref().map(|p| &p.source) else { return };
+        if !crate::scanner::is_raw_extension(path) { return; }
+        let usual = self.disk.shows_camera_picture(path);
+        let now = self.edits.camera_start.unwrap_or(usual);
+        ui.horizontal(|ui| {
+            ui.label("Start from").on_hover_text("For this photo only. RAW Settings and the rest of the library stay as they are. Other RAWs you edit start the same way until PicCraft closes.");
+            for (camera, label, hint) in [
+                (true, "Camera Look", "The picture the camera made and stored in the RAW, with its contrast, colors and sharpening"),
+                (false, "Plain RAW", "Made from the sensor data, with the camera's white balance and colors but no contrast or style added"),
+            ] {
+                if ui.selectable_label(now == camera, label).on_hover_text(hint).clicked() && now != camera {
+                    self.edits.camera_start = (camera != usual).then_some(camera);
+                    ui.data_mut(|d| d.insert_temp(start_id(), camera));
+                }
+            }
+            if self.seen_start != self.edits.camera_start { ui.spinner(); }
+        });
+        if self.seen_start != self.edits.camera_start { return; }
+        match (self.edits.camera_start, self.from_camera) {
+            (Some(true), Some((true, [w, h]))) => note(ui, &format!("The camera's picture is {w} x {h}. An edited copy can't be larger.")),
+            (Some(true), Some((false, _))) => note(ui, "This RAW holds no camera picture large enough to edit, so it starts plain."),
+            (Some(false), Some((true, _))) => note(ui, "PicCraft can't read this RAW's sensor data, so it starts from the camera's picture."),
+            _ => {}
         }
     }
 
@@ -928,6 +988,7 @@ impl PhotoEditor {
             return done;
         }
         self.draw_histogram(ui);
+        self.start_choice(ui);
         // The buttons that apply to everything stay at the bottom.
         egui::TopBottomPanel::bottom("photo_editor_buttons").frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(0.0, 6.0)))
             .show_inside(ui, |ui| self.bottom_buttons(ui, folder));
@@ -983,7 +1044,7 @@ impl PhotoEditor {
         let t = e.tune;
         match section {
             Section::Basic => {
-                let basic = Edits { tune: Tuning::default(), effects: Default::default(), focus: None, frame: None, ..e.clone() };
+                let basic = Edits { tune: Tuning::default(), effects: Default::default(), focus: None, frame: None, camera_start: None, ..e.clone() };
                 !basic.is_none()
             }
             Section::Light => [t.exposure, t.contrast, t.highlights, t.shadows, t.whites, t.blacks].iter().any(|v| *v != 0.0),
@@ -1094,10 +1155,12 @@ impl PhotoEditor {
                 .on_hover_text(crate::platform::keys("Ctrl+Z")).clicked() { self.step(true); }
             if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo"))
                 .on_hover_text(crate::platform::keys("Ctrl+Y")).clicked() { self.step(false); }
-            if ui.add_enabled(!self.edits.is_none(), egui::Button::new("Reset All"))
+            // Where a RAW starts from is not an edit.
+            let none = Edits { camera_start: self.edits.camera_start, ..Default::default() };
+            if ui.add_enabled(self.edits != none, egui::Button::new("Reset All"))
                 .on_hover_text("Remove every edit. Undo brings them back.").clicked()
             {
-                self.edits = Edits::default();
+                self.edits = none;
                 self.tool = Tool::None;
             }
         });
@@ -1150,9 +1213,20 @@ impl PhotoEditor {
 
         ui.add_space(2.0);
         ui.label("Straighten");
-        let slider = ui.add(egui::Slider::new(&mut self.edits.straighten, -15.0..=15.0).suffix("°").fixed_decimals(1));
-        reset_on_double_click(ui, &slider, &mut self.edits.straighten, 0.0);
+        // One drawn line shows its angle here. Moving the slider then takes over from the line.
+        let was = self.edits.angle(self.base.unwrap_or((1, 1)));
+        let mut angle = was;
+        if was.abs() > 15.0 { self.wide_angle = true; }
+        let most = if self.wide_angle { 45.0 } else { 15.0 };
+        let slider = ui.add(egui::Slider::new(&mut angle, -most..=most).suffix("°").fixed_decimals(1));
+        reset_on_double_click(ui, &slider, &mut angle, 0.0);
         self.straightening = slider.dragged() || slider.has_focus();
+        if !slider.dragged() && angle.abs() <= 15.0 { self.wide_angle = false; }
+        // The slider rounds to a tenth, which alone is not a move.
+        if (angle - was).abs() > 0.051 {
+            if self.edits.lines.len() == 1 { self.edits.lines.clear(); }
+            self.edits.straighten = angle;
+        }
         self.tool_button(ui, Tool::Lines, "Straighten with Lines", "Draw along things in the photo that should be level or upright.");
         if self.tool == Tool::Lines || !self.edits.lines.is_empty() {
             ui.indent("line_options", |ui| {
@@ -1241,7 +1315,7 @@ impl PhotoEditor {
     fn detail_section(&mut self, ui: &mut Ui) {
         let t = &mut self.edits.tune;
         amount(ui, "Noise Reduction", "Smooths the grain of dim or high-ISO photos. High amounts also soften fine detail", &mut t.noise, 0.0..=1.0, 0.0);
-        amount(ui, "Color Noise", "Takes out specks and blotches of color, and leaves the detail. About 25 is enough for most photos", &mut t.color_noise, 0.0..=1.0, 0.0);
+        amount(ui, "Color Noise Reduction", "Takes out random specks and blotches of color, and leaves the detail. About 25 is enough for most photos.\nIt shows most in the dark parts of high-ISO RAW files. In a JPEG the camera has usually done it already", &mut t.color_noise, 0.0..=1.0, 0.0);
         self.actual_size(ui);
         let t = &mut self.edits.tune;
         both(ui, "Texture", "Smooths fine detail such as skin to the left, brings it out to the right", &mut t.texture);
@@ -1290,10 +1364,10 @@ impl PhotoEditor {
                 }
             }
         }
-        let resp = resp.on_hover_text("Actual size, one pixel for each of the photo's. Drag to see another part.");
+        let resp = resp.on_hover_text("Actual size, one pixel for each of the photo's. Drag to see another part.\nHold Show Original, below, to see it without the noise reduction.");
         if resp.dragged() { ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing); } else if resp.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Grab); }
         let tune = if self.show_original { Tuning::default() } else { self.edits.tune };
-        view.want(Wanted { photo: item, rotation, tune, at: self.noise_at, size });
+        view.want(Wanted { photo: item, rotation, camera: self.edits.camera_start, tune, at: self.noise_at, size });
         ui.horizontal(|ui| {
             let on = self.tool == Tool::NoiseSpot;
             if ui.selectable_label(on, "Choose a Spot").on_hover_text("Then click the place on the photo to see at its actual size").clicked() {
@@ -1398,7 +1472,9 @@ impl PhotoEditor {
         egui::Grid::new("effect_buttons").num_columns(2).spacing([6.0, 6.0]).show(ui, |ui| {
             for (place, effect) in Effect::ALL.iter().filter(|e| e.group() == group).enumerate() {
                 let i = effect.index();
-                let on = self.edits.effects[i].is_some();
+                // Warm is no more than a setting of the Color sliders, so it moves them.
+                let warm = *effect == Effect::Warm;
+                let on = if warm { self.edits.tune.temperature == WARM } else { self.edits.effects[i].is_some() };
                 let (rect, resp) = ui.allocate_exact_size(cell, Sense::click());
                 let label = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 18.0), rect.max);
                 let fill = if on { palette::ALIST_SELECTED } else if resp.hovered() { palette::ALIST_HOVER_SOFT } else { Color32::from_rgb(0xE4, 0xE2, 0xDC) };
@@ -1410,7 +1486,11 @@ impl PhotoEditor {
                 }
                 let color = if on { Color32::WHITE } else { palette::TEXT_PRIMARY };
                 ui.painter().text(label.center(), egui::Align2::CENTER_CENTER, effect.label(), egui::FontId::proportional(12.0), color);
-                if resp.on_hover_text(if on { "This effect is on. Click to adjust or remove it" } else { "Click to add this effect and adjust it" }).clicked() {
+                if warm {
+                    if resp.on_hover_text(if on { "Click to put Temperature back to 0" } else { "Sets Temperature, under Color, where you can adjust it" }).clicked() {
+                        self.edits.tune.temperature = if on { 0.0 } else { WARM };
+                    }
+                } else if resp.on_hover_text(if on { "This effect is on. Click to adjust or remove it" } else { "Click to add this effect and adjust it" }).clicked() {
                     self.edits.effects[i].get_or_insert(effect.start());
                     self.open_effect = Some(i);
                 }
@@ -1542,6 +1622,7 @@ impl PhotoEditor {
                 self.open = [false, true, true, false, false, false, false];
                 self.edits.tune = Tuning { exposure: 0.35, contrast: 0.3, highlights: -0.3, shadows: 0.25, vibrance: 0.45, clarity: 0.4, ..Default::default() };
             }
+            "edit-raw" => self.show_only(Section::Light),
             "edit-noise" => {
                 self.show_only(Section::Detail);
                 self.edits.tune = Tuning { noise: 0.5, color_noise: 0.5, ..Default::default() };
@@ -1751,7 +1832,7 @@ struct Job {
 }
 
 enum Work {
-    Opened { size: (usize, usize), small: Pixels, samples: Vec<ColorImage>, histogram: Histogram },
+    Opened { size: (usize, usize), small: Pixels, samples: Vec<ColorImage>, histogram: Histogram, start: Option<bool>, from_camera: Option<(bool, [u32; 2])> },
     Edited { image: ColorImage, edits: Edits, inner: [f32; 4], histogram: Histogram, before: Option<ColorImage> },
 }
 
@@ -1778,7 +1859,7 @@ impl Worker {
         let (tx, done) = mpsc::channel();
         let shared = waiting.clone();
         std::thread::spawn(move || {
-            let mut open: Option<((String, u8), Pixels, f32)> = None;
+            let mut open: Option<((String, u8, Option<bool>), Opened)> = None;
             // The photo with less noise, and the two sliders it was made with.
             let mut clean: Option<([f32; 2], Pixels)> = None;
             // How the last "before" picture sent was straightened and cropped.
@@ -1799,24 +1880,27 @@ impl Worker {
                     ctx.request_repaint();
                     sent
                 };
-                if open.as_ref().is_none_or(|(key, ..)| *key != photo) {
+                let start = job.edits.camera_start;
+                let key = (photo.0.clone(), photo.1, start);
+                let fresh = open.as_ref().is_none_or(|(k, _)| *k != key);
+                if fresh {
                     (open, clean) = (None, None);
                     match open_photo(&disk, &job) {
                         Err(reason) => { if !send(Err(reason)) { return; } continue; }
-                        Ok((pixels, scale)) => open = Some((photo.clone(), pixels, scale)),
+                        Ok(opened) => open = Some((key, opened)),
                     }
                 }
-                let Some((_, pixels, scale)) = &open else { continue };
+                let Some((_, Opened { pixels, scale, from_camera })) = &open else { continue };
                 // Also when coming straight back to a photo that is still open here.
-                if job.open {
+                if job.open || fresh {
                     before_sent = None;
                     let small = pixels.shrink(SMALL_EDGE);
                     let samples = Effect::ALL.iter().enumerate().map(|(i, effect)| {
                         let mut e = Edits::default();
-                        e.effects[i] = Some(effect.start());
+                        if *effect == Effect::Warm { e.tune.temperature = WARM; } else { e.effects[i] = Some(effect.start()); }
                         to_image(&render(&small, &e).pixels)
                     }).collect();
-                    let opened = Work::Opened { size: (pixels.w, pixels.h), small, samples, histogram: Histogram::of(pixels) };
+                    let opened = Work::Opened { size: (pixels.w, pixels.h), small, samples, histogram: Histogram::of(pixels), start, from_camera: *from_camera };
                     if !send(Ok(opened)) { return; }
                 }
                 if job.edits.is_none() { continue; }
@@ -1858,8 +1942,24 @@ impl Drop for Worker {
     }
 }
 
-/// The preview-size copy, and how many pixels it has for each of the photo's.
-fn open_photo(disk: &DiskCache, job: &Job) -> Result<(Pixels, f32), String> {
+struct Opened {
+    /// The preview-size copy.
+    pixels: Pixels,
+    /// How many pixels it has for each of the photo's.
+    scale: f32,
+    /// For a RAW started one way or the other: whether it is the camera's picture, and its full size.
+    from_camera: Option<(bool, [u32; 2])>,
+}
+
+fn open_photo(disk: &DiskCache, job: &Job) -> Result<Opened, String> {
+    let to_pixels = |image: ColorImage| Pixels::from_rgba(image.size[0], image.size[1], image.pixels.iter().map(|p| p.to_array()));
+    if let Some(camera) = job.edits.camera_start {
+        let (image, (w, h), from_camera) = disk.raw_start(&PhotoDescriptor::from_item(&job.photo), job.rotation, camera).map_err(|e| e.message().to_string())?;
+        if image.size.contains(&0) { return Err("The picture is empty".into()); }
+        let scale = (image.size[0].max(image.size[1]) as f32 / w.max(h).max(1) as f32).min(1.0);
+        let size = if job.rotation % 2 == 1 { [h, w] } else { [w, h] };
+        return Ok(Opened { pixels: to_pixels(image), scale, from_camera: Some((from_camera, size)) });
+    }
     let artifact = disk
         .load_or_generate(&PhotoDescriptor::from_item(&job.photo), ImageTier::Preview, job.rotation, true)
         .map_err(|e| e.message().to_string())?;
@@ -1867,7 +1967,7 @@ fn open_photo(disk: &DiskCache, job: &Job) -> Result<(Pixels, f32), String> {
     let [w, h] = image.size;
     if w == 0 || h == 0 { return Err("The picture is empty".into()); }
     let scale = artifact.original_dims.map_or(1.0, |(ow, oh)| w.max(h) as f32 / ow.max(oh).max(1) as f32).min(1.0);
-    Ok((Pixels::from_rgba(w, h, image.pixels.iter().map(|p| p.to_array())), scale))
+    Ok(Opened { pixels: to_pixels(image), scale, from_camera: None })
 }
 
 fn to_image(pixels: &Pixels) -> ColorImage {

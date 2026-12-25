@@ -2206,12 +2206,36 @@ impl DiskCache {
     }
 
     /// The whole picture with every pixel, even past what the graphics card takes in one piece.
-    pub fn full_picture(&self, photo: &PhotoDescriptor, rotation_steps: u8) -> Result<ColorImage, DecodeError> {
+    /// `camera` is as in `raw_start`, or `None` for what RAW Settings says.
+    pub fn full_picture(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: Option<bool>) -> Result<ColorImage, DecodeError> {
         let mut cfg = self.config.lock().map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?.clone();
         cfg.preview_max_edge = 0;
+        cfg.camera_previews = cfg.camera_previews.starting_from(camera);
         let PhotoSource::Disk(path) = &photo.source;
         let (img, _) = decode_source_safely(path, &cfg, self.picasa_rotation_steps_for(path))?;
         Ok(dynamic_to_color_image(apply_rotation(img, rotation_steps)))
+    }
+
+    /// Whether RAW Settings shows the camera's picture for files like this one.
+    pub fn shows_camera_picture(&self, path: &Path) -> bool {
+        self.config.lock().is_ok_and(|cfg| cfg.camera_previews.enabled(path))
+    }
+
+    /// A RAW at preview size, from the camera's own picture or from the sensor data, whatever RAW
+    /// Settings says. Nothing is cached. Where the one asked for can't be had it is the other.
+    /// Also returns the size of the whole picture, and whether it is the camera's.
+    pub fn raw_start(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: bool) -> Result<(ColorImage, (u32, u32), bool), DecodeError> {
+        let mut cfg = self.config.lock().map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?.clone();
+        cfg.camera_previews = cfg.camera_previews.starting_from(Some(camera));
+        // The grid's size would settle for its small picture.
+        cfg.thumb_max_edge = u32::MAX;
+        let PhotoSource::Disk(path) = &photo.source;
+        let (mut img, dims, from_camera) = decode_source(path, &cfg, self.picasa_rotation_steps_for(path))?;
+        let edge = cfg.preview_max_edge;
+        if edge > 0 && img.width().max(img.height()) > edge {
+            img = img.resize(edge, edge, image::imageops::FilterType::Lanczos3);
+        }
+        Ok((dynamic_to_color_image(apply_rotation(img, rotation_steps)), dims, from_camera))
     }
 
     /// Loads a thumbnail, medium preview, or (explicitly requested) original image.
@@ -3347,11 +3371,20 @@ fn decode_source_safely(
     cfg: &CacheConfig,
     picasa_steps: u8,
 ) -> Result<(DynamicImage, (u32, u32)), DecodeError> {
+    decode_source(path, cfg, picasa_steps).map(|(img, dims, _)| (img, dims))
+}
+
+/// The picture, the photo's full size, and whether it is the picture a camera stored in a RAW.
+fn decode_source(
+    path: &Path,
+    cfg: &CacheConfig,
+    picasa_steps: u8,
+) -> Result<(DynamicImage, (u32, u32), bool), DecodeError> {
     if fs::metadata(path).is_ok_and(|m| m.len() == 0) {
         return Err(DecodeError::UnsupportedOrCorrupt(EMPTY_FILE_REASON.into()));
     }
     if crate::snagit::is_snagx(path) {
-        return decode_snagit(path, cfg, picasa_steps);
+        return decode_snagit(path, cfg, picasa_steps).map(|(img, dims)| (img, dims, false));
     }
     let start = file_start(path);
     if craft_raw::probe(&start).is_some() || crate::scanner::is_raw_extension(path) {
@@ -3388,7 +3421,11 @@ fn decode_source_safely(
             }
         }
         let camera_size = camera.as_ref().map(|im| (im.width(), im.height()));
-        let sufficient = camera_size.is_some_and(|size| {
+        // Chosen for this photo: any picture but a mere thumbnail will do.
+        let chosen = cfg.camera_previews.camera_chosen() && camera_size.is_some_and(|(w, h)| {
+            w.max(h) >= developed_dims.map_or(LEAST_CAMERA_PICTURE, |(a, b)| LEAST_CAMERA_PICTURE.min(a.max(b)))
+        });
+        let sufficient = chosen || camera_size.is_some_and(|size| {
             cfg.preview_max_edge == cfg.thumb_max_edge || preview_sufficient(size, cfg.preview_max_edge, developed_dims)
         });
         let (img, source) = match camera {
@@ -3403,12 +3440,12 @@ fn decode_source_safely(
             path.display(), cfg.preview_max_edge, img.width(), img.height()));
         validate_dimensions(img.width(), img.height(), cfg)?;
         let rotated = if picasa_steps % 4 == 0 { img } else { apply_rotation(img, picasa_steps) };
-        let dims = if source == "limited embedded" && cfg.preview_max_edge == 0 {
+        let dims = if (source == "limited embedded" && cfg.preview_max_edge == 0) || (chosen && source == "embedded") {
             (rotated.width(), rotated.height())
         } else {
             developed_dims.unwrap_or((rotated.width(), rotated.height()))
         };
-        return Ok((rotated, dims));
+        return Ok((rotated, dims, source != "sensor"));
     }
     let meta = crate::embedded_keywords::extract_embedded_metadata(path);
     let reader = ImageReader::open(path)
@@ -3435,8 +3472,11 @@ fn decode_source_safely(
     }
     let oriented_dims = (img.width(), img.height());
 
-    Ok((img, oriented_dims))
+    Ok((img, oriented_dims, false))
 }
+
+/// The shortest a camera's picture can be, along its longest side, to be edited in place of the RAW.
+const LEAST_CAMERA_PICTURE: u32 = 1000;
 
 fn nef_preview_only(path: &Path, error: Option<&craft_raw::RawError>) -> bool {
     path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("nef"))

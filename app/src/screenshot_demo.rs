@@ -137,6 +137,14 @@ impl PicCraftApp {
                 self.view_mode = ViewMode::Viewer;
                 self.viewer.reset_view();
             }
+            "edit-raw" => {
+                self.demo_add_raws(&gallery);
+                self.selected_photo_key = self.photos.iter()
+                    .find(|p| p.filename.eq_ignore_ascii_case("Alpine_Sunrise.dng")).map(|p| p.key.clone());
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
+                self.toggle_editor();
+            }
             "photo-tray" => {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);
