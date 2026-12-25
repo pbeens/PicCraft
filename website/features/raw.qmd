@@ -63,11 +63,11 @@ If your camera saves both, tick **Pair RAW/JPEG** above the thumbnails or in the
 
 ![The Pair RAW/JPEG checkbox.](../assets/images/revisions/beta-11/pair-raw-jpeg.webp){fig-alt="The bar above the thumbnails, with the Pair RAW/JPEG checkbox shown enlarged."}
 
-While they're paired, **what you do applies to both files**: tags, stars, flags, renaming, moving and deleting. PicCraft always asks before it deletes a pair. Captions, albums, rotation and exports use the JPEG only.
+While they're paired, **what you do applies to both files**: tags, stars, flags, renaming, moving and deleting. PicCraft always asks before it deletes a pair. Captions, albums and rotation use the JPEG only. So do exports, unless you're looking at the RAW in the Photo Viewer.
 
-The Photo Viewer, the Inspector and Compare show both types beside the name, such as `Alpine_Sunrise.jpg / DNG`. The picture you see is the JPEG.
+The Photo Viewer, the Inspector and Compare show both types beside the name, such as `Alpine_Sunrise.jpg / DNG`. The picture you see first is the JPEG. To see the RAW in the Photo Viewer, click the small **J / RAW** switch beside the name, or press `J`. The zoom stays where it is, so you can compare detail. Switch back the same way.
 
-![A pair in the Photo Viewer.](../assets/images/revisions/beta-11/paired-name.webp){fig-alt="The Photo Viewer with Alpine_Sunrise.jpg / DNG as the name at the top and in the Inspector. A callout reads: The JPEG is showing, and the DNG is included."}
+![A pair in the Photo Viewer.](../assets/images/revisions/beta-11/paired-name.webp){fig-alt="The Photo Viewer with a J and RAW switch beside the name Alpine_Sunrise.jpg / DNG, and the same name in the Inspector. Callouts read: Switch between the JPEG and the RAW; and: The name shows both files."}
 
 [Compare](viewer.qmd#compare) treats a pair as one photo too, with a **Delete Both** button.
 

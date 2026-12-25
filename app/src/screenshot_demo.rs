@@ -101,7 +101,7 @@ impl PicCraftApp {
                     self.open_compare(ctx, &pairs);
                 }
             }
-            "raw-pair-viewer" => {
+            "raw-pair-viewer" | "raw-pair-viewer-raw" => {
                 self.demo_add_raws(&gallery);
                 self.config.pair_raw_jpeg = true;
                 self.config.right_panel_open = true;
@@ -110,6 +110,9 @@ impl PicCraftApp {
                 self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
                 self.view_mode = ViewMode::Viewer;
                 self.viewer.reset_view();
+                if shot == "raw-pair-viewer-raw" {
+                    self.viewer.raw_shown_for = self.selected_photo_key.clone();
+                }
             }
             "tagging" => {
                 self.selected_album_id = night;

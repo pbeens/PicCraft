@@ -54,6 +54,8 @@ pub struct ViewerState {
     pub inspect_original: bool,
     /// Whether the last drawn frame showed the full-size copy.
     pub full_size_shown: bool,
+    /// The JPEG of the pair whose RAW is shown in its place. Moving to another photo ends it.
+    pub raw_shown_for: Option<String>,
     /// After rating or flagging a photo, move on to the next one.
     pub auto_advance: bool,
     /// Scale that "Fit" resolved to on the last drawn frame (used to label the zoom button).
@@ -76,6 +78,7 @@ impl Default for ViewerState {
             filmstrip_height: DEFAULT_FILMSTRIP_HEIGHT,
             inspect_original: false,
             full_size_shown: false,
+            raw_shown_for: None,
             auto_advance: false,
             last_fit_scale: 1.0,
             exact_one_to_one: false,
@@ -90,8 +93,19 @@ impl ViewerState {
         self.pan_offset = Vec2::ZERO;
         self.rotation_steps = 0;
         self.inspect_original = false;
+        self.raw_shown_for = None;
         self.exact_one_to_one = false;
         self.last_auto_scrolled_idx = None;
+    }
+
+    /// Whether the RAW of the pair with this JPEG is shown instead of the JPEG.
+    pub fn shows_raw_of(&self, jpeg_key: &str) -> bool {
+        self.raw_shown_for.as_deref() == Some(jpeg_key)
+    }
+
+    /// Switches a pair between its JPEG and its RAW. The zoom and position stay, to compare detail.
+    pub fn switch_raw(&mut self, jpeg_key: &str) {
+        self.raw_shown_for = (!self.shows_raw_of(jpeg_key)).then(|| jpeg_key.to_string());
     }
 
     /// Returns the active image tier for the Photo Viewer.
@@ -383,10 +397,39 @@ fn show_mark_bar(
     action
 }
 
+/// The small J, arrows, RAW switch for a pair. The file being shown is bright, the other is dim.
+fn raw_switch(ui: &mut Ui, raw_shown: bool) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(RAW_SWITCH_WIDTH, 20.0), Sense::click());
+    let resp = resp.on_hover_text(if raw_shown {
+        "You are looking at the RAW. Click to switch to the JPEG (J)."
+    } else {
+        "You are looking at the JPEG. Click to switch to the RAW (J)."
+    });
+    let painter = ui.painter();
+    let (bright, dim) = (Color32::WHITE, Color32::from_rgb(0x8E, 0x94, 0x9D));
+    let edge = if resp.hovered() { bright } else { Color32::from_rgb(0x5A, 0x60, 0x69) };
+    painter.rect(rect, Rounding::same(4.0), Color32::from_rgb(0x3B, 0x3F, 0x46), Stroke::new(1.0_f32, edge));
+    let font = egui::FontId::proportional(11.5);
+    let y = rect.center().y;
+    let (jpeg, raw) = if raw_shown { (dim, bright) } else { (bright, dim) };
+    painter.text(Pos2::new(rect.left() + 7.0, y), egui::Align2::LEFT_CENTER, "J", font.clone(), jpeg);
+    painter.text(Pos2::new(rect.right() - 7.0, y), egui::Align2::RIGHT_CENTER, "RAW", font, raw);
+    // Drawn, because not every font has the double arrow.
+    let (left, right) = (rect.left() + 18.0, rect.left() + 31.0);
+    let line = Stroke::new(1.2_f32, Color32::from_rgb(0xC5, 0xCA, 0xD1));
+    for (y, tip, back) in [(y - 2.5, right, -3.0), (y + 2.5, left, 3.0)] {
+        painter.line_segment([Pos2::new(left, y), Pos2::new(right, y)], line);
+        let head = if back < 0.0 { -2.5 } else { 2.5 };
+        painter.line_segment([Pos2::new(tip + back, y + head), Pos2::new(tip, y)], line);
+    }
+    resp.clicked()
+}
+
 #[allow(clippy::too_many_arguments)]
 /// Room the top bar's left and right groups need, not counting the filename.
 const NAVIGATION_WIDTH: f32 = 390.0;
 const VIEW_CONTROLS_WIDTH: f32 = 640.0;
+const RAW_SWITCH_WIDTH: f32 = 70.0;
 
 pub fn show_photo_viewer(
     ui: &mut Ui,
@@ -400,6 +443,7 @@ pub fn show_photo_viewer(
     albums: &[crate::albums::AlbumSummary],
     export_folders: &crate::export::ExportFolders,
     pairs: &crate::pairing::Pairs,
+    raw: Option<&PhotoItem>,
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -416,6 +460,7 @@ pub fn show_photo_viewer(
 
     let idx = current_idx.min(photos.len() - 1);
     let photo = photos[idx];
+    let mut switch_raw = false;
 
     // Top Viewer Control Bar
     egui::Frame::none()
@@ -430,9 +475,12 @@ pub fn show_photo_viewer(
                     .size()
                     .x
             });
-            let one_row = ui.available_width() >= NAVIGATION_WIDTH + name_width + VIEW_CONTROLS_WIDTH;
+            let switch_width = if raw.is_some() { RAW_SWITCH_WIDTH + 8.0 } else { 0.0 };
+            let one_row = ui.available_width()
+                >= NAVIGATION_WIDTH + switch_width + name_width + VIEW_CONTROLS_WIDTH;
+            let raw_shown = viewer.shows_raw_of(&photo.key);
 
-            let navigation = |ui: &mut Ui, action: &mut Option<ViewerAction>| {
+            let mut navigation = |ui: &mut Ui, action: &mut Option<ViewerAction>| {
                 let back_btn = egui::Button::new(
                     egui::RichText::new("< Back to Library")
                         .size(12.5)
@@ -491,6 +539,9 @@ pub fn show_photo_viewer(
                 }
 
                 ui.add_space(10.0);
+                if raw.is_some() {
+                    switch_raw |= raw_switch(ui, raw_shown);
+                }
                 let shown = ui.add(
                     egui::Label::new(egui::RichText::new(&name).size(13.0).strong().color(Color32::WHITE))
                         .truncate(),
@@ -679,6 +730,14 @@ pub fn show_photo_viewer(
             }
         });
 
+    if switch_raw {
+        viewer.switch_raw(&photo.key);
+        ui.ctx().request_repaint();
+    }
+    // The file on the canvas. Tags, rating, flag, rename and delete still go by the pair's JPEG.
+    let pair_photo = photo;
+    let photo = raw.filter(|_| viewer.shows_raw_of(&pair_photo.key)).unwrap_or(pair_photo);
+
     let full_rect = ui.available_rect_before_wrap();
     let mark_bar_top = (full_rect.bottom() - MARK_BAR_H).max(full_rect.top() + 120.0);
     let mark_bar_rect = Rect::from_min_max(
@@ -731,6 +790,7 @@ pub fn show_photo_viewer(
     {
         let is_disk = matches!(photo.source, PhotoSource::Disk(_));
         let cur_key = photo.key.clone();
+        let pair_key = pair_photo.key.clone();
         canvas_resp.context_menu(|ui| {
             ui.set_min_width(210.0);
             if ui.button("Back to Library").clicked() {
@@ -769,7 +829,7 @@ pub fn show_photo_viewer(
             }
             if is_disk {
                 if ui.button("Rename...").clicked() {
-                    action = Some(ViewerAction::RenamePhoto(cur_key.clone()));
+                    action = Some(ViewerAction::RenamePhoto(pair_key.clone()));
                     ui.close_menu();
                 }
                 use crate::ui::library_view::{export_size_menu, ExportChoice};
@@ -790,7 +850,7 @@ pub fn show_photo_viewer(
                     .on_hover_text("Asks first, then moves the file into the system bin. You can restore it from there.")
                     .clicked()
                 {
-                    action = Some(ViewerAction::TrashPhoto(cur_key.clone()));
+                    action = Some(ViewerAction::TrashPhoto(pair_key.clone()));
                     ui.close_menu();
                 }
             }

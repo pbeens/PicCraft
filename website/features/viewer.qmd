@@ -78,6 +78,7 @@ Double-click a photo, or select it and press Enter. Press Esc to go back.
 | See it at full size | `Z` |
 | Switch between the two | Double-click the photo |
 | Move around a zoomed photo | Drag it |
+| Switch between a pair's JPEG and RAW | `J`, or the **J / RAW** switch beside the name |
 | Turn it | **Rot L** or **Rot R** |
 
 ## Make everything larger or smaller {#interface-size}

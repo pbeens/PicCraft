@@ -12,10 +12,10 @@
     {
       "type": "box",
       "rect": [
-        1030,
-        128,
-        276,
-        42
+        1032,
+        125,
+        148,
+        48
       ]
     },
     {
@@ -29,35 +29,43 @@
     },
     {
       "type": "label",
-      "text": "The JPEG is showing, and\nthe DNG is included",
+      "text": "Switch between the\nJPEG and the RAW",
       "at": [
-        1130,
-        340
+        860,
+        330
       ]
     },
     {
       "type": "arrow",
       "from": [
-        1170,
-        280
+        960,
+        275
       ],
       "to": [
-        1170,
-        180
+        1090,
+        184
       ],
-      "bend": 0.1
+      "bend": 0.15
+    },
+    {
+      "type": "label",
+      "text": "The name shows\nboth files",
+      "at": [
+        1330,
+        470
+      ]
     },
     {
       "type": "arrow",
       "from": [
-        1610,
-        385
+        1664,
+        500
       ],
       "to": [
         1836,
-        456
+        462
       ],
-      "bend": -0.15
+      "bend": 0.12
     }
   ]
 }

@@ -904,3 +904,91 @@ fn wheel_zoom_through_100_percent_is_steady() {
     assert_eq!(last.1, 3600, "the full-size copy is in use");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Moved photos used to stay at their old paths in the list saved for the next start, which then
+/// waited for thumbnails of files that were not there.
+#[test]
+fn a_move_is_written_to_the_list_saved_for_the_next_start() {
+    let (mut w, dir, folder) = window_on_disk("saved_list", &["a.jpg", "b.jpg"]);
+    let cache = dir.join("cache");
+    let settings = crate::library_inventory::settings_key(&w.app.config);
+    crate::library_inventory::save(&cache, &settings, &w.app.photos).unwrap();
+    let (tx, rx) = mpsc::channel();
+    w.app.image_cache.disk_cache_handle().use_cache_dir_for_test(&cache);
+    w.app.inventory_writer = Some((cache.clone(), settings.clone(), tx));
+
+    let old = Path::new(&folder).join("a.jpg");
+    let new = Path::new(&folder).join("Empty").join("a.jpg");
+    let plan = file_ops::plan_photo_moves(&[(old.to_string_lossy().into_owned(), old.clone())], new.parent().unwrap(), file_ops::MoveConflictPolicy::Skip).unwrap();
+    let report = w.app.run_photo_move_plan(&plan);
+    assert_eq!(report.succeeded.len(), 1);
+    w.app.apply_completed_moves_to_library(&report.succeeded, true);
+
+    crate::library_inventory::apply_patch(&cache, &settings, rx.try_recv().unwrap()).unwrap();
+    let saved = crate::library_inventory::load(&cache, &settings).unwrap();
+    let has = |p: &Path| saved.iter().any(|s| s.key == p.to_string_lossy());
+    assert!(has(&new) && !has(&old));
+    assert_eq!(saved.len(), w.app.photos.len());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Thumbnails can't be made until the check after a quick start ends, so a count shown before
+/// then sat at 0% and disappeared.
+#[test]
+fn the_thumbnail_banner_waits_for_the_check_after_a_quick_start() {
+    let mut w = Window::new(&[], 150);
+    let cache = std::env::temp_dir().join(format!("piccraft_banner_{}", std::process::id()));
+    std::fs::create_dir_all(&cache).unwrap();
+    w.app.image_cache.disk_cache_handle().use_cache_dir_for_test(&cache);
+    w.app.is_scanning = true;
+    w.app.scan_blocks_ui = false;
+    w.app.image_cache.recalculate_remaining(&w.app.photos, None);
+    assert!(w.app.image_cache.progress().remaining_total >= 100);
+    w.frame(vec![]);
+    assert!(!w.app.preparation_visible, "nothing can be counted down yet");
+    w.app.is_scanning = false;
+    w.frame(vec![]);
+    assert!(w.app.preparation_visible, "the real count shows once the check ends");
+    drop(w);
+    std::fs::remove_dir_all(cache).unwrap();
+}
+
+/// The small J / RAW switch by the name of a pair, and its J key.
+#[test]
+fn the_viewer_switches_between_the_jpeg_and_the_raw_of_a_pair() {
+    let mut w = Window::new(&NAMES, 0);
+    let (jpeg, raw, alone) = (photo(NAMES[0]).key, photo(NAMES[1]).key, photo(NAMES[3]).key);
+    w.click("Pair RAW/JPEG");
+    let open = |w: &mut Window, key: &str| {
+        w.app.set_single_photo_selection(Some(key.to_string()));
+        w.app.view_mode = ViewMode::Viewer;
+        for _ in 0..3 { w.frame(vec![]); }
+    };
+    let press = |w: &mut Window| {
+        w.frame(vec![Event::Key {
+            key: egui::Key::J, physical_key: None, pressed: true, repeat: false, modifiers: Default::default(),
+        }]);
+        w.frame(vec![]);
+    };
+    open(&mut w, &jpeg);
+    assert!(w.shows("RAW") && !w.app.viewer.shows_raw_of(&jpeg), "the JPEG comes first");
+    w.app.viewer.zoom_slider = 0.6;
+    w.click("RAW");
+    w.frame(vec![]);
+    assert!(w.app.viewer.shows_raw_of(&jpeg));
+    assert_eq!(w.app.viewer.zoom_slider, 0.6, "the zoom stays, to compare detail");
+    assert_eq!(w.app.selected_photo_key.as_deref(), Some(jpeg.as_str()), "the pair stays selected");
+    assert_eq!(w.app.pairs.trash_targets(&w.app.current_photo_keys()), (vec![jpeg.clone(), raw.clone()], true));
+    assert_eq!(w.app.shown_photo_keys(), [raw], "copy and export use the file being shown");
+    press(&mut w);
+    assert_eq!(w.app.shown_photo_keys(), [jpeg.clone()]);
+    assert!(!w.app.viewer.shows_raw_of(&jpeg));
+    press(&mut w);
+    assert!(w.app.viewer.shows_raw_of(&jpeg));
+
+    // A photo without a RAW has no switch, and the key does nothing.
+    open(&mut w, &alone);
+    assert!(!w.shows("RAW"));
+    press(&mut w);
+    assert!(!w.app.viewer.shows_raw_of(&alone));
+}

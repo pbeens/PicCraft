@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Shown when pointing at a pair's name.
-pub const BOTH_FILES: &str = "This is a RAW/JPEG pair, and you are looking at the JPEG. Tags, ratings, flags, moving, renaming and deleting apply to both files.";
+pub const BOTH_FILES: &str = "This is a RAW/JPEG pair. Tags, ratings, flags, moving, renaming and deleting apply to both files.";
 
 #[derive(Default)]
 struct Group {

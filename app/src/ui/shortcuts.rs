@@ -85,6 +85,7 @@ const SECTIONS: &[Section] = &[
             ("F", "Fit the window"),
             ("Z, or Ctrl+1", "Full size (1:1)"),
             ("Double-click", "Switch between fit and full size"),
+            ("J", "Switch between the JPEG and the RAW of a pair"),
             ("Drag", "Move around a zoomed photo"),
             ("Esc", "Back to the thumbnails"),
         ],

@@ -2105,6 +2105,11 @@ impl DiskCache {
             .unwrap_or(DEFAULT_PREVIEW_MAX_EDGE)
     }
 
+    #[cfg(test)]
+    pub fn use_cache_dir_for_test(&self, dir: &Path) {
+        self.config.lock().unwrap().cache_dir = Some(dir.to_path_buf());
+    }
+
     pub fn cache_dir(&self) -> Option<PathBuf> {
         self.config.lock().ok().and_then(|c| c.cache_dir.clone())
     }

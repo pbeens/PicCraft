@@ -51,7 +51,9 @@ If your camera saves both, tick **Pair RAW/JPEG** above the thumbnails. Each pai
 
 Tags, stars, flags, renaming, moving and deleting then apply to both files. PicCraft always asks before it deletes a pair. In the Photo Viewer and Compare, the name shows that both are included.
 
-![A pair in the Photo Viewer.](../assets/images/revisions/beta-11/paired-name.webp){fig-alt="The Photo Viewer with Alpine_Sunrise.jpg / DNG as the name at the top and in the Inspector. A callout reads: The JPEG is showing, and the DNG is included."}
+In the Photo Viewer, click the small **J / RAW** switch beside the name, or press `J`, to switch between the JPEG and the RAW.
+
+![A pair in the Photo Viewer.](../assets/images/revisions/beta-11/paired-name.webp){fig-alt="The Photo Viewer with a J and RAW switch beside the name Alpine_Sunrise.jpg / DNG, and the same name in the Inspector. Callouts read: Switch between the JPEG and the RAW; and: The name shows both files."}
 
 Compare treats a pair as one photo too, so you can clear out similar shots quickly.
 

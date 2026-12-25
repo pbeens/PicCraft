@@ -19,6 +19,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **RAW files.** PicCraft shows RAW files from most cameras. They are added one folder at a time, on request, because **adding them takes time, like a Lightroom import**: every file is read and its preview made. The website, README, release notes, menus and scan window say so. [Compatibility list](https://piccraft.dev/features/raw.html#compatibility).
 - **Review RAW/JPEG Pairs.** Steps through a folder's pairs with the JPEG and the RAW side by side, to delete RAWs you don't need. It's in the **Folder** menu and a folder's right-click menu, and includes subfolders. Left and Right change pairs. **Mark for Delete** (`X`) marks the RAW and goes on, and **Delete Marked RAWs** deletes just those after asking once. **Delete RAW** deletes one now and follows Confirm Before Delete. JPEGs are never deleted here, and the marks are separate from the Reject flag. The RAW is developed from its sensor data; Nikon High Efficiency NEFs show the camera's embedded picture instead.
 - **Ratings and flags in the filmstrip.** Each thumbnail in the Photo Viewer's filmstrip shows its stars and Pick or Reject flag, as in the library.
+- **Switch between the JPEG and the RAW.** For a pair, the Photo Viewer has a small **J / RAW** switch beside the name, and the `J` key does the same. The zoom and position stay, to compare detail. Copy Photo and Export use the file being shown; tags, stars, flags, renaming, moving and deleting still apply to both.
 - **A pair's name shows both files.** The Photo Viewer, the Inspector and Compare show `IMG_1.JPG / NEF` for a RAW/JPEG pair, and pointing at the name explains what applies to both.
 - **RAW files are exported as JPEG** at every size, including 100%, with the date and camera details.
 - **Two new tutorials:** Add your RAW files, and Delete RAWs you don't need.
@@ -53,6 +54,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Fixed
 
+- Moving or renaming photos now updates the list saved for the next start. Before, PicCraft could start with the old locations and wait for thumbnails of files that were no longer there.
+- After a quick start, the thumbnail progress display waits until PicCraft has checked the folders for changes. Before, it could cover the window at 0% and then disappear, because thumbnails can't be made until that check ends.
 - Zooming the Photo Viewer with the wheel is steady around 100%. One notch no longer jumps through several zoom levels, the zoom no longer springs back slightly after each notch, and the blurry thumbnail no longer flashes up while the full-size picture loads. The full-size picture now starts loading before 100% and stays until the photo fits the window again.
 - Moving or renaming a RAW/JPEG pair now takes the RAW along, and Undo brings both back. If a name is taken in the new folder, both files get the same new one, or both are skipped.
 - Exporting a RAW no longer makes a tiny copy from its thumbnail, or fails for Nikon High Efficiency NEFs.

@@ -1945,6 +1945,17 @@ impl PicCraftApp {
         }
     }
 
+    /// The files that Copy Photo and Export use: as above, or the RAW when the viewer shows it.
+    fn shown_photo_keys(&self) -> Vec<String> {
+        let keys = self.current_photo_keys();
+        match keys.first().and_then(|key| Some((key, self.pairs.visible.get(key)?))) {
+            Some((jpeg, raw)) if self.view_mode == ViewMode::Viewer && self.viewer.shows_raw_of(jpeg) => {
+                vec![raw.clone()]
+            }
+            _ => keys,
+        }
+    }
+
     /// Opens the window for renaming these photos, numbered in the order they are shown.
     fn open_rename_dialog(&mut self, keys: &[String]) {
         let wanted: HashSet<&str> = keys.iter().map(String::as_str).collect();
@@ -2021,6 +2032,9 @@ impl PicCraftApp {
             by_old_key.insert(mv.old_key.as_str(), mv);
         }
 
+        // The list saved for the next start. Every old path goes first: a new one can reuse its name.
+        let mut saved: HashMap<String, Option<PhotoItem>> =
+            moves.iter().map(|mv| (mv.old_key.clone(), None)).collect();
         let mut updated_photos = Vec::with_capacity(self.photos.len());
         for photo in std::mem::take(&mut self.photos) {
             if let Some(mv) = by_old_key.get(photo.key.as_str()) {
@@ -2032,7 +2046,9 @@ impl PicCraftApp {
                     if self.selected_photo_key.as_deref() == Some(photo.key.as_str()) {
                         self.selected_photo_key = Some(new_key.clone());
                     }
-                    updated_photos.push(photo_after_move(photo, mv));
+                    let photo = photo_after_move(photo, mv);
+                    saved.insert(photo.key.clone(), Some(photo.clone()));
+                    updated_photos.push(photo);
                 } else {
                     self.selected_photo_keys.remove(&photo.key);
                     if self.selected_photo_key.as_deref() == Some(photo.key.as_str()) {
@@ -2064,6 +2080,7 @@ impl PicCraftApp {
         self.ensure_filtered_cache();
         self.image_cache
             .recalculate_remaining(&self.photos, self.selected_folder_key.as_deref());
+        self.save_inventory_patch(saved);
         // A scan already under way may have listed the photos where they were, so start it again.
         if self.is_scanning {
             self.start_background_scan();
@@ -6444,6 +6461,12 @@ impl PicCraftApp {
             } else if ctx.input(|i| i.key_pressed(egui::Key::F)) {
                 self.viewer.set_fit();
                 mutated = true;
+            } else if ctx.input(|i| !i.modifiers.command && !i.modifiers.alt && i.key_pressed(egui::Key::J)) {
+                let key = self.cached_filtered_indices.get(cur_idx).map(|&i| &self.photos[i].key);
+                if let Some(key) = key.filter(|k| self.pairs.visible.contains_key(*k)) {
+                    self.viewer.switch_raw(key);
+                    mutated = true;
+                }
             } else if ctx.input(|i| {
                 i.key_pressed(egui::Key::Z)
                     || (i.modifiers.command && i.key_pressed(egui::Key::Num1))
@@ -7069,6 +7092,7 @@ impl PicCraftApp {
                         }
                         ui.separator();
                         let export_keys = self.current_photo_keys();
+                        let shown_keys = self.shown_photo_keys();
                         let rename_label = match export_keys.len() {
                             0 | 1 => "Rename Photo... (F2)".to_string(),
                             n => format!("Rename {n} Photos... (F2)"),
@@ -7106,7 +7130,7 @@ impl PicCraftApp {
                             .clicked()
                         {
                             ui.close_menu();
-                            self.copy_photo_image(&export_keys[0]);
+                            self.copy_photo_image(&shown_keys[0]);
                         }
                         let delete_label = match export_keys.len() {
                             0 | 1 => format!("Delete Photo (Move to {})...", crate::platform::trash_name()),
@@ -7132,10 +7156,10 @@ impl PicCraftApp {
                             use crate::ui::library_view::{export_size_menu, ExportChoice};
                             match export_size_menu(ui, label, &self.config.export_folders) {
                                 Some(ExportChoice::Size(edge)) => {
-                                    self.export_photos(&export_keys, edge, ctx);
+                                    self.export_photos(&shown_keys, edge, ctx);
                                 }
                                 Some(ExportChoice::CustomSize) => {
-                                    self.open_custom_export_dialog(export_keys.clone());
+                                    self.open_custom_export_dialog(shown_keys.clone());
                                 }
                                 Some(ExportChoice::Folder(change)) => {
                                     self.change_export_folder(change);
@@ -9442,6 +9466,11 @@ impl PicCraftApp {
                             .get(cur_idx)
                             .map(|p| self.tag_store.caption_for_photo(p))
                             .unwrap_or_default();
+                        let viewer_raw = visible_photos
+                            .get(cur_idx)
+                            .and_then(|p| self.pairs.visible.get(&p.key))
+                            .and_then(|raw| self.photo_index_by_key.get(raw))
+                            .and_then(|&i| self.photos.get(i));
                         viewer_action = show_photo_viewer(
                             ui,
                             &visible_photos,
@@ -9454,6 +9483,7 @@ impl PicCraftApp {
                             &album_add_targets,
                             &self.config.export_folders,
                             &self.pairs,
+                            viewer_raw,
                         );
                         frame_sample.filmstrip_render_ms +=
                             t_center.elapsed().as_secs_f64() * 1000.0;
@@ -11920,9 +11950,12 @@ impl PicCraftApp {
             &prep_prog, false, None,
         );
         let date_scan = self.image_cache.date_scan();
+        // Thumbnails wait for the check of the folders after a quick start. Until it ends, the
+        // count is only a guess and can't go down, so nothing is shown.
         let preparing = !self.image_cache.is_manually_paused() && !self.prep_mode_cancelled
-            && (date_scan.is_some() || self.preparation_visible || is_major_prep_activity(false,
-                startup_initializing, prep_prog.remaining_total, prep_prog.metadata_backfill_remaining));
+            && (date_scan.is_some() || (!quiet_background_work
+                && (self.preparation_visible || is_major_prep_activity(false,
+                    startup_initializing, prep_prog.remaining_total, prep_prog.metadata_backfill_remaining))));
         // Once visible, keep the same progress display through the last few items.
         self.preparation_visible = (preparing || (blocking_prep_mode && self.export_run.is_none()
             && self.watch_update.is_none() && !self.scan_blocks_ui))
@@ -11972,6 +12005,10 @@ impl PicCraftApp {
                 let done = total.saturating_sub(left);
                 detail = format!("{} of {} photos", format_count(done), format_count(total));
                 if left > 0 { fraction = Some(done as f32 / total.max(1) as f32); }
+            } else if quiet_background_work {
+                can_pause = true;
+                title = "Checking your folders for changes".into();
+                detail = "Any missing thumbnails are made next".into();
             } else if let Some(info) = preparation {
                 can_pause = true;
                 title = info.operation;

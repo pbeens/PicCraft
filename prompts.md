@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T15:19:00-05:00 - Switch between a pair's JPEG and RAW in the viewer
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: When RAW/JPEG pairs are shown as one photo, add a small J / RAW switch to the Photo Viewer's title bar, without covering the picture, to change between the JPEG and the RAW.
+
+## 2026-12-24T15:14:00-05:00 - Thumbnails queued after a restart
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why 740 thumbnails were queued after a restart when no folders had been added, and why the progress display stayed at 0% and then disappeared without counting down.
+
 ## 2026-12-24T15:08:00-05:00 - Photo Tray for Beta 12, and is Beta 11 ready?
 
 Environment: XPS-8950 | Agent: Claude Code
