@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-25T09:26:00-05:00 - Gentler Light sliders, clipping indicator, Noise & Texture
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make Highlights and Exposure less touchy. Fix the Alt clipping view, which missed highlights blown out by Whites when Highlights was lowered. Add a control, perhaps in its own section, whose amount is the sum of Noise Reduction and Texture, so that 100% makes the two add up to 100.
+
 ## 2026-12-25T08:55:00-05:00 - Denoise RAW and a gentler Exposure
 
 Environment: XPS-8950 | Agent: Claude Code

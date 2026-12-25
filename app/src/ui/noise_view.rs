@@ -141,9 +141,11 @@ fn draw(open: &mut Open, wanted: &Wanted) -> ColorImage {
     let to = [0, 1].map(|i| (start[i] + size[i] + AROUND).min(whole[i]));
     let part = mixed(open, amount, from, [to[0] - from[0], to[1] - from[1]]);
     let part = noise::reduce(&part, &wanted.tune, 1.0, open.colors.as_ref().map(|(_, c)| c));
-    // Light and Color change how much the noise shows. The rest needs the whole photo.
+    // Light and Color change how much the noise shows. Clarity and Dehaze need the whole photo.
     let tune = Tuning { texture: 0.0, clarity: 0.0, dehaze: 0.0, noise: 0.0, color_noise: 0.0, ..wanted.tune };
-    let part = render(&part, &Edits { tune, ..Default::default() }).pixels;
+    let mut part = render(&part, &Edits { tune, ..Default::default() }).pixels;
+    // Measured by the whole photo, so it looks as it will there.
+    crate::photo_edit::texture(&mut part, wanted.tune.texture, whole[0].min(whole[1]) as f32);
     let rgb = part.to_rgb8();
     let (left, top) = (start[0] - from[0], start[1] - from[1]);
     let pixels = (top..top + size[1]).flat_map(|y| &rgb[y * part.w + left..y * part.w + left + size[0]])

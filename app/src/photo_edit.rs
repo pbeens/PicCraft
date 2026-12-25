@@ -293,7 +293,7 @@ pub struct Caption {
 }
 
 /// The most stops Exposure goes each way.
-pub const MOST_STOPS: f32 = 5.0;
+pub const MOST_STOPS: f32 = 3.0;
 
 /// The sliders under Light, Color and Detail. All go from -1 to 1 with 0 in the middle, except
 /// Exposure, which is in stops.
@@ -534,10 +534,10 @@ pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
         }
     }
     let mut picture = turn_and_crop(fixed.as_ref().unwrap_or(original), edits);
-    adjust(&mut picture, edits);
+    let lost = adjust(&mut picture, edits);
     if let Some(end) = edits.clipping {
         let histogram = Histogram::of(&picture);
-        show_clipping(&mut picture, end);
+        show_clipping(&mut picture, end, &lost);
         let (pixels, inner) = match &edits.frame {
             Some(frame) => add_frame(picture, frame),
             None => (picture, [0.0, 0.0, 1.0, 1.0]),
@@ -836,6 +836,7 @@ fn contrast_range(img: &Pixels, gain: Rgb) -> (f32, f32) {
 
 /// Darkens the darker tones and keeps black and white.
 fn shade(l: f32, amount: f32) -> f32 {
+    if !(0.0..1.0).contains(&l) { return l; }
     l.powf(1.0 + 1.2 * amount * (1.0 - l))
 }
 
@@ -846,16 +847,18 @@ fn raise(l: f32, amount: f32) -> f32 {
 
 /// Brightens (above 0) only the darker tones. The lighter half hardly moves.
 fn lift(l: f32, amount: f32) -> f32 {
-    l + 2.4 * amount * l * (1.0 - l).powi(3)
+    l + 2.4 * amount * l * (1.0 - l).max(0.0).powi(3)
 }
 
-/// Darkens only the lighter tones, down to a light grey for white.
+/// Darkens only the lighter tones, down to a light grey for white. What was past white, as far as it
+/// comes back below it, has its detail again.
 fn lower(l: f32, amount: f32) -> f32 {
-    l - 0.28 * amount * smoothstep(0.35, 1.0, l)
+    l - 0.24 * amount * smoothstep(0.45, 1.0, l)
 }
 
 /// Makes the tones around the middle steeper (above 0) or flatter. Steeper keeps black and white.
 fn contrast(v: f32, amount: f32) -> f32 {
+    if v >= 1.0 && amount > 0.0 { return v; }
     if amount <= 0.0 {
         return 0.5 + (v - 0.5) * (1.0 + 0.7 * amount);
     }
@@ -897,24 +900,34 @@ fn dehaze(img: &mut Pixels, amount: f32) {
     });
 }
 
-fn adjust(img: &mut Pixels, e: &Edits) {
+/// Returns which colours went past black or white, as 1 for each, when `clipping` asks for it.
+fn adjust(img: &mut Pixels, e: &Edits) -> Vec<Rgb> {
+    let mut lost = Vec::new();
     let t = &e.tune;
     if t.dehaze != 0.0 { dehaze(img, t.dehaze); }
     let by_pixel = Tuning { dehaze: 0.0, texture: 0.0, clarity: 0.0, noise: 0.0, color_noise: 0.0, ..*t };
-    if e.auto_color || e.auto_contrast || by_pixel != Tuning::default() { light_and_color(img, e); }
+    if e.auto_color || e.auto_contrast || by_pixel != Tuning::default() { lost = light_and_color(img, e); }
     // Fine detail first, then larger shapes.
-    if t.texture != 0.0 { local_contrast(img, t.texture, img.short_side().max(1000.0) * 0.004, 0.12); }
+    if t.texture != 0.0 { let side = img.short_side(); texture(img, t.texture, side); }
     if t.clarity != 0.0 { local_contrast(img, t.clarity, img.short_side() * 0.035, 0.35); }
+    lost
+}
+
+/// Texture, for a picture or a part cut from one. `short_side` is that of the whole picture.
+pub fn texture(img: &mut Pixels, amount: f32, short_side: f32) {
+    if amount != 0.0 { local_contrast(img, amount, short_side.max(1000.0) * 0.004, 0.12); }
 }
 
 /// Highlights: black, with each colour that is as bright as it can be. Shadows: white, without each
-/// colour that is as dark as it can be.
-fn show_clipping(img: &mut Pixels, end: Clipping) {
+/// colour that is as dark as it can be. `lost` went past the end on the way, even if a later step
+/// made it an ordinary tone again.
+fn show_clipping(img: &mut Pixels, end: Clipping, lost: &[Rgb]) {
     let w = img.w;
-    each_row(&mut img.px, w, |_, row| for p in row {
-        *p = p.map(|v| match end {
-            Clipping::Highlights => f32::from(v > 254.5 / 255.0),
-            Clipping::Shadows => f32::from(v >= 0.5 / 255.0),
+    each_row(&mut img.px, w, |y, row| for (x, p) in row.iter_mut().enumerate() {
+        let lost = lost.get(y * w + x).copied().unwrap_or_default();
+        *p = [0, 1, 2].map(|c| match end {
+            Clipping::Highlights => f32::from(lost[c] > 0.0 || p[c] > 254.5 / 255.0),
+            Clipping::Shadows => f32::from(lost[c] == 0.0 && p[c] >= 0.5 / 255.0),
         });
     });
 }
@@ -922,11 +935,11 @@ fn show_clipping(img: &mut Pixels, end: Clipping) {
 /// Highlights near the middle of its slider moves the tones little, so that small changes are easy
 /// to make. Brightening also stops short, as light tones soon run out of room.
 fn gentle(amount: f32) -> f32 {
-    let eased = amount * (0.35 + 0.65 * amount.abs());
-    if amount > 0.0 { 0.6 * eased } else { eased }
+    let eased = amount * (0.1 + 0.9 * amount * amount);
+    if amount > 0.0 { 0.5 * eased } else { eased }
 }
 
-fn light_and_color(img: &mut Pixels, e: &Edits) {
+fn light_and_color(img: &mut Pixels, e: &Edits) -> Vec<Rgb> {
     let t = &e.tune;
     let auto = if e.auto_color { color_balance(img) } else { [1.0; 3] };
     let (low, high) = if e.auto_contrast { contrast_range(img, auto) } else { (0.0, 1.0) };
@@ -940,33 +953,46 @@ fn light_and_color(img: &mut Pixels, e: &Edits) {
     let by_tone = t.shadows != 0.0 || t.highlights != 0.0;
     let high = gentle(t.highlights);
     let w = img.w;
-    each_row(&mut img.px, w, |_, row| {
-        for p in row {
-            let mut v = [0, 1, 2].map(|c| {
-                let v = ((p[c] * auto[c] - low) * scale).max(0.0) * tint[c] * light;
-                ((v - black) * ends).clamp(0.0, 1.0)
-            });
-            if t.contrast != 0.0 { v = v.map(|c| contrast(c, t.contrast)); }
-            if by_tone {
-                let l = luma(v).clamp(1e-4, 1.0);
-                let new = if t.shadows > 0.0 { lift(l, t.shadows) } else { shade(l, -t.shadows) };
-                let new = if high > 0.0 { raise(new.min(1.0), high) } else { lower(new, -high) };
-                v = v.map(|c| c * new / l);
-                // A colour that would pass white is made paler instead, so it keeps its brightness.
-                let top = v[0].max(v[1]).max(v[2]);
-                if top > 1.0 {
-                    let pale = (1.0 - new).max(0.0) / (top - new).max(1e-4);
-                    v = v.map(|c| (new + (c - new) * pale).clamp(0.0, 1.0));
-                }
+    let one = |p: Rgb| -> (Rgb, Rgb) {
+        // Tones may pass white until Highlights has had its chance to bring them back.
+        let mut v = [0, 1, 2].map(|c| (((p[c] * auto[c] - low) * scale).max(0.0) * tint[c] * light - black) * ends);
+        let below = v.map(|c| c < -0.002);
+        v = v.map(|c| c.max(0.0));
+        if t.contrast != 0.0 { v = v.map(|c| contrast(c, t.contrast)); }
+        if by_tone {
+            let l = luma(v).max(1e-4);
+            let new = if t.shadows > 0.0 { lift(l, t.shadows) } else { shade(l, -t.shadows) };
+            let new = if high > 0.0 { raise(new, high) } else { lower(new, -high) };
+            // A colour already past white stays so, or the first touch of a slider would change it.
+            let most = v[0].max(v[1]).max(v[2]).max(1.0);
+            v = v.map(|c| c * new / l);
+            // A colour that would pass white is made paler instead, so it keeps its brightness.
+            let top = v[0].max(v[1]).max(v[2]);
+            if top > most {
+                let pale = (most - new).max(0.0) / (top - new).max(1e-4);
+                v = v.map(|c| (new + (c - new) * pale).max(0.0));
             }
-            if t.vibrance != 0.0 || t.saturation != 0.0 {
-                let l = luma(v);
-                let more = (1.0 + vibrance(v, t.vibrance)) * (1.0 + t.saturation);
-                v = v.map(|c| (l + (c - l) * more).clamp(0.0, 1.0));
-            }
-            *p = v;
         }
-    });
+        let lost = [0, 1, 2].map(|c| f32::from(match e.clipping {
+            Some(Clipping::Highlights) => v[c] > 1.002,
+            Some(Clipping::Shadows) => below[c],
+            None => false,
+        }));
+        v = v.map(|c| c.min(1.0));
+        if t.vibrance != 0.0 || t.saturation != 0.0 {
+            let l = luma(v);
+            let more = (1.0 + vibrance(v, t.vibrance)) * (1.0 + t.saturation);
+            v = v.map(|c| (l + (c - l) * more).clamp(0.0, 1.0));
+        }
+        (v, lost)
+    };
+    let mut lost = Vec::new();
+    if e.clipping.is_some() {
+        lost = vec![[0.0; 3]; img.px.len()];
+        each_row(&mut lost, w, |y, row| for (out, p) in row.iter_mut().zip(&img.px[y * w..]) { *out = one(*p).1; });
+    }
+    each_row(&mut img.px, w, |_, row| for p in row { *p = one(*p).0; });
+    lost
 }
 
 /// How much stronger Vibrance makes a colour: weak ones most, and skin less.
@@ -1628,8 +1654,10 @@ mod tests {
             (|e: &mut Edits, v: f32| e.tune.whites = v, "whites"),
             (|e: &mut Edits, v: f32| e.tune.blacks = v, "blacks"),
         ] as [(fn(&mut Edits, f32), &str); 4] {
-            assert!(l(&edited(&src, |e| up(e, 0.8))) > l(&src) + 0.03, "{name}");
-            assert!(l(&edited(&src, |e| up(e, -0.8))) < l(&src) - 0.03, "{name}");
+            // Highlights touches only the light tones, and gently.
+            let (all, least) = if name == "highlights" { (1.0, 0.01) } else { (0.8, 0.03) };
+            assert!(l(&edited(&src, |e| up(e, all))) > l(&src) + least, "{name}");
+            assert!(l(&edited(&src, |e| up(e, -all))) < l(&src) - least, "{name}");
         }
         assert!(l(&edited(&src, |e| e.tune.shadows = -0.8)) < l(&src) - 0.03);
         assert!(l(&edited(&src, |e| e.tune.shadows = 0.8)) > l(&src) + 0.03);
@@ -1660,11 +1688,11 @@ mod tests {
     fn exposure_counts_in_stops_and_the_ends_move_with_whites_and_blacks() {
         let tone = |v: f32, change: &dyn Fn(&mut Tuning)| edited(&picture(4, 4, |_, _| [v; 3]), |e| change(&mut e.tune)).px[0][0];
         // Twice the light, and half of it, in the light the levels stand for.
-        for (stops, times) in [(1.0, 2.0), (-1.0, 0.5), (-5.0, 1.0 / 32.0)] {
+        for (stops, times) in [(1.0, 2.0), (-1.0, 0.5), (-3.0, 1.0 / 8.0)] {
             let got = tone(0.5, &|t| t.exposure = stops).powf(2.2) / 0.5f32.powf(2.2);
             assert!((got / times - 1.0).abs() < 0.02, "{stops}: {got}");
         }
-        assert_eq!(tone(0.6, &|t| t.exposure = 5.0), 1.0);
+        assert_eq!(tone(0.6, &|t| t.exposure = 3.0), 1.0);
         assert!(tone(0.05, &|t| t.blacks = -1.0) == 0.0 && tone(0.0, &|t| t.blacks = 1.0) > 0.1);
         assert!(tone(0.8, &|t| t.whites = 1.0) == 1.0 && tone(1.0, &|t| t.whites = -1.0) < 0.8);
         // Highlights and Shadows keep black and white where they are.
@@ -1691,6 +1719,27 @@ mod tests {
         assert_eq!(show(Clipping::Highlights, 0.0), [[1.0, 0.0, 0.0], [0.0; 3], [0.0; 3]]);
         assert_eq!(show(Clipping::Shadows, 0.0), [[1.0, 1.0, 0.0], [1.0; 3], [1.0; 3]]);
         assert_eq!(show(Clipping::Highlights, 1.0)[2], [1.0, 1.0, 0.0]);
+    }
+
+    /// Highlights used to turn what Whites had blown out into a flat gray, which then didn't count.
+    #[test]
+    fn whites_and_highlights_agree_on_what_is_blown_out() {
+        let src = picture(3, 1, |x, _| if x < 0.3 { [0.98; 3] } else if x < 0.6 { [0.75; 3] } else { [0.3; 3] });
+        let look = |whites: f32, highlights: f32, end| edited(&src, |e| {
+            (e.tune.whites, e.tune.highlights, e.clipping) = (whites, highlights, end);
+        }).px;
+        let on = Some(Clipping::Highlights);
+        assert_eq!(look(1.0, -1.0, on), [[1.0; 3], [0.0; 3], [0.0; 3]], "still blown out");
+        assert_eq!(look(0.4, 0.0, on)[0], [1.0; 3]);
+        assert_eq!(look(0.4, -1.0, on)[0], [0.0; 3], "brought back");
+        // Brought back with its detail, not as one flat gray.
+        let detail = picture(2, 1, |x, _| if x < 0.5 { [0.9; 3] } else { [0.98; 3] });
+        let back = |highlights| { let p = edited(&detail, |e| { e.tune.whites = 0.5; e.tune.highlights = highlights; }).px; p[1][0] - p[0][0] };
+        assert!(back(0.0) == 0.0 && back(-1.0) > 0.04, "{}", back(-1.0));
+        // Strong colors don't jump when Highlights is first touched.
+        let strong = picture(1, 1, |_, _| [1.0, 0.7, 0.2]);
+        let [a, b] = [0.0, 0.01].map(|h| edited(&strong, |e| { e.tune.exposure = 1.0; e.tune.highlights = h; }).px[0]);
+        assert!((0..3).all(|c| (a[c] - b[c]).abs() < 0.01), "{a:?} {b:?}");
     }
 
     #[test]

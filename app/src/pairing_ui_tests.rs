@@ -1351,7 +1351,7 @@ fn turning_keeps_edits_and_lines_crops_and_sliders_can_be_adjusted_by_hand() {
     let slider = label.left_bottom() + egui::vec2(120.0, 10.0);
     w.click_at(slider, 1);
     // Three quarters along is a modest amount, as the slider is gentle near its middle.
-    assert!(edits(&w).tune.exposure > 0.5 && edits(&w).tune.exposure < 1.7, "{}", edits(&w).tune.exposure);
+    assert!(edits(&w).tune.exposure > 0.05 && edits(&w).tune.exposure < 1.0, "{}", edits(&w).tune.exposure);
     let set = edits(&w);
     w.edit_ready();
     assert_eq!(edits(&w), set, "showing the slider doesn't move it");
@@ -1643,6 +1643,25 @@ fn noise_reduction_shows_the_photo_at_actual_size() {
     assert!((noise(&w) - 0.5).abs() < 0.1, "{}", noise(&w));
     w.click_and_wait("Undo");
     assert_eq!(noise(&w), 0.0);
+
+    // Noise & Texture moves this slider and Texture together, to the sum it shows.
+    w.panel(Section::NoiseTexture);
+    let tune = |w: &Window| w.app.editor.as_ref().unwrap().edits().tune;
+    let place = |w: &Window, name: &str, x: f32| w.texts.iter().find(|(t, _)| t == name).unwrap().1.left_bottom() + egui::vec2(x, 10.0);
+    w.click_at(place(&w, "Amount", 168.0), 1);
+    w.edit_ready();
+    assert!((tune(&w).noise + tune(&w).texture - 1.0).abs() < 0.02 && (tune(&w).noise - tune(&w).texture).abs() < 0.02, "{:?}", tune(&w));
+    w.time += 2.0;
+    w.click_at(place(&w, "Balance", 45.0), 1);
+    w.edit_ready();
+    let set = tune(&w);
+    assert!((set.noise + set.texture - 1.0).abs() < 0.02 && set.noise > 0.65 && set.texture > 0.1, "{set:?}");
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(tune(&w), set, "showing it changes nothing");
+    w.click_and_wait("Reset Noise & Texture");
+    w.edit_ready();
+    assert!(tune(&w).noise == 0.0 && tune(&w).texture == 0.0);
+    w.panel(Section::Detail);
     w.click_and_wait("Close View");
     assert!(!w.shows("Choose a Spot") && seen(&w).is_none());
     assert_eq!(std::fs::read(&file).unwrap(), original);

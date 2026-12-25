@@ -149,10 +149,10 @@ impl PicCraftApp {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);
             }
-            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-lines" | "edit-clipping" | "edit-noise" => {
+            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-lines" | "edit-clipping" | "edit-noise" | "edit-balance" => {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
-                self.selected_photo_key = keys(&[if shot == "edit-noise" { "Autumn_Hills" } else { "Alpine_Sunrise" }], &self.photos).first().cloned();
+                self.selected_photo_key = keys(&[if matches!(shot.as_str(), "edit-noise" | "edit-balance") { "Autumn_Hills" } else { "Alpine_Sunrise" }], &self.photos).first().cloned();
                 self.view_mode = ViewMode::Viewer;
                 self.viewer.reset_view();
                 self.toggle_editor();
