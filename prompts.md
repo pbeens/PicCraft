@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T23:05:00-05:00 - Edit panel, third round
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Start the Highlights slider in the middle; let people pick the sharp spot for Soft Focus; add two lines of text to the Instant frame with a choice of font, size and color; allow two borders, each with its own size and color; save and load effects; add Contrast and Dehaze sliders; and suggest other suitable sliders.
+
 ## 2026-12-24T22:42:00-05:00 - Beta 12 build says Beta 11
 
 Environment: XPS-8950 | Agent: Claude Code

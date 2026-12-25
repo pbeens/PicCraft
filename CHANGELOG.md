@@ -13,9 +13,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 - **Edit panel (demonstration only: edits are not saved).** **Edit** in the Photo Viewer, or the `E` key, opens a panel on the left like Picasa's, for trying out edits. The photo file is never changed, and the edits go when you move to another photo or close the panel. Export and Copy Photo use the original.
   - **Basic Fixes:** crop to a shape, straighten, red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color.
-  - **Tuning:** fill light, highlights, shadows, color temperature and saturation. Shadows starts in the middle: right brightens them, left darkens them.
-  - **Effects:** Sharpen, Soft Focus, Glow, Warmify, B&W, Sepia, Vignette and Film Grain. Each opens its own controls, such as amount, radius and threshold for Sharpen, or reds, greens, blues and contrast for B&W. **Reset Effect** and **Remove Effect** leave other edits alone.
-  - **Frames:** Border, Mat and Instant.
+  - **Tuning:** brightness, contrast, fill light, highlights, shadows, dehaze, color temperature and saturation. All but Fill Light start in the middle and go both ways.
+  - **Effects:** Sharpen, Soft Focus, Glow, Warmify, B&W, Sepia, Vignette and Film Grain. Each opens its own controls, such as amount, radius and threshold for Sharpen, or reds, greens, blues and contrast for B&W. **Reset Effect** and **Remove Effect** leave other edits alone. Soft Focus can stay sharp at a spot you pick on the photo.
+  - **Frames:** Border, with a second border around the first; Mat; and Instant, with two lines of text in a font, size and color you choose. The fonts are ones already on your computer.
+  - **Saved effects:** keep a set of effects under a name and use it on other photos, with tuning and the frame if you like. They are the one thing the panel saves, in `effects.json` beside PicCraft's settings, never in your photo folders.
   - **Histogram** of red, green and blue that follows the edits.
   - **Compare:** a vertical or horizontal line to drag across the photo, with before on one side and after on the other. **Show Original**, or the `\` key, switches the whole photo; hold the button for a quick look.
   - Undo, Redo and Reset All.

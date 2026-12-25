@@ -1036,7 +1036,7 @@ fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
     w.click_and_wait("Sharpen");
     let start = edits(&w).effects[0].expect("on");
     // A slider's track is just under its name.
-    let slider = w.texts.iter().find(|(t, _)| t == "Radius").unwrap().1.left_bottom() + egui::vec2(80.0, 16.0);
+    let slider = w.texts.iter().find(|(t, _)| t == "Radius").unwrap().1.left_bottom() + egui::vec2(80.0, 10.0);
     w.frame(vec![Event::PointerMoved(slider)]);
     for pressed in [true, false] {
         w.frame(vec![Event::PointerButton { pos: slider, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
@@ -1085,6 +1085,88 @@ fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
     w.click_and_wait("Remove Effect");
     w.frame(vec![]);
     assert!(!compare(&w).2 && edits(&w).effects[0].is_none() && edits(&w).effects[5].is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The sharp spot, the words on a frame and saved effects, worked by clicking and typing.
+#[test]
+fn a_spot_can_be_picked_words_typed_and_effects_saved() {
+    let dir = std::env::temp_dir().join(format!("piccraft_looks_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("settings")).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90]))
+        .save(&file).unwrap();
+    let mut w = viewing(&file);
+    assert!(w.app.effects_path.is_none(), "tests must never open the real list");
+    w.app.effects_path = Some(dir.join("settings").join("effects.json"));
+    for _ in 0..3 { w.frame(vec![]); }
+    let ready = |w: &mut Window| {
+        for _ in 0..600 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { w.frame(vec![]); return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    };
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    w.click_and_wait("Effects");
+    w.click_and_wait("Soft Focus");
+    ready(&mut w);
+    w.click_and_wait("Pick the Sharp Spot");
+    let spot = Pos2::new(1300.0, 300.0);
+    w.frame(vec![Event::PointerMoved(spot)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: spot, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+    let picked = edits(&w).focus.expect("picked");
+    assert!(picked[0] > 0.5 && picked[1] < 0.5, "{picked:?}");
+    w.click_and_wait("Reset Effect");
+    assert!(edits(&w).focus.is_none() && edits(&w).effects[1].is_some());
+    w.click_and_wait("< Effects");
+
+    // Letters that are shortcuts elsewhere (E, H, P, X, J and 5) must only be typed.
+    w.click_and_wait("Instant");
+    ready(&mut w);
+    w.click_and_wait("First line");
+    for c in "exhjp5".chars() {
+        let key = egui::Key::from_name(&c.to_uppercase().to_string()).unwrap();
+        w.frame(vec![
+            Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() },
+            Event::Text(c.to_string()),
+        ]);
+    }
+    assert_eq!(edits(&w).frame.unwrap().caption.lines[0], "exhjp5");
+    assert!(w.app.editor.is_some() && w.app.tray.keys().is_empty());
+    ready(&mut w);
+    assert!(w.texts.iter().filter(|(t, _)| t == "exhjp5").count() >= 2, "in the box and on the frame: {:?}", w.texts);
+    // All of the typing is one step, even when Undo is clicked straight from the box.
+    w.click_and_wait("Undo");
+    assert_eq!(edits(&w).frame.unwrap().caption.lines[0], "");
+    w.click_and_wait("Redo");
+    assert_eq!(edits(&w).frame.unwrap().caption.lines[0], "exhjp5");
+
+    // Saved, then used again after everything was reset and the panel closed.
+    w.click_and_wait("Saved");
+    w.click_and_wait("Name");
+    w.frame(vec![Event::Text("Dreamy".into())]);
+    w.click_and_wait("Save Effects");
+    assert!(w.shows("Saved Dreamy.") && w.shows("Dreamy"), "{:?}", w.texts);
+    w.click_and_wait("Done");
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    assert!(edits(&w).is_none());
+    w.click_and_wait("Saved");
+    w.click_and_wait("Dreamy");
+    ready(&mut w);
+    assert!(edits(&w).effects[1].is_some() && edits(&w).frame.is_none());
+    w.click_and_wait("x");
+    assert!(w.shows("Dreamy"), "deleting asks first");
+    w.click_and_wait("Delete");
+    assert!(!w.shows("Dreamy") && w.shows("None yet."));
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "nothing was written beside the photo");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -98,7 +98,7 @@ const SECTIONS: &[Section] = &[
             ("Ctrl+Z, Ctrl+Y", "Undo or redo an edit"),
             ("Enter", "Apply the crop"),
             ("\\", "Switch between the original and the edited photo"),
-            ("Esc", "Leave the tool or effect, then the panel"),
+            ("Esc", "Leave the tool, effect or frame, then the panel"),
         ],
     ),
     (

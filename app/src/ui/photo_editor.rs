@@ -6,7 +6,8 @@
 
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
-use crate::photo_edit::{render, Edits, Effect, Fix, FixKind, Frame, FrameStyle, Histogram, Pixels, HISTOGRAM_BARS};
+use crate::photo_edit::{render, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Histogram, Tuning, Pixels, HISTOGRAM_BARS};
+use crate::saved_effects::{SavedEffect, SavedEffects};
 use crate::theme::palette;
 use egui::{Color32, ColorImage, Key, Pos2, Rect, RichText, Rounding, Sense, Stroke, TextureHandle, Ui, Vec2};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
@@ -23,6 +24,7 @@ enum Tab {
     Basic,
     Tuning,
     Effects,
+    Saved,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +33,18 @@ pub enum Tool {
     Crop,
     RedEye,
     Retouch,
+    /// Choosing where Soft Focus stays sharp.
+    Focus,
+}
+
+/// The Saved tab.
+struct SaveForm {
+    name: String,
+    tuning: bool,
+    frame: bool,
+    /// The one waiting for a second click to be deleted.
+    deleting: Option<String>,
+    message: String,
 }
 
 /// Comparing by drawing the photo as it was on one side of a line.
@@ -116,6 +130,8 @@ pub struct PhotoEditor {
     histogram: Option<Histogram>,
     /// The effect whose controls are open, as a place in `Effect::ALL`.
     open_effect: Option<usize>,
+    /// The frame's controls are open instead.
+    open_frame: bool,
     /// Size of the preview-size copy that is edited.
     base: Option<(usize, usize)>,
     shown: Option<Shown>,
@@ -124,10 +140,12 @@ pub struct PhotoEditor {
     samples: Vec<TextureHandle>,
     failure: Option<String>,
     worker: Worker,
+    saved: SavedEffects,
+    save_form: SaveForm,
 }
 
 impl PhotoEditor {
-    pub fn new(disk: Arc<DiskCache>, ctx: egui::Context) -> Self {
+    pub fn new(disk: Arc<DiskCache>, ctx: egui::Context, saved: Option<std::path::PathBuf>) -> Self {
         Self {
             photo: None,
             edits: Edits::default(),
@@ -151,12 +169,15 @@ impl PhotoEditor {
             before: None,
             histogram: None,
             open_effect: None,
+            open_frame: false,
             base: None,
             shown: None,
             asked: None,
             samples: Vec::new(),
             failure: None,
             worker: Worker::new(disk, ctx),
+            saved: SavedEffects::load_from(saved),
+            save_form: SaveForm { name: String::new(), tuning: false, frame: false, deleting: None, message: String::new() },
         }
     }
 
@@ -201,7 +222,8 @@ impl PhotoEditor {
             self.redo.clear();
             self.tool = Tool::None;
             self.crop_drag = None;
-            self.open_effect = None;
+            (self.open_effect, self.open_frame) = (None, false);
+            self.save_form.message.clear();
             self.original_on = false;
             self.before = None;
             self.histogram = None;
@@ -237,11 +259,8 @@ impl PhotoEditor {
         }
         // A change is made to be seen.
         if self.edits != self.settled { self.original_on = false; }
-        // One undo step for each change, however long the slider was dragged.
-        if self.edits != self.settled && !ctx.input(|i| i.pointer.any_down()) {
-            self.undo.push(std::mem::replace(&mut self.settled, self.edits.clone()));
-            self.redo.clear();
-        }
+        // One undo step for each change, however long the slider was dragged or the words are.
+        if !ctx.input(|i| i.pointer.any_down()) && !ctx.wants_keyboard_input() { self.settle(); }
         let wanted = self.wanted();
         let before = self.split != Split::Off;
         if self.base.is_some() && !wanted.is_none() && self.asked.as_ref().is_none_or(|(e, b)| *e != wanted || *b != before) {
@@ -257,7 +276,17 @@ impl PhotoEditor {
             edits.crop = None;
             edits.frame = None;
         }
+        // The words are drawn on top, so typing doesn't redo the picture.
+        if let Some(frame) = &mut edits.frame { frame.caption = Caption::default(); }
         edits
+    }
+
+    /// Makes what changed since the last time one undo step.
+    fn settle(&mut self) {
+        if self.edits != self.settled {
+            self.undo.push(std::mem::replace(&mut self.settled, self.edits.clone()));
+            self.redo.clear();
+        }
     }
 
     /// The edited picture, if it differs from the photo. `full` is the photo's full size.
@@ -271,6 +300,7 @@ impl PhotoEditor {
     }
 
     fn step(&mut self, back: bool) {
+        self.settle();
         let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
         if let Some(edits) = from.pop() {
             to.push(std::mem::replace(&mut self.edits, edits.clone()));
@@ -290,8 +320,8 @@ impl PhotoEditor {
             self.tool = Tool::None;
         } else if self.tool == Tool::Crop && ctx.input(|i| i.key_pressed(Key::Enter)) {
             self.apply_crop();
-        } else if self.tab == Tab::Effects && self.open_effect.is_some() && ctx.input(|i| i.key_pressed(Key::Escape)) {
-            self.open_effect = None;
+        } else if self.tab == Tab::Effects && (self.open_effect.is_some() || self.open_frame) && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            (self.open_effect, self.open_frame) = (None, false);
         } else if ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Backslash)) {
             self.original_on ^= true;
         } else {
@@ -401,6 +431,7 @@ impl PhotoEditor {
                 painter.hline(drawn.x_range(), egui::lerp(drawn.y_range(), t), line);
             }
         }
+        self.draw_caption(ui, painter, drawn);
         self.draw_split(ui, painter, drawn, canvas);
         if !self.tool_ready() || self.on_split {
             return;
@@ -431,6 +462,23 @@ impl PhotoEditor {
             drawn.lerp_inside(Vec2::new(inner[2], inner[3])),
         );
         let Some((w, h)) = self.base else { return };
+        if self.tool == Tool::Focus {
+            let pressed = canvas.clicked() || canvas.dragged_by(egui::PointerButton::Primary);
+            if let Some(p) = canvas.interact_pointer_pos().filter(|_| pressed) {
+                let at = [((p.x - photo.left()) / photo.width()).clamp(0.0, 1.0), ((p.y - photo.top()) / photo.height()).clamp(0.0, 1.0)];
+                self.edits.focus = Some(edits.to_original(at, (w, h)));
+            }
+            let at = self.edits.focus.map_or([0.5, 0.5], |f| edits.from_original(f, (w, h)));
+            let spot = photo.lerp_inside(Vec2::new(at[0], at[1]));
+            for (width, color) in [(3.5_f32, Color32::from_black_alpha(130)), (1.5, Color32::WHITE)] {
+                painter.circle_stroke(spot, 14.0, Stroke::new(width, color));
+                for way in [Vec2::X, Vec2::Y, -Vec2::X, -Vec2::Y] {
+                    painter.line_segment([spot + way * 9.0, spot + way * 19.0], Stroke::new(width, color));
+                }
+            }
+            if canvas.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
+            return;
+        }
         let kind = if self.tool == Tool::RedEye { FixKind::RedEye } else { FixKind::Retouch };
         let radius = self.spot[usize::from(kind == FixKind::Retouch)];
         // The circle covers the same part of the photo at any zoom or crop.
@@ -444,6 +492,17 @@ impl PhotoEditor {
             let at = [(p.x - photo.left()) / photo.width(), (p.y - photo.top()) / photo.height()];
             self.edits.fixes.push(Fix { kind, at: edits.to_original(at, (w, h)), radius });
         }
+    }
+
+    /// The words on an Instant frame.
+    fn draw_caption(&self, ui: &Ui, painter: &egui::Painter, drawn: Rect) {
+        if self.show_original || self.tool == Tool::Crop || self.wanted().is_none() { return; }
+        let Some(frame) = self.edits.frame.as_ref().filter(|f| f.style == FrameStyle::Instant) else { return };
+        // The picture on screen may still be the one from before the frame was chosen.
+        let Some(shown) = self.shown.as_ref().filter(|s| s.edits.frame.as_ref().is_some_and(|f| f.style == FrameStyle::Instant)) else { return };
+        let [x0, _, x1, y1] = shown.inner;
+        let area = Rect::from_min_max(drawn.lerp_inside(Vec2::new(x0, y1)), drawn.lerp_inside(Vec2::new(x1, 1.0)));
+        crate::ui::caption_fonts::draw(ui.ctx(), painter, area, &frame.caption);
     }
 
     /// Draws the photo as it was on one side of the line, and lets the line be dragged.
@@ -554,7 +613,7 @@ impl PhotoEditor {
                 ui.label(RichText::new(NOTICE_MORE).size(11.5));
             });
         ui.horizontal(|ui| {
-            for (tab, label) in [(Tab::Basic, "Basic Fixes"), (Tab::Tuning, "Tuning"), (Tab::Effects, "Effects")] {
+            for (tab, label) in [(Tab::Basic, "Basic Fixes"), (Tab::Tuning, "Tuning"), (Tab::Effects, "Effects"), (Tab::Saved, "Saved")] {
                 if ui.selectable_label(self.tab == tab, label).clicked() {
                     self.tab = tab;
                     self.tool = Tool::None;
@@ -579,6 +638,7 @@ impl PhotoEditor {
             Tab::Basic => self.basic_tab(ui),
             Tab::Tuning => self.tuning_tab(ui),
             Tab::Effects => self.effects_tab(ui),
+            Tab::Saved => self.saved_tab(ui),
         });
         done
     }
@@ -718,21 +778,72 @@ impl PhotoEditor {
     }
 
     fn tuning_tab(&mut self, ui: &mut Ui) {
-        let e = &mut self.edits;
-        let one_way = 0.0..=1.0;
-        amount(ui, "Fill Light", "Brightens the darker parts", &mut e.fill_light, one_way.clone());
-        amount(ui, "Highlights", "Brightens the lightest parts", &mut e.highlights, one_way);
-        amount(ui, "Shadows", "Darkens the darkest parts to the left, brightens them to the right", &mut e.shadows, -1.0..=1.0);
-        amount(ui, "Temperature", "Cooler to the left, warmer to the right", &mut e.temperature, -1.0..=1.0);
-        amount(ui, "Saturation", "Weaker color to the left, stronger to the right", &mut e.saturation, -1.0..=1.0);
+        let t = &mut self.edits.tune;
+        let both = || -1.0..=1.0;
+        amount(ui, "Brightness", "Darkens or brightens everything but pure black and white", &mut t.brightness, both());
+        amount(ui, "Contrast", "Flatter to the left, stronger to the right", &mut t.contrast, both());
+        amount(ui, "Fill Light", "Brightens the darker half of the photo, like light from a flash", &mut t.fill_light, 0.0..=1.0);
+        amount(ui, "Highlights", "Darkens the lightest parts to the left, brightens them to the right", &mut t.highlights, both());
+        amount(ui, "Shadows", "Darkens the darkest parts to the left, brightens them to the right", &mut t.shadows, both());
+        amount(ui, "Dehaze", "Adds haze to the left, clears it to the right", &mut t.dehaze, both());
+        amount(ui, "Temperature", "Cooler to the left, warmer to the right", &mut t.temperature, both());
+        amount(ui, "Saturation", "Weaker color to the left, stronger to the right", &mut t.saturation, both());
         ui.add_space(4.0);
-        let none = Edits::default();
-        let changed = (e.fill_light, e.highlights, e.shadows, e.temperature, e.saturation) != (0.0, 0.0, 0.0, 0.0, 0.0);
-        if ui.add_enabled(changed, egui::Button::new("Reset Tuning")).clicked() {
-            *e = Edits {
-                fill_light: 0.0, highlights: 0.0, shadows: 0.0, temperature: 0.0, saturation: 0.0,
-                ..std::mem::replace(e, none)
+        if ui.add_enabled(*t != Tuning::default(), egui::Button::new("Reset Tuning")).clicked() { *t = Tuning::default(); }
+    }
+
+    /// Effects kept under a name, to use on other photos.
+    fn saved_tab(&mut self, ui: &mut Ui) {
+        ui.label(RichText::new("Save these effects").strong());
+        note(ui, "Saved effects stay on this computer, ready for any photo. The crop, fixes and frame text are not included.");
+        let form = &mut self.save_form;
+        ui.add(egui::TextEdit::singleline(&mut form.name).hint_text("Name").char_limit(40).desired_width(ui.available_width() - 16.0));
+        let tuned = self.edits.tune != Tuning::default();
+        let framed = self.edits.frame.is_some();
+        ui.add_enabled(tuned, egui::Checkbox::new(&mut form.tuning, "Include Tuning"));
+        ui.add_enabled(framed, egui::Checkbox::new(&mut form.frame, "Include the frame"));
+        let (tuning, frame) = (form.tuning && tuned, form.frame && framed);
+        let something = tuning || frame || self.edits.effects.iter().any(|e| e.is_some());
+        let name = form.name.trim().to_string();
+        let label = if self.saved.has(&name) { "Replace Saved" } else { "Save Effects" };
+        let hint = if something { "Type a name first" } else { "Turn on an effect first, or include Tuning or a frame" };
+        if ui.add_enabled(something && !name.is_empty(), egui::Button::new(label)).on_disabled_hover_text(hint).clicked() {
+            form.message = match self.saved.save(SavedEffect::of(&name, &self.edits, tuning, frame)) {
+                Ok(()) => { form.name.clear(); format!("Saved {name}.") }
+                Err(e) => e,
             };
+        }
+        if !form.message.is_empty() { note(ui, &form.message); }
+
+        ui.separator();
+        ui.label(RichText::new("Your saved effects").strong());
+        if self.saved.list().is_empty() { note(ui, "None yet."); }
+        let (mut load, mut delete) = (None, None);
+        for saved in self.saved.list() {
+            ui.horizontal(|ui| {
+                let asking = form.deleting.as_ref() == Some(&saved.name);
+                let room = ui.available_width() - if asking { 122.0 } else { 34.0 };
+                let button = egui::Button::new(&saved.name).truncate().min_size(Vec2::new(room, 24.0));
+                if ui.add_sized(Vec2::new(room, 24.0), button)
+                    .on_hover_text(format!("{}\nClick to use it in place of the effects that are on. Undo takes it back.", saved.contents())).clicked()
+                {
+                    load = Some(saved.clone());
+                }
+                if asking {
+                    if ui.button("Delete").clicked() { delete = Some(saved.name.clone()); }
+                    if ui.button("Keep").clicked() { form.deleting = None; }
+                } else if ui.button("x").on_hover_text("Delete this saved effect").clicked() {
+                    form.deleting = Some(saved.name.clone());
+                }
+            });
+        }
+        if let Some(saved) = load {
+            saved.apply(&mut self.edits);
+            form.message = format!("Using {}.", saved.name);
+        }
+        if let Some(name) = delete {
+            form.message = match self.saved.delete(&name) { Ok(()) => format!("Deleted {name}."), Err(e) => e };
+            form.deleting = None;
         }
     }
 
@@ -749,21 +860,41 @@ impl PhotoEditor {
         for (value, control) in values.iter_mut().zip(effect.controls()) {
             amount(ui, control.label, control.hint, value, control.least..=1.0);
         }
+        let picked = i == Effect::SOFT_FOCUS && self.edits.focus.is_some();
+        if i == Effect::SOFT_FOCUS {
+            let on = self.tool == Tool::Focus;
+            if wide_button(ui, "Pick the Sharp Spot", on).on_hover_text("Then click or drag on the photo. Before that, the middle is sharp.").clicked() {
+                self.tool = if on { Tool::None } else { Tool::Focus };
+            }
+            if on { note(ui, "Click or drag on the photo to choose what stays sharp."); }
+        }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if ui.add_enabled(*values != effect.start(), egui::Button::new("Reset Effect"))
-                .on_hover_text("Put this effect's sliders back where they started").clicked() { *values = effect.start(); }
+            if ui.add_enabled(picked || *values != effect.start(), egui::Button::new("Reset Effect"))
+                .on_hover_text("Put this effect's sliders back where they started").clicked() {
+                    *values = effect.start();
+                    if picked { self.edits.focus = None; }
+                }
             remove = ui.button("Remove Effect").on_hover_text("Turn this effect off. Other edits stay.").clicked();
         });
-        if remove { self.edits.effects[i] = None; }
-        if back || remove { self.open_effect = None; }
+        if remove {
+            self.edits.effects[i] = None;
+            if i == Effect::SOFT_FOCUS { self.edits.focus = None; }
+        }
+        if back || remove { (self.open_effect, self.tool) = (None, Tool::None); }
     }
 
     fn effects_tab(&mut self, ui: &mut Ui) {
         // Undo can take away the effect whose controls are open.
         self.open_effect = self.open_effect.filter(|i| self.edits.effects[*i].is_some());
+        if self.open_effect != Some(Effect::SOFT_FOCUS) && self.tool == Tool::Focus { self.tool = Tool::None; }
         if let Some(i) = self.open_effect {
             self.effect_controls(ui, i);
+            return;
+        }
+        self.open_frame &= self.edits.frame.is_some();
+        if self.open_frame {
+            self.frame_controls(ui);
             return;
         }
         let cell = Vec2::new((ui.available_width() - 14.0) / 2.0, 64.0);
@@ -792,31 +923,70 @@ impl PhotoEditor {
         ui.separator();
         ui.label(RichText::new("Frame").strong());
         ui.horizontal(|ui| {
-            let now = self.edits.frame.map(|f| f.style);
-            if ui.selectable_label(now.is_none(), "None").clicked() { self.edits.frame = None; }
-            for (style, label, color) in [
-                (FrameStyle::Border, "Border", [0x1E, 0x1E, 0x1E]),
-                (FrameStyle::Mat, "Mat", [0x3A, 0x2A, 0x20]),
-                (FrameStyle::Instant, "Instant", [0xF7, 0xF5, 0xEF]),
-            ] {
-                if ui.selectable_label(now == Some(style), label).clicked() && now != Some(style) {
-                    let width = self.edits.frame.map_or(0.4, |f| f.width);
-                    self.edits.frame = Some(Frame { style, width, color });
-                }
-            }
+            if ui.selectable_label(self.edits.frame.is_none(), "None").clicked() { self.edits.frame = None; }
+            self.frame_styles(ui);
         });
-        if let Some(frame) = &mut self.edits.frame {
-            amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0);
-            ui.horizontal(|ui| {
-                ui.label("Color");
-                for color in [[0x1E; 3], [0xF7, 0xF5, 0xEF], [0x8A; 3], [0x3A, 0x2A, 0x20], [0x24, 0x3B, 0x55]] {
-                    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
-                    let edge = if frame.color == color { Stroke::new(2.5_f32, palette::THUMB_SEL_OUTER) } else { Stroke::new(1.0_f32, Color32::from_gray(0x90)) };
-                    ui.painter().rect(rect.shrink(1.0), Rounding::same(3.0), Color32::from_rgb(color[0], color[1], color[2]), edge);
-                    if resp.clicked() { frame.color = color; }
-                }
-                ui.color_edit_button_srgb(&mut frame.color).on_hover_text("Choose any color");
+    }
+
+    /// Chooses a style and opens its controls.
+    fn frame_styles(&mut self, ui: &mut Ui) {
+        let now = self.edits.frame.as_ref().map(|f| f.style);
+        for (style, label) in [(FrameStyle::Border, "Border"), (FrameStyle::Mat, "Mat"), (FrameStyle::Instant, "Instant")] {
+            if !ui.selectable_label(now == Some(style), label).clicked() { continue; }
+            self.open_frame = true;
+            if now == Some(style) { continue; }
+            let start = new_frame(style);
+            // The width and words stay when trying another style.
+            self.edits.frame = Some(match self.edits.frame.take() {
+                Some(old) => Frame { style, color: start.color, ..old },
+                None => start,
             });
+        }
+    }
+
+    /// The frame's own controls, in place of the list of effects.
+    fn frame_controls(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            if ui.button("< Effects").on_hover_text("Back to the list. The frame stays on. (Esc)").clicked() { self.open_frame = false; }
+            ui.label(RichText::new("Frame").strong().size(14.0));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Remove").on_hover_text("Take the frame off. Other edits stay.").clicked() { self.edits.frame = None; }
+            });
+        });
+        ui.horizontal(|ui| self.frame_styles(ui));
+        let Some(frame) = &mut self.edits.frame else { return };
+        match frame.style {
+            FrameStyle::Mat => {
+                amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0);
+                colors(ui, "Color", &mut frame.color);
+            }
+            FrameStyle::Border => {
+                ui.label(RichText::new("Frame 1, beside the photo").size(12.5).strong());
+                amount(ui, "Width", "How wide this frame is", &mut frame.width, 0.0..=1.0);
+                colors(ui, "Color", &mut frame.color);
+                ui.add_space(4.0);
+                ui.label(RichText::new("Frame 2, outside it").size(12.5).strong());
+                amount(ui, "Width 2", "How wide this frame is. 0 leaves it out", &mut frame.outer_width, 0.0..=1.0);
+                colors(ui, "Color 2", &mut frame.outer_color);
+            }
+            FrameStyle::Instant => {
+                amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0);
+                colors(ui, "Color", &mut frame.color);
+                ui.add_space(4.0);
+                ui.label(RichText::new("Text").size(12.5).strong());
+                let words = &mut frame.caption;
+                for (line, hint) in words.lines.iter_mut().zip(["First line", "Second line"]) {
+                    ui.add(egui::TextEdit::singleline(line).hint_text(hint).char_limit(60).desired_width(ui.available_width() - 16.0));
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Font");
+                    egui::ComboBox::from_id_salt("caption_font").width(150.0).selected_text(words.font.as_str()).show_ui(ui, |ui| {
+                        for name in crate::ui::caption_fonts::names() { ui.selectable_value(&mut words.font, name.to_string(), *name); }
+                    });
+                });
+                amount(ui, "Text Size", "Long lines are made smaller to fit", &mut words.size, 0.0..=1.0);
+                colors(ui, "Text Color", &mut words.color);
+            }
         }
     }
 
@@ -831,17 +1001,49 @@ impl PhotoEditor {
             }
             "edit-split" => {
                 self.tab = Tab::Effects;
-                self.edits.shadows = 0.35;
+                self.edits.tune.shadows = 0.35;
                 self.edits.effects[4] = Some([0.5, 0.0, -0.6, 0.35, 1.0]);
                 self.open_effect = Some(4);
                 self.split = Split::Vertical;
             }
-            _ => {
+            "edit-tuning" => {
+                self.tab = Tab::Tuning;
+                self.edits.tune = Tuning { contrast: 0.45, highlights: -0.3, shadows: 0.25, dehaze: 0.4, saturation: 0.15, ..Default::default() };
+            }
+            "edit-frame" => {
                 self.tab = Tab::Effects;
-                self.edits.fill_light = 0.3;
+                let mut frame = new_frame(FrameStyle::Instant);
+                frame.caption.lines = ["Sunrise over the hills".into(), "First morning, July 2024".into()];
+                self.edits.frame = Some(frame);
+                self.open_frame = true;
+            }
+            "edit-border" => {
+                self.tab = Tab::Effects;
+                self.open_frame = true;
+                self.edits.frame = Some(Frame { width: 0.15, color: [0xF7, 0xF5, 0xEF], outer_width: 0.5, outer_color: [0x24, 0x3B, 0x55], ..new_frame(FrameStyle::Border) });
+            }
+            "edit-focus" => {
+                self.tab = Tab::Effects;
+                self.edits.effects[Effect::SOFT_FOCUS] = Some([1.0, 0.7, 0.35, 0.0, 0.0]);
+                self.edits.focus = Some([0.68, 0.34]);
+                self.open_effect = Some(Effect::SOFT_FOCUS);
+                self.tool = Tool::Focus;
+            }
+            "edit-saved" => {
+                self.tab = Tab::Saved;
                 self.edits.effects[5] = start(Effect::Sepia);
                 self.edits.effects[6] = start(Effect::Vignette);
-                self.edits.frame = Some(Frame { style: FrameStyle::Mat, width: 0.45, color: [0x3A, 0x2A, 0x20] });
+                self.edits.effects[7] = start(Effect::Grain);
+                for name in ["Old postcard", "Soft portrait", "Stormy black and white"] {
+                    let _ = self.saved.save(SavedEffect::of(name, &self.edits, false, false));
+                }
+            }
+            _ => {
+                self.tab = Tab::Effects;
+                self.edits.tune.fill_light = 0.3;
+                self.edits.effects[5] = start(Effect::Sepia);
+                self.edits.effects[6] = start(Effect::Vignette);
+                self.edits.frame = Some(Frame { width: 0.45, ..new_frame(FrameStyle::Mat) });
             }
         }
     }
@@ -862,13 +1064,42 @@ fn wide_button(ui: &mut Ui, label: &str, on: bool) -> egui::Response {
     ui.add(button.min_size(Vec2::new(width, 26.0)))
 }
 
-/// A slider shown as a percentage.
+fn new_frame(style: FrameStyle) -> Frame {
+    let color = match style {
+        FrameStyle::Border => [0x1E; 3],
+        FrameStyle::Mat => [0x3A, 0x2A, 0x20],
+        FrameStyle::Instant => [0xF7, 0xF5, 0xEF],
+    };
+    let font = crate::ui::caption_fonts::names()[0].to_string();
+    let caption = Caption { lines: Default::default(), font, size: 0.4, color: [0x2B, 0x2B, 0x33] };
+    Frame { style, width: 0.4, color, outer_width: 0.0, outer_color: [0xF7, 0xF5, 0xEF], caption }
+}
+
+/// A few colours to click, and a button for any other.
+fn colors(ui: &mut Ui, label: &str, chosen: &mut [u8; 3]) {
+    ui.label(label);
+    ui.horizontal(|ui| {
+        for color in [[0x1E; 3], [0xF7, 0xF5, 0xEF], [0x8A; 3], [0x3A, 0x2A, 0x20], [0x24, 0x3B, 0x55]] {
+            let (rect, resp) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
+            let edge = if *chosen == color { Stroke::new(2.5_f32, palette::THUMB_SEL_OUTER) } else { Stroke::new(1.0_f32, Color32::from_gray(0x90)) };
+            ui.painter().rect(rect.shrink(1.0), Rounding::same(3.0), Color32::from_rgb(color[0], color[1], color[2]), edge);
+            if resp.clicked() { *chosen = color; }
+        }
+        ui.add_space(4.0);
+        ui.color_edit_button_srgb(chosen).on_hover_text("Choose any color");
+    });
+}
+
+/// A slider shown as a percentage, close under its name.
 fn amount(ui: &mut Ui, label: &str, hint: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) {
-    ui.label(label).on_hover_text(hint);
-    ui.add(egui::Slider::new(value, range)
-        .custom_formatter(|v, _| format!("{:.0}", v * 100.0))
-        .custom_parser(|s| s.trim().parse::<f64>().ok().map(|v| v / 100.0)))
-        .on_hover_text(hint);
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.label(label).on_hover_text(hint);
+        ui.add(egui::Slider::new(value, range)
+            .custom_formatter(|v, _| format!("{:.0}", v * 100.0))
+            .custom_parser(|s| s.trim().parse::<f64>().ok().map(|v| v / 100.0)))
+            .on_hover_text(hint);
+    });
 }
 
 struct Job {

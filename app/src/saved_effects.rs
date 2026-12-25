@@ -1,0 +1,219 @@
+//! Effects saved under a name, to use on other photos.
+//!
+//! They are kept in one versioned, portable JSON file (`effects.json`) beside the app config.
+//! Effects and their sliders are stored by name, so a later version can add or reorder them.
+
+use crate::photo_edit::{Edits, Effect, Frame, Tuning};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+const VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedEffect {
+    pub name: String,
+    #[serde(default)]
+    pub effects: BTreeMap<String, BTreeMap<String, f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tuning: Option<Tuning>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<Frame>,
+}
+
+impl SavedEffect {
+    /// Leaves out what belongs to one photo: its crop and fixes, the sharp spot, and the words on
+    /// its frame.
+    pub fn of(name: &str, edits: &Edits, tuning: bool, frame: bool) -> Self {
+        let effects = Effect::ALL.iter().zip(&edits.effects).filter_map(|(effect, values)| {
+            let sliders = effect.controls().iter().zip(values.as_ref()?).map(|(c, v)| (c.label.to_string(), *v)).collect();
+            Some((effect.label().to_string(), sliders))
+        }).collect();
+        let mut frame = edits.frame.clone().filter(|_| frame);
+        if let Some(frame) = &mut frame { frame.caption.lines = Default::default(); }
+        Self { name: name.trim().to_string(), effects, tuning: tuning.then_some(edits.tune), frame }
+    }
+
+    /// Takes the place of the effects in use. Tuning and the frame stay unless they were saved too.
+    pub fn apply(&self, edits: &mut Edits) {
+        for (effect, values) in Effect::ALL.iter().zip(&mut edits.effects) {
+            *values = self.effects.get(effect.label()).map(|saved| {
+                let mut values = effect.start();
+                for (v, control) in values.iter_mut().zip(effect.controls()) {
+                    if let Some(saved) = saved.get(control.label) { *v = saved.clamp(control.least, 1.0); }
+                }
+                values
+            });
+        }
+        if edits.effects[Effect::SOFT_FOCUS].is_none() { edits.focus = None; }
+        if let Some(t) = self.tuning {
+            let both = |v: f32| v.clamp(-1.0, 1.0);
+            edits.tune = Tuning {
+                brightness: both(t.brightness), contrast: both(t.contrast), fill_light: t.fill_light.clamp(0.0, 1.0),
+                highlights: both(t.highlights), shadows: both(t.shadows), dehaze: both(t.dehaze),
+                temperature: both(t.temperature), saturation: both(t.saturation),
+            };
+        }
+        if let Some(saved) = &self.frame {
+            let words = edits.frame.take().map(|f| f.caption.lines).unwrap_or_default();
+            let mut frame = saved.clone();
+            frame.width = frame.width.clamp(0.0, 1.0);
+            frame.outer_width = frame.outer_width.clamp(0.0, 1.0);
+            frame.caption.size = frame.caption.size.clamp(0.0, 1.0);
+            frame.caption.lines = words;
+            edits.frame = Some(frame);
+        }
+    }
+
+    /// What it holds, in words.
+    pub fn contents(&self) -> String {
+        let mut parts: Vec<&str> = Effect::ALL.iter().map(|e| e.label()).filter(|l| self.effects.contains_key(*l)).collect();
+        if self.tuning.is_some() { parts.push("Tuning"); }
+        if self.frame.is_some() { parts.push("Frame"); }
+        parts.join(", ")
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct EffectsFile {
+    version: u32,
+    #[serde(default)]
+    effects: Vec<SavedEffect>,
+}
+
+pub struct SavedEffects {
+    list: Vec<SavedEffect>,
+    path: Option<PathBuf>,
+    /// The file is there but can't be read, so it must not be written over.
+    unreadable: bool,
+}
+
+impl SavedEffects {
+    pub fn default_path() -> Option<PathBuf> {
+        crate::albums::AlbumStore::default_path().map(|p| p.with_file_name("effects.json"))
+    }
+
+    /// Without a path they are only kept in memory.
+    pub fn load_from(path: Option<PathBuf>) -> Self {
+        let mut unreadable = false;
+        let mut list = Vec::new();
+        if let Some(path) = path.as_deref().filter(|p| p.exists()) {
+            match std::fs::read_to_string(path).ok().and_then(|raw| serde_json::from_str::<EffectsFile>(&raw).ok()) {
+                Some(file) if file.version <= VERSION => list = file.effects,
+                _ => unreadable = true,
+            }
+        }
+        Self { list, path, unreadable }
+    }
+
+    pub fn list(&self) -> &[SavedEffect] {
+        &self.list
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.list.iter().any(|s| s.name.eq_ignore_ascii_case(name.trim()))
+    }
+
+    /// Adds it, or puts it in the place of the one with the same name.
+    pub fn save(&mut self, new: SavedEffect) -> Result<(), String> {
+        let mut list = self.list.clone();
+        match list.iter_mut().find(|s| s.name.eq_ignore_ascii_case(&new.name)) {
+            Some(old) => *old = new,
+            None => list.push(new),
+        }
+        list.sort_by_key(|s| s.name.to_lowercase());
+        self.write(list)
+    }
+
+    pub fn delete(&mut self, name: &str) -> Result<(), String> {
+        self.write(self.list.iter().filter(|s| s.name != name).cloned().collect())
+    }
+
+    fn write(&mut self, list: Vec<SavedEffect>) -> Result<(), String> {
+        if let Some(path) = &self.path {
+            if self.unreadable {
+                return Err(format!("PicCraft can't read {}, so it was left as it is", path.display()));
+            }
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+            }
+            let file = EffectsFile { version: VERSION, effects: list.clone() };
+            let json = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
+            craft_atomic::atomic_write(path, json.as_bytes()).map_err(|e| format!("Could not save the effects: {e}"))?;
+        }
+        self.list = list;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::photo_edit::{Caption, FrameStyle};
+
+    fn edits() -> Edits {
+        let mut e = Edits { crop: Some([0.1, 0.1, 0.9, 0.9]), focus: Some([0.2, 0.3]), ..Default::default() };
+        e.effects[Effect::SOFT_FOCUS] = Some([0.5, 0.25, 0.75, 0.0, 0.0]);
+        e.tune.contrast = 0.5;
+        let caption = Caption { lines: ["Paris".into(), "2026".into()], font: "Georgia".into(), size: 0.5, color: [1, 2, 3] };
+        e.frame = Some(Frame { style: FrameStyle::Instant, width: 0.5, color: [9; 3], outer_width: 0.0, outer_color: [0; 3], caption });
+        e
+    }
+
+    #[test]
+    fn saved_effects_survive_a_restart_and_leave_each_photos_own_edits() {
+        let dir = std::env::temp_dir().join(format!("piccraft_effects_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("effects.json");
+        let mut store = SavedEffects::load_from(Some(path.clone()));
+        store.save(SavedEffect::of(" Dreamy ", &edits(), true, true)).unwrap();
+        store.save(SavedEffect::of("Bare", &edits(), false, false)).unwrap();
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(raw.contains("\"version\": 1") && raw.contains("Sharp Area") && !raw.contains("Paris"), "{raw}");
+
+        let mut store = SavedEffects::load_from(Some(path));
+        assert_eq!(store.list().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Bare", "Dreamy"]);
+        assert_eq!(store.list()[1].contents(), "Soft Focus, Tuning, Frame");
+        // Another photo gets the look, and keeps its own crop and words.
+        let mut other = Edits { crop: Some([0.0, 0.0, 0.5, 0.5]), ..Default::default() };
+        other.effects[0] = Some([1.0; 5]);
+        store.list()[1].apply(&mut other);
+        assert_eq!((other.effects, other.tune), (edits().effects, edits().tune));
+        assert_eq!((other.crop, other.focus), (Some([0.0, 0.0, 0.5, 0.5]), None));
+        assert!(other.frame.is_some_and(|f| f.caption.font == "Georgia" && f.caption.lines[0].is_empty()));
+        // Without them, tuning and the frame are left alone.
+        let mut other = edits();
+        other.tune.contrast = -0.3;
+        store.list()[0].apply(&mut other);
+        assert!(other.tune.contrast == -0.3 && other.frame == edits().frame);
+
+        // The same name replaces, whatever its capitals.
+        assert!(store.has("dreamy "));
+        store.save(SavedEffect::of("DREAMY", &edits(), false, false)).unwrap();
+        assert_eq!(store.list().len(), 2);
+        store.delete("Bare").unwrap();
+        assert_eq!(store.list().len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_never_written_over() {
+        let dir = std::env::temp_dir().join(format!("piccraft_effects_bad_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("effects.json");
+        for text in ["not json", "{\"version\": 99, \"effects\": []}"] {
+            std::fs::write(&path, text).unwrap();
+            let mut store = SavedEffects::load_from(Some(path.clone()));
+            assert!(store.save(SavedEffect::of("New", &edits(), true, true)).is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+            assert!(store.list().is_empty());
+        }
+        // Settings out of range, or from a later version, do no harm.
+        std::fs::write(&path, r#"{"version":1,"effects":[{"name":"Odd","effects":{"Sepia":{"Strength":40,"New":1},"Later":{}}}]}"#).unwrap();
+        let store = SavedEffects::load_from(Some(path));
+        let mut e = Edits::default();
+        store.list()[0].apply(&mut e);
+        assert_eq!(e.effects[5].unwrap()[0], 1.0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

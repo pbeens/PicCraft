@@ -602,6 +602,8 @@ pub struct PicCraftApp {
     opened_photo: Option<open_file::OpenedPhoto>,
     compare: Option<crate::ui::compare::CompareState>,
     raw_review: Option<crate::ui::raw_review::RawReview>,
+    /// Where saved effects are kept. `None` in tests and screenshots, which must not touch them.
+    effects_path: Option<PathBuf>,
     /// The Edit panel, while it is open in the viewer.
     editor: Option<crate::ui::photo_editor::PhotoEditor>,
     /// Photos held in the bottom-left corner.
@@ -1101,6 +1103,7 @@ impl PicCraftApp {
             raw_review: None,
             tray: Default::default(),
             editor: None,
+            effects_path: normal_mode.then(crate::saved_effects::SavedEffects::default_path).flatten(),
             review_deletes: Vec::new(),
             raw_pairs_known: None,
             tutorial: None,
@@ -2503,7 +2506,7 @@ impl PicCraftApp {
         self.editor = match self.editor.take() {
             Some(_) => None,
             None => Some(crate::ui::photo_editor::PhotoEditor::new(
-                self.image_cache.disk_cache_handle(), self.repaint_ctx.clone())),
+                self.image_cache.disk_cache_handle(), self.repaint_ctx.clone(), self.effects_path.clone())),
         };
     }
 

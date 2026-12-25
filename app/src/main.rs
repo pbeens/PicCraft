@@ -26,6 +26,7 @@ mod photo_details;
 mod photo_edit;
 mod platform;
 mod sample_gallery;
+mod saved_effects;
 mod scanner;
 mod search_query;
 mod snagit;
