@@ -871,6 +871,10 @@ pub struct AppConfig {
     /// Where a photo's GPS position opens (Tools menu; OpenStreetMap by default).
     #[serde(default)]
     pub map_service: MapService,
+    /// Show a map in the Inspector. Off until the person turns it on, because it asks OpenStreetMap
+    /// for the area around the photo.
+    #[serde(default)]
+    pub show_map: bool,
     /// Most disk space (in MB) the viewer previews may use; the least recently viewed are removed
     /// automatically when it is exceeded. `0` means unlimited. Thumbnails are never removed.
     #[serde(default = "default_preview_cache_limit_mb")]
@@ -995,6 +999,7 @@ impl Default for AppConfig {
             interface_size: default_interface_size(),
             backup_folder: None,
             map_service: MapService::OpenStreetMap,
+            show_map: false,
             preview_cache_limit_mb: default_preview_cache_limit_mb(),
             finish_prep_before_browsing: false,
             startup_grace_period_secs: default_startup_grace_secs(),

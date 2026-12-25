@@ -148,7 +148,12 @@ pub struct ExportJob {
     pub remove_location: bool,
     /// Which RAW formats are shown with the camera's own picture, so the copy looks the same.
     pub camera_previews: crate::raw_settings::CameraPreviews,
+    /// Made in the Edit panel. The copy gets them, and the original never does.
+    pub edits: Option<Box<crate::photo_edit::Edits>>,
 }
+
+/// The most pixels that can be edited at full size. Each one needs about 50 bytes while it is worked on.
+const MOST_EDITED_PIXELS: u64 = 64_000_000;
 
 /// A saved copy and the data PicCraft should store for it.
 pub type ExportedCopy = (PathBuf, PhotoSidecarEntry);
@@ -286,6 +291,7 @@ fn export_one(
     // Removing the location needs a fresh copy too: the original bytes can hold it in places
     // PicCraft doesn't edit, such as a phone's motion-photo video.
     let untouched = edge == FULL_SIZE
+        && job.edits.is_none()
         && !job.remove_location
         && job.rotation % 4 == 0
         && picasa_steps % 4 == 0
@@ -306,6 +312,9 @@ fn export_one(
 
     let source = decode_source_for_export(&job.path, edge, &job.camera_previews).map_err(|e| e.message().to_string())?;
     let mut img = apply_rotation(source.image, (picasa_steps % 4) + (job.rotation % 4));
+    if let Some(edits) = &job.edits {
+        img = apply_edits(img, edits, edge)?;
+    }
     let resized = edge != FULL_SIZE && img.width().max(img.height()) > edge;
     if resized {
         img = img.resize(edge, edge, FilterType::Lanczos3);
@@ -330,11 +339,48 @@ fn export_one(
     keep_unembedded_tags(&mut data, imported, &bytes);
 
     fs::create_dir_all(&dest).map_err(|e| format!("Could not create {}: {}", dest.display(), e))?;
-    let (stem, ext) = export_name(&job.path, edge, as_png);
+    let (mut stem, ext) = export_name(&job.path, edge, as_png);
+    if job.edits.is_some() {
+        let name = job.path.file_stem().unwrap_or_default().to_string_lossy();
+        stem = format!("{name}_edited_{}", size_label(edge));
+    }
     let path = write_new_file(&dest, &stem, &ext, &bytes)
         .map_err(|e| format!("Could not save the file: {e}"))?;
     // A full-size copy was never "kept small", so it is not counted as one.
     Ok((path, data, resized || edge == FULL_SIZE))
+}
+
+/// The whole edited picture, drawn again at the size it is saved at. It can come out a little larger
+/// than `edge`, when a frame goes round it.
+fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -> Result<DynamicImage, String> {
+    use crate::photo_edit::{FrameStyle, Pixels};
+    let mut img = flatten_onto_light_background(&img);
+    let [x0, y0, x1, y1] = edits.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]);
+    let kept = ((x1 - x0) * img.width() as f32).max((y1 - y0) * img.height() as f32);
+    if edge != FULL_SIZE && kept > edge as f32 {
+        // Made smaller first, which is much faster and gives the same look.
+        let part = edge as f32 / kept;
+        let size = [img.width(), img.height()].map(|v| ((v as f32 * part).round() as u32).max(1));
+        img = image::imageops::resize(&img, size[0], size[1], FilterType::Lanczos3);
+    }
+    if u64::from(img.width()) * u64::from(img.height()) > MOST_EDITED_PIXELS {
+        return Err("This photo is too large to edit at full size. Choose a size in pixels instead".into());
+    }
+    let pixels = Pixels::from_image(&img);
+    drop(img);
+    let out = crate::photo_edit::render(&pixels, edits);
+    drop(pixels);
+    let mut picture = out.pixels;
+    if let Some(frame) = edits.frame.as_ref().filter(|f| f.style == FrameStyle::Instant) {
+        let (w, h) = (picture.w as f32, picture.h as f32);
+        let [x0, _, x1, y1] = out.inner;
+        let area = egui::Rect::from_min_max(egui::pos2(x0 * w, y1 * h), egui::pos2(x1 * w, h));
+        crate::ui::caption_fonts::stamp(&mut picture, area, &frame.caption);
+    }
+    let bytes = picture.to_rgb8().into_flattened();
+    image::RgbImage::from_raw(picture.w as u32, picture.h as u32, bytes)
+        .map(DynamicImage::ImageRgb8)
+        .ok_or_else(|| "The edited picture could not be made".into())
 }
 
 /// Puts the photo itself on the clipboard, turned the way PicCraft shows it, ready to paste into
@@ -831,6 +877,13 @@ mod tests {
             assert!(read.capture_time.is_some());
             assert_eq!(read.orientation.map_or(1, |o| o.to_exif()), 1, "not turned a second time");
         }
+        // An edited RAW is a JPEG too.
+        let edits = crate::photo_edit::Edits { auto_contrast: true, crop: Some([0.0, 0.0, 0.5, 1.0]), ..Default::default() };
+        let edited = ExportJob { edits: Some(Box::new(edits)), ..job(&raw, 0) };
+        let report = export_photos_to_directory(&[edited], FULL_SIZE, &dir.0.join("edited"), |_, _| {});
+        let name = report.saved[0].file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.ends_with("_edited_full size.jpg"), "{name}");
+        assert!(craft_metadata::extract(&fs::read(&report.saved[0]).unwrap()).model.is_some());
         assert_eq!(fs::read(&raw).unwrap(), original, "the RAW is untouched");
     }
 
@@ -861,6 +914,63 @@ mod tests {
     }
 
     #[test]
+    fn an_edited_copy_has_the_edits_at_every_size() {
+        use crate::photo_edit::{Caption, Edits, Effect, Frame, FrameStyle};
+        let dir = TempDir::new("edited");
+        let path = dir.0.join("p.jpg");
+        RgbImage::from_fn(1200, 800, |x, y| Rgb([(40 + x / 8) as u8, (60 + y / 8) as u8, 90])).save(&path).unwrap();
+        let original = fs::read(&path).unwrap();
+        let caption = Caption { lines: ["Hello".into(), "There".into()], font: "Plain".into(), size: 0.5, color: [200, 0, 0] };
+        let mut edits = Edits {
+            crop: Some([0.25, 0.0, 0.75, 1.0]),
+            frame: Some(Frame { style: FrameStyle::Instant, width: 0.6, color: [255; 3], outer_width: 0.0, outer_color: [0; 3], caption }),
+            ..Default::default()
+        };
+        edits.effects[Effect::BlackWhite.index()] = Some(Effect::BlackWhite.start());
+        for edge in [FULL_SIZE, 640, 300] {
+            // Turned in PicCraft as well, which the edits were made on top of.
+            for rotation in [0, 1] {
+                let wanted = ExportJob { edits: Some(Box::new(edits.clone())), ..job(&path, rotation) };
+                let report = export_photos_to_directory(&[wanted], edge, &dir.0.join("out"), |_, _| {});
+                assert!(report.failed.is_empty(), "{:?}", report.failed);
+                let picture = image::open(&report.saved[0]).unwrap().to_rgb8();
+                let (w, h) = picture.dimensions();
+                if edge != FULL_SIZE { assert_eq!(w.max(h), edge); }
+                let photo = *picture.get_pixel(w / 2, h / 3);
+                assert!(photo.0.iter().max().unwrap() - photo.0.iter().min().unwrap() < 12, "black and white: {photo:?}");
+                assert!(picture.get_pixel(1, 1).0.iter().all(|v| *v > 245), "the frame");
+                let red = |y0: u32, y1: u32| (y0..y1).flat_map(|y| (0..w).map(move |x| (x, y)))
+                    .filter(|(x, y)| { let p = picture.get_pixel(*x, *y).0; p[0] > 150 && p[1] < 110 }).count();
+                assert!(red(h * 3 / 4, h) as u32 > w * h / 2000, "the words: {}", red(0, h));
+                assert_eq!(red(0, h / 2), 0);
+            }
+        }
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+
+    /// How long a large photo takes: `cargo test --release edited_export_speed -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn edited_export_speed() {
+        use crate::photo_edit::{Edits, Effect};
+        let dir = TempDir::new("edited_speed");
+        let path = dir.0.join("p.jpg");
+        RgbImage::from_fn(6000, 4000, |x, y| Rgb([(x / 24) as u8, (y / 16) as u8, (x ^ y) as u8])).save(&path).unwrap();
+        let time = |name: &str, edits: Edits| {
+            let t = std::time::Instant::now();
+            let wanted = ExportJob { edits: Some(Box::new(edits)), ..job(&path, 0) };
+            let report = export_photos_to_directory(&[wanted], FULL_SIZE, &dir.0.join("out"), |_, _| {});
+            println!("{name}: {:?} {:?}", t.elapsed(), report.failed);
+        };
+        time("contrast", Edits { auto_contrast: true, ..Default::default() });
+        for effect in Effect::ALL {
+            let mut edits = Edits::default();
+            edits.effects[effect.index()] = Some(effect.start());
+            time(effect.label(), edits);
+        }
+    }
+
+    #[test]
     fn reads_a_typed_size_and_refuses_anything_else() {
         assert_eq!(parse_edge("1500"), Some(1500));
         assert_eq!(parse_edge(" 1500 PX "), Some(1500));
@@ -879,6 +989,7 @@ mod tests {
             imported: Vec::new(),
             remove_location: false,
             camera_previews: Default::default(),
+            edits: None,
         }
     }
 

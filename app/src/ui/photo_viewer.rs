@@ -589,7 +589,7 @@ pub fn show_photo_viewer(
                     let edit_btn = egui::Button::new(egui::RichText::new("Edit").color(Color32::WHITE).size(12.0))
                         .fill(if editing { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
                     if ui.add(edit_btn)
-                        .on_hover_text("Try out crop, light, color, effects and frames (E). A demo: nothing is saved.")
+                        .on_hover_text("Crop, light, color, effects and frames (E). The file is never changed. Export saves an edited copy.")
                         .clicked()
                     {
                         *action = Some(ViewerAction::ToggleEditor);

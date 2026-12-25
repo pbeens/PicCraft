@@ -15,6 +15,7 @@ pub mod photo_viewer;
 pub mod raw_review;
 pub mod rename_dialog;
 pub mod right_panel;
+pub mod map_pane;
 pub mod shortcuts;
 pub mod slideshow;
 pub mod tag_editor;

@@ -108,6 +108,9 @@ pub struct RightPanelState<'a> {
     pub alt_text_edit: &'a mut AltTextEditState,
     /// Pinned albums (newest first) for the one-click "Add to Albums" section.
     pub pinned_albums: &'a [crate::albums::AlbumSummary],
+    pub map: &'a mut crate::ui::map_pane::MapPane,
+    /// Maps may be loaded.
+    pub map_on: bool,
 }
 
 #[derive(Debug, Default)]
@@ -124,6 +127,8 @@ pub struct RightPanelOutcome {
     pub reveal_photo: Option<String>,
     /// Map address to open in the browser, when the GPS position was clicked.
     pub open_map: Option<String>,
+    /// The person agreed to load maps.
+    pub turn_on_map: bool,
     /// Album id the user clicked in the "Add to Albums" section.
     pub add_to_album: Option<String>,
 }
@@ -297,8 +302,12 @@ pub fn show_right_panel(
             let album_rows = state.pinned_albums.len().clamp(1, 6) as f32;
             let albums_list_h = album_rows * 24.0 + 12.0;
             let albums_chrome = 23.0 + if albums_open { albums_list_h } else { 0.0 };
-            let chrome_h = 3.0 * 23.0 + 2.0 * 8.0 + 14.0 + albums_chrome;
             let avail_h = ui.available_height();
+            let map_open_id = egui::Id::new((state.id_prefix, "right_map_open"));
+            let mut map_open: bool = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(map_open_id, true));
+            let map_h = (avail_h * 0.22).clamp(110.0, 200.0);
+            let map_chrome = 23.0 + if map_open { map_h + 2.0 } else { 0.0 };
+            let chrome_h = 3.0 * 23.0 + 2.0 * 8.0 + 14.0 + albums_chrome + map_chrome;
             let distributable = (avail_h - chrome_h).max(60.0);
 
             let (info_h, tags_h, recs_h, max_info_h, max_recs_h) =
@@ -370,6 +379,11 @@ pub fn show_right_panel(
             } else {
                 (info_h, tags_h, recs_h)
             };
+
+            // Showing every tag is worth more than the map for the moment.
+            let map_hidden = opened && map_open && tags_h < tags_need;
+            let tags_h = if map_hidden { tags_h + map_h + 2.0 } else { tags_h };
+            map_open &= !map_hidden;
 
             // 1. PHOTO INFO collapsible section
             let info_badge = if state.selected_count > 1 {
@@ -589,7 +603,21 @@ pub fn show_right_panel(
                     });
             }
 
-            // 4. ADD TO ALBUMS: one click adds the selected photo(s) to a pinned album.
+            // 4. MAP: where the photo was taken.
+            if draw_minimizable_section_header(ui, "MAP", None, map_open) {
+                if map_hidden { state.tag_editor_ui.opened_for = None; }
+                else { ui.ctx().data_mut(|d| d.insert_persisted(map_open_id, !map_open)); }
+            }
+            if map_open {
+                let info = state.single_info.as_ref();
+                let at = info.and_then(|i| i.details.as_ref()?.gps);
+                let key = info.map_or("", |i| i.photo.key.as_str());
+                let map = state.map.show_small(ui, map_h, key, at, state.map_on);
+                outcome.turn_on_map |= map.turn_on;
+                if map.open_url.is_some() { outcome.open_map = map.open_url; }
+            }
+
+            // 5. ADD TO ALBUMS: one click adds the selected photo(s) to a pinned album.
             let albums_badge = state.pinned_albums.len().to_string();
             if draw_minimizable_section_header(
                 ui,
@@ -991,6 +1019,8 @@ mod tests {
                     caption_edit: &mut CaptionEditState::default(),
                     alt_text_edit: &mut AltTextEditState::default(),
                     pinned_albums: &[],
+                    map: &mut crate::ui::map_pane::MapPane::new(None),
+                    map_on: false,
                 };
                 let out = show_right_panel(ctx, &mut state);
                 if out.tag_action.is_some() {

@@ -1485,8 +1485,8 @@ fn photo_interaction(
             }
         });
 
-        if ui.add(egui::Button::new("Edit (Demo)").shortcut_text("E"))
-            .on_hover_text("Opens this photo with the Edit panel beside it. Nothing is saved.")
+        if ui.add(egui::Button::new("Edit").shortcut_text("E"))
+            .on_hover_text("Opens this photo with the Edit panel beside it. The file is never changed. Export saves an edited copy.")
             .clicked()
         {
             *action = Some(LibraryAction::EditPhoto(photo_key.clone()));

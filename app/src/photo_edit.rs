@@ -303,12 +303,18 @@ pub struct Tuning {
     pub saturation: f32,
 }
 
+/// The two ends of a drawn line, from 0 to 1 across and down the original.
+pub type Line = [[f32; 2]; 2];
+
 /// Everything done to one photo. The default changes nothing.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Edits {
     pub fixes: Vec<Fix>,
-    /// Degrees clockwise.
+    /// Degrees clockwise, after what `lines` do.
     pub straighten: f32,
+    /// Lines drawn along things that should be level or upright. One turns the picture. Two also take
+    /// out the skew or the perspective between them.
+    pub lines: Vec<Line>,
     /// Left, top, right and bottom, from 0 to 1 of the straightened picture.
     pub crop: Option<[f32; 4]>,
     pub auto_contrast: bool,
@@ -329,7 +335,13 @@ impl Edits {
 
     /// Only what moves things about, so a "before" picture lines up with the edited one.
     pub fn geometry(&self) -> Edits {
-        Edits { straighten: self.straighten, crop: self.crop, ..Default::default() }
+        Edits { straighten: self.straighten, lines: self.lines.clone(), crop: self.crop, ..Default::default() }
+    }
+
+    /// Whether the picture can be put right by these lines without losing most of it.
+    pub fn lines_fit(lines: &[Line], size: (usize, usize)) -> bool {
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        put_right(lines, w, h).is_some_and(|m| room_for(&m, w, h).is_some_and(|zoom| zoom < 3.0))
     }
 
     /// Finds the place in the original (0 to 1 across and down) under a place in the edited
@@ -407,6 +419,19 @@ impl Pixels {
         Self { w, h, px }
     }
 
+    pub fn from_image(img: &image::RgbImage) -> Self {
+        let px = img.pixels().map(|p| p.0.map(|v| f32::from(v) / 255.0)).collect();
+        Self { w: img.width() as usize, h: img.height() as usize, px }
+    }
+
+    /// Paints `color` over a pixel, from not at all (0) to fully (1).
+    pub fn paint(&mut self, x: usize, y: usize, color: [f32; 3], strength: f32) {
+        if x < self.w && y < self.h {
+            let p = &mut self.px[y * self.w + x];
+            *p = mix(*p, color, strength);
+        }
+    }
+
     pub fn to_rgb8(&self) -> Vec<[u8; 3]> {
         self.px.iter().map(|p| p.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)).collect()
     }
@@ -477,13 +502,94 @@ fn each_row(px: &mut [Rgb], w: usize, work: impl Fn(usize, &mut [Rgb]) + Sync) {
     });
 }
 
+type Matrix = [[f32; 3]; 3];
+
+/// Where a matrix puts a point, or `None` for one beyond the horizon.
+fn moved(m: &Matrix, [x, y]: [f32; 2]) -> Option<[f32; 2]> {
+    let [a, b, c] = [0, 1, 2].map(|i| m[i][0] * x + m[i][1] * y + m[i][2]);
+    (c > 0.05).then(|| [a / c, b / c])
+}
+
+fn times(a: &Matrix, b: &Matrix) -> Matrix {
+    [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum()))
+}
+
+fn inverse(m: &Matrix) -> Matrix {
+    let part = |r: usize, c: usize| {
+        let (r1, r2, c1, c2) = ((r + 1) % 3, (r + 2) % 3, (c + 1) % 3, (c + 2) % 3);
+        m[r1][c1] * m[r2][c2] - m[r1][c2] * m[r2][c1]
+    };
+    let whole: f32 = (0..3).map(|c| m[0][c] * part(0, c)).sum();
+    [0, 1, 2].map(|i| [0, 1, 2].map(|j| part(j, i) / whole))
+}
+
+/// The matrix from the picture put right by these lines back to the original. Both are measured in
+/// pixels from the middle. `None` when the lines can't both be put right.
+fn put_right(lines: &[Line], w: f32, h: f32) -> Option<Matrix> {
+    let ends = |line: &Line| line.map(|[x, y]| [(x - 0.5) * w, (y - 0.5) * h]);
+    // Which way a line runs, pointing right or down, and whether it should be level.
+    let way = |line: &Line| {
+        let [a, b] = ends(line);
+        let (x, y) = (b[0] - a[0], b[1] - a[1]);
+        let level = x.abs() >= y.abs();
+        let long = x.hypot(y).max(1e-6) * if (level && x < 0.0) || (!level && y < 0.0) { -1.0 } else { 1.0 };
+        ([x / long, y / long], level)
+    };
+    // `x` and `y` are the directions in the original that become level and upright.
+    let from_axes = |x: [f32; 2], y: [f32; 2]| [[x[0], y[0], 0.0], [x[1], y[1], 0.0], [0.0, 0.0, 1.0]];
+    let turned = |d: [f32; 2], level: bool| if level { from_axes(d, [-d[1], d[0]]) } else { from_axes([d[1], -d[0]], d) };
+    match lines {
+        [] => Some(from_axes([1.0, 0.0], [0.0, 1.0])),
+        [one] => { let (d, level) = way(one); Some(turned(d, level)) }
+        [one, two, ..] => {
+            let ((a, a_level), (b, b_level)) = (way(one), way(two));
+            if a_level != b_level {
+                let (x, y) = if a_level { (a, b) } else { (b, a) };
+                // Nearly the same direction can't become a right angle.
+                return (x[0] * y[1] - x[1] * y[0] > 0.5).then(|| from_axes(x, y));
+            }
+            // Both should be upright, or both level: the point where they meet goes endlessly far away.
+            let size = w.max(h);
+            let through = |line: &Line| {
+                let [p, q] = ends(line).map(|e| e.map(|v| v / size));
+                [p[1] - q[1], q[0] - p[0], p[0] * q[1] - p[1] * q[0]]
+            };
+            let (m, n) = (through(one), through(two));
+            let [x, y, near] = [m[1] * n[2] - m[2] * n[1], m[2] * n[0] - m[0] * n[2], m[0] * n[1] - m[1] * n[0]];
+            let mut far = x.hypot(y);
+            // The same line twice says nothing about where they meet.
+            if far < 1e-6 { return None; }
+            if (if a_level { x } else { y }) < 0.0 { far = -far; }
+            let lean = near / far / size;
+            // They meet in or near the picture, which no camera angle explains.
+            if (lean * size).abs() > 1.4 { return None; }
+            let mut back = from_axes([1.0, 0.0], [0.0, 1.0]);
+            back[2][usize::from(!a_level)] = lean;
+            Some(times(&turned([x / far, y / far], a_level), &back))
+        }
+    }
+}
+
+/// How much to enlarge so that the whole result is covered by the original.
+fn room_for(m: &Matrix, w: f32, h: f32) -> Option<f32> {
+    let covered = |zoom: f32| [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]].iter().all(|[x, y]| {
+        moved(m, [x * w / 2.0 / zoom, y * h / 2.0 / zoom]).is_some_and(|[x, y]| x.abs() <= w / 2.0 && y.abs() <= h / 2.0)
+    });
+    let (mut small, mut large) = (0.5, 20.0);
+    if !covered(large) { return None; }
+    for _ in 0..30 {
+        let middle = (small + large) / 2.0;
+        if covered(middle) { large = middle } else { small = middle }
+    }
+    Some(large)
+}
+
 /// Maps the cropped, straightened picture back to the original.
 struct Turn {
     crop: [f32; 4],
-    sin: f32,
-    cos: f32,
-    /// Enlarged just enough that turning leaves no empty corners.
-    zoom: f32,
+    /// From the result to the original, both in pixels from the middle.
+    back: Matrix,
+    there: Matrix,
     w: f32,
     h: f32,
 }
@@ -491,33 +597,37 @@ struct Turn {
 impl Turn {
     fn new(edits: &Edits, w: f32, h: f32) -> Self {
         let (sin, cos) = edits.straighten.to_radians().sin_cos();
-        let zoom = cos + sin.abs() * (w / h).max(h / w);
-        Self { crop: edits.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]), sin, cos, zoom, w, h }
+        let turn = [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]];
+        let mut back = turn;
+        // Enlarged just enough to leave no empty corners.
+        let mut zoom = cos + sin.abs() * (w / h).max(h / w);
+        if !edits.lines.is_empty() {
+            let lined = put_right(&edits.lines, w, h).map(|m| times(&m, &turn));
+            if let Some((m, room)) = lined.and_then(|m| Some((m, room_for(&m, w, h)?))) { (back, zoom) = (m, room); }
+        }
+        for row in &mut back { for v in &mut row[..2] { *v /= zoom; } }
+        Self { crop: edits.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]), there: inverse(&back), back, w, h }
     }
 
     /// `at` is from 0 to 1 of the result. Returns pixels of the original.
     fn source(&self, at: [f32; 2]) -> [f32; 2] {
         let [x0, y0, x1, y1] = self.crop;
-        let x = (x0 + at[0] * (x1 - x0) - 0.5) * self.w / self.zoom;
-        let y = (y0 + at[1] * (y1 - y0) - 0.5) * self.h / self.zoom;
-        [
-            x * self.cos + y * self.sin + self.w / 2.0,
-            y * self.cos - x * self.sin + self.h / 2.0,
-        ]
+        let x = (x0 + at[0] * (x1 - x0) - 0.5) * self.w;
+        let y = (y0 + at[1] * (y1 - y0) - 0.5) * self.h;
+        let [x, y] = moved(&self.back, [x, y]).unwrap_or_default();
+        [x + self.w / 2.0, y + self.h / 2.0]
     }
 
     /// The other way round: pixels of the original to 0 to 1 of the result.
     fn result(&self, at: [f32; 2]) -> [f32; 2] {
         let [x0, y0, x1, y1] = self.crop;
-        let (sx, sy) = (at[0] - self.w / 2.0, at[1] - self.h / 2.0);
-        let x = (sx * self.cos - sy * self.sin) * self.zoom / self.w + 0.5;
-        let y = (sy * self.cos + sx * self.sin) * self.zoom / self.h + 0.5;
-        [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)]
+        let [x, y] = moved(&self.there, [at[0] - self.w / 2.0, at[1] - self.h / 2.0]).unwrap_or_default();
+        [(x / self.w + 0.5 - x0) / (x1 - x0), (y / self.h + 0.5 - y0) / (y1 - y0)]
     }
 }
 
 fn turn_and_crop(src: &Pixels, edits: &Edits) -> Pixels {
-    if edits.crop.is_none() && edits.straighten == 0.0 {
+    if edits.crop.is_none() && edits.straighten == 0.0 && edits.lines.is_empty() {
         return src.clone();
     }
     let turn = Turn::new(edits, src.w as f32, src.h as f32);
@@ -1380,6 +1490,54 @@ mod tests {
     }
 
     #[test]
+    fn one_line_turns_the_picture_and_two_put_it_right() {
+        let size = (300, 200);
+        // Where the ends of a line are in the result, in pixels.
+        let ends = |e: &Edits, line: &Line| line.map(|p| { let [x, y] = e.from_original(p, size); [x * 300.0, y * 200.0] });
+        let level = |[a, b]: [[f32; 2]; 2]| (a[1] - b[1]).abs() < 0.05;
+        let upright = |[a, b]: [[f32; 2]; 2]| (a[0] - b[0]).abs() < 0.05;
+        let floor = [[0.2, 0.70], [0.8, 0.78]];
+        let (left, right) = ([[0.25, 0.2], [0.2, 0.9]], [[0.9, 0.85], [0.8, 0.15]]);
+        let shelf = [[0.8, 0.2], [0.3, 0.25]];
+        let with = |lines: &[Line]| Edits { lines: lines.to_vec(), ..Default::default() };
+
+        let turned = with(&[floor]);
+        assert!(level(ends(&turned, &floor)));
+        assert!(upright(ends(&with(&[left]), &left)));
+        // Only turned: a square corner stays square.
+        let corner = [[0.5, 0.5], [0.6, 0.5], [0.5, 0.65]].map(|p| { let [x, y] = turned.from_original(p, size); [x * 300.0, y * 200.0] });
+        let (a, b) = ([corner[1][0] - corner[0][0], corner[1][1] - corner[0][1]], [corner[2][0] - corner[0][0], corner[2][1] - corner[0][1]]);
+        assert!((a[0] * b[0] + a[1] * b[1]).abs() < 0.5);
+
+        for (lines, checks) in [([left, right], [true, true]), ([floor, shelf], [false, false]), ([floor, left], [false, true]), ([right, floor], [true, false])] {
+            assert!(Edits::lines_fit(&lines, size), "{lines:?}");
+            let e = with(&lines);
+            for (line, up) in lines.iter().zip(checks) {
+                let now = ends(&e, line);
+                assert!(if up { upright(now) } else { level(now) }, "{line:?}: {now:?}");
+            }
+            // The original covers all of the result, and places are found both ways.
+            for at in [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [0.3, 0.6]] {
+                let [x, y] = e.to_original(at, size);
+                assert!((-1e-3..=1.001).contains(&x) && (-1e-3..=1.001).contains(&y), "{lines:?}: {x} {y}");
+                let back = e.from_original([x, y], size);
+                assert!((back[0] - at[0]).abs() < 1e-3 && (back[1] - at[1]).abs() < 1e-3);
+            }
+            let out = render(&scene(), &e).pixels;
+            assert_eq!((out.w, out.h), size);
+            assert!(!e.is_none() && !e.geometry().is_none());
+        }
+        // Parallel lines only need turning.
+        let both = with(&[[[0.2, 0.2], [0.25, 0.8]], [[0.7, 0.2], [0.75, 0.8]]]);
+        assert!(upright(ends(&both, &both.lines[0])) && upright(ends(&both, &both.lines[1])));
+        // Lines that can't be put right together are refused, and drawn anyway they do no harm.
+        for lines in [[floor, floor], [[[0.1, 0.1], [0.6, 0.8]], [[0.1, 0.1], [0.65, 0.75]]], [[[0.45, 0.1], [0.1, 0.9]], [[0.55, 0.1], [0.9, 0.9]]]] {
+            assert!(!Edits::lines_fit(&lines, size), "{lines:?}");
+            assert!(render(&scene(), &with(&lines)).pixels.px.iter().flatten().all(|v| v.is_finite()));
+        }
+    }
+
+    #[test]
     fn a_click_on_the_edited_picture_finds_the_same_thing_in_the_original() {
         let src = scene();
         let e = Edits { straighten: 6.0, crop: Some([0.2, 0.3, 0.7, 0.9]), ..Default::default() };
@@ -1454,6 +1612,7 @@ mod tests {
         for (w, h) in [(1, 1), (1, 9), (5, 2)] {
             let src = picture(w, h, |x, y| [x, y, 0.3]);
             let e = Edits {
+                lines: vec![[[0.2, 0.2], [0.25, 0.8]], [[0.7, 0.2], [0.65, 0.8]]],
                 straighten: 9.0, crop: Some([0.4, 0.4, 0.5, 0.5]), auto_color: true, auto_contrast: true,
                 tune: Tuning { brightness: 1.0, contrast: 1.0, fill_light: 1.0, highlights: 1.0, shadows: 1.0, dehaze: 1.0, temperature: 1.0, saturation: 1.0 },
                 focus: Some([0.0, 1.0]), effects: [Some([1.0; MOST_CONTROLS]); Effect::ALL.len()],

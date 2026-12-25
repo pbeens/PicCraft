@@ -1009,6 +1009,118 @@ fn the_edit_panel_tries_edits_without_changing_anything() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+#[test]
+fn two_drawn_lines_deskew_and_export_saves_the_edited_copy() {
+    let dir = std::env::temp_dir().join(format!("piccraft_lines_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.jpg");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90])).save(&file).unwrap();
+    let before = std::fs::read(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    let ready = |w: &mut Window| {
+        for _ in 0..600 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { w.frame(vec![]); return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    };
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    w.click_and_wait("Straighten with Lines");
+    let drag = |w: &mut Window, from: Pos2, to: Pos2| {
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+        w.frame(vec![Event::PointerMoved(from)]);
+        w.frame(vec![button(from, true)]);
+        for i in 1..=5 { w.frame(vec![Event::PointerMoved(from + (to - from) * (i as f32 / 5.0))]); }
+        w.frame(vec![button(to, false)]);
+        w.frame(vec![]);
+    };
+    // A slip does nothing, the first line turns, and the second is drawn on the turned photo.
+    drag(&mut w, Pos2::new(900.0, 300.0), Pos2::new(905.0, 303.0));
+    assert!(edits(&w).is_none());
+    drag(&mut w, Pos2::new(900.0, 300.0), Pos2::new(880.0, 560.0));
+    ready(&mut w);
+    assert_eq!(edits(&w).lines.len(), 1);
+    drag(&mut w, Pos2::new(1200.0, 300.0), Pos2::new(1235.0, 560.0));
+    ready(&mut w);
+    let now = edits(&w);
+    assert_eq!(now.lines.len(), 2);
+    for line in &now.lines {
+        let [a, b] = line.map(|p| now.from_original(p, (1200, 800)));
+        assert!((a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() > 0.2, "{a:?} {b:?}");
+    }
+
+    // The window is closed before it would open the folder.
+    w.click_and_wait("Export");
+    w.click("640 px");
+    assert!(w.app.export_run.is_some(), "{}", w.app.status_message);
+    let copy = dir.join("exports").join("scene_edited_640 px.jpg");
+    for _ in 0..600 {
+        if image::image_dimensions(&copy).is_ok() { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(image::image_dimensions(&copy).unwrap(), (640, 427));
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    drop(w);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_map_asks_first_and_is_grey_without_gps() {
+    use crate::ui::map_pane::{NO_GPS, NOTICE};
+    let dir = std::env::temp_dir().join(format!("piccraft_mapped_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (with, without) = (dir.join("with.jpg"), dir.join("without.jpg"));
+    image::RgbImage::new(60, 40).save(&without).unwrap();
+    // EXIF holding only a position: 43.5 north, 79.5 west.
+    let mut exif = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x88\x25\0\x04\0\0\0\x01\0\0\0\x1a\0\0\0\0\0\x04".to_vec();
+    for (tag, kind, count, value) in [(1u16, 2u16, 2u32, *b"N\0\0\0"), (2, 5, 3, 80u32.to_be_bytes()), (3, 2, 2, *b"W\0\0\0"), (4, 5, 3, 104u32.to_be_bytes())] {
+        exif.extend(tag.to_be_bytes());
+        exif.extend(kind.to_be_bytes());
+        exif.extend(count.to_be_bytes());
+        exif.extend(value);
+    }
+    exif.extend([0; 4]);
+    for degrees in [43u32, 79] {
+        for part in [degrees, 1, 30, 1, 0, 1] { exif.extend(part.to_be_bytes()); }
+    }
+    let plain = std::fs::read(&without).unwrap();
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    bytes.extend(((exif.len() + 2) as u16).to_be_bytes());
+    bytes.extend(&exif);
+    bytes.extend(&plain[2..]);
+    std::fs::write(&with, bytes).unwrap();
+
+    let mut w = viewing(&without);
+    w.app.config.right_panel_open = true;
+    w.settle();
+    assert!(w.shows("MAP") && w.shows(NO_GPS) && !w.shows("Show the Map"), "{:?}", w.texts);
+    drop(w);
+    let mut w = viewing(&with);
+    w.app.config.right_panel_open = true;
+    for _ in 0..300 {
+        w.frame(vec![]);
+        if w.shows("Show the Map") { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(w.shows("Show the Map") && w.texts.iter().any(|(t, _)| t.replace('\n', " ") == NOTICE), "{:?}", w.texts);
+    assert!(!w.app.config.show_map && !w.shows("Enlarge"));
+    w.click_and_wait("Show the Map");
+    assert!(w.app.config.show_map && w.shows("\u{a9} OpenStreetMap contributors"));
+    w.click_and_wait("Enlarge");
+    assert!(w.app.map.large && w.shows("Map: with.jpg"));
+    // Esc closes only the map, and arrows don't move to another photo behind it.
+    w.key(egui::Key::Escape);
+    assert!(!w.app.map.large && w.app.view_mode == ViewMode::Viewer);
+    drop(w);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Each effect is adjusted, reset and removed on its own, and the comparison views change nothing.
 #[test]
 fn effects_reset_on_their_own_and_the_split_can_be_dragged() {

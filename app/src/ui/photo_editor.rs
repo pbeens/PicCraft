@@ -1,20 +1,20 @@
 //! The Edit panel of the Photo Viewer, laid out like Picasa's: Basic Fixes, Tuning and Effects.
 //!
-//! This is a demonstration. Edits live in memory, are drawn on the preview-size copy of the photo,
-//! and go when the person moves to another photo. Nothing here writes to a file, and Export and
-//! Copy Photo keep using the original.
+//! Edits live in memory, are drawn on the preview-size copy of the photo, and go when the person
+//! moves to another photo. The panel's own Export draws them again on the full-size photo and saves
+//! a copy. Nothing here writes to the original, and the other Export menus and Copy Photo keep using it.
 
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
-use crate::photo_edit::{render, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Tuning, Pixels, HISTOGRAM_BARS};
+use crate::photo_edit::{render, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS};
 use crate::saved_effects::{SavedEffect, SavedEffects};
 use crate::theme::palette;
 use egui::{Color32, ColorImage, Key, Pos2, Rect, RichText, Rounding, Sense, Stroke, TextureHandle, Ui, Vec2};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 
 pub const PANEL_WIDTH: f32 = 268.0;
-pub const NOTICE: &str = "Demo: edits are not saved";
-const NOTICE_MORE: &str = "They go when you leave this photo. Your file is never changed.";
+pub const NOTICE: &str = "Edits are not saved yet";
+const NOTICE_MORE: &str = "They go when you leave this photo. Use Export to keep an edited copy. Your file is never changed.";
 const SMALL_EDGE: usize = 200;
 /// How close to a crop corner or edge counts as on it.
 const GRAB: f32 = 12.0;
@@ -35,6 +35,16 @@ pub enum Tool {
     Retouch,
     /// Choosing where Soft Focus stays sharp.
     Focus,
+    /// Drawing along things that should be level or upright.
+    Lines,
+}
+
+/// What the panel asks the window to do.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PanelAction {
+    Close,
+    /// Save an edited copy with the longest side at most this, or at full size.
+    Export(u32),
 }
 
 /// The Saved tab.
@@ -116,6 +126,11 @@ pub struct PhotoEditor {
     /// Red-eye and Retouch: the circle, as a part of the longest side.
     spot: [f32; 2],
     straightening: bool,
+    /// The line being drawn, on screen.
+    drawing: Option<[Pos2; 2]>,
+    /// The last line couldn't be used.
+    bad_line: bool,
+    exporting: Option<u32>,
     /// The original is on screen, because it was switched on or its button is held down.
     show_original: bool,
     original_on: bool,
@@ -160,6 +175,9 @@ impl PhotoEditor {
             crop_drag: None,
             spot: [0.012, 0.015],
             straightening: false,
+            drawing: None,
+            bad_line: false,
+            exporting: None,
             show_original: false,
             original_on: false,
             split: Split::Off,
@@ -181,9 +199,12 @@ impl PhotoEditor {
         }
     }
 
-    #[cfg(test)]
     pub fn edits(&self) -> &Edits {
         &self.edits
+    }
+
+    pub fn photo_key(&self) -> Option<&str> {
+        self.photo.as_ref().map(|(key, _)| key.as_str())
     }
 
     #[cfg(test)]
@@ -222,6 +243,8 @@ impl PhotoEditor {
             self.redo.clear();
             self.tool = Tool::None;
             self.crop_drag = None;
+            self.drawing = None;
+            self.bad_line = false;
             self.open_effect = None;
             self.save_form.message.clear();
             self.original_on = false;
@@ -462,6 +485,10 @@ impl PhotoEditor {
             drawn.lerp_inside(Vec2::new(inner[2], inner[3])),
         );
         let Some((w, h)) = self.base else { return };
+        if self.tool == Tool::Lines {
+            self.draw_lines(ui, painter, photo, &edits, canvas);
+            return;
+        }
         if self.tool == Tool::Focus {
             let pressed = canvas.clicked() || canvas.dragged_by(egui::PointerButton::Primary);
             if let Some(p) = canvas.interact_pointer_pos().filter(|_| pressed) {
@@ -492,6 +519,47 @@ impl PhotoEditor {
             let at = [(p.x - photo.left()) / photo.width(), (p.y - photo.top()) / photo.height()];
             self.edits.fixes.push(Fix { kind, at: edits.to_original(at, (w, h)), radius });
         }
+    }
+
+    /// The lines for straightening: those in use, and the one being drawn. `photo` is where the photo
+    /// is on screen, and `edits` what is done to it there.
+    fn draw_lines(&mut self, ui: &Ui, painter: &egui::Painter, photo: Rect, edits: &Edits, canvas: &egui::Response) {
+        let Some(size) = self.base else { return };
+        let stroke = |ends: [Pos2; 2], color: Color32| {
+            painter.line_segment(ends, Stroke::new(4.0_f32, Color32::from_black_alpha(140)));
+            painter.line_segment(ends, Stroke::new(2.0_f32, color));
+            for end in ends { painter.circle(end, 4.5, color, Stroke::new(1.0_f32, Color32::from_black_alpha(170))); }
+        };
+        for line in &edits.lines {
+            let ends = line.map(|p| edits.from_original(p, size)).map(|p| photo.lerp_inside(Vec2::new(p[0], p[1])));
+            stroke(ends, Color32::from_rgb(0x4F, 0xD0, 0xFF));
+        }
+        if canvas.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
+        if let Some(p) = canvas.interact_pointer_pos().filter(|_| canvas.dragged_by(egui::PointerButton::Primary)) {
+            let from = self.drawing.map_or_else(|| ui.input(|i| i.pointer.press_origin()).unwrap_or(p), |d| d[0]);
+            let ends = [photo.clamp(from), photo.clamp(p)];
+            self.drawing = Some(ends);
+            stroke(ends, Color32::from_rgb(0xFF, 0xC8, 0x3D));
+        }
+        if canvas.drag_stopped() {
+            // A slip of the mouse is not a line.
+            if let Some(ends) = self.drawing.take().filter(|[a, b]| a.distance(*b) > 24.0) {
+                let line = ends.map(|p| edits.to_original([(p.x - photo.left()) / photo.width(), (p.y - photo.top()) / photo.height()], size));
+                self.add_line(line);
+            }
+        }
+    }
+
+    /// The first line turns the photo, the second takes out the skew, and a third starts again.
+    fn add_line(&mut self, line: Line) {
+        let Some(size) = self.base else { return };
+        let mut lines = if self.edits.lines.len() < 2 { self.edits.lines.clone() } else { Vec::new() };
+        lines.push(line);
+        self.bad_line = !Edits::lines_fit(&lines, size);
+        if self.bad_line { return; }
+        // The lines say how the photo should stand, so an earlier turn doesn't add to them.
+        self.edits.straighten = 0.0;
+        self.edits.lines = lines;
     }
 
     /// The words on an Instant frame.
@@ -592,8 +660,16 @@ impl PhotoEditor {
         }
     }
 
-    /// Draws the panel. Returns true when Done is clicked.
-    pub fn show_panel(&mut self, ui: &mut Ui) -> bool {
+    /// Draws the panel. `folder` is where exported copies go.
+    pub fn show_panel(&mut self, ui: &mut Ui, folder: &str) -> Option<PanelAction> {
+        let done = self.panel(ui, folder);
+        match self.exporting.take() {
+            _ if done => Some(PanelAction::Close),
+            edge => edge.map(PanelAction::Export),
+        }
+    }
+
+    fn panel(&mut self, ui: &mut Ui, folder: &str) -> bool {
         let mut done = false;
         ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
         ui.spacing_mut().slider_width = 170.0;
@@ -610,7 +686,7 @@ impl PhotoEditor {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 1.0;
                 ui.label(RichText::new(NOTICE).strong().size(12.5));
-                ui.label(RichText::new(NOTICE_MORE).size(11.5));
+                ui.add(egui::Label::new(RichText::new(NOTICE_MORE).size(11.5)).wrap());
             });
         ui.horizontal(|ui| {
             let e = &self.edits;
@@ -640,7 +716,7 @@ impl PhotoEditor {
         self.draw_histogram(ui);
         // The buttons that apply to everything stay at the bottom.
         egui::TopBottomPanel::bottom("photo_editor_buttons").frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(0.0, 6.0)))
-            .show_inside(ui, |ui| self.bottom_buttons(ui));
+            .show_inside(ui, |ui| self.bottom_buttons(ui, folder));
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.tab {
             Tab::Basic => self.basic_tab(ui),
             Tab::Tuning => self.tuning_tab(ui),
@@ -688,7 +764,26 @@ impl PhotoEditor {
         painter.add(shape);
     }
 
-    fn bottom_buttons(&mut self, ui: &mut Ui) {
+    fn export_menu(&mut self, ui: &mut Ui, folder: &str) {
+        ui.add_enabled_ui(!self.edits.is_none(), |ui| {
+            let button = ui.menu_button("Export", |ui| {
+                ui.label(RichText::new(format!("Saves an edited copy in {folder}")).size(11.0).color(palette::TEXT_MUTED));
+                ui.label(RichText::new("Longest side").size(11.0).color(palette::TEXT_MUTED));
+                let sizes = crate::export::EXPORT_EDGES.iter().map(|&e| (e, crate::export::size_label(e)));
+                for (edge, label) in [(crate::export::FULL_SIZE, "100% (full size)".to_string())].into_iter().chain(sizes) {
+                    if ui.button(label).clicked() {
+                        self.exporting = Some(edge);
+                        ui.close_menu();
+                    }
+                }
+            });
+            button.response
+                .on_hover_text("Save a copy with these edits. A PNG stays a PNG, and everything else, RAW files too, becomes a JPEG.")
+                .on_disabled_hover_text("Edit the photo first.");
+        });
+    }
+
+    fn bottom_buttons(&mut self, ui: &mut Ui, folder: &str) {
         ui.horizontal(|ui| {
             if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo"))
                 .on_hover_text(crate::platform::keys("Ctrl+Z")).clicked() { self.step(true); }
@@ -700,6 +795,7 @@ impl PhotoEditor {
                 self.edits = Edits::default();
                 self.tool = Tool::None;
             }
+            self.export_menu(ui, folder);
         });
         ui.add_enabled_ui(self.tool != Tool::Crop, |ui| ui.horizontal(|ui| {
             ui.label("Compare").on_hover_text("Shows the photo before and after your edits. Drag the line on the photo to move it.");
@@ -754,6 +850,21 @@ impl PhotoEditor {
         ui.label("Straighten");
         let slider = ui.add(egui::Slider::new(&mut self.edits.straighten, -15.0..=15.0).suffix("°").fixed_decimals(1));
         self.straightening = slider.dragged() || slider.has_focus();
+        self.tool_button(ui, Tool::Lines, "Straighten with Lines", "Draw along things in the photo that should be level or upright.");
+        if self.tool == Tool::Lines || !self.edits.lines.is_empty() {
+            ui.indent("line_options", |ui| {
+                note(ui, match self.edits.lines.len() {
+                    _ if self.bad_line => "Those two lines can't both be put right. Try one along something else.",
+                    0 => "Drag along something that should be level or upright, such as the horizon or a wall. The photo turns to match.",
+                    1 => "Draw a second line to take out the skew too, such as another wall that leans the other way.",
+                    _ => "Both lines are straight now. Draw another to start again.",
+                });
+                if ui.add_enabled(!self.edits.lines.is_empty(), egui::Button::new("Remove Lines")).clicked() {
+                    self.edits.lines.clear();
+                    self.bad_line = false;
+                }
+            });
+        }
 
         ui.add_space(4.0);
         self.tool_button(ui, Tool::RedEye, "Red-eye", "Click each red pupil on the photo.");
@@ -948,8 +1059,12 @@ impl PhotoEditor {
         ui.horizontal(|ui| {
             let now = self.edits.frame.as_ref().map(|f| f.style);
             if ui.selectable_label(now.is_none(), "None").clicked() { self.edits.frame = None; }
-            for (style, label) in [(FrameStyle::Border, "Border"), (FrameStyle::Mat, "Mat"), (FrameStyle::Instant, "Instant")] {
-                if ui.selectable_label(now == Some(style), label).clicked() && now != Some(style) {
+            for (style, label, hint) in [
+                (FrameStyle::Border, "Border", "One or two plain bands, each with its own width and color"),
+                (FrameStyle::Mat, "Mat", "Like a framed picture on a wall: a thin colored frame, then a wide cream mat with a cut edge around the photo"),
+                (FrameStyle::Instant, "Instant", "A wide lower edge with room for two lines of text"),
+            ] {
+                if ui.selectable_label(now == Some(style), label).on_hover_text(hint).clicked() && now != Some(style) {
                     let start = new_frame(style);
                     // The width and words stay when trying another style.
                     self.edits.frame = Some(match self.edits.frame.take() {
@@ -966,13 +1081,13 @@ impl PhotoEditor {
                 colors(ui, "Color", &mut frame.color);
             }
             FrameStyle::Border => {
-                ui.label(RichText::new("Frame 1, beside the photo").size(12.5).strong());
-                amount(ui, "Width", "How wide this frame is", &mut frame.width, 0.0..=1.0);
-                colors(ui, "Color", &mut frame.color);
+                ui.label(RichText::new("Inner Frame").size(12.5).strong());
+                amount(ui, "Inner Width", "How wide the frame beside the photo is", &mut frame.width, 0.0..=1.0);
+                colors(ui, "Inner Color", &mut frame.color);
                 ui.add_space(4.0);
-                ui.label(RichText::new("Frame 2, outside it").size(12.5).strong());
-                amount(ui, "Width 2", "How wide this frame is. 0 leaves it out", &mut frame.outer_width, 0.0..=1.0);
-                colors(ui, "Color 2", &mut frame.outer_color);
+                ui.label(RichText::new("Outer Frame").size(12.5).strong());
+                amount(ui, "Outer Width", "How wide the frame around it is. 0 leaves it out", &mut frame.outer_width, 0.0..=1.0);
+                colors(ui, "Outer Color", &mut frame.outer_color);
             }
             FrameStyle::Instant => {
                 amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0);
@@ -1003,6 +1118,10 @@ impl PhotoEditor {
                 self.shape = 2;
                 self.fit_crop_to_shape();
                 self.tool = Tool::Crop;
+            }
+            "edit-lines" => {
+                self.tool = Tool::Lines;
+                self.edits.lines = vec![[[0.3, 0.1], [0.24, 0.9]], [[0.7, 0.1], [0.76, 0.9]]];
             }
             "edit-split" => {
                 self.tab = Tab::Effects;

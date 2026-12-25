@@ -608,6 +608,7 @@ pub struct PicCraftApp {
     editor: Option<crate::ui::photo_editor::PhotoEditor>,
     /// Photos held in the bottom-left corner.
     tray: crate::ui::photo_tray::PhotoTray,
+    map: crate::ui::map_pane::MapPane,
     /// RAWs deleted in the review, waiting for the Trash move before them.
     review_deletes: Vec<String>,
     /// Whether a folder lists RAW/JPEG pairs, for the library as it was then.
@@ -932,6 +933,9 @@ impl PicCraftApp {
             ImageCache::new_with_ctx(cache_cfg, Some(egui_ctx.clone()))
         };
 
+        // Tests and screenshots never ask the map server for anything.
+        let map_folder = normal_mode.then(|| image_cache.disk_cache_handle().cache_dir()).flatten().map(|dir| dir.join("map"));
+
         let sort_field = if screenshot.is_none() {
             config.last_sort_field.unwrap_or(SortField::Name)
         } else {
@@ -1102,6 +1106,7 @@ impl PicCraftApp {
             compare: None,
             raw_review: None,
             tray: Default::default(),
+            map: crate::ui::map_pane::MapPane::new(map_folder),
             editor: None,
             effects_path: normal_mode.then(crate::saved_effects::SavedEffects::default_path).flatten(),
             review_deletes: Vec::new(),
@@ -2433,11 +2438,11 @@ impl PicCraftApp {
 
     /// Saves resized copies of these photos on a background thread (see `poll_export_worker`).
     fn export_photos(&mut self, keys: &[String], edge: u32, ctx: &egui::Context) {
-        self.export_photos_into(keys, edge, None, ctx);
+        self.export_photos_into(keys, edge, None, None, ctx);
     }
 
-    /// As above, with every copy in `folder` if one is given.
-    fn export_photos_into(&mut self, keys: &[String], edge: u32, folder: Option<PathBuf>, ctx: &egui::Context) {
+    /// As above, with every copy in `folder` if one is given, and with the Edit panel's changes.
+    fn export_photos_into(&mut self, keys: &[String], edge: u32, folder: Option<PathBuf>, edits: Option<Box<crate::photo_edit::Edits>>, ctx: &egui::Context) {
         if self.export_run.is_some() {
             self.status_message = "An export is already in progress.".to_string();
             return;
@@ -2467,6 +2472,7 @@ impl PicCraftApp {
                     imported,
                     remove_location,
                     camera_previews: camera_previews.clone(),
+                    edits: edits.clone(),
                 }
             })
             .collect();
@@ -2558,7 +2564,7 @@ impl PicCraftApp {
                 let chosen = crate::freeze_log::while_waiting(|| {
                     rfd::FileDialog::new().set_title("Export to this folder").pick_folder()
                 });
-                if let Some(folder) = chosen { self.export_photos_into(&held, edge, Some(folder), ctx); }
+                if let Some(folder) = chosen { self.export_photos_into(&held, edge, Some(folder), None, ctx); }
             }
             TrayAction::ChangeExportFolder(change) => self.change_export_folder(change),
             TrayAction::AddToAlbum(id) => self.add_photos_to_album(&id, &held),
@@ -2611,6 +2617,7 @@ impl PicCraftApp {
                 imported,
                 remove_location,
                 camera_previews: camera_previews.clone(),
+                edits: None,
             });
         }
         let total = jobs.len();
@@ -6409,6 +6416,13 @@ impl PicCraftApp {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
             return false;
         }
+        // Esc closes the large map, and no other key reaches the photos behind it.
+        if self.map.large {
+            crate::ui::tree_panel::stop_tag_list_typing(ctx);
+            if !ctx.input(|i| i.key_pressed(egui::Key::Escape)) { return false; }
+            self.map.large = false;
+            return true;
+        }
         if self.raw_settings.is_some() || self.activity_started.is_some() || self.scan_blocks_ui || self.export_run.is_some() || self.watch_update.is_some() {
             return false;
         }
@@ -7681,6 +7695,14 @@ impl PicCraftApp {
                                     ui.close_menu();
                                 }
                             }
+                            ui.separator();
+                            if ui.checkbox(&mut self.config.show_map, "Map in the Inspector")
+                                .on_hover_text(crate::ui::map_pane::NOTICE)
+                                .changed()
+                            {
+                                self.save_config_if_normal();
+                                ui.close_menu();
+                            }
                         });
                         if crate::ui::library_view::pairing_control(ui, self.config.pair_raw_jpeg) {
                             self.toggle_pairing();
@@ -8878,16 +8900,29 @@ impl PicCraftApp {
         if self.view_mode != ViewMode::Viewer { self.editor = None; }
         // While editing, the Edit panel takes the place of the folder list, as in Picasa.
         if let Some(editor) = self.editor.as_mut().filter(|_| !blocking_prep_mode) {
+            let export_folder = match self.config.export_folders.target() {
+                "" => "the photo's own folder".to_string(),
+                name => format!("the photo's \"{name}\" folder"),
+            };
             let done = egui::SidePanel::left("photo_editor_panel")
                 .resizable(false)
                 .exact_width(crate::ui::photo_editor::PANEL_WIDTH)
                 .frame(egui::Frame::none().fill(palette::ALIST_BG)
                     .inner_margin(egui::Margin::symmetric(10.0, 8.0))
                     .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT)))
-                .show(ctx, |ui| editor.show_panel(ui)).inner;
-            if done {
-                self.editor = None;
-                ui_state_mutated = Some("editor_closed");
+                .show(ctx, |ui| editor.show_panel(ui, &export_folder)).inner;
+            match done {
+                Some(crate::ui::photo_editor::PanelAction::Close) => {
+                    self.editor = None;
+                    ui_state_mutated = Some("editor_closed");
+                }
+                Some(crate::ui::photo_editor::PanelAction::Export(edge)) => {
+                    let edits = Some(Box::new(editor.edits().clone()));
+                    if let Some(key) = editor.photo_key().map(str::to_owned) {
+                        self.export_photos_into(&[key], edge, None, edits, ctx);
+                    }
+                }
+                None => {}
             }
         } else {
         egui::SidePanel::left("folder_tree_panel")
@@ -9311,7 +9346,9 @@ impl PicCraftApp {
         let alt_text_commit: Option<(String, String)>;
         let open_alt_text_window: Option<(String, String)>;
         let reveal_photo: Option<String>;
-        let open_map: Option<String>;
+        let mut open_map: Option<String>;
+        let turn_on_map: bool;
+        let mut mapped: Option<(String, crate::photo_details::GpsPosition)> = None;
         let right_panel_layout_changed;
         let mut album_to_add: Option<(String, Vec<String>)> = None;
         {
@@ -9394,7 +9431,7 @@ impl PicCraftApp {
                 let mut camera = self.image_cache.camera_for_photo(p).map(|s| s.to_string());
                 let mut details = self.image_cache.details_for_photo(p).cloned();
                 let mut date_taken = date_taken;
-                let screenshot_photo_details = self.demo_shot.as_deref() == Some("photo-details")
+                let screenshot_photo_details = matches!(self.demo_shot.as_deref(), Some("photo-details" | "map" | "map-large"))
                     && p.filename.starts_with("Alpine_Sunrise");
                 if screenshot_photo_details {
                     camera = Some("Canon EOS R5".to_string());
@@ -9437,6 +9474,9 @@ impl PicCraftApp {
                 }
             });
 
+            if let Some(info) = &single_info {
+                if let Some(at) = info.details.as_ref().and_then(|d| d.gps) { mapped = Some((info.name.clone(), at)); }
+            }
             let id_prefix = if self.view_mode == ViewMode::Viewer {
                 "viewer_inspector"
             } else {
@@ -9461,6 +9501,8 @@ impl PicCraftApp {
                 caption_edit: &mut self.caption_edit,
                 alt_text_edit: &mut self.alt_text_edit,
                 pinned_albums: &album_pinned,
+                map: &mut self.map,
+                map_on: self.config.show_map,
             };
             let rendered_inspector_photo = single_photo_owned.as_ref().map(|p| p.key.clone());
             let prev_panel_open = *rp_state.panel_open;
@@ -9479,6 +9521,7 @@ impl PicCraftApp {
             open_alt_text_window = outcome.open_alt_text_window;
             reveal_photo = outcome.reveal_photo;
             open_map = outcome.open_map;
+            turn_on_map = outcome.turn_on_map;
             frame_sample.right_panel_render_ms += t_rp_ui.elapsed().as_secs_f64() * 1000.0;
         }
         if right_panel_layout_changed {
@@ -9495,6 +9538,19 @@ impl PicCraftApp {
         }
         if let Some((album_id, keys)) = album_to_add {
             self.add_photos_to_album(&album_id, &keys);
+        }
+        if turn_on_map {
+            self.config.show_map = true;
+            self.save_config_if_normal();
+        }
+        if self.map.large {
+            match mapped.filter(|_| self.config.show_map && self.config.right_panel_open) {
+                Some((name, at)) => {
+                    let large = self.map.show_large(ctx, &name, at);
+                    if large.open_url.is_some() { open_map = large.open_url; }
+                }
+                None => self.map.large = false,
+            }
         }
         if let Some(url) = open_map {
             ctx.open_url(egui::OpenUrl::new_tab(url));
@@ -9576,6 +9632,7 @@ impl PicCraftApp {
                         && !blocking_prep_mode
                         && self.compare.is_none()
                         && self.raw_review.is_none()
+                        && !self.map.large
                         && ui.rect_contains_pointer(ui.max_rect())
                     {
                         // The slider is log2-based (size = base * 2^(2s)), so scaling the size
@@ -9660,6 +9717,7 @@ impl PicCraftApp {
                                 }),
                             keyboard_nav: self.compare.is_none()
                                 && self.raw_review.is_none()
+                                && !self.map.large
                                 && !self.show_shortcuts
                                 && !self.show_search_shortcuts
                                 && self.pending_trash.is_none()

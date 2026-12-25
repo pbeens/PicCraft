@@ -122,7 +122,7 @@ impl PicCraftApp {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);
             }
-            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" => {
+            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-lines" => {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
                 self.selected_photo_key = keys(&["Alpine_Sunrise"], &self.photos).first().cloned();
@@ -140,8 +140,14 @@ impl PicCraftApp {
                 self.selected_photo_keys = chosen.into_iter().collect();
                 self.config.right_panel_open = true;
             }
-            "viewer" | "photo-details" => {
-                if shot == "photo-details" {
+            "viewer" | "photo-details" | "map" | "map-large" => {
+                if shot.starts_with("map") {
+                    // Squares saved beforehand, so that taking the picture asks the map server for nothing.
+                    self.map = crate::ui::map_pane::MapPane::new(std::env::var_os("PICCRAFT_MAP_FOLDER").map(Into::into));
+                    self.config.show_map = true;
+                    self.map.large = shot == "map-large";
+                }
+                if shot != "viewer" {
                     // The Inspector's camera details and GPS row need a photo that has them: put
                     // made-up EXIF into the demo copy of Alpine_Sunrise.png first.
                     self.config.right_panel_open = true;
