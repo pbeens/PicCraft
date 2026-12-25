@@ -30,7 +30,7 @@ impl PicCraftApp {
         }
         // Once the photo has been opened for editing.
         if self.frame_count as usize == CLICK_FRAME {
-            if let Some(editor) = self.editor.as_mut() { editor.show_for_demo(shot == "edit-crop"); }
+            if let Some(editor) = self.editor.as_mut() { editor.show_for_demo(&shot); }
         }
         if self.frame_count as usize != SETUP_FRAME {
             return;
@@ -122,7 +122,7 @@ impl PicCraftApp {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);
             }
-            "edit-effects" | "edit-crop" => {
+            "edit-effects" | "edit-crop" | "edit-split" => {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
                 self.selected_photo_key = keys(&["Alpine_Sunrise"], &self.photos).first().cloned();

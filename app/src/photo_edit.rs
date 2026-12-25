@@ -61,6 +61,81 @@ impl Effect {
             Effect::Grain => "Film Grain",
         }
     }
+
+    pub fn controls(self) -> &'static [Control] {
+        const fn way(label: &'static str, hint: &'static str, start: f32) -> Control {
+            Control { label, hint, least: 0.0, start }
+        }
+        /// Starts in the middle and goes both ways.
+        const fn both(label: &'static str, hint: &'static str) -> Control {
+            Control { label, hint, least: -1.0, start: 0.0 }
+        }
+        const STRENGTH: &str = "How strong the effect is";
+        match self {
+            Effect::Sharpen => const { &[
+                way("Amount", "How much edges stand out", 0.5),
+                way("Radius", "How wide an edge is. Low for fine detail, high for soft photos", 0.25),
+                way("Threshold", "Leaves faint detail alone, such as noise and skin", 0.0),
+            ] },
+            Effect::SoftFocus => const { &[
+                way("Strength", STRENGTH, 0.8),
+                way("Radius", "How blurred the soft part is", 0.4),
+                way("Sharp Area", "How much of the middle stays sharp. At 0 the whole photo is soft", 0.5),
+            ] },
+            Effect::Glow => const { &[
+                way("Strength", STRENGTH, 0.5),
+                way("Radius", "How far the light spreads", 0.4),
+                way("Threshold", "At 0 everything glows. Higher, only the brightest parts do", 0.0),
+            ] },
+            Effect::Warmify => const { &[
+                way("Warmth", "How golden the photo becomes", 0.5),
+                both("Tint", "Greener to the left, pinker to the right"),
+            ] },
+            Effect::BlackWhite => const { &[
+                both("Reds", "Darkens reds to the left, brightens them to the right"),
+                both("Greens", "Darkens greens to the left, brightens them to the right"),
+                both("Blues", "Darkens blues, such as sky, to the left, brightens them to the right"),
+                both("Contrast", "Flatter to the left, stronger to the right"),
+                way("Strength", "Lower lets some of the color through", 1.0),
+            ] },
+            Effect::Sepia => const { &[
+                way("Strength", STRENGTH, 0.7),
+                both("Tone", "Redder to the left, yellower to the right"),
+                way("Fade", "Washes out the blacks, like an old print", 0.0),
+            ] },
+            Effect::Vignette => const { &[
+                Control { label: "Strength", hint: "Lightens the corners to the left, darkens them to the right", least: -1.0, start: 0.5 },
+                way("Size", "How much of the middle is left alone", 0.4),
+                way("Softness", "How gradually it fades in", 0.7),
+            ] },
+            Effect::Grain => const { &[
+                way("Strength", STRENGTH, 0.4),
+                way("Size", "How coarse the grain is", 0.2),
+                way("Color", "Gray grain at 0, colored specks higher up", 0.0),
+            ] },
+        }
+    }
+
+    /// Where its controls start.
+    pub fn start(self) -> Values {
+        let mut values = [0.0; MOST_CONTROLS];
+        for (v, c) in values.iter_mut().zip(self.controls()) { *v = c.start; }
+        values
+    }
+}
+
+pub const MOST_CONTROLS: usize = 5;
+
+/// One effect's settings, in the order of its `controls`. The rest are 0.
+pub type Values = [f32; MOST_CONTROLS];
+
+/// A slider of an effect. All of them end at 1.
+pub struct Control {
+    pub label: &'static str,
+    pub hint: &'static str,
+    /// 0, or -1 for one that goes both ways.
+    pub least: f32,
+    pub start: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,18 +166,23 @@ pub struct Edits {
     /// 0 to 1.
     pub fill_light: f32,
     pub highlights: f32,
+    /// -1 to 1. Above 0 brightens the shadows.
     pub shadows: f32,
-    /// -1 to 1.
     pub temperature: f32,
     pub saturation: f32,
-    /// How strong each effect is, from 0 (off) to 1, in the order of `Effect::ALL`.
-    pub effects: [f32; 8],
+    /// The settings of each effect in use, in the order of `Effect::ALL`.
+    pub effects: [Option<Values>; 8],
     pub frame: Option<Frame>,
 }
 
 impl Edits {
     pub fn is_none(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// Only what moves things about, so a "before" picture lines up with the edited one.
+    pub fn geometry(&self) -> Edits {
+        Edits { straighten: self.straighten, crop: self.crop, ..Default::default() }
     }
 
     /// Finds the place in the original (0 to 1 across and down) under a place in the edited
@@ -118,6 +198,29 @@ pub struct Rendered {
     pub pixels: Pixels,
     /// Where the photo sits inside its frame, from 0 to 1.
     pub inner: [f32; 4],
+    /// Of the photo, without its frame.
+    pub histogram: Histogram,
+}
+
+pub const HISTOGRAM_BARS: usize = 128;
+
+/// How much of the picture has each level of red, green and blue, dark to light.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Histogram(pub [[f32; HISTOGRAM_BARS]; 3]);
+
+impl Histogram {
+    pub fn of(img: &Pixels) -> Self {
+        let mut bars = [[0.0; HISTOGRAM_BARS]; 3];
+        // An odd step, so it doesn't fall on the same columns of every row.
+        let step = if img.px.len() > 300_000 { 7 } else { 1 };
+        let share = step as f32 / img.px.len().max(1) as f32;
+        for p in img.px.iter().step_by(step) {
+            for c in 0..3 {
+                bars[c][((p[c].clamp(0.0, 1.0) * HISTOGRAM_BARS as f32) as usize).min(HISTOGRAM_BARS - 1)] += share;
+            }
+        }
+        Self(bars)
+    }
 }
 
 pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
@@ -131,15 +234,17 @@ pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
     }
     let mut picture = turn_and_crop(fixed.as_ref().unwrap_or(original), edits);
     adjust(&mut picture, edits);
-    for (effect, &strength) in Effect::ALL.iter().zip(&edits.effects) {
-        if strength > 0.0 {
-            apply_effect(&mut picture, *effect, strength);
+    for (effect, values) in Effect::ALL.iter().zip(&edits.effects) {
+        if let Some(values) = values {
+            apply_effect(&mut picture, *effect, values);
         }
     }
-    match &edits.frame {
+    let histogram = Histogram::of(&picture);
+    let (pixels, inner) = match &edits.frame {
         Some(frame) => add_frame(picture, frame),
-        None => Rendered { pixels: picture, inner: [0.0, 0.0, 1.0, 1.0] },
-    }
+        None => (picture, [0.0, 0.0, 1.0, 1.0]),
+    };
+    Rendered { pixels, inner, histogram }
 }
 
 impl Pixels {
@@ -307,16 +412,21 @@ fn fill(l: f32, amount: f32) -> f32 {
     l.powf(1.0 - 0.6 * amount * (1.0 - l))
 }
 
+/// Brightens (above 0) only the darker tones. The lighter half hardly moves.
+fn lift(l: f32, amount: f32) -> f32 {
+    l + 2.4 * amount * l * (1.0 - l).powi(3)
+}
+
 fn adjust(img: &mut Pixels, e: &Edits) {
     let gain = if e.auto_color { color_balance(img) } else { [1.0; 3] };
     let (mut low, mut high) = if e.auto_contrast { contrast_range(img, gain) } else { (0.0, 1.0) };
-    // As in Picasa, Highlights brightens the light end and Shadows darkens the dark end.
+    // Highlights brightens the light end. Shadows darkens the dark end, or lifts it further down.
     let span = high - low;
-    low += e.shadows * 0.35 * span;
+    low += (-e.shadows).max(0.0) * 0.35 * span;
     high -= e.highlights * 0.35 * span;
     let warm = [1.0 + 0.22 * e.temperature, 1.0 + 0.02 * e.temperature, 1.0 - 0.22 * e.temperature];
     let gain = [0, 1, 2].map(|c| gain[c] * warm[c]);
-    if gain == [1.0; 3] && (low, high) == (0.0, 1.0) && e.fill_light == 0.0 && e.saturation == 0.0 {
+    if gain == [1.0; 3] && (low, high) == (0.0, 1.0) && e.fill_light == 0.0 && e.shadows == 0.0 && e.saturation == 0.0 {
         return;
     }
     let scale = 1.0 / (high - low).max(0.05);
@@ -325,9 +435,9 @@ fn adjust(img: &mut Pixels, e: &Edits) {
     each_row(&mut img.px, w, |_, row| {
         for p in row {
             let mut v = [0, 1, 2].map(|c| ((p[c] * gain[c] - low) * scale).clamp(0.0, 1.0));
-            if e.fill_light > 0.0 {
+            if e.fill_light > 0.0 || e.shadows > 0.0 {
                 let l = luma(v).max(1e-4);
-                let k = fill(l, e.fill_light) / l;
+                let k = lift(fill(l, e.fill_light), e.shadows.max(0.0)) / l;
                 v = v.map(|c| (c * k).min(1.0));
             }
             if color != 1.0 {
@@ -341,19 +451,22 @@ fn adjust(img: &mut Pixels, e: &Edits) {
 
 /// A smooth blur: three passes of a moving average, along the rows and then the columns.
 fn blur(img: &Pixels, sigma: f32) -> Pixels {
-    let r = ((((4.0 * sigma * sigma + 1.0).sqrt() - 1.0) / 2.0).round() as usize).max(1);
+    // The average's two end pixels count in part, so a radius slider has no steps.
+    let reach = (((4.0 * sigma * sigma + 1.0).sqrt() - 1.0) / 2.0).max(0.0);
+    let (r, part) = (reach as usize, reach.fract());
     let across = |src: &Pixels| -> Pixels {
         let mut px = src.px.clone();
         each_row(&mut px, src.w, |_, row| {
             let mut from = row.to_vec();
             let last = row.len() - 1;
-            let share = 1.0 / (2 * r + 1) as f32;
+            let share = 1.0 / (2.0 * reach + 1.0);
             for _ in 0..3 {
                 let mut sum = from[0].map(|v| v * (r + 1) as f32);
                 for i in 1..=r { let p = from[i.min(last)]; for c in 0..3 { sum[c] += p[c]; } }
                 for (x, out) in row.iter_mut().enumerate() {
-                    *out = sum.map(|v| v * share);
                     let (add, drop) = (from[(x + r + 1).min(last)], from[x.saturating_sub(r)]);
+                    let before = from[x.saturating_sub(r + 1)];
+                    *out = [0, 1, 2].map(|c| (sum[c] + part * (add[c] + before[c])) * share);
                     for c in 0..3 { sum[c] += add[c] - drop[c]; }
                 }
                 from.copy_from_slice(row);
@@ -383,8 +496,8 @@ fn by_distance(img: &mut Pixels, work: impl Fn(usize, usize, f32, &mut Rgb) + Sy
 }
 
 /// The same made-up noise every time, from -1 to 1, so grain doesn't flicker while a slider moves.
-fn noise(x: usize, y: usize) -> f32 {
-    let mut n = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77);
+fn noise(x: usize, y: usize, kind: u32) -> f32 {
+    let mut n = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ kind.wrapping_mul(0xC2B2_AE3D);
     n = (n ^ (n >> 15)).wrapping_mul(0x2C1B_3C6D);
     n = (n ^ (n >> 12)).wrapping_mul(0x297A_2D39);
     n ^= n >> 15;
@@ -392,51 +505,106 @@ fn noise(x: usize, y: usize) -> f32 {
     ((n & 0xFFFF) as f32 + (n >> 16) as f32) / 65535.0 - 1.0
 }
 
-fn apply_effect(img: &mut Pixels, effect: Effect, k: f32) {
+/// The same, with grains `size` pixels wide.
+fn grain(x: usize, y: usize, size: f32, kind: u32) -> f32 {
+    let (x, y) = (x as f32 / size, y as f32 / size);
+    let (fx, fy) = (x.fract(), y.fract());
+    let (x, y) = (x as usize, y as usize);
+    let across = |y| noise(x, y, kind) * (1.0 - fx) + noise(x + 1, y, kind) * fx;
+    across(y) * (1.0 - fy) + across(y + 1) * fy
+}
+
+/// `values` are those of the effect's `controls`. Sizes follow the picture, so they look the same
+/// on a small copy.
+fn apply_effect(img: &mut Pixels, effect: Effect, values: &Values) {
     let w = img.w;
     let short = img.short_side();
     match effect {
         Effect::Sharpen => {
-            let soft = blur(img, (short * 0.0009).max(0.8));
+            let [amount, radius, threshold, ..] = *values;
+            // Below about half a pixel there is nothing to sharpen, so small photos count as larger.
+            let soft = blur(img, short.max(1000.0) * (0.0004 + 0.004 * radius));
             each_row(&mut img.px, w, |y, row| {
                 for (p, s) in row.iter_mut().zip(&soft.px[y * w..]) {
                     // The same change for all three colours, so edges don't gain a tint.
-                    let d = (luma(*p) - luma(*s)) * 2.4 * k;
+                    let mut d = luma(*p) - luma(*s);
+                    if threshold > 0.0 {
+                        let limit = threshold * 0.1;
+                        d *= smoothstep(limit * 0.5, limit, d.abs());
+                    }
+                    let d = d * 2.4 * amount;
                     *p = p.map(|v| (v + d).clamp(0.0, 1.0));
                 }
             });
         }
         Effect::SoftFocus => {
-            let soft = blur(img, short * 0.004 + short * 0.012 * k);
-            by_distance(img, |x, y, d, p| *p = mix(*p, soft.px[y * w + x], smoothstep(0.2, 0.65, d)));
+            let [strength, radius, sharp, ..] = *values;
+            let soft = blur(img, short * (0.002 + 0.02 * radius));
+            by_distance(img, |x, y, d, p| {
+                let far = smoothstep(sharp * 1.3 - 0.45, sharp * 1.3, d);
+                *p = mix(*p, soft.px[y * w + x], strength * far);
+            });
         }
         Effect::Glow => {
-            let soft = blur(img, short * 0.018);
+            let [strength, radius, threshold, ..] = *values;
+            let mut light = img.clone();
+            by_distance(&mut light, |_, _, _, p| {
+                let from = threshold * 0.8;
+                let k = if threshold > 0.0 { smoothstep(from, from + 0.2, luma(*p)) } else { 1.0 };
+                *p = p.map(|v| v * k);
+            });
+            let soft = blur(&light, short * (0.004 + 0.035 * radius));
             by_distance(img, |x, y, _, p| {
-                let s = soft.px[y * w + x].map(|v| v * v * k * 0.8);
+                let s = soft.px[y * w + x].map(|v| v * v * strength * 0.8);
                 *p = [0, 1, 2].map(|c| 1.0 - (1.0 - p[c]) * (1.0 - s[c]));
             });
         }
-        Effect::Warmify => by_distance(img, |_, _, _, p| {
-            *p = [p[0] * (1.0 + 0.16 * k), p[1] * (1.0 + 0.04 * k), p[2] * (1.0 - 0.18 * k)].map(|v| v.min(1.0));
-        }),
-        Effect::BlackWhite => by_distance(img, |_, _, _, p| *p = mix(*p, [luma(*p); 3], k)),
-        Effect::Sepia => by_distance(img, |_, _, _, p| {
-            let l = luma(*p);
-            let toned = [l.powf(0.82), l.powf(1.0) * 0.96, l.powf(1.28) * 0.86];
-            *p = mix(*p, toned, k);
-        }),
-        Effect::Vignette => by_distance(img, |_, _, d, p| {
-            let dark = 1.0 - 0.9 * k * smoothstep(0.35, 1.05, d);
-            *p = p.map(|v| v * dark);
-        }),
+        Effect::Warmify => {
+            let [k, tint, ..] = *values;
+            let gain = [1.0 + 0.16 * k + 0.05 * tint, 1.0 + 0.04 * k - 0.1 * tint, 1.0 - 0.18 * k + 0.05 * tint];
+            by_distance(img, |_, _, _, p| *p = [0, 1, 2].map(|c| (p[c] * gain[c]).min(1.0)));
+        }
+        Effect::BlackWhite => {
+            let [reds, greens, blues, contrast, strength] = *values;
+            // They always add up to 1, so greys stay as they are whatever the colours do.
+            let share = [0.299 * 8f32.powf(reds), 0.587 * 8f32.powf(greens), 0.114 * 8f32.powf(blues)];
+            let all: f32 = share.iter().sum();
+            let steep = 1.0 + contrast * if contrast > 0.0 { 1.2 } else { 0.7 };
+            by_distance(img, |_, _, _, p| {
+                let grey = (0..3).map(|c| p[c] * share[c]).sum::<f32>() / all;
+                *p = mix(*p, [(0.5 + (grey - 0.5) * steep).clamp(0.0, 1.0); 3], strength);
+            });
+        }
+        Effect::Sepia => {
+            let [strength, tone, fade, ..] = *values;
+            by_distance(img, |_, _, _, p| {
+                let l = luma(*p);
+                let toned = [l.powf(0.82), l.powf(1.0 - 0.15 * tone) * (0.96 + 0.04 * tone), l.powf(1.28) * (0.86 - 0.12 * tone.max(0.0))];
+                let toned = toned.map(|v| v * (1.0 - 0.3 * fade) + 0.2 * fade);
+                *p = mix(*p, toned, strength);
+            });
+        }
+        Effect::Vignette => {
+            let [strength, size, softness, ..] = *values;
+            let from = 0.1 + 0.7 * size;
+            let to = from + 0.05 + 0.9 * softness;
+            by_distance(img, |_, _, d, p| {
+                let k = 0.9 * strength.abs() * smoothstep(from, to, d);
+                *p = mix(*p, [if strength < 0.0 { 1.0 } else { 0.0 }; 3], k);
+            });
+        }
         Effect::Grain => {
-            let size = ((short / 900.0).round() as usize).max(1);
+            let [strength, size, color, ..] = *values;
+            let size = (short / 900.0).max(1.0) * (1.0 + 3.0 * size);
             by_distance(img, |x, y, _, p| {
                 // Least in the brightest and darkest parts.
                 let l = luma(*p);
-                let n = noise(x / size, y / size) * 0.3 * k * (0.35 + 2.6 * l * (1.0 - l)).min(1.0);
-                *p = p.map(|v| (v + n).clamp(0.0, 1.0));
+                let k = 0.35 * strength * (0.35 + 2.6 * l * (1.0 - l)).min(1.0);
+                let grey = grain(x, y, size, 0);
+                for (c, v) in p.iter_mut().enumerate() {
+                    let n = if color > 0.0 { grey + (grain(x, y, size, c as u32 + 1) - grey) * color } else { grey };
+                    *v = (*v + n * k).clamp(0.0, 1.0);
+                }
             });
         }
     }
@@ -539,7 +707,8 @@ fn retouch(img: &mut Pixels, fix: &Fix) {
     for (i, p) in patch { img.px[i] = p; }
 }
 
-fn add_frame(img: Pixels, frame: &Frame) -> Rendered {
+/// Returns the framed picture, and where the photo sits in it, from 0 to 1.
+fn add_frame(img: Pixels, frame: &Frame) -> (Pixels, [f32; 4]) {
     let short = img.short_side();
     let side = ((0.01 + 0.13 * frame.width) * short).round().max(1.0) as usize;
     let bottom = if frame.style == FrameStyle::Instant { side * 7 / 2 } else { side };
@@ -562,10 +731,8 @@ fn add_frame(img: Pixels, frame: &Frame) -> Rendered {
         }
     });
     let (fw, fh) = (w as f32, h as f32);
-    Rendered {
-        inner: [side as f32 / fw, side as f32 / fh, (side + img.w) as f32 / fw, (side + img.h) as f32 / fh],
-        pixels: Pixels { w, h, px },
-    }
+    let inner = [side as f32 / fw, side as f32 / fh, (side + img.w) as f32 / fw, (side + img.h) as f32 / fh];
+    (Pixels { w, h, px }, inner)
 }
 
 #[cfg(test)]
@@ -598,11 +765,98 @@ mod tests {
         let src = scene();
         assert_eq!(render(&src, &Edits::default()).pixels.px, src.px);
         for i in 0..8 {
-            let out = edited(&src, |e| e.effects[i] = 0.6);
+            let out = edited(&src, |e| e.effects[i] = Some(Effect::ALL[i].start()));
             assert_eq!((out.w, out.h), (300, 200));
             assert!(out.px != src.px, "{}", Effect::ALL[i].label());
-            assert!(out.px.iter().flatten().all(|v| v.is_finite() && (0.0..=1.0).contains(v)), "{i}");
         }
+    }
+
+    /// Colourful, with fine detail for the effects that work on it.
+    fn busy() -> Pixels {
+        picture(300, 200, |x, y| {
+            let fine = 0.06 * (x * 400.0).sin() * (y * 300.0).cos();
+            [0.2 + 0.6 * x + fine, 0.25 + 0.5 * y + fine, 0.7 - 0.5 * x * y + fine]
+        })
+    }
+
+    #[test]
+    fn every_control_of_every_effect_does_something_and_stays_in_range() {
+        let src = busy();
+        for (i, effect) in Effect::ALL.iter().enumerate() {
+            assert!(effect.controls().len() >= 2 && effect.controls().len() <= MOST_CONTROLS);
+            let start = edited(&src, |e| e.effects[i] = Some(effect.start()));
+            for (n, control) in effect.controls().iter().enumerate() {
+                assert!((control.least..=1.0).contains(&control.start));
+                for v in [control.least, 1.0] {
+                    let mut values = effect.start();
+                    values[n] = v;
+                    let out = edited(&src, |e| e.effects[i] = Some(values));
+                    assert!(out.px.iter().flatten().all(|v| v.is_finite() && (0.0..=1.0).contains(v)), "{} {}", effect.label(), control.label);
+                    if v != control.start { assert!(out.px != start.px, "{} {} at {v}", effect.label(), control.label); }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn effect_controls_move_the_right_way() {
+        let i = |effect| Effect::ALL.iter().position(|e| *e == effect).unwrap();
+        let with = |src: &Pixels, effect: Effect, set: &[(usize, f32)]| edited(src, |e| {
+            let mut values = effect.start();
+            for (n, v) in set { values[*n] = *v; }
+            e.effects[i(effect)] = Some(values);
+        });
+        // Black and white: each colour's slider changes that colour, and greys stay put.
+        for c in 0..3 {
+            let mut color = [0.2; 3];
+            color[c] = 0.7;
+            let src = picture(8, 8, |_, _| color);
+            let at = |v| with(&src, Effect::BlackWhite, &[(c, v)]).px[0][0];
+            assert!(at(-1.0) < at(0.0) - 0.02 && at(1.0) > at(0.0) + 0.05, "{c}");
+            let grey = picture(8, 8, |_, _| [0.4; 3]);
+            assert!((with(&grey, Effect::BlackWhite, &[(c, 1.0)]).px[0][0] - 0.4).abs() < 1e-4);
+        }
+        // Vignette: the corner darkens one way and lightens the other. The middle never changes.
+        let plain = picture(100, 100, |_, _| [0.5; 3]);
+        let (light, dark) = (with(&plain, Effect::Vignette, &[(0, -1.0)]), with(&plain, Effect::Vignette, &[(0, 1.0)]));
+        assert!(light.px[0][0] > 0.7 && dark.px[0][0] < 0.3);
+        assert_eq!((light.px[50 * 100 + 50], dark.px[50 * 100 + 50]), ([0.5; 3], [0.5; 3]));
+        // Sharpen: a high threshold leaves faint detail alone.
+        let faint = picture(100, 100, |x, _| [if (x * 100.0) as usize % 8 < 4 { 0.5 } else { 0.51 }; 3]);
+        let change = |p: &Pixels| p.px.iter().zip(&faint.px).map(|(a, b)| (a[0] - b[0]).abs()).fold(0.0, f32::max);
+        assert!(change(&with(&faint, Effect::Sharpen, &[])) > 0.002);
+        assert_eq!(change(&with(&faint, Effect::Sharpen, &[(2, 1.0)])), 0.0);
+        // Soft Focus: the middle stays sharp until the sharp area is 0.
+        let src = busy();
+        let mid = 100 * 300 + 150;
+        assert_eq!(with(&src, Effect::SoftFocus, &[]).px[mid], src.px[mid]);
+        assert!(with(&src, Effect::SoftFocus, &[(2, 0.0)]).px[mid + 1] != src.px[mid + 1]);
+    }
+
+    #[test]
+    fn a_wider_blur_is_always_smoother_and_keeps_the_brightness() {
+        let src = picture(200, 40, |x, _| [if x < 0.5 { 0.0 } else { 1.0 }; 3]);
+        let mut before = 1.0;
+        for step in 1..60 {
+            let out = blur(&src, step as f32 * 0.1);
+            let edge = out.px[20 * 200 + 100][0] - out.px[20 * 200 + 99][0];
+            assert!(edge < before, "{step}: {edge} {before}");
+            assert!((mean(&out)[0] - 0.5).abs() < 0.002, "{step}");
+            before = edge;
+        }
+    }
+
+    #[test]
+    fn the_histogram_follows_the_photo_and_leaves_out_the_frame() {
+        let src = picture(100, 100, |x, _| if x < 0.25 { [0.0, 0.5, 1.0] } else { [1.0, 0.5, 1.0] });
+        let Histogram(bars) = render(&src, &Edits::default()).histogram;
+        assert!((bars[0][0] - 0.25).abs() < 1e-3 && (bars[0][HISTOGRAM_BARS - 1] - 0.75).abs() < 1e-3);
+        assert!((bars[1][HISTOGRAM_BARS / 2] - 1.0).abs() < 1e-3);
+        let frame = Some(Frame { style: FrameStyle::Border, width: 1.0, color: [90, 90, 90] });
+        assert_eq!(render(&src, &Edits { frame, ..Default::default() }).histogram, Histogram(bars));
+        let middle = |h: Histogram| (0..HISTOGRAM_BARS).map(|i| i as f32 * h.0[1][i]).sum::<f32>();
+        let lighter = render(&scene(), &Edits { fill_light: 0.8, ..Default::default() }).histogram;
+        assert!(middle(lighter) > middle(Histogram::of(&scene())) + 2.0);
     }
 
     #[test]
@@ -611,7 +865,12 @@ mod tests {
         let l = |p: &Pixels| luma(mean(p));
         assert!(l(&edited(&src, |e| e.fill_light = 0.8)) > l(&src) + 0.03);
         assert!(l(&edited(&src, |e| e.highlights = 0.8)) > l(&src) + 0.03);
-        assert!(l(&edited(&src, |e| e.shadows = 0.8)) < l(&src) - 0.03);
+        assert!(l(&edited(&src, |e| e.shadows = -0.8)) < l(&src) - 0.03);
+        assert!(l(&edited(&src, |e| e.shadows = 0.8)) > l(&src) + 0.03);
+        // Shadows changes dark tones most, and hardly touches light ones.
+        let tone = |v: f32, s: f32| edited(&picture(4, 4, |_, _| [v; 3]), |e| e.shadows = s).px[0][0];
+        assert!(tone(0.15, 0.5) > 0.24 && tone(0.85, 0.5) < 0.86);
+        assert!(tone(0.15, -0.5) < 0.05 && tone(0.9, -0.5) > 0.85);
         let (warm, cool) = (edited(&src, |e| e.temperature = 0.8), edited(&src, |e| e.temperature = -0.8));
         assert!(mean(&warm)[0] > mean(&src)[0] && mean(&warm)[2] < mean(&src)[2]);
         assert!(mean(&cool)[0] < mean(&src)[0] && mean(&cool)[2] > mean(&src)[2]);
@@ -623,6 +882,8 @@ mod tests {
             let tones: Vec<f32> = (0..=100).map(|i| fill(i as f32 / 100.0, amount)).collect();
             assert!(tones.windows(2).all(|t| t[1] > t[0]), "{amount}");
             assert_eq!((tones[0], tones[100]), (0.0, 1.0));
+            let tones = tones.iter().map(|t| lift(*t, amount)).collect::<Vec<_>>();
+            assert!(tones.windows(2).all(|t| t[1] > t[0]), "{amount}");
         }
     }
 
@@ -719,7 +980,7 @@ mod tests {
             let src = picture(w, h, |x, y| [x, y, 0.3]);
             let e = Edits {
                 straighten: 9.0, crop: Some([0.4, 0.4, 0.5, 0.5]), auto_color: true, auto_contrast: true,
-                fill_light: 1.0, highlights: 1.0, shadows: 1.0, temperature: 1.0, saturation: 1.0, effects: [1.0; 8],
+                fill_light: 1.0, highlights: 1.0, shadows: 1.0, temperature: 1.0, saturation: 1.0, effects: [Some([1.0; MOST_CONTROLS]); 8],
                 frame: Some(Frame { style: FrameStyle::Mat, width: 1.0, color: [0; 3] }),
                 fixes: vec![Fix { kind: FixKind::RedEye, at: [0.5, 0.5], radius: 0.1 }],
             };
@@ -743,9 +1004,12 @@ mod tests {
         time("tuning", Edits { fill_light: 0.5, saturation: 0.3, ..Default::default() });
         for i in 0..8 {
             let mut e = Edits::default();
-            e.effects[i] = 0.5;
+            e.effects[i] = Some(Effect::ALL[i].start());
             time(Effect::ALL[i].label(), e);
         }
-        time("everything", Edits { straighten: 4.0, fill_light: 0.5, effects: [0.5; 8], ..Default::default() });
+        time("everything", Edits { straighten: 4.0, fill_light: 0.5, effects: [Some([0.5; MOST_CONTROLS]); 8], ..Default::default() });
+        let t = std::time::Instant::now();
+        Histogram::of(&src);
+        println!("histogram: {:?}", t.elapsed());
     }
 }

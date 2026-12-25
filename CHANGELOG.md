@@ -13,9 +13,12 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 - **Edit panel (demonstration only: edits are not saved).** **Edit** in the Photo Viewer, or the `E` key, opens a panel on the left like Picasa's, for trying out edits. The photo file is never changed, and the edits go when you move to another photo or close the panel. Export and Copy Photo use the original.
   - **Basic Fixes:** crop to a shape, straighten, red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color.
-  - **Tuning:** fill light, highlights, shadows, color temperature and saturation.
-  - **Effects:** Sharpen, Soft Focus, Glow, Warmify, B&W, Sepia, Vignette and Film Grain, and three frames: Border, Mat and Instant.
-  - Undo, Redo, Reset All, and **Hold to See Original**.
+  - **Tuning:** fill light, highlights, shadows, color temperature and saturation. Shadows starts in the middle: right brightens them, left darkens them.
+  - **Effects:** Sharpen, Soft Focus, Glow, Warmify, B&W, Sepia, Vignette and Film Grain. Each opens its own controls, such as amount, radius and threshold for Sharpen, or reds, greens, blues and contrast for B&W. **Reset Effect** and **Remove Effect** leave other edits alone.
+  - **Frames:** Border, Mat and Instant.
+  - **Histogram** of red, green and blue that follows the edits.
+  - **Compare:** a vertical or horizontal line to drag across the photo, with before on one side and after on the other. **Show Original**, or the `\` key, switches the whole photo; hold the button for a quick look.
+  - Undo, Redo and Reset All.
 
 ### Changed (Beta 12)
 

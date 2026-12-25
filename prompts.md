@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T21:57:00-05:00 - Edit panel feedback
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Improve the Edit panel after trying it: a Shadows slider that starts in the middle and works both ways, a live histogram, before/after comparison like Topaz Photo's (vertical and horizontal split with a draggable divider, and a quick toggle), and a compact panel of suitable controls for each effect, with its own reset. Keep editing non-destructive and previewed in real time.
+
 ## 2026-12-24T20:46:00-05:00 - Build the six Beta 12 features
 
 Environment: XPS-8950 | Agent: Claude Code

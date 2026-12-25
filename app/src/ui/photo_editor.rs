@@ -6,7 +6,7 @@
 
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
-use crate::photo_edit::{render, Edits, Effect, Fix, FixKind, Frame, FrameStyle, Pixels};
+use crate::photo_edit::{render, Edits, Effect, Fix, FixKind, Frame, FrameStyle, Histogram, Pixels, HISTOGRAM_BARS};
 use crate::theme::palette;
 use egui::{Color32, ColorImage, Key, Pos2, Rect, RichText, Rounding, Sense, Stroke, TextureHandle, Ui, Vec2};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
@@ -31,6 +31,16 @@ pub enum Tool {
     Crop,
     RedEye,
     Retouch,
+}
+
+/// Comparing by drawing the photo as it was on one side of a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Split {
+    Off,
+    /// The line runs down: before on the left, after on the right.
+    Vertical,
+    /// The line runs across: before above, after below.
+    Horizontal,
 }
 
 /// Width over height, or `None` to keep the shape free. `Original` is the photo's own shape.
@@ -65,6 +75,7 @@ struct Shown {
     texture: TextureHandle,
     edits: Edits,
     inner: [f32; 4],
+    histogram: Histogram,
 }
 
 /// The picture to draw in place of the photo.
@@ -91,11 +102,25 @@ pub struct PhotoEditor {
     /// Red-eye and Retouch: the circle, as a part of the longest side.
     spot: [f32; 2],
     straightening: bool,
+    /// The original is on screen, because it was switched on or its button is held down.
     show_original: bool,
+    original_on: bool,
+    split: Split,
+    /// Where the line is, from 0 to 1 of the part of the photo that can be seen.
+    split_at: f32,
+    split_drag: bool,
+    /// The pointer is on the line, or dragging it.
+    on_split: bool,
+    /// The photo before the edits, straightened and cropped as in the edits beside it.
+    before: Option<(TextureHandle, Edits)>,
+    histogram: Option<Histogram>,
+    /// The effect whose controls are open, as a place in `Effect::ALL`.
+    open_effect: Option<usize>,
     /// Size of the preview-size copy that is edited.
     base: Option<(usize, usize)>,
     shown: Option<Shown>,
-    asked: Option<Edits>,
+    /// What was last asked for, and whether the photo before the edits was too.
+    asked: Option<(Edits, bool)>,
     samples: Vec<TextureHandle>,
     failure: Option<String>,
     worker: Worker,
@@ -118,6 +143,14 @@ impl PhotoEditor {
             spot: [0.012, 0.015],
             straightening: false,
             show_original: false,
+            original_on: false,
+            split: Split::Off,
+            split_at: 0.5,
+            split_drag: false,
+            on_split: false,
+            before: None,
+            histogram: None,
+            open_effect: None,
             base: None,
             shown: None,
             asked: None,
@@ -134,7 +167,9 @@ impl PhotoEditor {
 
     #[cfg(test)]
     pub fn is_ready(&self) -> bool {
-        self.base.is_some() && self.shown.as_ref().map_or(self.wanted().is_none(), |s| s.edits == self.wanted())
+        let wanted = self.wanted();
+        self.base.is_some() && (wanted.is_none() || self.shown.as_ref().is_some_and(|s| s.edits == wanted)
+            && (self.split == Split::Off || self.before.as_ref().is_some_and(|b| b.1 == wanted.geometry())))
     }
 
     #[cfg(test)]
@@ -142,8 +177,17 @@ impl PhotoEditor {
         self.tool
     }
 
-    /// Whether clicks and drags on the photo belong to a tool, rather than moving the photo.
+    #[cfg(test)]
+    pub fn compare(&self) -> (Split, f32, bool) {
+        (self.split, self.split_at, self.show_original)
+    }
+
+    /// Whether clicks and drags on the photo belong to the panel, rather than moving the photo.
     pub fn takes_pointer(&self) -> bool {
+        self.on_split || self.tool_ready()
+    }
+
+    fn tool_ready(&self) -> bool {
         self.tool != Tool::None && self.base.is_some() && !self.show_original
     }
 
@@ -157,12 +201,16 @@ impl PhotoEditor {
             self.redo.clear();
             self.tool = Tool::None;
             self.crop_drag = None;
+            self.open_effect = None;
+            self.original_on = false;
+            self.before = None;
+            self.histogram = None;
             self.base = None;
             self.shown = None;
             self.asked = None;
             self.samples.clear();
             self.failure = None;
-            self.worker.ask(Job { photo: photo.clone(), rotation, edits: Edits::default() });
+            self.worker.ask(Job { photo: photo.clone(), rotation, edits: Edits::default(), open: true, before: false });
         }
         for done in self.worker.finished() {
             if self.photo.as_ref() != Some(&done.photo) {
@@ -170,27 +218,35 @@ impl PhotoEditor {
             }
             match done.result {
                 Err(reason) => self.failure = Some(reason),
-                Ok(Work::Opened { size, samples }) => {
+                Ok(Work::Opened { size, samples, histogram }) => {
                     self.base = Some(size);
+                    self.histogram = Some(histogram);
                     self.samples = samples.into_iter().enumerate()
                         .map(|(i, image)| ctx.load_texture(format!("edit-sample-{i}"), image, egui::TextureOptions::LINEAR))
                         .collect();
                 }
-                Ok(Work::Edited { image, edits, inner }) => {
+                Ok(Work::Edited { image, edits, inner, histogram, before }) => {
+                    if let Some(image) = before {
+                        let texture = ctx.load_texture("photo-before-edits", image, egui::TextureOptions::LINEAR);
+                        self.before = Some((texture, edits.geometry()));
+                    }
                     let texture = ctx.load_texture("edited-photo", image, egui::TextureOptions::LINEAR);
-                    self.shown = Some(Shown { texture, edits, inner });
+                    self.shown = Some(Shown { texture, edits, inner, histogram });
                 }
             }
         }
+        // A change is made to be seen.
+        if self.edits != self.settled { self.original_on = false; }
         // One undo step for each change, however long the slider was dragged.
         if self.edits != self.settled && !ctx.input(|i| i.pointer.any_down()) {
             self.undo.push(std::mem::replace(&mut self.settled, self.edits.clone()));
             self.redo.clear();
         }
         let wanted = self.wanted();
-        if self.base.is_some() && !wanted.is_none() && self.asked.as_ref() != Some(&wanted) {
-            self.asked = Some(wanted.clone());
-            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted });
+        let before = self.split != Split::Off;
+        if self.base.is_some() && !wanted.is_none() && self.asked.as_ref().is_none_or(|(e, b)| *e != wanted || *b != before) {
+            self.asked = Some((wanted.clone(), before));
+            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted, open: false, before });
         }
     }
 
@@ -219,6 +275,7 @@ impl PhotoEditor {
         if let Some(edits) = from.pop() {
             to.push(std::mem::replace(&mut self.edits, edits.clone()));
             self.settled = edits;
+            self.original_on = false;
         }
     }
 
@@ -233,6 +290,10 @@ impl PhotoEditor {
             self.tool = Tool::None;
         } else if self.tool == Tool::Crop && ctx.input(|i| i.key_pressed(Key::Enter)) {
             self.apply_crop();
+        } else if self.tab == Tab::Effects && self.open_effect.is_some() && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.open_effect = None;
+        } else if ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::Backslash)) {
+            self.original_on ^= true;
         } else {
             return false;
         }
@@ -340,7 +401,8 @@ impl PhotoEditor {
                 painter.hline(drawn.x_range(), egui::lerp(drawn.y_range(), t), line);
             }
         }
-        if !self.takes_pointer() {
+        self.draw_split(ui, painter, drawn, canvas);
+        if !self.tool_ready() || self.on_split {
             return;
         }
         let shown = self.shown.as_ref().filter(|_| !self.wanted().is_none());
@@ -384,6 +446,70 @@ impl PhotoEditor {
         }
     }
 
+    /// Draws the photo as it was on one side of the line, and lets the line be dragged.
+    fn draw_split(&mut self, ui: &Ui, painter: &egui::Painter, drawn: Rect, canvas: &egui::Response) {
+        // The line stays in reach when the photo is zoomed in.
+        let view = drawn.intersect(canvas.rect);
+        if self.split == Split::Off || self.show_original || self.tool == Tool::Crop || !view.is_positive() {
+            (self.on_split, self.split_drag) = (false, false);
+            return;
+        }
+        let down = self.split == Split::Vertical;
+        let part = |p: Pos2| if down { (p.x - view.left()) / view.width() } else { (p.y - view.top()) / view.height() };
+        let length = if down { view.width() } else { view.height() };
+        let near = |at: f32, p: Pos2| ((part(p) - at) * length).abs() <= GRAB && view.expand(GRAB).contains(p);
+        if canvas.drag_started_by(egui::PointerButton::Primary) {
+            self.split_drag = ui.input(|i| i.pointer.press_origin()).is_some_and(|p| near(self.split_at, p));
+        }
+        if let Some(p) = canvas.interact_pointer_pos().filter(|_| self.split_drag) {
+            self.split_at = part(p).clamp(0.0, 1.0);
+        }
+        if canvas.drag_stopped() || !ui.input(|i| i.pointer.any_down()) { self.split_drag = false; }
+        self.on_split = self.split_drag || canvas.hover_pos().is_some_and(|p| near(self.split_at, p));
+        if self.on_split {
+            if canvas.double_clicked() { self.split_at = 0.5; }
+            ui.ctx().set_cursor_icon(if down { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+        }
+
+        let (mut old, mut new) = (view, view);
+        if down {
+            old.max.x = egui::lerp(view.x_range(), self.split_at);
+            new.min.x = old.max.x;
+        } else {
+            old.max.y = egui::lerp(view.y_range(), self.split_at);
+            new.min.y = old.max.y;
+        }
+        if let (false, Some(shown), Some((before, geometry))) = (self.wanted().is_none(), &self.shown, &self.before) {
+            if *geometry == shown.edits.geometry() {
+                let [x0, y0, x1, y1] = shown.inner;
+                let photo = Rect::from_min_max(drawn.lerp_inside(Vec2::new(x0, y0)), drawn.lerp_inside(Vec2::new(x1, y1)));
+                let side = painter.with_clip_rect(old.intersect(painter.clip_rect()));
+                // The frame is an edit too, so it is only on the other side.
+                if shown.edits.frame.is_some() { side.rect_filled(drawn, Rounding::ZERO, palette::VIEWER_CANVAS_BG); }
+                side.image(before.id(), photo, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            }
+        }
+
+        let (from, to) = if down { (new.left_top(), new.left_bottom()) } else { (new.left_top(), new.right_top()) };
+        painter.line_segment([from, to], Stroke::new(4.0_f32, Color32::from_black_alpha(110)));
+        painter.line_segment([from, to], Stroke::new(2.0_f32, Color32::WHITE));
+        let middle = from + (to - from) / 2.0;
+        painter.circle(middle, 13.0, Color32::WHITE, Stroke::new(1.0_f32, Color32::from_black_alpha(110)));
+        for way in [-1.0, 1.0] {
+            let turn = |along: f32, across: f32| middle + if down { Vec2::new(along * way, across) } else { Vec2::new(across, along * way) };
+            painter.add(egui::Shape::convex_polygon(vec![turn(9.0, 0.0), turn(3.5, -4.5), turn(3.5, 4.5)], Color32::from_gray(60), Stroke::NONE));
+        }
+        for (side, text) in [(old, "Before"), (new, "After")] {
+            let words = painter.layout_no_wrap(text.into(), egui::FontId::proportional(12.0), Color32::WHITE);
+            let size = words.size() + Vec2::new(14.0, 6.0);
+            if side.width() < size.x + 16.0 || side.height() < size.y + 16.0 { continue; }
+            let left = if down && text == "After" { side.right() - size.x - 8.0 } else { side.left() + 8.0 };
+            let at = Rect::from_min_size(Pos2::new(left, side.top() + 8.0), size);
+            painter.rect_filled(at, Rounding::same(4.0), Color32::from_black_alpha(165));
+            painter.galley(at.min + Vec2::new(7.0, 3.0), words, Color32::WHITE);
+        }
+    }
+
     fn draw_crop(&self, painter: &egui::Painter, area: Rect) {
         let [x0, y0, x1, y1] = self.crop;
         let keep = Rect::from_min_max(area.lerp_inside(Vec2::new(x0, y0)), area.lerp_inside(Vec2::new(x1, y1)));
@@ -411,6 +537,7 @@ impl PhotoEditor {
     pub fn show_panel(&mut self, ui: &mut Ui) -> bool {
         let mut done = false;
         ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+        ui.spacing_mut().slider_width = 170.0;
         ui.horizontal(|ui| {
             ui.label(RichText::new("Edit").size(17.0).strong().color(palette::ALAYOUT_TITLE_TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -444,6 +571,7 @@ impl PhotoEditor {
             ui.horizontal(|ui| { ui.spinner(); ui.label("Getting the photo ready..."); });
             return done;
         }
+        self.draw_histogram(ui);
         // The buttons that apply to everything stay at the bottom.
         egui::TopBottomPanel::bottom("photo_editor_buttons").frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(0.0, 6.0)))
             .show_inside(ui, |ui| self.bottom_buttons(ui));
@@ -453,6 +581,44 @@ impl PhotoEditor {
             Tab::Effects => self.effects_tab(ui),
         });
         done
+    }
+
+    /// The levels of the picture on screen, from black on the left to white on the right.
+    fn draw_histogram(&self, ui: &mut Ui) {
+        let edited = self.shown.as_ref().filter(|_| !self.show_original && !self.wanted().is_none());
+        let Some(Histogram(bars)) = edited.map(|s| &s.histogram).or(self.histogram.as_ref()) else { return };
+        let (area, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 66.0), Sense::hover());
+        resp.on_hover_text("Histogram: how much of the photo is dark (left) to light (right), in red, green and blue. It follows your edits.");
+        let painter = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
+        painter.rect_filled(area, Rounding::same(3.0), Color32::from_gray(0x22));
+        // Neighbours are averaged, as stretching the tones leaves gaps between them.
+        let level = |c: usize, i: usize| {
+            let at = |i: usize| bars[c][i.min(HISTOGRAM_BARS - 1)];
+            (at(i.saturating_sub(1)) + 2.0 * at(i) + at(i + 1)) / 4.0
+        };
+        // Pure black and white can be far taller than the rest, so they don't set the scale.
+        let top = (0..3).flat_map(|c| (3..HISTOGRAM_BARS - 3).map(move |i| (c, i))).map(|(c, i)| level(c, i)).fold(0.004, f32::max);
+        let room = area.shrink2(Vec2::new(2.0, 3.0));
+        let wide = room.width() / HISTOGRAM_BARS as f32;
+        // One shape, as separate bars would leave hairlines between them.
+        let mut shape = egui::Mesh::default();
+        for i in 0..HISTOGRAM_BARS {
+            let mut heights = [0, 1, 2].map(|c| (c, (level(c, i) / top).min(1.0) * room.height()));
+            heights.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let left = room.left() + i as f32 * wide;
+            let mut color = [215u8; 3];
+            let mut from = 0.0;
+            // Grey where all three overlap, then the two that are left, then the tallest alone.
+            for (c, height) in heights {
+                if height > from {
+                    let bar = Rect::from_min_max(Pos2::new(left, room.bottom() - height), Pos2::new(left + wide, room.bottom() - from));
+                    shape.add_colored_rect(bar, Color32::from_rgb(color[0], color[1], color[2]));
+                }
+                from = height;
+                color[c] = 55;
+            }
+        }
+        painter.add(shape);
     }
 
     fn bottom_buttons(&mut self, ui: &mut Ui) {
@@ -468,9 +634,26 @@ impl PhotoEditor {
                 self.tool = Tool::None;
             }
         });
-        let hold = ui.add(egui::Button::new("Hold to See Original").sense(Sense::click_and_drag())
-            .min_size(Vec2::new(ui.available_width(), 24.0)));
-        self.show_original = hold.is_pointer_button_down_on();
+        ui.add_enabled_ui(self.tool != Tool::Crop, |ui| ui.horizontal(|ui| {
+            ui.label("Compare").on_hover_text("Shows the photo before and after your edits. Drag the line on the photo to move it.");
+            for (split, label, hint) in [
+                (Split::Off, "Off", "Show only the edited photo"),
+                (Split::Vertical, "Vertical", "Before on the left, after on the right"),
+                (Split::Horizontal, "Horizontal", "Before above, after below"),
+            ] {
+                if ui.selectable_label(self.split == split, label).on_hover_text(hint).clicked() {
+                    self.split = split;
+                    self.split_at = 0.5;
+                    self.original_on = false;
+                }
+            }
+        }));
+        let mut button = egui::Button::new(if self.original_on { RichText::new("Showing Original").color(Color32::WHITE) } else { RichText::new("Show Original") });
+        if self.original_on { button = button.fill(palette::ALIST_SELECTED); }
+        let switch = ui.add(button.sense(Sense::click_and_drag()).min_size(Vec2::new(ui.available_width(), 24.0)))
+            .on_hover_text("Click to switch between the original and the edited photo, or hold for a quick look. Key: \\");
+        if switch.clicked() { self.original_on ^= true; }
+        self.show_original = self.original_on || switch.is_pointer_button_down_on();
     }
 
     fn tool_button(&mut self, ui: &mut Ui, tool: Tool, label: &str, hint: &str) {
@@ -538,8 +721,8 @@ impl PhotoEditor {
         let e = &mut self.edits;
         let one_way = 0.0..=1.0;
         amount(ui, "Fill Light", "Brightens the darker parts", &mut e.fill_light, one_way.clone());
-        amount(ui, "Highlights", "Brightens the lightest parts", &mut e.highlights, one_way.clone());
-        amount(ui, "Shadows", "Darkens the darkest parts", &mut e.shadows, one_way);
+        amount(ui, "Highlights", "Brightens the lightest parts", &mut e.highlights, one_way);
+        amount(ui, "Shadows", "Darkens the darkest parts to the left, brightens them to the right", &mut e.shadows, -1.0..=1.0);
         amount(ui, "Temperature", "Cooler to the left, warmer to the right", &mut e.temperature, -1.0..=1.0);
         amount(ui, "Saturation", "Weaker color to the left, stronger to the right", &mut e.saturation, -1.0..=1.0);
         ui.add_space(4.0);
@@ -553,11 +736,40 @@ impl PhotoEditor {
         }
     }
 
+    /// One effect's own controls, in place of the list of effects.
+    fn effect_controls(&mut self, ui: &mut Ui, i: usize) {
+        let effect = Effect::ALL[i];
+        let Some(values) = &mut self.edits.effects[i] else { return };
+        let (mut back, mut remove) = (false, false);
+        ui.horizontal(|ui| {
+            back = ui.button("< Effects").on_hover_text("Back to the list. The effect stays on. (Esc)").clicked();
+            ui.label(RichText::new(effect.label()).strong().size(14.0));
+        });
+        ui.add_space(2.0);
+        for (value, control) in values.iter_mut().zip(effect.controls()) {
+            amount(ui, control.label, control.hint, value, control.least..=1.0);
+        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if ui.add_enabled(*values != effect.start(), egui::Button::new("Reset Effect"))
+                .on_hover_text("Put this effect's sliders back where they started").clicked() { *values = effect.start(); }
+            remove = ui.button("Remove Effect").on_hover_text("Turn this effect off. Other edits stay.").clicked();
+        });
+        if remove { self.edits.effects[i] = None; }
+        if back || remove { self.open_effect = None; }
+    }
+
     fn effects_tab(&mut self, ui: &mut Ui) {
-        let cell = Vec2::new((ui.available_width() - 14.0) / 2.0, 78.0);
+        // Undo can take away the effect whose controls are open.
+        self.open_effect = self.open_effect.filter(|i| self.edits.effects[*i].is_some());
+        if let Some(i) = self.open_effect {
+            self.effect_controls(ui, i);
+            return;
+        }
+        let cell = Vec2::new((ui.available_width() - 14.0) / 2.0, 64.0);
         egui::Grid::new("effect_buttons").num_columns(2).spacing([6.0, 6.0]).show(ui, |ui| {
             for (i, effect) in Effect::ALL.iter().enumerate() {
-                let on = self.edits.effects[i] > 0.0;
+                let on = self.edits.effects[i].is_some();
                 let (rect, resp) = ui.allocate_exact_size(cell, Sense::click());
                 let label = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 18.0), rect.max);
                 let fill = if on { palette::ALIST_SELECTED } else if resp.hovered() { palette::ALIST_HOVER_SOFT } else { Color32::from_rgb(0xE4, 0xE2, 0xDC) };
@@ -569,16 +781,13 @@ impl PhotoEditor {
                 }
                 let color = if on { Color32::WHITE } else { palette::TEXT_PRIMARY };
                 ui.painter().text(label.center(), egui::Align2::CENTER_CENTER, effect.label(), egui::FontId::proportional(12.0), color);
-                if resp.on_hover_text(if on { "Click to remove this effect" } else { "Click to add this effect" }).clicked() {
-                    self.edits.effects[i] = if on { 0.0 } else { 0.5 };
+                if resp.on_hover_text(if on { "This effect is on. Click to adjust or remove it" } else { "Click to add this effect and adjust it" }).clicked() {
+                    self.edits.effects[i].get_or_insert(effect.start());
+                    self.open_effect = Some(i);
                 }
                 if i % 2 == 1 { ui.end_row(); }
             }
         });
-        for (i, effect) in Effect::ALL.iter().enumerate() {
-            // Not down to nothing: the picture button turns an effect off.
-            if self.edits.effects[i] > 0.0 { amount(ui, effect.label(), "How strong it is", &mut self.edits.effects[i], 0.05..=1.0); }
-        }
 
         ui.separator();
         ui.label(RichText::new("Frame").strong());
@@ -612,17 +821,28 @@ impl PhotoEditor {
     }
 
     /// For the release screenshots.
-    pub fn show_for_demo(&mut self, crop: bool) {
-        if crop {
-            self.shape = 2;
-            self.fit_crop_to_shape();
-            self.tool = Tool::Crop;
-        } else {
-            self.tab = Tab::Effects;
-            self.edits.fill_light = 0.3;
-            self.edits.effects[5] = 0.6;
-            self.edits.effects[6] = 0.5;
-            self.edits.frame = Some(Frame { style: FrameStyle::Mat, width: 0.45, color: [0x3A, 0x2A, 0x20] });
+    pub fn show_for_demo(&mut self, shot: &str) {
+        let start = |e: Effect| Some(e.start());
+        match shot {
+            "edit-crop" => {
+                self.shape = 2;
+                self.fit_crop_to_shape();
+                self.tool = Tool::Crop;
+            }
+            "edit-split" => {
+                self.tab = Tab::Effects;
+                self.edits.shadows = 0.35;
+                self.edits.effects[4] = Some([0.5, 0.0, -0.6, 0.35, 1.0]);
+                self.open_effect = Some(4);
+                self.split = Split::Vertical;
+            }
+            _ => {
+                self.tab = Tab::Effects;
+                self.edits.fill_light = 0.3;
+                self.edits.effects[5] = start(Effect::Sepia);
+                self.edits.effects[6] = start(Effect::Vignette);
+                self.edits.frame = Some(Frame { style: FrameStyle::Mat, width: 0.45, color: [0x3A, 0x2A, 0x20] });
+            }
         }
     }
 }
@@ -655,11 +875,15 @@ struct Job {
     photo: PhotoItem,
     rotation: u8,
     edits: Edits,
+    /// The first request since the photo came on screen: send its samples and histogram.
+    open: bool,
+    /// Send the photo before the edits too, unless it was sent already.
+    before: bool,
 }
 
 enum Work {
-    Opened { size: (usize, usize), samples: Vec<ColorImage> },
-    Edited { image: ColorImage, edits: Edits, inner: [f32; 4] },
+    Opened { size: (usize, usize), samples: Vec<ColorImage>, histogram: Histogram },
+    Edited { image: ColorImage, edits: Edits, inner: [f32; 4], histogram: Histogram, before: Option<ColorImage> },
 }
 
 struct Done {
@@ -686,6 +910,8 @@ impl Worker {
         let shared = waiting.clone();
         std::thread::spawn(move || {
             let mut open: Option<((String, u8), Pixels)> = None;
+            // How the last "before" picture sent was straightened and cropped.
+            let mut before_sent: Option<Edits> = None;
             loop {
                 let job = {
                     let (lock, ready) = &*shared;
@@ -706,22 +932,29 @@ impl Worker {
                     open = None;
                     match open_photo(&disk, &job) {
                         Err(reason) => { if !send(Err(reason)) { return; } continue; }
-                        Ok(pixels) => {
-                            let small = pixels.shrink(SMALL_EDGE);
-                            let samples = (0..Effect::ALL.len()).map(|i| {
-                                let mut e = Edits::default();
-                                e.effects[i] = 0.8;
-                                to_image(&render(&small, &e).pixels)
-                            }).collect();
-                            if !send(Ok(Work::Opened { size: (pixels.w, pixels.h), samples })) { return; }
-                            open = Some((photo.clone(), pixels));
-                        }
+                        Ok(pixels) => open = Some((photo.clone(), pixels)),
                     }
                 }
                 let Some((_, pixels)) = &open else { continue };
+                // Also when coming straight back to a photo that is still open here.
+                if job.open {
+                    before_sent = None;
+                    let small = pixels.shrink(SMALL_EDGE);
+                    let samples = Effect::ALL.iter().enumerate().map(|(i, effect)| {
+                        let mut e = Edits::default();
+                        e.effects[i] = Some(effect.start());
+                        to_image(&render(&small, &e).pixels)
+                    }).collect();
+                    let opened = Work::Opened { size: (pixels.w, pixels.h), samples, histogram: Histogram::of(pixels) };
+                    if !send(Ok(opened)) { return; }
+                }
                 if job.edits.is_none() { continue; }
                 let out = render(pixels, &job.edits);
-                let work = Work::Edited { image: to_image(&out.pixels), edits: job.edits, inner: out.inner };
+                let geometry = job.edits.geometry();
+                let before = (job.before && before_sent.as_ref() != Some(&geometry))
+                    .then(|| to_image(&render(pixels, &geometry).pixels));
+                if before.is_some() { before_sent = Some(geometry); }
+                let work = Work::Edited { image: to_image(&out.pixels), edits: job.edits, inner: out.inner, histogram: out.histogram, before };
                 if !send(Ok(work)) { return; }
             }
         });

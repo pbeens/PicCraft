@@ -71,6 +71,7 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
 ## Beta 12 planning — Edit panel demonstration
 
 - [x] **Edit panel, as a demonstration (owner, 2026-12-24; built the same day, awaiting the owner's test).** Crop, straighten, red-eye, retouch, auto fixes, light and color, eight effects and three frames, in a Picasa-style panel on the left of the Photo Viewer. The owner asked for demonstration pieces that aren't saved, so nothing is written, exported or copied, and the panel says so.
+- [x] **Edit panel, second round (owner's feedback, 2026-12-24; built the same day, awaiting the owner's test).** Shadows both ways from a middle point, a live histogram, before/after with a draggable vertical or horizontal line and a quick switch (inspired by Topaz Photo), and controls of its own for each effect, with a reset for each. Still a demonstration.
 - [ ] **Turn the demonstration into real editing.** Decide how edits are stored (a change to the persistence format, so it needs the owner's approval), then show them in thumbnails and apply them to the full-size picture on export. The demonstration works on the preview-size picture, and its red-eye and retouch are basic.
 - [ ] **Before publishing Beta 12:** annotate the pictures in `releases/0.12.0-beta.12/screenshots/`, and update the website, `PICASA_PARITY.md` and the version number. Don't count demonstration edits as shipped in the Picasa comparison. Leave the website alone until Beta 11 is out.
 

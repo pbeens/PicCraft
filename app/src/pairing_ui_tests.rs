@@ -941,10 +941,14 @@ fn the_edit_panel_tries_edits_without_changing_anything() {
     ready(&mut w);
     w.click_and_wait("Effects");
     w.click_and_wait("Sepia");
+    // Its own controls take the place of the list, and Esc goes back.
+    assert!(w.shows("Tone") && w.shows("Fade") && !w.shows("Vignette"), "{:?}", w.texts);
+    w.key(egui::Key::Escape);
+    assert!(w.shows("Vignette") && w.app.editor.is_some());
     w.click_and_wait("Mat");
     ready(&mut w);
     let now = edits(&w);
-    assert!(now.auto_contrast && now.effects[5] > 0.0 && now.frame.is_some());
+    assert!(now.auto_contrast && now.effects[5].is_some() && now.frame.is_some());
 
     // A square crop, drawn by dragging on the photo, on top of the other edits.
     w.click_and_wait("Basic Fixes");
@@ -1002,6 +1006,116 @@ fn the_edit_panel_tries_edits_without_changing_anything() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Each effect is adjusted, reset and removed on its own, and the comparison views change nothing.
+#[test]
+fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
+    use crate::ui::photo_editor::Split;
+    let dir = std::env::temp_dir().join(format!("piccraft_compare_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90]))
+        .save(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    let ready = |w: &mut Window| {
+        for _ in 0..600 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { w.frame(vec![]); return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    };
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    let compare = |w: &Window| w.app.editor.as_ref().unwrap().compare();
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    w.click_and_wait("Effects");
+    w.click_and_wait("Sepia");
+    w.click_and_wait("< Effects");
+    w.click_and_wait("Sharpen");
+    let start = edits(&w).effects[0].expect("on");
+    // A slider's track is just under its name.
+    let slider = w.texts.iter().find(|(t, _)| t == "Radius").unwrap().1.left_bottom() + egui::vec2(80.0, 16.0);
+    w.frame(vec![Event::PointerMoved(slider)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: slider, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+    ready(&mut w);
+    let moved = edits(&w).effects[0].unwrap();
+    assert!(moved[1] != start[1] && moved[0] == start[0], "{moved:?}");
+    w.click_and_wait("Reset Effect");
+    assert_eq!(edits(&w).effects[0], Some(start));
+    assert!(edits(&w).effects[5].is_some());
+
+    // The line follows a drag, and the photo stays where it is.
+    for (label, split, to) in [("Vertical", Split::Vertical, egui::vec2(150.0, 0.0)), ("Horizontal", Split::Horizontal, egui::vec2(0.0, 100.0))] {
+        w.click_and_wait(label);
+        ready(&mut w);
+        assert_eq!(compare(&w), (split, 0.5, false));
+        assert!(w.shows("Before") && w.shows("After"));
+        // The words are 15 across and 11 down from the corners of the two sides.
+        let word = |name: &str| w.texts.iter().find(|(t, _)| t == name).unwrap().1;
+        let (old, new) = (word("Before"), word("After"));
+        let from = if split == Split::Vertical {
+            Pos2::new((old.left() + new.right()) / 2.0, old.top() + 100.0)
+        } else {
+            Pos2::new(old.left() + 200.0, new.top() - 11.0)
+        };
+        let pan = w.app.viewer.pan_offset;
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+        w.frame(vec![Event::PointerMoved(from)]);
+        w.frame(vec![button(from, true)]);
+        for i in 1..=5 { w.frame(vec![Event::PointerMoved(from + to * (i as f32 / 5.0))]); }
+        w.frame(vec![button(from + to, false)]);
+        assert!(compare(&w).1 > 0.55, "{label} {:?}", compare(&w));
+        assert_eq!(w.app.viewer.pan_offset, pan);
+    }
+
+    // The switch shows the original until it is used again, or something is changed.
+    let before = edits(&w);
+    w.key(egui::Key::Backslash);
+    w.frame(vec![]);
+    assert!(compare(&w).2 && w.shows("Showing Original") && !w.shows("Before"));
+    w.click_and_wait("Showing Original");
+    w.frame(vec![]);
+    assert!(!compare(&w).2);
+    assert_eq!(edits(&w), before);
+    w.key(egui::Key::Backslash);
+    w.click_and_wait("Remove Effect");
+    w.frame(vec![]);
+    assert!(!compare(&w).2 && edits(&w).effects[0].is_none() && edits(&w).effects[5].is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Coming straight back to a photo must not leave the panel waiting.
+#[test]
+fn the_panel_opens_again_on_a_photo_it_just_left() {
+    let dir = std::env::temp_dir().join(format!("piccraft_back_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::new(600, 400).save(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    let item = w.app.photos.iter().find(|p| w.app.selected_photo_key.as_ref() == Some(&p.key)).unwrap().clone();
+    let ctx = w.ctx.clone();
+    let editor = w.app.editor.as_mut().unwrap();
+    for _ in 0..3 {
+        // Turned and turned back before the worker can look: it only ever sees the last request.
+        editor.follow(&item, 1, &ctx);
+        editor.follow(&item, 0, &ctx);
+        let start = std::time::Instant::now();
+        while !editor.is_ready() {
+            assert!(start.elapsed() < Duration::from_secs(10), "still waiting");
+            editor.follow(&item, 0, &ctx);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Another photo starts without the edits of the one before.
 #[test]
 fn edits_stay_with_their_photo() {
@@ -1010,7 +1124,7 @@ fn edits_stay_with_their_photo() {
     w.app.view_mode = ViewMode::Viewer;
     w.app.toggle_editor();
     for _ in 0..3 { w.frame(vec![]); }
-    w.app.editor.as_mut().unwrap().show_for_demo(false);
+    w.app.editor.as_mut().unwrap().show_for_demo("edit-effects");
     w.frame(vec![]);
     assert!(!w.app.editor.as_ref().unwrap().edits().is_none());
     w.key(egui::Key::ArrowRight);
