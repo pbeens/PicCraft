@@ -87,8 +87,17 @@ const SECTIONS: &[Section] = &[
             ("Z, or Ctrl+1", "Full size (1:1)"),
             ("Double-click", "Switch between fit and full size"),
             ("J", "Switch between the JPEG and the RAW of a pair"),
+            ("E", "Open or close the Edit panel"),
             ("Drag", "Move around a zoomed photo"),
             ("Esc", "Back to the thumbnails"),
+        ],
+    ),
+    (
+        "Edit panel",
+        &[
+            ("Ctrl+Z, Ctrl+Y", "Undo or redo an edit"),
+            ("Enter", "Apply the crop"),
+            ("Esc", "Leave the tool, then the panel"),
         ],
     ),
     (

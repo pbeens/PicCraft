@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T20:46:00-05:00 - Build the six Beta 12 features
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Build all six agreed features on the Beta 12 branch, with local commits: the selected-pairs review, the Photo Tray, and demonstration versions of frames, basic fixes, light and color, and effects.
+
+## 2026-12-24T20:42:00-05:00 - Libraries needed for Beta 12
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out which additional libraries the six Beta 12 features would need.
+
 ## 2026-12-24T20:39:00-05:00 - Scope of one Beta 12 build
 
 Environment: XPS-8950 | Agent: Claude Code

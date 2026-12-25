@@ -68,6 +68,12 @@ The first Beta 11 milestone is RAW-aware browsing and predictable format convers
   - When it ships, update `PICASA_PARITY.md` and `website/picasa.qmd`, which list it as Missing (P2).
   - The build item is number 17, **Photo Tray / Selection Basket**, in `app/tasks.md`.
 
+## Beta 12 planning — Edit panel demonstration
+
+- [x] **Edit panel, as a demonstration (owner, 2026-12-24; built the same day, awaiting the owner's test).** Crop, straighten, red-eye, retouch, auto fixes, light and color, eight effects and three frames, in a Picasa-style panel on the left of the Photo Viewer. The owner asked for demonstration pieces that aren't saved, so nothing is written, exported or copied, and the panel says so.
+- [ ] **Turn the demonstration into real editing.** Decide how edits are stored (a change to the persistence format, so it needs the owner's approval), then show them in thumbnails and apply them to the full-size picture on export. The demonstration works on the preview-size picture, and its red-eye and retouch are basic.
+- [ ] **Before publishing Beta 12:** annotate the pictures in `releases/0.12.0-beta.12/screenshots/`, and update the website, `PICASA_PARITY.md` and the version number. Don't count demonstration edits as shipped in the Picasa comparison. Leave the website alone until Beta 11 is out.
+
 ## Beta 12 planning — Non-destructive frames and framed export
 
 - [ ] **Add a first non-destructive frame edit.** Let the user open a photo in the future editing view, choose a frame, and keep the original file untouched. Store the frame parameters with PicCraft's edit metadata so the pending edit survives closing and reopening the app, while leaving the storage format open for design and owner approval. The design should remain compatible with a future XMP sidecar for formats where that is appropriate, but must not require writing into the source image.

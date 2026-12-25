@@ -28,6 +28,10 @@ impl PicCraftApp {
         if self.frame_count == 2 {
             ctx.set_zoom_factor(ZOOM);
         }
+        // Once the photo has been opened for editing.
+        if self.frame_count as usize == CLICK_FRAME {
+            if let Some(editor) = self.editor.as_mut() { editor.show_for_demo(shot == "edit-crop"); }
+        }
         if self.frame_count as usize != SETUP_FRAME {
             return;
         }
@@ -113,6 +117,18 @@ impl PicCraftApp {
                 if shot == "raw-pair-viewer-raw" {
                     self.viewer.raw_shown_for = self.selected_photo_key.clone();
                 }
+            }
+            "photo-tray" => {
+                let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
+                self.hold_photos(&held);
+            }
+            "edit-effects" | "edit-crop" => {
+                let folder = gallery.join("Landscapes");
+                self.update_selected_folder(Some(normalize_folder_key(&folder)));
+                self.selected_photo_key = keys(&["Alpine_Sunrise"], &self.photos).first().cloned();
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
+                self.toggle_editor();
             }
             "tagging" => {
                 self.selected_album_id = night;

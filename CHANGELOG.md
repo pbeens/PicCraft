@@ -11,13 +11,19 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **Review only the pairs you select.** Select two or more photos, then choose **Folder → Review RAW/JPEG Pairs in N Selected Photos**, or right-click them. Either file of a pair will do. With one photo or none selected, the Folder menu still reviews the whole folder; right-clicking a folder always does.
 - **Photo Tray.** Like Picasa's, it sits in the bottom-left corner and holds photos from any folders. Select photos and press **H** or **Hold**, or drag them onto it. Then add them all to an album or export them, either to each photo's own export folder or all to one folder. **Clear** empties it. Holding never moves or changes a file, and the tray is empty when PicCraft starts.
 
+- **Edit panel (demonstration only: edits are not saved).** **Edit** in the Photo Viewer, or the `E` key, opens a panel on the left like Picasa's, for trying out edits. The photo file is never changed, and the edits go when you move to another photo or close the panel. Export and Copy Photo use the original.
+  - **Basic Fixes:** crop to a shape, straighten, red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color.
+  - **Tuning:** fill light, highlights, shadows, color temperature and saturation.
+  - **Effects:** Sharpen, Soft Focus, Glow, Warmify, B&W, Sepia, Vignette and Film Grain, and three frames: Border, Mat and Instant.
+  - Undo, Redo, Reset All, and **Hold to See Original**.
+
 ### Changed (Beta 12)
 
 - Automated tests and `--screenshot` runs no longer open the saved albums list, so they can't show or change it.
 
-### Planned for Beta 12
+### Planned
 
-- Planned the first non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. Storage format and the initial frame controls remain design decisions for Beta 12 implementation.
+- Planned the first saved, non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. The Edit panel's frames are a demonstration of this; the storage format is still to be decided.
 
 ## [0.11.0] - 2026-12-24
 

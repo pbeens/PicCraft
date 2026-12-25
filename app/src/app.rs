@@ -602,6 +602,8 @@ pub struct PicCraftApp {
     opened_photo: Option<open_file::OpenedPhoto>,
     compare: Option<crate::ui::compare::CompareState>,
     raw_review: Option<crate::ui::raw_review::RawReview>,
+    /// The Edit panel, while it is open in the viewer.
+    editor: Option<crate::ui::photo_editor::PhotoEditor>,
     /// Photos held in the bottom-left corner.
     tray: crate::ui::photo_tray::PhotoTray,
     /// RAWs deleted in the review, waiting for the Trash move before them.
@@ -1098,6 +1100,7 @@ impl PicCraftApp {
             compare: None,
             raw_review: None,
             tray: Default::default(),
+            editor: None,
             review_deletes: Vec::new(),
             raw_pairs_known: None,
             tutorial: None,
@@ -2494,6 +2497,14 @@ impl PicCraftApp {
             let _ = tx.send(ExportMsg::Done(report));
             repaint.request_repaint();
         });
+    }
+
+    fn toggle_editor(&mut self) {
+        self.editor = match self.editor.take() {
+            Some(_) => None,
+            None => Some(crate::ui::photo_editor::PhotoEditor::new(
+                self.image_cache.disk_cache_handle(), self.repaint_ctx.clone())),
+        };
     }
 
     fn hold_photos(&mut self, keys: &[String]) {
@@ -6434,6 +6445,23 @@ impl PicCraftApp {
             return true;
         }
 
+        // The Edit panel's own keys come before the viewer's, so Ctrl+Z undoes an edit there.
+        if self.view_mode == ViewMode::Viewer && self.pending_trash.is_none() && self.tutorial.is_none() {
+            if let Some(editor) = self.editor.as_mut() {
+                if editor.handle_keys(ctx) { return true; }
+                if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.editor = None;
+                    return true;
+                }
+                // An earlier photo move must not be undone by one Ctrl+Z too many.
+                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { return true; }
+            }
+            if self.rename_dialog.is_none() && plain_key(ctx, egui::Key::E) {
+                self.toggle_editor();
+                return true;
+            }
+        }
+
         // The offer to add an opened photo's folder is answered before anything else.
         if self.opened_photo_offer_pending() {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
@@ -8823,6 +8851,21 @@ impl PicCraftApp {
             .collect();
         let album_add_targets = manual_album_targets(&album_recent);
         let step = crate::freeze_log::step("drawing the sidebar");
+        if self.view_mode != ViewMode::Viewer { self.editor = None; }
+        // While editing, the Edit panel takes the place of the folder list, as in Picasa.
+        if let Some(editor) = self.editor.as_mut().filter(|_| !blocking_prep_mode) {
+            let done = egui::SidePanel::left("photo_editor_panel")
+                .resizable(false)
+                .exact_width(crate::ui::photo_editor::PANEL_WIDTH)
+                .frame(egui::Frame::none().fill(palette::ALIST_BG)
+                    .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+                    .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT)))
+                .show(ctx, |ui| editor.show_panel(ui)).inner;
+            if done {
+                self.editor = None;
+                ui_state_mutated = Some("editor_closed");
+            }
+        } else {
         egui::SidePanel::left("folder_tree_panel")
             .resizable(true)
             .default_width(metrics::SIDEBAR_DEFAULT_WIDTH)
@@ -8908,6 +8951,7 @@ impl PicCraftApp {
                     tree_action = show_tree_panel(ui, &mut state);
                 });
             });
+        }
         frame_sample.sidebar_render_ms += t_sidebar.elapsed().as_secs_f64() * 1000.0;
         if let Some(action) = tray_action {
             ui_state_mutated = Some("tray_action");
@@ -9658,6 +9702,7 @@ impl PicCraftApp {
                             &self.config.export_folders,
                             &self.pairs,
                             viewer_raw,
+                            self.editor.as_mut(),
                         );
                         frame_sample.filmstrip_render_ms +=
                             t_center.elapsed().as_secs_f64() * 1000.0;
@@ -9862,6 +9907,7 @@ impl PicCraftApp {
                     self.view_mode = ViewMode::Library;
                 }
                 ViewerAction::StartSlideshow => self.start_slideshow(ctx),
+                ViewerAction::ToggleEditor => self.toggle_editor(),
                 ViewerAction::HoldCurrent => self.hold_photos(&self.current_photo_keys()),
                 ViewerAction::AddToAlbum(id) => {
                     if let Some(k) = self.selected_photo_key.clone() {

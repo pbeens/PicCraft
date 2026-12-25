@@ -1,0 +1,751 @@
+//! The picture work behind the Edit panel. Everything here takes pixels and returns new ones;
+//! nothing reads or writes a file.
+//!
+//! The steps always run in the same order, whatever order the person used them in: spot fixes on
+//! the original, straighten and crop, auto fixes, light and colour, effects, then the frame.
+
+type Rgb = [f32; 3];
+
+/// A picture with red, green and blue from 0 to 1, as they are shown on screen.
+#[derive(Clone)]
+pub struct Pixels {
+    pub w: usize,
+    pub h: usize,
+    pub px: Vec<Rgb>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FixKind {
+    RedEye,
+    Retouch,
+}
+
+/// A spot that was clicked, in the original picture.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fix {
+    pub kind: FixKind,
+    /// From 0 to 1 across and down the original.
+    pub at: [f32; 2],
+    /// As a part of the original's longest side.
+    pub radius: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    Sharpen,
+    SoftFocus,
+    Glow,
+    Warmify,
+    BlackWhite,
+    Sepia,
+    Vignette,
+    Grain,
+}
+
+impl Effect {
+    /// In the order they are applied.
+    pub const ALL: [Effect; 8] = [
+        Effect::Sharpen, Effect::SoftFocus, Effect::Glow, Effect::Warmify,
+        Effect::BlackWhite, Effect::Sepia, Effect::Vignette, Effect::Grain,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Effect::Sharpen => "Sharpen",
+            Effect::SoftFocus => "Soft Focus",
+            Effect::Glow => "Glow",
+            Effect::Warmify => "Warmify",
+            Effect::BlackWhite => "B&W",
+            Effect::Sepia => "Sepia",
+            Effect::Vignette => "Vignette",
+            Effect::Grain => "Film Grain",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameStyle {
+    Border,
+    Mat,
+    Instant,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frame {
+    pub style: FrameStyle,
+    /// 0 to 1.
+    pub width: f32,
+    pub color: [u8; 3],
+}
+
+/// Everything done to one photo. The default changes nothing.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Edits {
+    pub fixes: Vec<Fix>,
+    /// Degrees clockwise.
+    pub straighten: f32,
+    /// Left, top, right and bottom, from 0 to 1 of the straightened picture.
+    pub crop: Option<[f32; 4]>,
+    pub auto_contrast: bool,
+    pub auto_color: bool,
+    /// 0 to 1.
+    pub fill_light: f32,
+    pub highlights: f32,
+    pub shadows: f32,
+    /// -1 to 1.
+    pub temperature: f32,
+    pub saturation: f32,
+    /// How strong each effect is, from 0 (off) to 1, in the order of `Effect::ALL`.
+    pub effects: [f32; 8],
+    pub frame: Option<Frame>,
+}
+
+impl Edits {
+    pub fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Finds the place in the original (0 to 1 across and down) under a place in the edited
+    /// picture, not counting its frame. `size` is the original's.
+    pub fn to_original(&self, at: [f32; 2], size: (usize, usize)) -> [f32; 2] {
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let [x, y] = Turn::new(self, w, h).source(at);
+        [x / w, y / h]
+    }
+}
+
+pub struct Rendered {
+    pub pixels: Pixels,
+    /// Where the photo sits inside its frame, from 0 to 1.
+    pub inner: [f32; 4],
+}
+
+pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
+    let mut fixed = None;
+    for fix in &edits.fixes {
+        let picture = fixed.get_or_insert_with(|| original.clone());
+        match fix.kind {
+            FixKind::RedEye => fix_red_eye(picture, fix),
+            FixKind::Retouch => retouch(picture, fix),
+        }
+    }
+    let mut picture = turn_and_crop(fixed.as_ref().unwrap_or(original), edits);
+    adjust(&mut picture, edits);
+    for (effect, &strength) in Effect::ALL.iter().zip(&edits.effects) {
+        if strength > 0.0 {
+            apply_effect(&mut picture, *effect, strength);
+        }
+    }
+    match &edits.frame {
+        Some(frame) => add_frame(picture, frame),
+        None => Rendered { pixels: picture, inner: [0.0, 0.0, 1.0, 1.0] },
+    }
+}
+
+impl Pixels {
+    pub fn from_rgba(w: usize, h: usize, rgba: impl Iterator<Item = [u8; 4]>) -> Self {
+        let px = rgba.map(|p| [0, 1, 2].map(|c| f32::from(p[c]) / 255.0)).collect();
+        Self { w, h, px }
+    }
+
+    pub fn to_rgb8(&self) -> Vec<[u8; 3]> {
+        self.px.iter().map(|p| p.map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)).collect()
+    }
+
+    fn short_side(&self) -> f32 {
+        self.w.min(self.h) as f32
+    }
+
+    fn get(&self, x: isize, y: isize) -> Rgb {
+        let x = x.clamp(0, self.w as isize - 1) as usize;
+        let y = y.clamp(0, self.h as isize - 1) as usize;
+        self.px[y * self.w + x]
+    }
+
+    /// The colour between pixels. A pixel's centre is at a half.
+    fn sample(&self, x: f32, y: f32) -> Rgb {
+        let (x, y) = (x - 0.5, y - 0.5);
+        let (x0, y0) = (x.floor(), y.floor());
+        let (fx, fy) = (x - x0, y - y0);
+        let (x0, y0) = (x0 as isize, y0 as isize);
+        let top = mix(self.get(x0, y0), self.get(x0 + 1, y0), fx);
+        let bottom = mix(self.get(x0, y0 + 1), self.get(x0 + 1, y0 + 1), fx);
+        mix(top, bottom, fy)
+    }
+
+    /// A smaller copy, for the effect buttons.
+    pub fn shrink(&self, edge: usize) -> Pixels {
+        let step = (self.w.max(self.h) as f32 / edge as f32).max(1.0);
+        let small = blur(self, step * 0.4);
+        let (w, h) = (((self.w as f32 / step) as usize).max(1), ((self.h as f32 / step) as usize).max(1));
+        let px = (0..h).flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| small.sample((x as f32 + 0.5) * step, (y as f32 + 0.5) * step)).collect();
+        Pixels { w, h, px }
+    }
+}
+
+fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    [0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * t)
+}
+
+fn luma(p: Rgb) -> f32 {
+    0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]
+}
+
+/// 0 below `from`, 1 above `to`, and a smooth climb between them.
+fn smoothstep(from: f32, to: f32, v: f32) -> f32 {
+    let t = ((v - from) / (to - from)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Runs `work` on each row, sharing the rows between the processor's cores.
+fn each_row(px: &mut [Rgb], w: usize, work: impl Fn(usize, &mut [Rgb]) + Sync) {
+    if w == 0 || px.is_empty() {
+        return;
+    }
+    // One core stays free for the window.
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1).clamp(1, 12));
+    let rows = (px.len() / w).div_ceil(cores).max(1);
+    let work = &work;
+    std::thread::scope(|scope| {
+        for (part, chunk) in px.chunks_mut(rows * w).enumerate() {
+            scope.spawn(move || {
+                for (i, row) in chunk.chunks_mut(w).enumerate() {
+                    work(part * rows + i, row);
+                }
+            });
+        }
+    });
+}
+
+/// Maps the cropped, straightened picture back to the original.
+struct Turn {
+    crop: [f32; 4],
+    sin: f32,
+    cos: f32,
+    /// Enlarged just enough that turning leaves no empty corners.
+    zoom: f32,
+    w: f32,
+    h: f32,
+}
+
+impl Turn {
+    fn new(edits: &Edits, w: f32, h: f32) -> Self {
+        let (sin, cos) = edits.straighten.to_radians().sin_cos();
+        let zoom = cos + sin.abs() * (w / h).max(h / w);
+        Self { crop: edits.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]), sin, cos, zoom, w, h }
+    }
+
+    /// `at` is from 0 to 1 of the result. Returns pixels of the original.
+    fn source(&self, at: [f32; 2]) -> [f32; 2] {
+        let [x0, y0, x1, y1] = self.crop;
+        let x = (x0 + at[0] * (x1 - x0) - 0.5) * self.w / self.zoom;
+        let y = (y0 + at[1] * (y1 - y0) - 0.5) * self.h / self.zoom;
+        [
+            x * self.cos + y * self.sin + self.w / 2.0,
+            y * self.cos - x * self.sin + self.h / 2.0,
+        ]
+    }
+}
+
+fn turn_and_crop(src: &Pixels, edits: &Edits) -> Pixels {
+    if edits.crop.is_none() && edits.straighten == 0.0 {
+        return src.clone();
+    }
+    let turn = Turn::new(edits, src.w as f32, src.h as f32);
+    let [x0, y0, x1, y1] = turn.crop;
+    let w = (((x1 - x0) * src.w as f32).round() as usize).max(1);
+    let h = (((y1 - y0) * src.h as f32).round() as usize).max(1);
+    let mut px = vec![[0.0; 3]; w * h];
+    each_row(&mut px, w, |y, row| {
+        let v = (y as f32 + 0.5) / h as f32;
+        for (x, p) in row.iter_mut().enumerate() {
+            let [sx, sy] = turn.source([(x as f32 + 0.5) / w as f32, v]);
+            *p = src.sample(sx, sy);
+        }
+    });
+    Pixels { w, h, px }
+}
+
+/// How much to multiply each colour by so the picture averages to grey, held back so that a
+/// sunset or a green field isn't turned grey.
+fn color_balance(img: &Pixels) -> Rgb {
+    let mut sum = [0.0f64; 3];
+    for p in img.px.iter().step_by(7).filter(|p| (0.08..0.94).contains(&luma(**p))) {
+        for c in 0..3 { sum[c] += f64::from(p[c]); }
+    }
+    let grey = (sum[0] + sum[1] + sum[2]) / 3.0;
+    if grey <= 0.0 {
+        return [1.0; 3];
+    }
+    sum.map(|s| ((grey / s.max(1e-6)).clamp(0.72, 1.4) as f32).powf(0.75))
+}
+
+/// The darkest and lightest levels to stretch to black and white.
+fn contrast_range(img: &Pixels, gain: Rgb) -> (f32, f32) {
+    let mut counts = [0usize; 256];
+    let mut total = 0;
+    for p in img.px.iter().step_by(5) {
+        let l = luma([0, 1, 2].map(|c| (p[c] * gain[c]).min(1.0)));
+        counts[(l * 255.0) as usize] += 1;
+        total += 1;
+    }
+    let level = |part: f32| {
+        let mut left = (total as f32 * part) as usize;
+        counts.iter().position(|&n| {
+            let here = left < n;
+            left = left.saturating_sub(n);
+            here
+        }).unwrap_or(255) as f32 / 255.0
+    };
+    // A fog or night scene is only stretched so far.
+    (level(0.004).min(0.3), level(0.996).max(0.55))
+}
+
+/// Brightens dark tones, and leaves black, white and the order of the tones as they are.
+fn fill(l: f32, amount: f32) -> f32 {
+    l.powf(1.0 - 0.6 * amount * (1.0 - l))
+}
+
+fn adjust(img: &mut Pixels, e: &Edits) {
+    let gain = if e.auto_color { color_balance(img) } else { [1.0; 3] };
+    let (mut low, mut high) = if e.auto_contrast { contrast_range(img, gain) } else { (0.0, 1.0) };
+    // As in Picasa, Highlights brightens the light end and Shadows darkens the dark end.
+    let span = high - low;
+    low += e.shadows * 0.35 * span;
+    high -= e.highlights * 0.35 * span;
+    let warm = [1.0 + 0.22 * e.temperature, 1.0 + 0.02 * e.temperature, 1.0 - 0.22 * e.temperature];
+    let gain = [0, 1, 2].map(|c| gain[c] * warm[c]);
+    if gain == [1.0; 3] && (low, high) == (0.0, 1.0) && e.fill_light == 0.0 && e.saturation == 0.0 {
+        return;
+    }
+    let scale = 1.0 / (high - low).max(0.05);
+    let color = 1.0 + e.saturation;
+    let w = img.w;
+    each_row(&mut img.px, w, |_, row| {
+        for p in row {
+            let mut v = [0, 1, 2].map(|c| ((p[c] * gain[c] - low) * scale).clamp(0.0, 1.0));
+            if e.fill_light > 0.0 {
+                let l = luma(v).max(1e-4);
+                let k = fill(l, e.fill_light) / l;
+                v = v.map(|c| (c * k).min(1.0));
+            }
+            if color != 1.0 {
+                let l = luma(v);
+                v = v.map(|c| (l + (c - l) * color).clamp(0.0, 1.0));
+            }
+            *p = v;
+        }
+    });
+}
+
+/// A smooth blur: three passes of a moving average, along the rows and then the columns.
+fn blur(img: &Pixels, sigma: f32) -> Pixels {
+    let r = ((((4.0 * sigma * sigma + 1.0).sqrt() - 1.0) / 2.0).round() as usize).max(1);
+    let across = |src: &Pixels| -> Pixels {
+        let mut px = src.px.clone();
+        each_row(&mut px, src.w, |_, row| {
+            let mut from = row.to_vec();
+            let last = row.len() - 1;
+            let share = 1.0 / (2 * r + 1) as f32;
+            for _ in 0..3 {
+                let mut sum = from[0].map(|v| v * (r + 1) as f32);
+                for i in 1..=r { let p = from[i.min(last)]; for c in 0..3 { sum[c] += p[c]; } }
+                for (x, out) in row.iter_mut().enumerate() {
+                    *out = sum.map(|v| v * share);
+                    let (add, drop) = (from[(x + r + 1).min(last)], from[x.saturating_sub(r)]);
+                    for c in 0..3 { sum[c] += add[c] - drop[c]; }
+                }
+                from.copy_from_slice(row);
+            }
+        });
+        // Turned on its side, so the next pass runs along the other direction.
+        let (w, h) = (src.h, src.w);
+        let mut turned = vec![[0.0; 3]; w * h];
+        each_row(&mut turned, w, |y, row| {
+            for (x, p) in row.iter_mut().enumerate() { *p = px[x * src.w + y]; }
+        });
+        Pixels { w, h, px: turned }
+    };
+    across(&across(img))
+}
+
+/// Changes every pixel, given how far it is from the middle: 0 there and 1 in the corners.
+fn by_distance(img: &mut Pixels, work: impl Fn(usize, usize, f32, &mut Rgb) + Sync) {
+    let (w, h) = (img.w, img.h);
+    each_row(&mut img.px, w, |y, row| {
+        let dy = (y as f32 + 0.5) / h as f32 * 2.0 - 1.0;
+        for (x, p) in row.iter_mut().enumerate() {
+            let dx = (x as f32 + 0.5) / w as f32 * 2.0 - 1.0;
+            work(x, y, ((dx * dx + dy * dy) / 2.0).sqrt(), p);
+        }
+    });
+}
+
+/// The same made-up noise every time, from -1 to 1, so grain doesn't flicker while a slider moves.
+fn noise(x: usize, y: usize) -> f32 {
+    let mut n = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77);
+    n = (n ^ (n >> 15)).wrapping_mul(0x2C1B_3C6D);
+    n = (n ^ (n >> 12)).wrapping_mul(0x297A_2D39);
+    n ^= n >> 15;
+    // Two of them together are more often near the middle, as film grain is.
+    ((n & 0xFFFF) as f32 + (n >> 16) as f32) / 65535.0 - 1.0
+}
+
+fn apply_effect(img: &mut Pixels, effect: Effect, k: f32) {
+    let w = img.w;
+    let short = img.short_side();
+    match effect {
+        Effect::Sharpen => {
+            let soft = blur(img, (short * 0.0009).max(0.8));
+            each_row(&mut img.px, w, |y, row| {
+                for (p, s) in row.iter_mut().zip(&soft.px[y * w..]) {
+                    // The same change for all three colours, so edges don't gain a tint.
+                    let d = (luma(*p) - luma(*s)) * 2.4 * k;
+                    *p = p.map(|v| (v + d).clamp(0.0, 1.0));
+                }
+            });
+        }
+        Effect::SoftFocus => {
+            let soft = blur(img, short * 0.004 + short * 0.012 * k);
+            by_distance(img, |x, y, d, p| *p = mix(*p, soft.px[y * w + x], smoothstep(0.2, 0.65, d)));
+        }
+        Effect::Glow => {
+            let soft = blur(img, short * 0.018);
+            by_distance(img, |x, y, _, p| {
+                let s = soft.px[y * w + x].map(|v| v * v * k * 0.8);
+                *p = [0, 1, 2].map(|c| 1.0 - (1.0 - p[c]) * (1.0 - s[c]));
+            });
+        }
+        Effect::Warmify => by_distance(img, |_, _, _, p| {
+            *p = [p[0] * (1.0 + 0.16 * k), p[1] * (1.0 + 0.04 * k), p[2] * (1.0 - 0.18 * k)].map(|v| v.min(1.0));
+        }),
+        Effect::BlackWhite => by_distance(img, |_, _, _, p| *p = mix(*p, [luma(*p); 3], k)),
+        Effect::Sepia => by_distance(img, |_, _, _, p| {
+            let l = luma(*p);
+            let toned = [l.powf(0.82), l.powf(1.0) * 0.96, l.powf(1.28) * 0.86];
+            *p = mix(*p, toned, k);
+        }),
+        Effect::Vignette => by_distance(img, |_, _, d, p| {
+            let dark = 1.0 - 0.9 * k * smoothstep(0.35, 1.05, d);
+            *p = p.map(|v| v * dark);
+        }),
+        Effect::Grain => {
+            let size = ((short / 900.0).round() as usize).max(1);
+            by_distance(img, |x, y, _, p| {
+                // Least in the brightest and darkest parts.
+                let l = luma(*p);
+                let n = noise(x / size, y / size) * 0.3 * k * (0.35 + 2.6 * l * (1.0 - l)).min(1.0);
+                *p = p.map(|v| (v + n).clamp(0.0, 1.0));
+            });
+        }
+    }
+}
+
+/// The square around a spot, kept inside the picture: left, top, right, bottom.
+fn around(img: &Pixels, x: f32, y: f32, r: f32) -> [usize; 4] {
+    let end = |v: f32, max: usize| (v.ceil().max(0.0) as usize).min(max);
+    let start = |v: f32| v.floor().max(0.0) as usize;
+    [start(x - r).min(img.w), start(y - r).min(img.h), end(x + r + 1.0, img.w), end(y + r + 1.0, img.h)]
+}
+
+fn place(img: &Pixels, fix: &Fix) -> (f32, f32, f32) {
+    let r = (fix.radius * img.w.max(img.h) as f32).max(3.0);
+    (fix.at[0] * img.w as f32, fix.at[1] * img.h as f32, r)
+}
+
+/// Turns strong red inside the circle to a neutral dark tone. Skin is redder than grey but far less
+/// red than a flash in the eye, so it stays.
+fn fix_red_eye(img: &mut Pixels, fix: &Fix) {
+    let (cx, cy, r) = place(img, fix);
+    let [x0, y0, x1, y1] = around(img, cx, cy, r);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt() / r;
+            let p = &mut img.px[y * img.w + x];
+            let red = p[0] / p[1].max(p[2]).max(0.02);
+            let amount = smoothstep(1.55, 2.1, red) * smoothstep(0.12, 0.25, p[0]) * (1.0 - smoothstep(0.85, 1.0, d));
+            let grey = (p[1] + p[2]) / 2.0 * 0.9;
+            *p = mix(*p, [grey; 3], amount);
+        }
+    }
+}
+
+const RING: usize = 28;
+
+/// Covers a spot with a nearby patch, shifted in colour to meet the edge all the way round.
+fn retouch(img: &mut Pixels, fix: &Fix) {
+    let (cx, cy, r) = place(img, fix);
+    let ring: [[f32; 2]; RING] = std::array::from_fn(|i| {
+        let (s, c) = (i as f32 / RING as f32 * std::f32::consts::TAU).sin_cos();
+        [c * r * 1.15, s * r * 1.15]
+    });
+    // Averaged a little, so noise in one pixel doesn't leave a streak.
+    let at = |x: f32, y: f32| -> Rgb {
+        let mut sum = [0.0; 3];
+        for (dx, dy) in [(0.0, 0.0), (-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+            let p = img.sample(x + dx, y + dy);
+            for c in 0..3 { sum[c] += p[c] / 5.0; }
+        }
+        sum
+    };
+    let differ = |a: Rgb, b: Rgb| (0..3).map(|c| (a[c] - b[c]).powi(2)).sum::<f32>();
+    let edge = ring.map(|[x, y]| at(cx + x, cy + y));
+
+    // The best patch looks like the spot's surroundings, and has no blemish of its own.
+    let mut best: Option<(f32, f32, f32)> = None;
+    for far in [2.4, 3.2, 4.2] {
+        for i in 0..16 {
+            let (s, c) = (i as f32 / 16.0 * std::f32::consts::TAU).sin_cos();
+            let (ox, oy) = (c * r * far, s * r * far);
+            let reach = r * 1.2;
+            let (sx, sy) = (cx + ox, cy + oy);
+            if sx < reach || sy < reach || sx + reach > img.w as f32 || sy + reach > img.h as f32 {
+                continue;
+            }
+            let there = ring.map(|[x, y]| at(sx + x, sy + y));
+            let mean = [0, 1, 2].map(|c| there.iter().map(|p| p[c]).sum::<f32>() / RING as f32);
+            let match_edge: f32 = there.iter().zip(&edge).map(|(a, b)| differ(*a, *b)).sum();
+            let plain: f32 = ring.iter().flat_map(|[x, y]| [0.25, 0.6].map(|k| (x * k, y * k)))
+                .map(|(x, y)| differ(at(sx + x, sy + y), mean)).sum();
+            let cost = (match_edge + plain * 0.5) * (1.0 + far * 0.05);
+            if best.is_none_or(|b| cost < b.0) { best = Some((cost, ox, oy)); }
+        }
+    }
+    let Some((_, ox, oy)) = best else { return };
+    let shift: [Rgb; RING] = std::array::from_fn(|i| {
+        let there = at(cx + ox + ring[i][0], cy + oy + ring[i][1]);
+        [0, 1, 2].map(|c| edge[i][c] - there[c])
+    });
+    let [x0, y0, x1, y1] = around(img, cx, cy, r);
+    let mut patch = Vec::new();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            let d = (dx * dx + dy * dy).sqrt() / r;
+            if d >= 1.0 { continue; }
+            let (mut sum, mut weight) = ([0.0; 3], 0.0);
+            for (point, s) in ring.iter().zip(&shift) {
+                let k = 1.0 / ((point[0] - dx).powi(2) + (point[1] - dy).powi(2)).max(1.0);
+                for c in 0..3 { sum[c] += s[c] * k; }
+                weight += k;
+            }
+            let from = img.sample(x as f32 + 0.5 + ox, y as f32 + 0.5 + oy);
+            let new = [0, 1, 2].map(|c| (from[c] + sum[c] / weight).clamp(0.0, 1.0));
+            let i = y * img.w + x;
+            patch.push((i, mix(new, img.px[i], smoothstep(0.75, 1.0, d))));
+        }
+    }
+    for (i, p) in patch { img.px[i] = p; }
+}
+
+fn add_frame(img: Pixels, frame: &Frame) -> Rendered {
+    let short = img.short_side();
+    let side = ((0.01 + 0.13 * frame.width) * short).round().max(1.0) as usize;
+    let bottom = if frame.style == FrameStyle::Instant { side * 7 / 2 } else { side };
+    let color = frame.color.map(|c| f32::from(c) / 255.0);
+    let (w, h) = (img.w + side * 2, img.h + side + bottom);
+    let mut px = vec![color; w * h];
+    let outer = side / 4;
+    let line = (side / 30).max(1);
+    each_row(&mut px, w, |y, row| {
+        if frame.style == FrameStyle::Mat && y >= outer && y < h - outer {
+            row[outer..w - outer].fill([0.97, 0.965, 0.945]);
+            // A thin line where the mat was cut.
+            if y >= side - line && y < h - bottom + line {
+                row[side - line..w - side + line].fill([0.72, 0.71, 0.69]);
+            }
+        }
+        if y >= side && y < side + img.h {
+            let from = (y - side) * img.w;
+            row[side..side + img.w].copy_from_slice(&img.px[from..from + img.w]);
+        }
+    });
+    let (fw, fh) = (w as f32, h as f32);
+    Rendered {
+        inner: [side as f32 / fw, side as f32 / fh, (side + img.w) as f32 / fw, (side + img.h) as f32 / fh],
+        pixels: Pixels { w, h, px },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture(w: usize, h: usize, f: impl Fn(f32, f32) -> Rgb) -> Pixels {
+        let px = (0..h).flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| f(x as f32 / w as f32, y as f32 / h as f32)).collect();
+        Pixels { w, h, px }
+    }
+
+    fn scene() -> Pixels {
+        picture(300, 200, |x, y| [0.2 + 0.6 * x, 0.25 + 0.5 * y, 0.6 - 0.4 * x * y])
+    }
+
+    fn mean(p: &Pixels) -> Rgb {
+        [0, 1, 2].map(|c| p.px.iter().map(|v| v[c]).sum::<f32>() / p.px.len() as f32)
+    }
+
+    fn edited(src: &Pixels, change: impl Fn(&mut Edits)) -> Pixels {
+        let mut e = Edits::default();
+        change(&mut e);
+        assert!(!e.is_none());
+        render(src, &e).pixels
+    }
+
+    #[test]
+    fn no_edits_change_nothing_and_every_edit_changes_something() {
+        let src = scene();
+        assert_eq!(render(&src, &Edits::default()).pixels.px, src.px);
+        for i in 0..8 {
+            let out = edited(&src, |e| e.effects[i] = 0.6);
+            assert_eq!((out.w, out.h), (300, 200));
+            assert!(out.px != src.px, "{}", Effect::ALL[i].label());
+            assert!(out.px.iter().flatten().all(|v| v.is_finite() && (0.0..=1.0).contains(v)), "{i}");
+        }
+    }
+
+    #[test]
+    fn light_and_color_move_the_right_way() {
+        let src = scene();
+        let l = |p: &Pixels| luma(mean(p));
+        assert!(l(&edited(&src, |e| e.fill_light = 0.8)) > l(&src) + 0.03);
+        assert!(l(&edited(&src, |e| e.highlights = 0.8)) > l(&src) + 0.03);
+        assert!(l(&edited(&src, |e| e.shadows = 0.8)) < l(&src) - 0.03);
+        let (warm, cool) = (edited(&src, |e| e.temperature = 0.8), edited(&src, |e| e.temperature = -0.8));
+        assert!(mean(&warm)[0] > mean(&src)[0] && mean(&warm)[2] < mean(&src)[2]);
+        assert!(mean(&cool)[0] < mean(&src)[0] && mean(&cool)[2] > mean(&src)[2]);
+        for p in &edited(&src, |e| e.saturation = -1.0).px {
+            assert!((p[0] - p[1]).abs() < 1e-4 && (p[1] - p[2]).abs() < 1e-4);
+        }
+        // Fill Light keeps the order of the tones, so nothing looks reversed.
+        for amount in [0.3, 1.0] {
+            let tones: Vec<f32> = (0..=100).map(|i| fill(i as f32 / 100.0, amount)).collect();
+            assert!(tones.windows(2).all(|t| t[1] > t[0]), "{amount}");
+            assert_eq!((tones[0], tones[100]), (0.0, 1.0));
+        }
+    }
+
+    #[test]
+    fn auto_fixes_stretch_a_flat_picture_and_remove_a_tint() {
+        let flat = picture(200, 200, |x, _| [0.4 + 0.2 * x; 3]);
+        let out = edited(&flat, |e| e.auto_contrast = true);
+        let (lo, hi) = out.px.iter().fold((1.0f32, 0.0f32), |(a, b), p| (a.min(p[0]), b.max(p[0])));
+        assert!(hi - lo > 0.4, "{lo} {hi}");
+        let blue = picture(200, 200, |x, y| [0.35 + 0.2 * x, 0.4 + 0.2 * y, 0.6 + 0.1 * x]);
+        let spread = |p: &Pixels| { let m = mean(p); m.iter().cloned().fold(0.0, f32::max) - m.iter().cloned().fold(1.0, f32::min) };
+        assert!(spread(&edited(&blue, |e| e.auto_color = true)) < spread(&blue) * 0.5);
+    }
+
+    #[test]
+    fn straightening_leaves_no_empty_corners_and_turns_clockwise() {
+        for (w, h) in [(300, 200), (200, 300), (250, 250)] {
+            for degrees in [-15.0f32, -3.0, 7.0, 15.0] {
+                let e = Edits { straighten: degrees, ..Default::default() };
+                for at in [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]] {
+                    let [x, y] = e.to_original(at, (w, h));
+                    assert!((-1e-4..=1.0001).contains(&x) && (-1e-4..=1.0001).contains(&y), "{w}x{h} {degrees}: {x} {y}");
+                }
+            }
+        }
+        // Something right of the middle goes down when the picture is turned clockwise.
+        let e = Edits { straighten: 10.0, ..Default::default() };
+        assert!(e.to_original([0.9, 0.5], (300, 200))[1] < 0.5);
+    }
+
+    #[test]
+    fn a_click_on_the_edited_picture_finds_the_same_thing_in_the_original() {
+        let src = scene();
+        let e = Edits { straighten: 6.0, crop: Some([0.2, 0.3, 0.7, 0.9]), ..Default::default() };
+        let out = render(&src, &e).pixels;
+        assert_eq!((out.w, out.h), (150, 120));
+        for at in [[0.1, 0.2], [0.5, 0.5], [0.85, 0.7]] {
+            let [x, y] = e.to_original(at, (src.w, src.h));
+            let a = src.sample(x * src.w as f32, y * src.h as f32);
+            let b = out.sample(at[0] * out.w as f32, at[1] * out.h as f32);
+            assert!((0..3).all(|c| (a[c] - b[c]).abs() < 0.01), "{a:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn red_eye_darkens_the_red_and_leaves_skin_and_everything_else() {
+        let skin = [0.85, 0.62, 0.52];
+        let inside = |x: f32, y: f32| ((x - 0.5).powi(2) + (y - 0.5).powi(2)).sqrt() < 0.05;
+        let src = picture(200, 200, |x, y| if inside(x, y) { [0.75, 0.15, 0.17] } else { skin });
+        let fix = Fix { kind: FixKind::RedEye, at: [0.5, 0.5], radius: 0.08 };
+        let out = edited(&src, |e| e.fixes.push(fix));
+        let mid = out.px[100 * 200 + 100];
+        assert!(mid[0] < 0.2 && (mid[0] - mid[1]).abs() < 0.05, "{mid:?}");
+        for (a, b) in src.px.iter().zip(&out.px).filter(|(a, _)| **a == skin) { assert_eq!(a, b); }
+    }
+
+    #[test]
+    fn retouch_hides_a_spot_on_an_uneven_background() {
+        let clean = scene();
+        let spot = |x: f32, y: f32| ((x * 1.5 - 0.75).powi(2) + (y - 0.5).powi(2)).sqrt() < 0.03;
+        let dirty = picture(300, 200, |x, y| if spot(x, y) { [0.05; 3] } else { [0.2 + 0.6 * x, 0.25 + 0.5 * y, 0.6 - 0.4 * x * y] });
+        let worst = |a: &Pixels, b: &Pixels| a.px.iter().zip(&b.px)
+            .map(|(a, b)| (0..3).map(|c| (a[c] - b[c]).abs()).fold(0.0, f32::max)).fold(0.0, f32::max);
+        assert!(worst(&clean, &dirty) > 0.3);
+        let out = edited(&dirty, |e| e.fixes.push(Fix { kind: FixKind::Retouch, at: [0.5, 0.5], radius: 0.04 }));
+        assert!(worst(&clean, &out) < 0.03, "{}", worst(&clean, &out));
+        // In a corner, and in a picture too small to copy from, nothing goes wrong.
+        for (w, h, at) in [(300, 200, [0.0, 0.0]), (300, 200, [1.0, 1.0]), (8, 8, [0.5, 0.5])] {
+            let p = picture(w, h, |x, y| [x, y, 0.5]);
+            render(&p, &Edits { fixes: vec![Fix { kind: FixKind::Retouch, at, radius: 0.05 }], ..Default::default() });
+        }
+    }
+
+    #[test]
+    fn frames_go_round_the_photo_without_covering_it() {
+        let src = scene();
+        for style in [FrameStyle::Border, FrameStyle::Mat, FrameStyle::Instant] {
+            for width in [0.0, 0.5, 1.0] {
+                let e = Edits { frame: Some(Frame { style, width, color: [10, 20, 30] }), ..Default::default() };
+                let out = render(&src, &e);
+                assert!(out.pixels.w > src.w && out.pixels.h > src.h);
+                let (x, y) = ((out.inner[0] * out.pixels.w as f32).round() as usize, (out.inner[1] * out.pixels.h as f32).round() as usize);
+                for row in [0, 77, 199] {
+                    let from = (y + row) * out.pixels.w + x;
+                    assert_eq!(out.pixels.px[from..from + src.w], src.px[row * src.w..(row + 1) * src.w]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_tiny_picture_survives_everything() {
+        for (w, h) in [(1, 1), (1, 9), (5, 2)] {
+            let src = picture(w, h, |x, y| [x, y, 0.3]);
+            let e = Edits {
+                straighten: 9.0, crop: Some([0.4, 0.4, 0.5, 0.5]), auto_color: true, auto_contrast: true,
+                fill_light: 1.0, highlights: 1.0, shadows: 1.0, temperature: 1.0, saturation: 1.0, effects: [1.0; 8],
+                frame: Some(Frame { style: FrameStyle::Mat, width: 1.0, color: [0; 3] }),
+                fixes: vec![Fix { kind: FixKind::RedEye, at: [0.5, 0.5], radius: 0.1 }],
+            };
+            let out = render(&src, &e).pixels;
+            assert!(out.px.iter().flatten().all(|v| v.is_finite()));
+            src.shrink(4);
+        }
+    }
+
+    /// `cargo test --release edit_speed -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn edit_speed_at_preview_size() {
+        let src = picture(2048, 1365, |x, y| [x, y, 0.5]);
+        let time = |name: &str, e: Edits| {
+            let t = std::time::Instant::now();
+            render(&src, &e);
+            println!("{name}: {:?}", t.elapsed());
+        };
+        time("straighten", Edits { straighten: 4.0, ..Default::default() });
+        time("tuning", Edits { fill_light: 0.5, saturation: 0.3, ..Default::default() });
+        for i in 0..8 {
+            let mut e = Edits::default();
+            e.effects[i] = 0.5;
+            time(Effect::ALL[i].label(), e);
+        }
+        time("everything", Edits { straighten: 4.0, fill_light: 0.5, effects: [0.5; 8], ..Default::default() });
+    }
+}

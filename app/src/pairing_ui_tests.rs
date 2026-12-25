@@ -71,7 +71,13 @@ impl Window {
 
     fn frame(&mut self, events: Vec<Event>) {
         self.time += 0.05;
+        // A key pressed with Ctrl means that Ctrl is held down too.
+        let modifiers = events.iter().find_map(|e| match e {
+            Event::Key { modifiers, .. } => Some(*modifiers),
+            _ => None,
+        }).unwrap_or_default();
         let input = RawInput {
+            modifiers,
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))),
             time: Some(self.time),
             events,
@@ -898,6 +904,118 @@ fn the_photo_tray_holds_photos_from_several_folders() {
     assert!(w.app.tray.keys().is_empty() && w.shows("Photo Tray"));
     assert!(dir.join("Empty").join("a.jpg").is_file() && dir.join("b.jpg").is_file());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Works the Edit panel with real clicks on a real picture file, and checks that the file, the
+/// folder and what gets exported stay as they were.
+#[test]
+fn the_edit_panel_tries_edits_without_changing_anything() {
+    let dir = std::env::temp_dir().join(format!("piccraft_editor_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90]))
+        .save(&file).unwrap();
+    let before = std::fs::read(&file).unwrap();
+    let mut w = viewing(&file);
+    let ready = |w: &mut Window| {
+        for _ in 0..600 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { w.frame(vec![]); return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    };
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    let undo = |w: &mut Window| {
+        w.frame(vec![Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+        w.frame(vec![]);
+    };
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("Photo Tray"));
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    assert!(w.shows(crate::ui::photo_editor::NOTICE) && !w.shows("Photo Tray"), "{:?}", w.texts);
+
+    w.click_and_wait("Auto Contrast");
+    ready(&mut w);
+    w.click_and_wait("Effects");
+    w.click_and_wait("Sepia");
+    w.click_and_wait("Mat");
+    ready(&mut w);
+    let now = edits(&w);
+    assert!(now.auto_contrast && now.effects[5] > 0.0 && now.frame.is_some());
+
+    // A square crop, drawn by dragging on the photo, on top of the other edits.
+    w.click_and_wait("Basic Fixes");
+    w.click_and_wait("Crop");
+    ready(&mut w);
+    let drag = |w: &mut Window, from: Pos2, to: Pos2| {
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+        w.frame(vec![Event::PointerMoved(from)]);
+        w.frame(vec![button(from, true)]);
+        for i in 1..=5 { w.frame(vec![Event::PointerMoved(from + (to - from) * (i as f32 / 5.0))]); }
+        w.frame(vec![button(to, false)]);
+        w.frame(vec![]);
+    };
+    let pan = w.app.viewer.pan_offset;
+    drag(&mut w, Pos2::new(900.0, 300.0), Pos2::new(1200.0, 520.0));
+    assert_eq!(w.app.viewer.pan_offset, pan, "the drag belongs to the crop");
+    assert!(edits(&w).crop.is_none(), "not until it is applied");
+    w.key(egui::Key::Enter);
+    ready(&mut w);
+    let [x0, y0, x1, y1] = edits(&w).crop.expect("cropped");
+    assert!(x0 > 0.05 && y0 > 0.05 && x1 < 0.95 && y1 < 0.95 && x1 - x0 > 0.1, "{x0} {y0} {x1} {y1}");
+
+    // Retouch: a click lands inside the cropped part of the original.
+    w.click_and_wait("Retouch");
+    let middle = Pos2::new(1030.0, 420.0);
+    w.frame(vec![Event::PointerMoved(middle)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: middle, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+    ready(&mut w);
+    let fix = edits(&w).fixes[0];
+    assert!(fix.at[0] > x0 && fix.at[0] < x1 && fix.at[1] > y0 && fix.at[1] < y1, "{fix:?}");
+
+    // Undo goes back one step at a time, then stops, without touching an earlier photo move.
+    undo(&mut w);
+    assert!(edits(&w).fixes.is_empty() && edits(&w).crop.is_some());
+    undo(&mut w);
+    assert!(edits(&w).crop.is_none() && edits(&w).frame.is_some());
+    for _ in 0..6 { undo(&mut w); }
+    assert!(edits(&w).is_none());
+
+    // Esc leaves the tool, then the panel, and only then the viewer.
+    w.key(egui::Key::Escape);
+    assert!(w.app.editor.as_ref().is_some_and(|e| e.tool() == crate::ui::photo_editor::Tool::None));
+    w.key(egui::Key::Escape);
+    assert!(w.app.editor.is_none() && w.app.view_mode == ViewMode::Viewer && w.shows("Photo Tray"));
+    w.key(egui::Key::E);
+    assert!(w.app.editor.is_some());
+    w.key(egui::Key::Escape);
+    w.key(egui::Key::Escape);
+    assert!(w.app.view_mode == ViewMode::Library);
+
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing was written beside the photo");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Another photo starts without the edits of the one before.
+#[test]
+fn edits_stay_with_their_photo() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    w.app.set_single_photo_selection(Some(photo("a.jpg").key));
+    w.app.view_mode = ViewMode::Viewer;
+    w.app.toggle_editor();
+    for _ in 0..3 { w.frame(vec![]); }
+    w.app.editor.as_mut().unwrap().show_for_demo(false);
+    w.frame(vec![]);
+    assert!(!w.app.editor.as_ref().unwrap().edits().is_none());
+    w.key(egui::Key::ArrowRight);
+    assert_eq!(w.app.selected_photo_key.as_deref(), Some(photo("b.jpg").key.as_str()));
+    assert!(w.app.editor.as_ref().unwrap().edits().is_none());
 }
 
 /// Reads real pairs, only to look at them: `PICCRAFT_REVIEW_FOLDER=... cargo test --release real_pairs -- --ignored --nocapture`

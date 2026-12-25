@@ -249,6 +249,8 @@ pub enum ViewerAction {
     AddToAlbum(String),
     /// Ask for a name, create an album, and put the current photo in it.
     NewAlbumForCurrent,
+    /// Open or close the Edit panel.
+    ToggleEditor,
     /// Hold the current photo in the Photo Tray.
     HoldCurrent,
 }
@@ -430,7 +432,7 @@ fn raw_switch(ui: &mut Ui, raw_shown: bool) -> bool {
 #[allow(clippy::too_many_arguments)]
 /// Room the top bar's left and right groups need, not counting the filename.
 const NAVIGATION_WIDTH: f32 = 390.0;
-const VIEW_CONTROLS_WIDTH: f32 = 640.0;
+const VIEW_CONTROLS_WIDTH: f32 = 690.0;
 const RAW_SWITCH_WIDTH: f32 = 70.0;
 
 pub fn show_photo_viewer(
@@ -446,6 +448,7 @@ pub fn show_photo_viewer(
     export_folders: &crate::export::ExportFolders,
     pairs: &crate::pairing::Pairs,
     raw: Option<&PhotoItem>,
+    mut editor: Option<&mut crate::ui::photo_editor::PhotoEditor>,
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -463,6 +466,7 @@ pub fn show_photo_viewer(
     let idx = current_idx.min(photos.len() - 1);
     let photo = photos[idx];
     let mut switch_raw = false;
+    let editing = editor.is_some();
 
     // Top Viewer Control Bar
     egui::Frame::none()
@@ -581,6 +585,15 @@ pub fn show_photo_viewer(
                     }
 
                     ui.add_space(6.0);
+
+                    let edit_btn = egui::Button::new(egui::RichText::new("Edit").color(Color32::WHITE).size(12.0))
+                        .fill(if editing { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
+                    if ui.add(edit_btn)
+                        .on_hover_text("Try out crop, light, color, effects and frames (E). A demo: nothing is saved.")
+                        .clicked()
+                    {
+                        *action = Some(ViewerAction::ToggleEditor);
+                    }
 
                     // Right Inspector Panel toggle
                     let info_btn = egui::Button::new(
@@ -739,6 +752,13 @@ pub fn show_photo_viewer(
     // The file on the canvas. Tags, rating, flag, rename and delete still go by the pair's JPEG.
     let pair_photo = photo;
     let photo = raw.filter(|_| viewer.shows_raw_of(&pair_photo.key)).unwrap_or(pair_photo);
+
+    if let Some(editor) = editor.as_deref_mut() {
+        let turned = (cache.user_rotation(&photo.key) + viewer.rotation_steps) % 4;
+        editor.follow(photo, turned, ui.ctx());
+    }
+    // A tool of the Edit panel uses clicks and drags on the photo itself.
+    let tool_in_use = editor.as_ref().is_some_and(|e| e.takes_pointer());
 
     let full_rect = ui.available_rect_before_wrap();
     let mark_bar_top = (full_rect.bottom() - MARK_BAR_H).max(full_rect.top() + 120.0);
@@ -921,10 +941,10 @@ pub fn show_photo_viewer(
         }
 
         // Click-drag pan (suppressed while pointer is over the Prev/Next overlay arrow buttons)
-        if canvas_resp.dragged() && !pointer_on_arrows {
+        if canvas_resp.dragged() && !pointer_on_arrows && !tool_in_use {
             viewer.pan_offset += canvas_resp.drag_delta();
         }
-        if canvas_resp.double_clicked() && !pointer_on_arrows {
+        if canvas_resp.double_clicked() && !pointer_on_arrows && !tool_in_use {
             if viewer.is_fit() {
                 viewer.set_1to1();
             } else {
@@ -960,7 +980,7 @@ pub fn show_photo_viewer(
         });
         let original_ready = cache.peek_cached_texture(photo, ImageTier::Original, steps).is_some();
         let tier = viewer.tier_to_draw(long_side_drawn, cache.preview_max_edge(), original_ready);
-        let (mut texture, loading, failure) =
+        let (mut texture, mut loading, failure) =
             match cache.request_photo(photo, tier, steps, LoadPriority::Visible) {
                 TextureLookup::Ready(tex) => (Some((tex.id(), tex.size_vec2())), false, None),
                 TextureLookup::Loading => (None, true, None),
@@ -975,8 +995,13 @@ pub fn show_photo_viewer(
                 .find_map(|t| cache.peek_cached_texture(photo, t, steps))
                 .map(|tex| (tex.id(), tex.size_vec2()));
         }
+        let edited = editor.as_ref().and_then(|e| e.picture(source_size));
+        if let Some(picture) = &edited {
+            texture = Some((picture.texture, picture.size));
+            loading = false;
+        }
         if let Some((id, texture_size)) = texture {
-            let image_size = source_size.unwrap_or(texture_size);
+            let image_size = if edited.is_some() { texture_size } else { source_size.unwrap_or(texture_size) };
             let fit_scale = fit_for(image_size);
             viewer.last_fit_scale = fit_scale;
             let draw_rect = if viewer.is_fit() {
@@ -996,6 +1021,9 @@ pub fn show_photo_viewer(
                 Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                 Color32::WHITE,
             );
+            if let Some(editor) = editor.as_deref_mut() {
+                editor.on_canvas(ui, &painter, draw_rect, &canvas_resp);
+            }
         } else if let Some(reason) = &failure {
             painter.text(
                 canvas_rect.center() - Vec2::new(0.0, 10.0),
@@ -1282,7 +1310,8 @@ pub fn show_photo_viewer(
         });
     }
 
-    if !caption.trim().is_empty() {
+    // The caption would cover the bottom of a frame or a crop.
+    if !caption.trim().is_empty() && !editing {
         paint_caption_overlay(ui, canvas_rect, caption.trim());
     }
 

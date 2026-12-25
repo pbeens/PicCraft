@@ -2536,6 +2536,11 @@ impl ImageCache {
     }
 
     /// Replaces the saved-rotation map (used after sidecars load).
+    /// How far this photo was turned in PicCraft, in quarter turns clockwise.
+    pub fn user_rotation(&self, photo_key: &str) -> u8 {
+        self.user_rotation.get(photo_key).copied().unwrap_or(0)
+    }
+
     pub fn set_user_rotations(&mut self, map: HashMap<String, u8>) {
         self.user_rotation = map;
     }
