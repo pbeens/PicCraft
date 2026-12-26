@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-26T00:23:00-05:00 - Showcase details for a NEF
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix the Showcase frame not showing the camera settings of a NEF.
+
 ## 2026-12-26T00:15:00-05:00 - Showcase frame and print sizes
 
 Environment: XPS-8950 | Agent: Claude Code

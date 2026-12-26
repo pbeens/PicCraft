@@ -1287,6 +1287,30 @@ fn editing_a_pair_asks_for_the_jpeg_or_the_raw() {
     assert_eq!(editing(&w), Some(photo("b.jpg").key));
 }
 
+/// Nothing but the frame asks for the camera settings of the RAW of a pair.
+#[test]
+fn the_edit_panel_reads_the_camera_settings_of_the_raw_of_a_pair() {
+    let file = std::env::temp_dir().join(format!("piccraft_pair_{}.NEF", std::process::id()));
+    // Like a NEF, a TIFF with its Exif inside.
+    std::fs::write(&file, craft_metadata::write_exif(&craft_metadata::Metadata {
+        f_number: Some(8.0), focal_length: Some(40.0), exposure_time: Some(1.0 / 125.0), iso: Some(100), ..Default::default()
+    })).unwrap();
+    let mut w = Window::new(&["a.jpg", "a.NEF"], 0);
+    let raw = photo("a.NEF").key;
+    w.app.photos.iter_mut().find(|p| p.key == raw).unwrap().source = PhotoSource::Disk(file.clone());
+    w.click_and_wait("Pair RAW/JPEG");
+    w.app.set_single_photo_selection(Some(photo("a.jpg").key));
+    w.key(egui::Key::E);
+    w.frame(vec![]);
+    w.click_and_wait("Edit the RAW  (R)");
+    w.settle();
+    let editor = w.app.editor.as_ref().unwrap();
+    assert_eq!(editor.photo_key(), Some(raw.as_str()));
+    assert_eq!(editor.camera_line(), Some("\u{192}8 | 40mm | 1/125 sec | ISO 100"));
+    drop(w);
+    std::fs::remove_file(&file).unwrap();
+}
+
 /// Turning the photo keeps its edits, line ends and the photo under a crop can be dragged, and the
 /// sliders reset and show clipping.
 #[test]

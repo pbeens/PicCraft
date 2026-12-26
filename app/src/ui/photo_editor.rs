@@ -956,6 +956,11 @@ impl PhotoEditor {
         self.item.as_ref()
     }
 
+    #[cfg(test)]
+    pub fn camera_line(&self) -> Option<&str> {
+        self.camera_line.as_deref()
+    }
+
     pub fn set_camera_line(&mut self, line: Option<String>) {
         self.camera_line = line;
     }

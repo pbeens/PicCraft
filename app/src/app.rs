@@ -9125,7 +9125,12 @@ impl PicCraftApp {
             };
             let camera_line = match self.demo_shot.as_deref() {
                 Some("edit-showcase") => Some("\u{192}11 | 24mm | 1/60 sec | ISO 200".to_string()),
-                _ => editor.item().and_then(|p| self.image_cache.details_for_photo(p)).and_then(|d| d.camera_line.clone()),
+                _ => editor.item().and_then(|p| {
+                    // Asks for them to be read, if nothing has yet. The Inspector asks only about
+                    // the JPEG of a pair.
+                    self.image_cache.date_taken_for_photo(p);
+                    self.image_cache.details_for_photo(p)?.camera_line.clone()
+                }),
             };
             editor.set_camera_line(camera_line);
             let done = egui::SidePanel::left("photo_editor_panel")
