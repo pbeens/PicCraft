@@ -16,14 +16,14 @@ pub struct Pixels {
     pub px: Vec<Rgb>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FixKind {
     RedEye,
     Retouch,
 }
 
 /// A spot that was clicked, in the original picture.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Fix {
     pub kind: FixKind,
     /// From 0 to 1 across and down the original.
@@ -426,8 +426,9 @@ pub enum Clipping {
     Shadows,
 }
 
-/// Everything done to one photo. The default changes nothing.
-#[derive(Debug, Clone, PartialEq, Default)]
+/// Everything done to one photo. The default changes nothing. `saved_edits.rs` stores it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Edits {
     pub fixes: Vec<Fix>,
     /// Degrees clockwise, after what `lines` do.
@@ -441,12 +442,14 @@ pub struct Edits {
     pub auto_color: bool,
     pub tune: Tuning,
     /// The settings of each effect in use, in the order of `Effect::ALL`.
+    #[serde(with = "crate::saved_edits::by_name")]
     pub effects: [Option<Values>; Effect::ALL.len()],
     /// The spot Soft Focus and Zoom Blur keep sharp, from 0 to 1 across and down the original. The middle if not
     /// picked.
     pub focus: Option<[f32; 2]>,
     pub frame: Option<Frame>,
     /// Show where detail is lost instead of the photo. Only for looking, never for a copy.
+    #[serde(skip)]
     pub clipping: Option<Clipping>,
     /// For a RAW: start from the camera's own picture (`true`) or from the sensor data, in place of
     /// what RAW Settings says.

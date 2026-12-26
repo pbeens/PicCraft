@@ -171,22 +171,32 @@ Owned incrementally by:
       "flag": "picked",
       "caption": "First light over the ridge",
       "tags": ["mountains", "sunrise"],
-      "edits": {
-        "rotation_steps": 0,
-        "straighten_deg": -0.8,
-        "crop": { "x": 0.05, "y": 0.05, "w": 0.90, "h": 0.90 },
-        "tuning": {
-          "fill_light": 0.15,
-          "highlights": -0.10,
-          "shadows": 0.20,
-          "temperature": 0.05,
-          "saturation": 0.08
-        }
-      }
+      "edits": { "version": 1, "...": "see below" }
     }
   }
 }
 ```
+
+**Saved edits (implemented in Beta 12, `saved_edits.rs`).** `"edits"` has its own version. A newer version than PicCraft knows is left alone, and that photo can't be saved.
+
+| Field | Meaning |
+|---|---|
+| `version` | 1 |
+| `in_place` | `true` if the photo's own file has the edits and `.PicCraft` has the original (JPEG and PNG); `false` if the file is never written to (RAW and other types) |
+| `start` | The edits before the first step kept, omitted when there are none |
+| `steps` | Up to 100 steps, each holding only the settings that changed from the one before |
+| `at` | How many of the steps are in the saved picture; later ones were undone |
+| `turned`, `shown` | Quarter turns when the photo was saved, so turning it afterwards still works |
+| `file` | Size, modified time and hash of the photo as saved, to notice changes by other programs |
+| `copy` | The same for the optional `_edited.jpg`, so a JPEG PicCraft didn't make is never replaced |
+
+**The hidden `.PicCraft` folder**, beside the photos, is never scanned or watched:
+
+- `<name>` is the untouched original of a photo saved in place. Later saves never replace it.
+- `<name>.edited.jpg` is the finished, full-size picture of a photo that isn't written to. It is used only while its modified time matches the file's, so a stale one is ignored.
+- `<stem> (earlier N).<ext>` is a version set aside because it differed from what was expected. PicCraft never deletes these.
+
+A save makes and checks the original's copy first, writes the new picture to a temporary file, and only then replaces the photo. Moves, renames and deletions made in PicCraft take these files along.
 
 **Lazy creation rule**: PicCraft never writes `.piccraft.json` into a folder just for browsing or viewing; a sidecar is created only when the user explicitly modifies metadata or edits a photo in that folder, and removed cleanly if all edits/metadata are reverted to empty defaults.
 

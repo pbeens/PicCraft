@@ -93,6 +93,16 @@ impl Window {
         for s in &out.shapes { collect(&s.shape, &mut self.texts); }
     }
 
+    /// Asks the window to close, and returns what it answered.
+    fn close(&mut self) -> Vec<String> {
+        self.time += 0.05;
+        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))), time: Some(self.time), ..Default::default() };
+        input.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+        let app = &mut self.app;
+        let out = self.ctx.run(input, |ctx| app.update_window(ctx, Instant::now()));
+        out.viewport_output.values().flat_map(|v| &v.commands).map(|c| format!("{c:?}")).filter(|c| c.contains("Close")).collect()
+    }
+
     /// Leaves only this section of the Edit panel open.
     fn panel(&mut self, section: Section) {
         self.app.editor.as_mut().unwrap().show_only(section);
@@ -102,7 +112,7 @@ impl Window {
     fn edit_ready(&mut self) {
         for _ in 0..600 {
             self.frame(vec![]);
-            if self.app.editor.as_ref().is_some_and(|e| e.is_ready()) { self.frame(vec![]); return; }
+            if self.app.editor.as_ref().is_some_and(|e| e.is_ready()) { for _ in 0..3 { self.frame(vec![]); } return; }
             std::thread::sleep(Duration::from_millis(5));
         }
         panic!("the edit never appeared");
@@ -119,6 +129,14 @@ impl Window {
 
     fn click(&mut self, label: &str) {
         self.click_with(label, PointerButton::Primary);
+    }
+
+    /// The last one drawn, for a window in front of a button with the same words.
+    fn click_in_front(&mut self, label: &str) {
+        let at = self.texts.iter().rposition(|(t, _)| t == label).unwrap_or_else(|| panic!("{label} is not on screen"));
+        let last = self.texts.split_off(at);
+        self.texts = last;
+        self.click(label);
     }
 
     fn click_with(&mut self, label: &str, button: PointerButton) {
@@ -971,10 +989,11 @@ fn the_edit_panel_tries_edits_without_changing_anything() {
     assert!(w.shows("Photo Tray"));
     w.click_and_wait("Edit");
     ready(&mut w);
-    assert!(w.shows(crate::ui::photo_editor::NOTICE) && !w.shows("Photo Tray"), "{:?}", w.texts);
+    assert!(!w.shows(crate::ui::photo_editor::UNSAVED) && !w.shows("Photo Tray"), "{:?}", w.texts);
 
     w.click_and_wait("Auto Contrast");
     ready(&mut w);
+    assert!(w.shows(crate::ui::photo_editor::UNSAVED));
     w.panel(Section::Effects);
     w.click_and_wait("Color");
     w.click_and_wait("Sepia");
@@ -1859,6 +1878,7 @@ fn a_spot_can_be_picked_words_typed_and_effects_saved() {
     w.click_and_wait("Save Effects");
     assert!(w.shows("Saved Dreamy.") && w.shows("Dreamy"), "{:?}", w.texts);
     w.click_and_wait("Done");
+    w.click_and_wait("Don't Save");
     w.click_and_wait("Edit");
     ready(&mut w);
     assert!(edits(&w).is_none());
@@ -1887,15 +1907,16 @@ fn the_panel_opens_again_on_a_photo_it_just_left() {
     w.click_and_wait("Edit");
     let item = w.app.photos.iter().find(|p| w.app.selected_photo_key.as_ref() == Some(&p.key)).unwrap().clone();
     let ctx = w.ctx.clone();
+    let tags = &w.app.tag_store;
     let editor = w.app.editor.as_mut().unwrap();
     for _ in 0..3 {
         // Turned and turned back before the worker can look: it only ever sees the last request.
-        editor.follow(&item, 1, &ctx);
-        editor.follow(&item, 0, &ctx);
+        editor.follow(&item, 1, tags, &ctx);
+        editor.follow(&item, 0, tags, &ctx);
         let start = std::time::Instant::now();
         while !editor.is_ready() {
             assert!(start.elapsed() < Duration::from_secs(10), "still waiting");
-            editor.follow(&item, 0, &ctx);
+            editor.follow(&item, 0, tags, &ctx);
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -1928,7 +1949,253 @@ fn edits_stay_with_their_photo() {
     assert!(!w.app.editor.as_ref().unwrap().edits().is_none());
     w.key(egui::Key::ArrowRight);
     assert_eq!(w.app.selected_photo_key.as_deref(), Some(photo("b.jpg").key.as_str()));
+    w.click_and_wait("Don't Save");
     assert!(w.app.editor.as_ref().unwrap().edits().is_none());
+    assert_eq!(w.app.editor.as_ref().unwrap().photo_key(), Some(photo("b.jpg").key.as_str()));
+}
+
+/// The viewer on the first of these files, in a new temporary folder. Each is made by the closure.
+fn viewing_files(name: &str, files: &[&str], make: impl Fn(&Path)) -> (Window, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("piccraft_{name}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in files { make(&dir.join(f)); }
+    let mut w = Window::new(&["x.jpg"], 0);
+    w.app.tag_store = TagStore::new(true);
+    w.app.photos = files.iter().map(|f| crate::scanner::scanned_photo(dir.join(f), std::fs::metadata(dir.join(f)).ok())).collect();
+    w.app.refresh_photo_canon_cache();
+    w.app.photos_generation += 1;
+    w.app.rebuild_tree_structures();
+    w.app.update_selected_folder(None);
+    w.app.set_single_photo_selection(Some(dir.join(files[0]).to_string_lossy().into_owned()));
+    w.app.view_mode = ViewMode::Viewer;
+    for _ in 0..3 { w.frame(vec![]); }
+    (w, dir)
+}
+
+fn dull_scene(file: &Path) {
+    image::RgbImage::from_fn(600, 400, |x, y| image::Rgb([(90 + x / 10) as u8, (90 + y / 8) as u8, 110])).save(file).unwrap();
+}
+
+impl Window {
+    fn saved(&mut self) {
+        for _ in 0..1000 {
+            self.frame(vec![]);
+            if self.app.save_run.is_none() { for _ in 0..4 { self.frame(vec![]); } return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the save never finished");
+    }
+
+    fn edits(&self) -> crate::photo_edit::Edits {
+        self.app.editor.as_ref().unwrap().edits().clone()
+    }
+
+    fn showing(&self) -> String {
+        Path::new(self.app.selected_photo_key.as_ref().unwrap()).file_name().unwrap().to_string_lossy().into_owned()
+    }
+}
+
+const ASKED: &str = "Save Your Edits?";
+
+#[test]
+fn a_saved_photo_opens_again_with_its_steps_and_can_go_back() {
+    let (mut w, dir) = viewing_files("save", &["a.jpg", "b.jpg"], dull_scene);
+    let file = dir.join("a.jpg");
+    let original = std::fs::read(&file).unwrap();
+    let kept = crate::saved_edits::kept_path(&file);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    assert!(!w.shows("Also save an edited JPEG"), "only for files that aren't written to");
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    // The crop makes the file another size.
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.0, 0.0, 0.5, 1.0]));
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    assert_eq!(std::fs::read(&kept).unwrap(), original);
+    assert_eq!(image::image_dimensions(&file).unwrap(), (300, 400));
+    assert_eq!(w.app.photos[0].file_size, std::fs::metadata(&file).unwrap().len(), "the library knows the new file");
+    w.edit_ready();
+    assert!(w.shows(crate::ui::photo_editor::SAVED), "{:?}", w.texts);
+
+    // Nothing is asked about a saved photo.
+    w.key(egui::Key::ArrowRight);
+    w.edit_ready();
+    // As after a restart: everything comes from the folder's own file.
+    w.app.tag_store = TagStore::new(true);
+    assert!(!w.shows(ASKED) && w.showing() == "b.jpg" && w.edits().is_none());
+    w.key(egui::Key::ArrowLeft);
+    w.edit_ready();
+    assert!(w.edits().auto_contrast && w.edits().crop.is_some());
+    w.panel(Section::History);
+    assert!(w.shows("Original") && w.shows("Auto Contrast") && w.shows("Crop  (saved)"), "{:?}", w.texts);
+
+    // Without the crop, the original is drawn and not the smaller file.
+    let shape = |w: &Window| { let r = w.app.editor.as_ref().unwrap().drawn_at; r.width() / r.height() };
+    assert!((shape(&w) - 0.75).abs() < 0.02, "{}", shape(&w));
+    w.click_and_wait("Original");
+    w.edit_ready();
+    assert!(w.edits().is_none() && (shape(&w) - 1.5).abs() < 0.02, "{}", shape(&w));
+    assert!(w.shows(crate::ui::photo_editor::UNSAVED));
+    w.click_and_wait("Crop  (saved)");
+    w.edit_ready();
+    assert!(!w.shows(crate::ui::photo_editor::UNSAVED));
+
+    // The steps can be watched again.
+    w.click_and_wait("Replay");
+    assert!(w.edits().is_none() && w.shows("Stop"));
+    for _ in 0..400 {
+        w.frame(vec![]);
+        if w.shows("Replay") { break; }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(w.shows("Replay") && w.edits().crop.is_some());
+
+    w.click("Revert to Original");
+    w.frame(vec![]);
+    w.saved();
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    // And the steps are still there.
+    w.edit_ready();
+    w.panel(Section::History);
+    w.click_and_wait("Crop");
+    w.edit_ready();
+    w.frame(vec![Event::Key { key: egui::Key::S, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+    w.saved();
+    assert_eq!((image::image_dimensions(&file).unwrap(), std::fs::read(&kept).unwrap()), ((300, 400), original));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn leaving_a_photo_asks_about_unsaved_edits() {
+    let (mut w, dir) = viewing_files("ask", &["a.jpg", "b.jpg"], dull_scene);
+    let originals = [std::fs::read(dir.join("a.jpg")).unwrap(), std::fs::read(dir.join("b.jpg")).unwrap()];
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    // Cancel goes back to the photo with its edits, and no key reaches what is behind.
+    w.key(egui::Key::ArrowRight);
+    assert!(w.shows(ASKED), "{:?}", w.texts);
+    w.key(egui::Key::ArrowRight);
+    w.key(egui::Key::Escape);
+    w.edit_ready();
+    assert!(!w.shows(ASKED) && w.showing() == "a.jpg" && w.edits().auto_contrast);
+
+    // The same from the Done button, closing PicCraft and going back to the thumbnails.
+    w.click_and_wait("Done");
+    assert!(w.shows(ASKED));
+    w.click_and_wait("Cancel");
+    assert!(!w.shows(ASKED) && w.edits().auto_contrast);
+    w.app.view_mode = ViewMode::Library;
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows(ASKED));
+    w.click_and_wait("Cancel");
+    assert!(w.app.view_mode == ViewMode::Viewer && w.edits().auto_contrast && w.showing() == "a.jpg");
+    assert!(w.close() == vec!["CancelClose"], "closing waits for the answer");
+    w.frame(vec![]);
+    assert!(w.shows(ASKED));
+    w.click_and_wait("Cancel");
+    assert!(!w.shows(ASKED) && w.edits().auto_contrast);
+    assert_eq!(std::fs::read(dir.join("a.jpg")).unwrap(), originals[0], "nothing is saved without asking");
+
+    // Save, and then on to the next photo.
+    w.key(egui::Key::ArrowRight);
+    w.click_in_front("Save");
+    w.saved();
+    w.edit_ready();
+    assert!(!w.shows(ASKED) && w.showing() == "b.jpg" && w.edits().is_none());
+    assert_ne!(std::fs::read(dir.join("a.jpg")).unwrap(), originals[0]);
+
+    // Another program changes this one meanwhile.
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    image::RgbImage::from_pixel(70, 50, image::Rgb([9, 200, 9])).save(dir.join("b.jpg")).unwrap();
+    let theirs = std::fs::read(dir.join("b.jpg")).unwrap();
+    w.click("Save");
+    w.saved();
+    assert!(w.shows("Replace the Changed Photo?") && !w.shows("Don't Save"), "{:?}", w.texts);
+    assert_eq!(std::fs::read(dir.join("b.jpg")).unwrap(), theirs);
+    w.click("Replace");
+    w.saved();
+    assert_eq!(std::fs::read(dir.join(".PicCraft").join("b.jpg")).unwrap(), theirs);
+
+    // Nothing is left to ask about, so PicCraft closes.
+    assert_eq!(w.close(), Vec::<String>::new());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_raw_is_saved_beside_and_shown_with_its_edits() {
+    let make = |file: &Path| std::fs::write(file, crate::export::tests::dng_with_camera_picture(1200, 800, (1200, 800))).unwrap();
+    let (mut w, dir) = viewing_files("save_raw", &["a.dng", "b.dng"], make);
+    let file = dir.join("a.dng");
+    let original = std::fs::read(&file).unwrap();
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Also save an edited JPEG");
+    assert!(w.app.config.save_edited_jpeg);
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.0, 0.0, 0.5, 1.0]));
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert_eq!(image::image_dimensions(dir.join("a_edited.jpg")).unwrap(), (400, 1200), "the RAW stands: 800 x 1200");
+    // The viewer and thumbnails, which read it as they do any photo.
+    let disk = w.app.image_cache.disk_cache_handle();
+    let item = crate::disk_cache::PhotoDescriptor::from_item(&w.app.photos[0]);
+    let shown = disk.load_or_generate(&item, crate::disk_cache::ImageTier::Preview, 0, true).unwrap();
+    assert_eq!(shown.original_dims, Some((400, 1200)));
+    // A turn afterwards turns the edits, and the panel still draws the whole RAW without them.
+    w.edit_ready();
+    w.key(egui::Key::ArrowRight);
+    w.edit_ready();
+    w.key(egui::Key::ArrowLeft);
+    w.app.rotate_current_photo(1);
+    w.edit_ready();
+    assert_eq!(w.edits().crop, Some([0.0, 0.0, 1.0, 0.5]));
+    w.panel(Section::History);
+    w.click_and_wait("Original");
+    w.edit_ready();
+    let r = w.app.editor.as_ref().unwrap().drawn_at;
+    assert!((r.width() / r.height() - 1.5).abs() < 0.02, "{r:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A photo renamed while it is open keeps its edits, saved or not.
+#[test]
+fn renaming_keeps_the_edits_open() {
+    let (mut w, dir) = viewing_files("rename_edited", &["a.jpg"], dull_scene);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    w.edit_ready();
+    w.click_and_wait("Auto Color");
+    w.edit_ready();
+    let (old, new) = (dir.join("a.jpg"), dir.join("c.jpg"));
+    let original = std::fs::read(crate::saved_edits::kept_path(&old)).unwrap();
+    let mv = crate::file_ops::MovePlan { destination_dir: dir.clone(), conflict_count: 0, same_folder_skipped: 0, items: vec![crate::file_ops::PlannedPhotoMove {
+        source_key: old.to_string_lossy().into_owned(), source_path: old.clone(), dest_path: new.clone(),
+        source_filename: "a.jpg".into(), dest_filename: "c.jpg".into(), was_renamed: true, conflict_skipped: false,
+    }] };
+    let report = w.app.run_photo_move_plan(&mv);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    w.app.apply_completed_moves_to_library(&report.succeeded, true);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.edit_ready();
+    assert!(!w.shows(ASKED) && w.showing() == "c.jpg", "{:?}", w.texts);
+    assert!(w.edits().auto_contrast && w.edits().auto_color);
+    assert_eq!(std::fs::read(crate::saved_edits::kept_path(&new)).unwrap(), original);
+    w.click("Save");
+    w.saved();
+    assert!(!old.exists() && w.shows(crate::ui::photo_editor::SAVED));
+    assert_eq!(std::fs::read(crate::saved_edits::kept_path(&new)).unwrap(), original);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Reads real pairs, only to look at them: `PICCRAFT_REVIEW_FOLDER=... cargo test --release real_pairs -- --ignored --nocapture`

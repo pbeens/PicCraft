@@ -829,6 +829,9 @@ pub struct AppConfig {
     /// extra names the user has added. Omitted until changed from `exports`.
     #[serde(default, skip_serializing_if = "crate::export::ExportFolders::is_default")]
     pub export_folders: crate::export::ExportFolders,
+    /// Saving a RAW's edits also makes an edited JPEG beside it. Omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub save_edited_jpeg: bool,
     /// Show only the photos directly in the selected folder, not those in its subfolders
     /// ("Include subfolders" is unticked). Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -985,6 +988,7 @@ impl Default for AppConfig {
             viewer_auto_advance: false,
             auto_confirm_moves: false,
             export_folders: Default::default(),
+            save_edited_jpeg: false,
             confirm_delete: true,
             this_folder_only: false,
             group_by_folder: false,

@@ -239,7 +239,7 @@ mod tests {
         PagePhoto {
             job: ExportJob {
                 path: path.to_path_buf(), rotation: 0, data: Default::default(), imported: vec!["secret tag".into()],
-                remove_location: false, camera_previews: Default::default(), edits: None,
+                remove_location: false, camera_previews: Default::default(), edits: None, original: None,
             },
             name: path.file_name().unwrap().to_string_lossy().into_owned(),
             caption: caption.into(),

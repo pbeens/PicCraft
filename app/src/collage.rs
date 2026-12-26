@@ -365,7 +365,7 @@ mod tests {
         let mut jobs: Vec<ExportJob> = colors.iter().enumerate().map(|(i, color)| {
             let path = dir.join(format!("{i}.png"));
             RgbImage::from_pixel(600, 400, Rgb(*color)).save(&path).unwrap();
-            ExportJob { path, rotation: 0, data: Default::default(), imported: vec![], remove_location: false, camera_previews: Default::default(), edits: None }
+            ExportJob { path, rotation: 0, data: Default::default(), imported: vec![], remove_location: false, camera_previews: Default::default(), edits: None, original: None }
         }).collect();
         for (layout, ..) in Layout::ALL {
             let design = design(layout, 1.5, 0.4);

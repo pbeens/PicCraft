@@ -124,6 +124,15 @@ pub fn apply_piccraft_style(ctx: &egui::Context) {
 /// Draws the coloured title bar used by PicCraft pop-ups and dialogs, with a "Done" button on the
 /// right. Returns true when Done was clicked. Call it first inside a frame with no inner margin.
 pub fn window_title_bar(ui: &mut egui::Ui, title: &str) -> bool {
+    title_bar(ui, title, true)
+}
+
+/// The same without "Done", for a question that has to be answered with its own buttons.
+pub fn question_title_bar(ui: &mut egui::Ui, title: &str) {
+    title_bar(ui, title, false);
+}
+
+fn title_bar(ui: &mut egui::Ui, title: &str, done: bool) -> bool {
     let mut closed = false;
     egui::Frame::none()
         .fill(palette::ALIST_SELECTED)
@@ -138,7 +147,7 @@ pub fn window_title_bar(ui: &mut egui::Ui, title: &str) -> bool {
                         .color(egui::Color32::WHITE),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
+                    if done && ui
                         .add(
                             egui::Button::new(
                                 egui::RichText::new("Done").size(11.5).color(egui::Color32::WHITE),

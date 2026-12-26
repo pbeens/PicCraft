@@ -29,6 +29,7 @@ mod noise_reduction;
 mod photo_edit;
 mod platform;
 mod sample_gallery;
+mod saved_edits;
 mod saved_effects;
 mod scanner;
 mod search_query;

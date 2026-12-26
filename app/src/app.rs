@@ -426,6 +426,33 @@ enum ExportMsg {
     PageDone(Result<crate::web_page::PageReport, String>),
 }
 
+/// Edits being saved on a background thread.
+struct SaveRun {
+    photo: PhotoItem,
+    /// What it started with, as the person can go on editing.
+    edits: crate::photo_edit::Edits,
+    rotation: u8,
+    rx: std::sync::mpsc::Receiver<Result<crate::saved_edits::Saved, crate::saved_edits::Problem>>,
+}
+
+/// The question about edits that aren't saved.
+struct Unsaved {
+    after: After,
+    /// Why the last try to save them failed, and whether that was because the photo was changed.
+    problem: Option<String>,
+    changed: bool,
+}
+
+/// What happens once it is answered.
+enum After {
+    /// Nothing, as nothing is being left.
+    Stay,
+    /// On to the photo or view that was chosen.
+    GoOn,
+    ClosePanel,
+    Quit,
+}
+
 /// An export running on a background thread.
 struct ExportRun {
     rx: Receiver<ExportMsg>,
@@ -614,6 +641,14 @@ pub struct PicCraftApp {
     web_page: Option<crate::ui::web_page_dialog::WebPageDialog>,
     /// Asking which file of a pair to edit.
     edit_choice: Option<crate::ui::edit_choice::EditChoice>,
+    /// Edits being saved on their own thread.
+    save_run: Option<SaveRun>,
+    /// Edits that aren't saved are being asked about.
+    unsaved: Option<Unsaved>,
+    /// What was selected in the viewer when the photo being edited was on screen, and whether its RAW was shown.
+    editing: Option<(String, bool)>,
+    /// Closing was decided on, so nothing asks again.
+    quit_now: bool,
     /// RAWs deleted in the review, waiting for the Trash move before them.
     review_deletes: Vec<String>,
     /// Whether a folder lists RAW/JPEG pairs, for the library as it was then.
@@ -1115,6 +1150,10 @@ impl PicCraftApp {
             collage: None,
             web_page: None,
             edit_choice: None,
+            save_run: None,
+            unsaved: None,
+            editing: None,
+            quit_now: false,
             editor: None,
             effects_path: normal_mode.then(crate::saved_effects::SavedEffects::default_path).flatten(),
             review_deletes: Vec::new(),
@@ -1900,6 +1939,7 @@ impl PicCraftApp {
 
     /// Moves or renames the planned files, and takes their tags, albums and so on along.
     fn run_photo_move_plan(&mut self, plan: &file_ops::MovePlan) -> file_ops::MoveBatchReport {
+        self.finish_save();
         self.expect_photo_moves(
             plan.items
                 .iter()
@@ -1946,6 +1986,9 @@ impl PicCraftApp {
                 &mv.new_path.to_string_lossy(),
             );
             self.tray.moved(&mv.old_key, &mv.new_path.to_string_lossy());
+            if let (Some(editor), Some(&i)) = (self.editor.as_mut(), self.photo_index_by_key.get(&mv.old_key)) {
+                editor.renamed(&mv.old_key, &photo_after_move(self.photos[i].clone(), mv));
+            }
         }
         let pairs = moves
             .iter()
@@ -2381,6 +2424,7 @@ impl PicCraftApp {
             self.status_message = "A Trash move is already in progress.".to_string();
             return;
         }
+        self.finish_save();
         let items: Vec<PhotoItem> = keys
             .iter()
             .filter_map(|k| self.photo_index_by_key.get(k).copied())
@@ -2425,9 +2469,14 @@ impl PicCraftApp {
                 .filter(|(_, r)| r.is_ok())
                 .map(|(p, _)| p.clone())
                 .collect();
+            // So does the original of an edited photo.
             let mut sidecars: Vec<PathBuf> = leaving
                 .iter()
-                .flat_map(|p| crate::file_meta::sidecars_to_delete(p, &leaving))
+                .flat_map(|p| {
+                    let mut files = crate::file_meta::sidecars_to_delete(p, &leaving);
+                    files.extend(crate::saved_edits::files_of(p));
+                    files
+                })
                 .collect();
             sidecars.sort();
             sidecars.dedup();
@@ -2467,7 +2516,7 @@ impl PicCraftApp {
         }
         let remove_location = self.config.export_folders.remove_location;
         let camera_previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
-        let editor = self.editor.as_ref().filter(|e| !e.edits().is_none());
+        let editor = self.editor.as_ref().filter(|e| !e.edits().is_none() || e.has_changes());
         let (photos, tag_store) = (&self.photos, &mut self.tag_store);
         let jobs: Vec<crate::export::ExportJob> = indices
             .into_iter()
@@ -2483,6 +2532,7 @@ impl PicCraftApp {
                     remove_location,
                     camera_previews: camera_previews.clone(),
                     edits: editor.filter(|e| e.photo_key() == Some(p.key.as_str())).map(|e| Box::new(e.edits_for_copy())),
+                    original: editor.filter(|e| e.photo_key() == Some(p.key.as_str())).and_then(|e| e.original_for_copy()),
                 }
             })
             .collect();
@@ -2529,7 +2579,177 @@ impl PicCraftApp {
     /// Opens or closes the Edit panel in the viewer.
     fn edit_shown_photo(&mut self) {
         let key = self.current_photo_keys().first().cloned();
-        if self.editor.is_some() || !key.is_some_and(|key| self.ask_which_to_edit(key)) { self.toggle_editor(); }
+        if self.editor.is_some() { self.close_editor(); }
+        else if !key.is_some_and(|key| self.ask_which_to_edit(key)) { self.toggle_editor(); }
+    }
+
+    /// Closes the Edit panel, after asking about edits that aren't saved.
+    fn close_editor(&mut self) {
+        if self.editor.as_ref().is_some_and(|e| e.has_changes()) || self.save_run.is_some() {
+            self.unsaved = Some(Unsaved { after: After::ClosePanel, problem: None, changed: false });
+        } else {
+            self.editor = None;
+        }
+    }
+
+    /// Starts saving what is in the Edit panel. `replace` is for a photo another program changed.
+    fn save_edits(&mut self, replace: bool, ctx: &egui::Context) {
+        if self.save_run.is_some() { return; }
+        let previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
+        let Some(editor) = self.editor.as_mut().filter(|e| e.can_save()) else { return };
+        let Some(photo) = editor.item().cloned() else { return };
+        let Some(job) = editor.save_job(previews, replace) else { return };
+        editor.saving = true;
+        self.status_message = format!("Saving {}...", photo.filename);
+        let (edits, rotation) = (job.history.now().clone(), job.rotation);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(crate::saved_edits::save(job));
+            repaint.request_repaint();
+        });
+        self.save_run = Some(SaveRun { photo, edits, rotation, rx });
+    }
+
+    fn poll_save(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+        let Some(run) = &self.save_run else { return };
+        match run.rx.try_recv() {
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => self.save_done(Err("Something went wrong inside PicCraft. The photo is as it was.".to_string().into())),
+            Ok(result) => self.save_done(result),
+        }
+    }
+
+    /// Waits for a save that is running, before its file is moved, deleted or PicCraft closes.
+    fn finish_save(&mut self) {
+        let Some(run) = &self.save_run else { return };
+        let result = run.rx.recv().unwrap_or_else(|_| Err("Something went wrong inside PicCraft. The photo is as it was.".to_string().into()));
+        self.save_done(result);
+    }
+
+    fn save_done(&mut self, result: Result<crate::saved_edits::Saved, crate::saved_edits::Problem>) {
+        use crate::saved_edits::Problem;
+        let Some(run) = self.save_run.take() else { return };
+        let mut editor = self.editor.as_mut().filter(|e| e.photo_key() == Some(run.photo.key.as_str()));
+        if let Some(editor) = &mut editor { editor.saving = false; }
+        let name = &run.photo.filename;
+        let saved = match result {
+            Ok(saved) => saved,
+            Err(problem) => {
+                self.status_message = format!("{name} was not saved.");
+                let changed = problem == Problem::Changed;
+                let reason = match problem { Problem::Failed(reason) => reason, Problem::Changed => "Another program changed it.".into() };
+                match (&mut self.unsaved, changed) {
+                    (Some(unsaved), _) => (unsaved.problem, unsaved.changed) = (Some(reason), changed),
+                    (None, true) => self.unsaved = Some(Unsaved { after: After::Stay, problem: Some(reason), changed }),
+                    (None, false) => if let Some(editor) = editor { editor.message = Some(reason); },
+                }
+                return;
+            }
+        };
+        // It may have been turned while it was being saved.
+        let since = (self.image_cache.user_rotation(&run.photo.key) + 4 - run.rotation % 4) % 4;
+        let rotation = (saved.rotation + since) % 4;
+        let noted = self.tag_store.set_edits(&run.photo, saved.value.clone(), rotation);
+        self.image_cache.set_user_rotation(&run.photo.key, rotation);
+        if let Some(editor) = editor { editor.saved(&saved, &run.edits, run.rotation); }
+        self.status_message = match (&noted, &saved.problem) {
+            (Err(e), _) => format!("{name} was saved, but its list of edits could not be: {e}. The original is in the hidden .PicCraft folder."),
+            (_, Some(problem)) => format!("The edits of {name} were saved. {problem}"),
+            _ if crate::saved_edits::does_nothing(&run.edits) => format!("{name} is back to its original."),
+            _ => match &saved.copy {
+                Some((path, _)) => format!("Saved {name} and {}.", path.file_name().unwrap_or_default().to_string_lossy()),
+                None => format!("Saved {name}."),
+            },
+        };
+        if let Some((path, new)) = saved.copy {
+            if new {
+                let (data, _) = self.tag_store.data_for_copy(&run.photo);
+                self.tag_store.attach_copied_data(vec![(path.clone(), data)]);
+            }
+            self.watch_paths.push(path);
+            self.pending_watch_changes = Some(Instant::now());
+        }
+        // A new thumbnail and view. The watcher reports the same change later, which then does nothing.
+        self.image_cache.invalidate_photos(&[&run.photo]);
+        if saved.in_place {
+            let PhotoSource::Disk(path) = &run.photo.source;
+            let fresh = crate::scanner::scanned_photo(path.clone(), std::fs::metadata(path).ok());
+            self.apply_watch_changes(crate::scanner::WatchChanges {
+                files: [(run.photo.key.clone(), Some(fresh))].into_iter().collect(),
+                ..Default::default()
+            });
+        } else {
+            self.image_cache.file_changed(&run.photo);
+            self.image_cache.recalculate_remaining_for_folder(self.selected_folder_key.as_deref());
+        }
+        self.selected_warm_cursor = 0;
+        self.bg_cache_cursor = 0;
+    }
+
+    /// Asks about edits that aren't saved when they are being left, and then goes on.
+    fn run_unsaved(&mut self, ctx: &egui::Context) {
+        use crate::ui::unsaved_edits::{Answer, Question};
+        // A photo that is gone has nothing to save.
+        if let Some(key) = self.editor.as_ref().and_then(|e| e.photo_key()).map(str::to_owned) {
+            if self.save_run.is_none() && !self.photo_index_by_key.contains_key(&key) && !Path::new(&key).exists() {
+                if let Some(editor) = self.editor.as_mut() { editor.let_go(); }
+            }
+        }
+        if self.unsaved.is_none() && self.editor.as_ref().is_some_and(|e| e.is_away()) {
+            self.unsaved = Some(Unsaved { after: After::GoOn, problem: None, changed: false });
+        }
+        let Some(unsaved) = &self.unsaved else { return };
+        let saving = self.save_run.is_some();
+        let answer = match self.editor.as_ref().filter(|e| saving || e.has_changes() || matches!(unsaved.after, After::Stay)) {
+            None => Some(Answer::DontSave),
+            Some(editor) => {
+                let listed = |key: &str| self.photo_index_by_key.get(key).is_some_and(|i| self.cached_filtered_indices.contains(i));
+                Question {
+                    name: editor.item().map_or("this photo", |p| p.filename.as_str()),
+                    saving,
+                    can_save: !editor.is_unreadable(),
+                    can_cancel: !editor.is_away() || self.editing.as_ref().is_some_and(|(key, _)| listed(key)),
+                    problem: unsaved.problem.as_deref(),
+                    changed: unsaved.changed,
+                    staying: matches!(unsaved.after, After::Stay),
+                }.show(ctx)
+            }
+        };
+        let Some(answer) = answer else { return };
+        ctx.request_repaint();
+        match answer {
+            Answer::Save => {
+                let replace = unsaved.changed;
+                if matches!(unsaved.after, After::Stay) { self.unsaved = None; }
+                else if let Some(unsaved) = &mut self.unsaved { (unsaved.problem, unsaved.changed) = (None, false); }
+                self.save_edits(replace, ctx);
+            }
+            Answer::Cancel => {
+                self.unsaved = None;
+                if self.view_mode == ViewMode::Viewer && !self.editor.as_ref().is_some_and(|e| e.is_away()) { return; }
+                if let Some((key, raw)) = self.editing.clone() {
+                    self.set_single_photo_selection(Some(key.clone()));
+                    self.view_mode = ViewMode::Viewer;
+                    self.viewer.reset_view();
+                    self.viewer.raw_shown_for = raw.then_some(key);
+                }
+            }
+            Answer::DontSave => {
+                let after = self.unsaved.take().map(|u| u.after);
+                match after {
+                    Some(After::Stay) | None => {}
+                    Some(After::GoOn) if self.view_mode == ViewMode::Viewer => if let Some(editor) = self.editor.as_mut() { editor.let_go(); },
+                    Some(After::GoOn | After::ClosePanel) => self.editor = None,
+                    Some(After::Quit) => {
+                        self.editor = None;
+                        self.quit_now = true;
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                }
+            }
+        }
     }
 
     /// Asks which file to edit, if this is a pair.
@@ -2634,6 +2854,7 @@ impl PicCraftApp {
             remove_location: true,
             camera_previews: crate::raw_settings::CameraPreviews::from_config(&self.config),
             edits: None,
+            original: None,
         }
     }
 
@@ -2808,6 +3029,7 @@ impl PicCraftApp {
                 remove_location,
                 camera_previews: camera_previews.clone(),
                 edits: None,
+                original: None,
             });
         }
         let total = jobs.len();
@@ -3297,7 +3519,7 @@ impl PicCraftApp {
         };
         if let Some(problem) = sidecar_problem {
             self.status_message = format!(
-                "{} A .xmp file stayed behind: {problem}",
+                "{} A file belonging to it stayed behind: {problem}",
                 self.status_message
             );
         }
@@ -3309,6 +3531,7 @@ impl PicCraftApp {
             self.status_message = "No recent photo move to undo.".to_string();
             return;
         };
+        self.finish_save();
         self.expect_photo_moves(
             prev_moves
                 .iter()
@@ -6622,7 +6845,7 @@ impl PicCraftApp {
             return false;
         }
         // These read their own keys, and nothing behind them reacts.
-        if self.collage.is_some() || self.web_page.is_some() || self.edit_choice.is_some() {
+        if self.collage.is_some() || self.web_page.is_some() || self.edit_choice.is_some() || self.unsaved.is_some() {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
             return false;
         }
@@ -6644,6 +6867,13 @@ impl PicCraftApp {
         if ctx.input(|i| i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::F)) {
             self.search_focus_requested = true;
             self.search_options_open = true;
+            return true;
+        }
+
+        // Also while the words on a frame are being typed.
+        if self.view_mode == ViewMode::Viewer && self.editor.is_some() && self.pending_trash.is_none()
+            && ctx.input(|i| i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::S)) {
+            self.save_edits(false, ctx);
             return true;
         }
 
@@ -6685,7 +6915,7 @@ impl PicCraftApp {
             if let Some(editor) = self.editor.as_mut() {
                 if editor.handle_keys(ctx) { return true; }
                 if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    self.editor = None;
+                    self.close_editor();
                     return true;
                 }
                 // An earlier photo move must not be undone by one Ctrl+Z too many.
@@ -7039,7 +7269,13 @@ impl PicCraftApp {
         let mut up_count = 0usize;
         let mut gpu_up_ms = 0.0_f64;
         if pass_idx == 0 {
-            if ctx.input(|i| i.viewport().close_requested()) {
+            self.poll_save();
+            let unfinished = self.save_run.is_some() || self.editor.as_ref().is_some_and(|e| e.has_changes());
+            let closing = ctx.input(|i| i.viewport().close_requested());
+            if closing && unfinished && !self.quit_now && (self.screenshot.is_none() || cfg!(test)) {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.unsaved = Some(Unsaved { after: After::Quit, problem: None, changed: false });
+            } else if closing {
                 self.shutdown_cancel.store(true, Ordering::Release);
                 if let Some(c) = &self.scan_cancel {
                     c.store(true, Ordering::Release);
@@ -7576,6 +7812,17 @@ impl PicCraftApp {
                                 None => {}
                             }
                         });
+                        let can_save = self.view_mode == ViewMode::Viewer && self.save_run.is_none()
+                            && self.editor.as_ref().is_some_and(|e| e.can_save());
+                        if ui
+                            .add_enabled(can_save, egui::Button::new("Save Edited Photo").shortcut_text(crate::platform::keys("Ctrl+S")))
+                            .on_hover_text("Saves the edits made in the Edit panel. The original is kept.")
+                            .on_disabled_hover_text("Open a photo in the viewer and edit it first.")
+                            .clicked()
+                        {
+                            ui.close_menu();
+                            self.save_edits(false, ctx);
+                        }
                         ui.separator();
                         if ui.button("Refresh Library").clicked() {
                             ui.close_menu();
@@ -9116,9 +9363,14 @@ impl PicCraftApp {
             .collect();
         let album_add_targets = manual_album_targets(&album_recent);
         let step = crate::freeze_log::step("drawing the sidebar");
-        if self.view_mode != ViewMode::Viewer { self.editor = None; }
+        if self.view_mode != ViewMode::Viewer && self.editor.is_some() {
+            if self.save_run.is_none() && !self.editor.as_ref().is_some_and(|e| e.has_changes()) { self.editor = None; }
+            else if self.unsaved.is_none() { self.unsaved = Some(Unsaved { after: After::GoOn, problem: None, changed: false }); }
+        }
+        let viewing = self.view_mode == ViewMode::Viewer;
         // While editing, the Edit panel takes the place of the folder list, as in Picasa.
-        if let Some(editor) = self.editor.as_mut().filter(|_| !blocking_prep_mode) {
+        if let Some(editor) = self.editor.as_mut().filter(|_| !blocking_prep_mode && viewing) {
+            editor.jpeg = self.config.save_edited_jpeg;
             let export_folder = match self.config.export_folders.target() {
                 "" => "the photo's own folder".to_string(),
                 name => format!("the photo's \"{name}\" folder"),
@@ -9140,13 +9392,19 @@ impl PicCraftApp {
                     .inner_margin(egui::Margin::symmetric(10.0, 8.0))
                     .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT)))
                 .show(ctx, |ui| editor.show_panel(ui, &export_folder)).inner;
+            if editor.jpeg != self.config.save_edited_jpeg {
+                self.config.save_edited_jpeg = editor.jpeg;
+                self.save_config_if_normal();
+            }
+            let editing = self.editor.as_ref().and_then(|e| e.photo_key()).map(str::to_owned);
             match done {
+                Some(crate::ui::photo_editor::PanelAction::Save) => self.save_edits(false, ctx),
                 Some(crate::ui::photo_editor::PanelAction::Close) => {
-                    self.editor = None;
+                    self.close_editor();
                     ui_state_mutated = Some("editor_closed");
                 }
                 Some(crate::ui::photo_editor::PanelAction::Export(edge)) => {
-                    if let Some(key) = editor.photo_key().map(str::to_owned) {
+                    if let Some(key) = editing {
                         self.export_photos(&[key], edge, ctx);
                     }
                 }
@@ -9875,7 +10133,7 @@ impl PicCraftApp {
                         && self.raw_review.is_none()
                         && !self.map.large
                         && self.collage.is_none()
-                        && self.edit_choice.is_none()
+                        && self.edit_choice.is_none() && self.unsaved.is_none()
                         && ui.rect_contains_pointer(ui.max_rect())
                     {
                         // The slider is log2-based (size = base * 2^(2s)), so scaling the size
@@ -9963,7 +10221,7 @@ impl PicCraftApp {
                                 && !self.map.large
                                 && self.collage.is_none()
                                 && self.web_page.is_none()
-                                && self.edit_choice.is_none()
+                                && self.edit_choice.is_none() && self.unsaved.is_none()
                                 && !self.show_shortcuts
                                 && !self.show_search_shortcuts
                                 && self.pending_trash.is_none()
@@ -10017,6 +10275,10 @@ impl PicCraftApp {
                             .and_then(|p| self.pairs.visible.get(&p.key))
                             .and_then(|raw| self.photo_index_by_key.get(raw))
                             .and_then(|&i| self.photos.get(i));
+                        if self.editor.is_some() {
+                            // Their saved edits are about to be looked for.
+                            for photo in visible_photos.get(cur_idx).copied().into_iter().chain(viewer_raw) { self.tag_store.ensure_photo_sidecar_loaded(photo); }
+                        }
                         viewer_action = show_photo_viewer(
                             ui,
                             &visible_photos,
@@ -10032,6 +10294,9 @@ impl PicCraftApp {
                             viewer_raw,
                             self.editor.as_mut(),
                         );
+                        if let (Some(editor), Some(photo)) = (self.editor.as_ref().filter(|e| !e.is_away()), visible_photos.get(cur_idx)) {
+                            self.editing = Some((photo.key.clone(), editor.photo_key().is_some_and(|k| k != photo.key)));
+                        }
                         frame_sample.filmstrip_render_ms +=
                             t_center.elapsed().as_secs_f64() * 1000.0;
                     }
@@ -11873,6 +12138,7 @@ impl PicCraftApp {
         self.run_collage(ctx);
         self.run_web_page_dialog(ctx);
         self.run_edit_choice(ctx);
+        self.run_unsaved(ctx);
 
         // Compare window
         if let Some(mut state) = self.compare.take() {
@@ -12252,7 +12518,7 @@ impl PicCraftApp {
                     ui.add_space(4.0);
                     ui.label(
                         egui::RichText::new(
-                            "PicCraft never changes the pictures themselves, and only moves, renames, or deletes files when you ask. Tags, ratings, flags, captions, and alt text are kept in one small file in each folder.",
+                            "PicCraft changes a picture only when you save edits to it, and then keeps the original so you can go back. It moves, renames, or deletes files only when you ask. Tags, ratings, flags, captions, and alt text are kept in one small file in each folder.",
                         )
                         .size(12.0)
                         .color(palette::TEXT_MUTED),
@@ -12686,6 +12952,7 @@ impl eframe::App for PicCraftApp {
         }
         self.save_alt_text_window();
         self.store_exported_data();
+        self.finish_save();
 
         let t = Instant::now();
         let _ = self.album_store.save_if_dirty();
@@ -16367,6 +16634,7 @@ mod tests {
         let mut cache = ImageCache::with_worker_pools(
             CacheConfig {
                 camera_previews: Default::default(),
+                original: false,
                 cache_dir: Some(cache_dir.clone()),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,
@@ -16381,6 +16649,7 @@ mod tests {
         {
             let dc = crate::disk_cache::DiskCache::new(CacheConfig {
                 camera_previews: Default::default(),
+                original: false,
                 cache_dir: Some(cache_dir.clone()),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,
@@ -16479,6 +16748,7 @@ mod tests {
         let mut cache = ImageCache::with_worker_pools(
             CacheConfig {
                 camera_previews: Default::default(),
+                original: false,
                 cache_dir: Some(cache_dir),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,

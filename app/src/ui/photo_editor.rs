@@ -1,22 +1,25 @@
 //! The Edit panel of the Photo Viewer, in sections that open and close like the Inspector's.
 //!
-//! Edits live in memory, are drawn on the preview-size copy of the photo, and go when the person
-//! moves to another photo. Exporting the photo, from here or any menu, draws them again at full size and saves
-//! a copy. Nothing here writes to the original, and Copy Photo still uses it.
+//! Edits live in memory and are drawn on the preview-size copy of the photo until they are saved,
+//! which `saved_edits.rs` does. Exporting the photo, from here or any menu, draws them at full size
+//! and saves a copy, whether they are saved or not. A saved photo is opened from its original, with
+//! all its steps.
 
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
 use crate::photo_edit::{neutral, render, Clipping, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS, WARM};
 use crate::raw_denoise::{self, CleanRaw, Progress};
+use crate::saved_edits::{self, does_nothing, same_picture, step_name, History, Opening, Record, SaveJob, Saved};
 use crate::saved_effects::{use_frame, SavedEffect, SavedEffects};
 use crate::theme::palette;
 use crate::ui::noise_view::{NoiseView, Wanted};
 use egui::{Color32, ColorImage, Key, Pos2, Rect, RichText, Rounding, Sense, Stroke, TextureHandle, Ui, Vec2};
+use std::path::Path;
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 
 pub const PANEL_WIDTH: f32 = 268.0;
-pub const NOTICE: &str = "Edits are not saved yet";
-const NOTICE_MORE: &str = "They go when you leave this photo. Use Export to keep an edited copy. Your file is never changed.";
+pub const UNSAVED: &str = "Your edits are not saved yet";
+pub const SAVED: &str = "Your edits are saved";
 const SMALL_EDGE: usize = 200;
 /// How close to a crop corner or edge counts as on it.
 const GRAB: f32 = 12.0;
@@ -32,15 +35,18 @@ pub enum Section {
     Effects,
     Frame,
     Saved,
+    History,
 }
 
-const SECTIONS: [(Section, &str); 8] = [
+const COUNT: usize = 9;
+const SECTIONS: [(Section, &str); COUNT] = [
     (Section::Basic, "BASIC FIXES"), (Section::Light, "LIGHT"), (Section::Color, "COLOR"),
     (Section::NoiseTexture, "NOISE & TEXTURE"), (Section::Detail, "DETAIL"),
     (Section::Effects, "EFFECTS"), (Section::Frame, "FRAME"), (Section::Saved, "SAVED EFFECTS"),
+    (Section::History, "HISTORY"),
 ];
 /// Which are open the first time.
-const OPEN: [bool; 8] = [true, true, false, false, false, false, false, false];
+const OPEN: [bool; COUNT] = [true, true, false, false, false, false, false, false, false];
 
 /// Remembers what RAWs start from, until PicCraft closes.
 fn start_id() -> egui::Id {
@@ -87,6 +93,7 @@ pub enum PanelAction {
     Close,
     /// Save an edited copy with the longest side at most this, or at full size.
     Export(u32),
+    Save,
 }
 
 /// The Saved tab.
@@ -213,6 +220,38 @@ pub struct Picture {
 pub struct PhotoEditor {
     photo: Option<(String, u8)>,
     item: Option<PhotoItem>,
+    /// The file the edits are drawn on: the photo's own, or its original once it has been saved.
+    original: Option<PhotoItem>,
+    /// Quarter turns the original needs on top of the photo's own rotation.
+    extra: u8,
+    /// The photo has been saved, so its file doesn't look like the original.
+    separate: bool,
+    /// The original, drawn when there are no edits or they are hidden, if `separate`.
+    whole: Option<TextureHandle>,
+    /// How many pixels the copy being edited has for each of the original's.
+    scale: f32,
+    record: Record,
+    /// The edits in the saved photo.
+    kept: Edits,
+    /// The edits are right but the picture showing them is missing.
+    needs_saving: bool,
+    /// What was there before another program changed the photo.
+    earlier: Option<Opening>,
+    /// Edits by a newer PicCraft, which must not be written over.
+    unreadable: bool,
+    /// The photo's file when it was opened.
+    seen: Option<crate::file_meta::Stamp>,
+    /// Another photo is on screen, while this one's edits are not saved.
+    away: bool,
+    /// Set by the window while a save is running, and what went wrong in the last one.
+    pub saving: bool,
+    pub message: Option<String>,
+    /// Also save an edited JPEG beside a photo that isn't written to.
+    pub jpeg: bool,
+    /// Save was clicked.
+    save_clicked: bool,
+    /// Replaying the steps: the one to stop at, and when to show the next.
+    replay: Option<(usize, f64)>,
     /// The photo's camera settings, ready for a frame.
     camera_line: Option<String>,
     edits: Edits,
@@ -221,7 +260,7 @@ pub struct PhotoEditor {
     undo: Vec<Edits>,
     redo: Vec<Edits>,
     /// Which sections are open, in the order of `SECTIONS`.
-    open: [bool; 8],
+    open: [bool; COUNT],
     /// Noise & Texture: the share that goes to Texture, from 0 to 1.
     texture_share: f32,
     /// The one just opened, to bring into view.
@@ -309,6 +348,23 @@ impl PhotoEditor {
         Self {
             photo: None,
             item: None,
+            original: None,
+            extra: 0,
+            separate: false,
+            whole: None,
+            scale: 1.0,
+            record: Record::default(),
+            kept: Edits::default(),
+            needs_saving: false,
+            earlier: None,
+            unreadable: false,
+            seen: None,
+            away: false,
+            saving: false,
+            message: None,
+            jpeg: false,
+            save_clicked: false,
+            replay: None,
             camera_line: None,
             edits: Edits::default(),
             settled: Edits::default(),
@@ -381,9 +437,14 @@ impl PhotoEditor {
     /// Everything asked for is on screen.
     pub fn is_ready(&self) -> bool {
         let wanted = self.wanted();
-        self.base.is_some() && self.seen_start == wanted.camera_start && (wanted.is_none() || self.shown.as_ref().is_some_and(|s| s.edits == wanted)
+        self.base.is_some() && self.seen_start == wanted.camera_start && (!self.separate || self.whole.is_some()) && (wanted.is_none() || self.shown.as_ref().is_some_and(|s| s.edits == wanted)
             && (wanted.raw_denoise == 0.0 || !self.from_sensor() || self.shown.as_ref().is_some_and(|s| s.clean))
             && (self.split == Split::Off || self.before.as_ref().is_some_and(|b| b.1 == wanted.geometry())))
+    }
+
+    #[cfg(test)]
+    pub fn change_for_test(&mut self, change: impl FnOnce(&mut Edits)) {
+        change(&mut self.edits);
     }
 
     #[cfg(test)]
@@ -418,63 +479,222 @@ impl PhotoEditor {
 
     /// Whether clicks and drags on the photo belong to the panel, rather than moving the photo.
     pub fn takes_pointer(&self) -> bool {
-        self.on_split || self.tool_ready()
+        !self.away && self.on_split || self.tool_ready()
     }
 
     fn tool_ready(&self) -> bool {
-        self.tool != Tool::None && self.base.is_some() && !self.show_original
+        !self.away && self.tool != Tool::None && self.base.is_some() && !self.show_original
     }
 
-    /// Called every frame with the photo on screen. Another photo starts with no edits.
-    pub fn follow(&mut self, photo: &PhotoItem, rotation: u8, ctx: &egui::Context) {
+    /// Called every frame with the photo on screen. Another photo starts with the edits saved for it.
+    /// If this one's are not saved it stays open, for the window to ask about.
+    pub fn follow(&mut self, photo: &PhotoItem, rotation: u8, tags: &crate::tags::TagStore, ctx: &egui::Context) {
+        if self.photo_key().is_some_and(|key| *key != photo.key) {
+            self.stop_replay();
+            self.away = self.saving || self.has_changes();
+            if self.away { return; }
+        }
+        self.away = false;
         self.item = Some(photo.clone());
         if self.photo.as_ref().is_none_or(|(key, r)| *key != photo.key || *r != rotation) {
             let turned = self.photo.as_ref().filter(|(key, _)| *key == photo.key).map(|(_, r)| (rotation + 4 - r % 4) % 4);
             self.photo = Some((photo.key.clone(), rotation));
             if let Some(quarters) = turned {
                 // The same photo, turned: everything done to it turns along.
-                for e in [&mut self.edits, &mut self.settled].into_iter().chain(&mut self.undo).chain(&mut self.redo) { *e = e.turned(quarters); }
+                for e in [&mut self.edits, &mut self.settled, &mut self.kept].into_iter().chain(&mut self.undo).chain(&mut self.redo) { *e = e.turned(quarters); }
+                if let Some(earlier) = self.earlier.take() {
+                    self.earlier = Some(Opening { turn: (earlier.turn + quarters) % 4, history: earlier.history.turned(quarters), ..earlier });
+                }
                 self.crop = Edits { crop: Some(self.crop), ..Default::default() }.turned(quarters).crop.unwrap_or(self.crop);
                 self.noise_at = (0..quarters).fold(self.noise_at, |[x, y], _| [1.0 - y, x]);
                 if quarters % 2 == 1 && matches!(SHAPES[self.shape].1, Shape::Ratio(..)) { self.turned ^= true; }
             } else {
-                self.edits = Edits { camera_start: self.usual_start(photo, ctx), ..Default::default() };
-                self.settled = self.edits.clone();
-                self.undo.clear();
-                self.redo.clear();
+                self.open_saved(photo, rotation, tags, ctx);
                 self.tool = Tool::None;
                 self.open_effect = None;
                 self.original_on = false;
                 self.noise_at = [0.5, 0.5];
                 (self.denoising, self.clean, self.denoise_failure) = (None, None, None);
             }
-            self.crop_shift = Vec2::ZERO;
-            self.handle = None;
-            self.crop_drag = None;
-            self.drawing = None;
-            self.bad_line = false;
-            self.bad_gray = false;
-            self.save_form.effects.message.clear();
-            self.save_form.frames.message.clear();
-            self.before = None;
-            self.histogram = None;
-            self.base = None;
-            self.small = None;
-            self.shown = None;
-            self.asked = None;
-            self.samples.clear();
-            self.failure = None;
-            self.asked_start = self.edits.camera_start;
-            let edits = Edits { camera_start: self.asked_start, ..Default::default() };
-            self.worker.ask(Job { photo: photo.clone(), rotation, edits, open: true, before: false, clean: None });
+            self.reload();
         }
+        self.work(ctx);
+    }
+
+    /// Starts on a photo, from its original and the edits saved for it if there are any.
+    fn open_saved(&mut self, photo: &PhotoItem, rotation: u8, tags: &crate::tags::TagStore, ctx: &egui::Context) {
+        let crate::model::PhotoSource::Disk(path) = &photo.source;
+        let shown = self.disk.picasa_rotation_steps_for(path) + rotation;
+        let mut found = saved_edits::find(path, tags.edits_for_photo(photo), shown);
+        if found.open.record.file.is_none() {
+            for state in &mut found.open.history.states { state.camera_start = self.usual_start(photo, ctx); }
+        }
+        self.seen = crate::file_meta::Stamp::of(path);
+        (self.earlier, self.unreadable, self.needs_saving) = (found.earlier, found.unreadable, found.needs_saving);
+        (self.message, self.replay, self.save_clicked) = (None, None, false);
+        self.kept = found.open.history.now().clone();
+        self.start_from(found.open);
+    }
+
+    fn start_from(&mut self, open: Opening) {
+        let History { mut states, at } = open.history;
+        self.redo = states.split_off(at + 1);
+        self.redo.reverse();
+        self.edits = states.pop().unwrap_or_default();
+        self.settled = self.edits.clone();
+        self.undo = states;
+        self.draw_on(open.original, open.turn, open.record);
+    }
+
+    /// Takes `original` as the file to draw the edits on. `turn` brings it to the way it is shown.
+    fn draw_on(&mut self, original: std::path::PathBuf, turn: u8, record: Record) {
+        let (Some(item), Some((_, rotation))) = (&self.item, &self.photo) else { return };
+        let crate::model::PhotoSource::Disk(path) = &item.source;
+        self.separate = record.file.is_some() || original != *path;
+        self.extra = (turn + 8 - self.disk.picasa_rotation_steps_for(&original) % 4 - rotation % 4) % 4;
+        self.original = Some(PhotoItem { source: crate::model::PhotoSource::Disk(original), ..item.clone() });
+        self.record = record;
+    }
+
+    /// Quarter turns to read the original with. Picasa's come on top.
+    fn turn(&self) -> u8 {
+        self.photo.as_ref().map_or(0, |(_, r)| (r + self.extra) % 4)
+    }
+
+    /// Goes back to the state another program's version took the place of.
+    fn use_earlier(&mut self) {
+        let Some(earlier) = self.earlier.take() else { return };
+        self.start_from(earlier);
+        self.needs_saving = true;
+        self.reload();
+    }
+
+    pub fn has_changes(&self) -> bool {
+        self.photo.is_some() && !same_picture(&self.edits, &self.kept)
+    }
+
+    pub fn can_save(&self) -> bool {
+        !self.unreadable && self.base.is_some() && (self.has_changes() || self.needs_saving)
+    }
+
+    pub fn is_unreadable(&self) -> bool {
+        self.unreadable
+    }
+
+    pub fn is_away(&self) -> bool {
+        self.away
+    }
+
+    /// Forgets the photo and its edits. The next one on screen is opened.
+    pub fn let_go(&mut self) {
+        (self.photo, self.item, self.original, self.base, self.shown, self.whole) = (None, None, None, None, None, None);
+        (self.edits, self.settled, self.kept) = Default::default();
+        self.undo.clear();
+        self.redo.clear();
+        (self.away, self.needs_saving, self.earlier, self.replay, self.message) = (false, false, None, None, None);
+        self.tool = Tool::None;
+    }
+
+    /// The photo open here has a new name or folder.
+    pub fn renamed(&mut self, before: &str, after: &PhotoItem) {
+        if self.photo_key() != Some(before) { return; }
+        let turn = self.turn_from_file();
+        if let Some((key, _)) = &mut self.photo { *key = after.key.clone(); }
+        self.item = Some(after.clone());
+        let crate::model::PhotoSource::Disk(path) = &after.source;
+        let kept = saved_edits::kept_path(path);
+        let in_folder = self.original.as_ref().is_some_and(|o| { let crate::model::PhotoSource::Disk(p) = &o.source; p.parent() != Path::new(before).parent() });
+        let record = std::mem::take(&mut self.record);
+        self.draw_on(if in_folder { kept } else { path.clone() }, turn, record);
+        self.reload();
+    }
+
+    /// Quarter turns from the original's own file to the way it is shown, Picasa's included.
+    fn turn_from_file(&self) -> u8 {
+        let Some(crate::model::PhotoSource::Disk(path)) = self.original.as_ref().map(|o| &o.source) else { return 0 };
+        (self.disk.picasa_rotation_steps_for(path) + self.turn()) % 4
+    }
+
+    /// What an exported copy is drawn from.
+    pub fn original_for_copy(&self) -> Option<(std::path::PathBuf, u8)> {
+        let crate::model::PhotoSource::Disk(path) = &self.original.as_ref()?.source;
+        Some((path.clone(), self.turn_from_file()))
+    }
+
+    /// Everything a save needs. `replace` is for a photo another program has changed meanwhile.
+    pub fn save_job(&mut self, camera_previews: crate::raw_settings::CameraPreviews, replace: bool) -> Option<SaveJob> {
+        self.stop_replay();
+        self.settle();
+        let (original, turn) = self.original_for_copy()?;
+        let crate::model::PhotoSource::Disk(photo) = &self.item.as_ref()?.source;
+        let mut states = self.undo.clone();
+        states.push(self.edits.clone());
+        states.extend(self.redo.iter().rev().cloned());
+        self.message = None;
+        Some(SaveJob {
+            photo: photo.clone(), seen: if replace { None } else { self.seen.clone() }, original, turn,
+            history: History { states, at: self.undo.len() }, edits: self.edits_for_copy(), record: self.record.clone(),
+            picasa: self.disk.picasa_rotation_steps_for(photo), rotation: self.photo.as_ref()?.1, camera_previews, jpeg: self.jpeg,
+        })
+    }
+
+    /// The photo open here was saved. `edits` and `rotation` are what the save started with.
+    pub fn saved(&mut self, saved: &Saved, edits: &Edits, rotation: u8) {
+        let Some((_, now)) = &mut self.photo else { return };
+        // It may have been turned since.
+        let since = (*now + 4 - rotation % 4) % 4;
+        *now = (saved.rotation + since) % 4;
+        self.kept = edits.turned(since);
+        self.draw_on(saved.open.original.clone(), saved.open.turn + since, saved.open.record.clone());
+        (self.needs_saving, self.earlier) = (false, None);
+        if let Some(crate::model::PhotoSource::Disk(path)) = self.item.as_ref().map(|i| &i.source) { self.seen = crate::file_meta::Stamp::of(path); }
+        self.whole = None;
+        // The picture is the same, but now the original is needed beside it.
+        self.ask_to_open();
+    }
+
+    fn ask_to_open(&mut self) {
+        let Some(photo) = self.original.clone() else { return };
+        self.asked = None;
+        self.asked_start = self.edits.camera_start;
+        let edits = Edits { camera_start: self.asked_start, ..Default::default() };
+        self.worker.ask(Job { photo, rotation: self.turn(), edits, open: true, before: false, clean: None, separate: self.separate });
+    }
+
+    /// Opens the picture again, after a turn or for another photo.
+    fn reload(&mut self) {
+        self.crop_shift = Vec2::ZERO;
+        self.handle = None;
+        self.crop_drag = None;
+        self.drawing = None;
+        self.bad_line = false;
+        self.bad_gray = false;
+        self.save_form.effects.message.clear();
+        self.save_form.frames.message.clear();
+        self.before = None;
+        self.histogram = None;
+        self.base = None;
+        self.small = None;
+        self.shown = None;
+        self.whole = None;
+        self.samples.clear();
+        self.failure = None;
+        self.ask_to_open();
+    }
+
+    /// Takes what the worker finished, and asks for what is wanted now.
+    fn work(&mut self, ctx: &egui::Context) {
+        let Some(photo) = self.original.clone() else { return };
+        let rotation = self.turn();
         for done in self.worker.finished() {
-            if self.photo.as_ref() != Some(&done.photo) {
+            if self.photo_key() != Some(&done.photo.0) || done.photo.1 != rotation {
                 continue;
             }
             match done.result {
                 Err(reason) => self.failure = Some(reason),
-                Ok(Work::Opened { size, small, samples, histogram, start, from_camera }) => {
+                Ok(Work::Opened { size, small, samples, histogram, start, from_camera, scale, whole }) => {
+                    self.scale = scale;
+                    if let Some(whole) = whole { self.whole = Some(ctx.load_texture("photo-original", whole, egui::TextureOptions::LINEAR)); }
                     (self.seen_start, self.from_camera) = (start, from_camera);
                     self.small = Some(small);
                     self.base = Some(size);
@@ -498,18 +718,19 @@ impl PhotoEditor {
         if self.edits != self.settled { self.original_on = false; }
         // One undo step for each change, however long the slider was dragged or the words are.
         if !ctx.input(|i| i.pointer.any_down()) && !ctx.wants_keyboard_input() { self.settle(); }
-        self.denoise(photo, ctx);
+        self.go_on_replaying(ctx);
+        self.denoise(&photo, ctx);
         let wanted = self.wanted();
         let before = self.split != Split::Off;
         let clean = self.clean.clone().filter(|_| wanted.raw_denoise > 0.0 && self.from_sensor());
         if self.base.is_some() && self.asked_start != wanted.camera_start {
             self.asked_start = wanted.camera_start;
             (self.asked, self.before) = (None, None);
-            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted.clone(), open: true, before, clean: clean.clone() });
+            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted.clone(), open: true, before, clean: clean.clone(), separate: self.separate });
         }
         if self.base.is_some() && !wanted.is_none() && self.asked.as_ref().is_none_or(|(e, b, c)| *e != wanted || *b != before || *c != clean.is_some()) {
             self.asked = Some((wanted.clone(), before, clean.is_some()));
-            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted, open: false, before, clean });
+            self.worker.ask(Job { photo: photo.clone(), rotation, edits: wanted, open: false, before, clean, separate: self.separate });
         }
     }
 
@@ -603,16 +824,24 @@ impl PhotoEditor {
     fn settle(&mut self) {
         if self.edits != self.settled {
             self.undo.push(std::mem::replace(&mut self.settled, self.edits.clone()));
+            // The first is the photo before any.
+            if self.undo.len() > saved_edits::MOST_STEPS { self.undo.remove(1); }
             self.redo.clear();
+            self.replay = None;
         }
     }
 
     /// The edited picture, if it differs from the photo. `full` is the photo's full size.
     pub fn picture(&self, full: Option<Vec2>) -> Option<Picture> {
+        if self.away { return None; }
+        let (w, h) = self.base?;
+        let full = if self.separate { Some(Vec2::new(w as f32, h as f32) / self.scale) } else { full };
         if self.show_original || self.wanted().is_none() {
-            return None;
+            // Until it is saved, the photo's own file is the original.
+            let whole = self.whole.as_ref()?;
+            return Some(Picture { texture: whole.id(), size: whole.size_vec2() / self.scale });
         }
-        let (shown, (w, h)) = (self.shown.as_ref()?, self.base?);
+        let shown = self.shown.as_ref()?;
         let grow = full.map_or(1.0, |f| f.max_elem() / w.max(h) as f32);
         Some(Picture { texture: shown.texture.id(), size: shown.texture.size_vec2() * grow })
     }
@@ -625,6 +854,75 @@ impl PhotoEditor {
             self.settled = edits;
             self.original_on = false;
         }
+    }
+
+    /// Goes to a step, counted from the photo before any.
+    fn go_to(&mut self, step: usize) {
+        self.settle();
+        while self.undo.len() > step { self.step(true); }
+        while self.undo.len() < step && !self.redo.is_empty() { self.step(false); }
+        self.tool = Tool::None;
+    }
+
+    fn stop_replay(&mut self) {
+        if let Some((last, _)) = self.replay.take() { self.go_to(last); }
+    }
+
+    fn go_on_replaying(&mut self, ctx: &egui::Context) {
+        const PAUSE: f64 = 0.8;
+        let Some((last, next)) = self.replay else { return };
+        let now = ctx.input(|i| i.time);
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        if !self.is_ready() || now < next { return; }
+        if self.undo.len() >= last { self.replay = None; return; }
+        self.step(false);
+        self.replay = Some((last, now + PAUSE));
+    }
+
+    /// Every step so far. A click goes to it.
+    fn history_section(&mut self, ui: &mut Ui) {
+        let states: Vec<&Edits> = self.undo.iter().chain([&self.settled]).chain(self.redo.iter().rev()).collect();
+        let at = self.undo.len();
+        let saved = self.record.file.as_ref().and_then(|_| states.iter().rposition(|s| same_picture(s, &self.kept)));
+        let names: Vec<String> = std::iter::once("Original".to_string()).chain(states.windows(2).map(|w| step_name(w[0], w[1]))).collect();
+        let mut chosen = None;
+        egui::ScrollArea::vertical().id_salt("edit_steps").min_scrolled_height(190.0).max_height(190.0).auto_shrink([false, true]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            for (i, name) in names.iter().enumerate() {
+                let mut words = RichText::new(if saved == Some(i) { format!("{name}  (saved)") } else { name.clone() });
+                // Undone, and gone once something else is changed.
+                if i > at { words = words.color(palette::TEXT_MUTED).italics(); }
+                let row = ui.push_id(i, |ui| ui.selectable_label(i == at, words)).inner;
+                if i == at && names.len() > 7 && ui.data(|d| d.get_temp::<usize>(egui::Id::new("edit_step_seen"))) != Some(at) {
+                    row.scroll_to_me(None);
+                    ui.data_mut(|d| d.insert_temp(egui::Id::new("edit_step_seen"), at));
+                }
+                if row.on_hover_text("Go to this step").clicked() { chosen = Some(i); }
+            }
+        });
+        if let Some(step) = chosen {
+            self.replay = None;
+            self.go_to(step);
+        }
+        ui.horizontal(|ui| {
+            if self.replay.is_some() {
+                if ui.button("Stop").clicked() { self.stop_replay(); }
+            } else if ui.add_enabled(at > 0, egui::Button::new("Replay")).on_hover_text("Watch the edits being made, one after another").clicked() {
+                self.go_to(0);
+                self.replay = Some((at, ui.input(|i| i.time) + 0.8));
+            }
+            let can = self.record.file.is_some() && !does_nothing(&self.kept) && !self.saving && !self.unreadable;
+            if ui.add_enabled(can, egui::Button::new("Revert to Original"))
+                .on_hover_text("Puts the photo back as it was before any edits, and saves it. The steps stay here, so Undo and Save bring them back.")
+                .on_disabled_hover_text("This photo has no saved edits.").clicked()
+            {
+                self.replay = None;
+                if !does_nothing(&self.edits) { self.edits = Edits { camera_start: self.edits.camera_start, ..Default::default() }; }
+                self.tool = Tool::None;
+                self.save_clicked = true;
+            }
+        });
+        note(ui, &format!("The newest {} steps are kept with the photo when you save.", saved_edits::MOST_STEPS));
     }
 
     /// Returns whether a key was used. Esc leaves the tool in use first.
@@ -1092,6 +1390,7 @@ impl PhotoEditor {
         if !self.noise_on || !(self.is_open(Section::Detail) || self.is_open(Section::NoiseTexture)) { (self.noise_view, self.noise_seen) = (None, None); }
         match self.exporting.take() {
             _ if done => Some(PanelAction::Close),
+            _ if std::mem::take(&mut self.save_clicked) => Some(PanelAction::Save),
             edge => edge.map(PanelAction::Export),
         }
     }
@@ -1103,18 +1402,10 @@ impl PhotoEditor {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Edit").size(17.0).strong().color(palette::ALAYOUT_TITLE_TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                done = ui.button("Done").on_hover_text("Close the Edit panel. The edits are not kept.").clicked();
+                done = ui.button("Done").on_hover_text("Close the Edit panel").clicked();
             });
         });
-        egui::Frame::none().fill(Color32::from_rgb(0xFF, 0xF1, 0xC9)).rounding(Rounding::same(4.0))
-            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xE3, 0xC4, 0x6A)))
-            .inner_margin(egui::Margin::symmetric(8.0, 5.0))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.label(RichText::new(NOTICE).strong().size(12.5));
-                ui.add(egui::Label::new(RichText::new(NOTICE_MORE).size(11.5)).wrap());
-            });
+        self.notices(ui);
         ui.separator();
         self.straightening = false;
         self.clipping = None;
@@ -1154,6 +1445,7 @@ impl PhotoEditor {
                 Section::Effects => self.effects_section(ui),
                 Section::Frame => self.frame_section(ui),
                 Section::Saved => self.saved_section(ui),
+                Section::History => self.history_section(ui),
             });
             ui.add_space(6.0);
             if self.opened == Some(section) {
@@ -1173,7 +1465,7 @@ impl PhotoEditor {
 
     /// Opens one section and closes the rest.
     pub fn show_only(&mut self, section: Section) {
-        self.open = [false; 8];
+        self.open = [false; COUNT];
         self.open[section as usize] = true;
         self.tool = Tool::None;
     }
@@ -1193,7 +1485,7 @@ impl PhotoEditor {
             Section::Detail => [t.texture, t.clarity, t.dehaze, t.noise, t.color_noise, e.raw_denoise].iter().any(|v| *v != 0.0),
             Section::Effects => e.effects.iter().any(|e| e.is_some()),
             Section::Frame => e.frame.is_some(),
-            Section::Saved => false,
+            Section::Saved | Section::History => false,
         }
     }
 
@@ -1268,10 +1560,69 @@ impl PhotoEditor {
         painter.add(shape);
     }
 
+    /// What there is to know about this photo's saved edits.
+    fn notices(&mut self, ui: &mut Ui) {
+        let mut use_earlier = false;
+        let mut notice = |title: &str, more: &str, button: bool| {
+            egui::Frame::none().fill(Color32::from_rgb(0xFF, 0xF1, 0xC9)).rounding(Rounding::same(4.0))
+                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xE3, 0xC4, 0x6A)))
+                .inner_margin(egui::Margin::symmetric(8.0, 5.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(RichText::new(title).strong().size(12.5));
+                    ui.add(egui::Label::new(RichText::new(more).size(11.5)).wrap());
+                    if button {
+                        use_earlier = ui.button("Use the Earlier Original").on_hover_text("Edit the photo as it was before the change. If you save, the version there now is kept in the hidden .PicCraft folder.").clicked();
+                    }
+                });
+        };
+        if let Some(problem) = &self.message { notice("The photo was not saved", problem, false); }
+        if self.unreadable {
+            notice("Edited in a newer PicCraft", "This version can't read those edits, so it won't save over them. You can still export a copy.", false);
+        } else if self.earlier.is_some() {
+            notice("Changed by another program", "You are editing the photo as it is now. PicCraft still has the original from before.", true);
+        } else if self.needs_saving && !self.has_changes() {
+            notice("The photo's file has changed", "Your earlier edits are still here. Save to show them again.", false);
+        }
+        if use_earlier { self.use_earlier(); }
+    }
+
+    fn save_button(&mut self, ui: &mut Ui) {
+        let beside = match self.item.as_ref().map(|i| &i.source) {
+            // Asked once for each photo, as it reads the start of the file.
+            Some(crate::model::PhotoSource::Disk(path)) => {
+                let id = egui::Id::new("edit_saves_in_place");
+                let known = ui.data(|d| d.get_temp::<(std::path::PathBuf, bool)>(id)).filter(|(p, _)| p == path);
+                let (_, in_place) = known.unwrap_or_else(|| {
+                    let found = (path.clone(), saved_edits::saves_in_place(path));
+                    ui.data_mut(|d| d.insert_temp(id, found.clone()));
+                    found
+                });
+                !in_place
+            }
+            None => false,
+        };
+        let label = if self.saving { "Saving..." } else { "Save" };
+        let hint = if beside {
+            "Keeps your edits with this photo, and shows it with them in PicCraft. The file itself is never changed."
+        } else {
+            "Saves your edits in the photo's file. The original is kept in a hidden folder beside it, so you can change them again or go back."
+        };
+        let button = egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(palette::ALIST_SELECTED).min_size(Vec2::new(ui.available_width(), 28.0));
+        let can = self.can_save() && !self.saving && self.replay.is_none();
+        if ui.add_enabled(can, button).on_hover_text(format!("{hint}\n{}", crate::platform::keys("Ctrl+S")))
+            .on_disabled_hover_text("There is nothing new to save.").clicked() { self.save_clicked = true; }
+        if beside {
+            ui.checkbox(&mut self.jpeg, "Also save an edited JPEG").on_hover_text("Each save also makes or updates a JPEG beside the photo, for other programs. Its name ends in _edited.");
+        }
+        let state = if self.has_changes() { UNSAVED } else if self.record.file.is_some() && !does_nothing(&self.kept) { SAVED } else { "" };
+        ui.label(RichText::new(state).size(11.5).color(palette::TEXT_MUTED));
+    }
+
     fn export_menu(&mut self, ui: &mut Ui, folder: &str) {
         ui.add_enabled_ui(!self.edits.is_none(), |ui| {
-            let label = egui::Button::new(RichText::new("Export Edited Photo").color(Color32::WHITE))
-                .fill(palette::ALIST_SELECTED)
+            let label = egui::Button::new("Export Edited Photo")
                 .min_size(Vec2::new(ui.available_width(), 26.0));
             let button = egui::menu::menu_custom_button(ui, label, |ui| {
                 ui.label(RichText::new(format!("Saves an edited copy in {folder}")).size(11.0).color(palette::TEXT_MUTED));
@@ -1312,6 +1663,7 @@ impl PhotoEditor {
         if switch.clicked() { self.original_on ^= true; }
         self.show_original = self.original_on || switch.is_pointer_button_down_on();
         self.export_menu(ui, folder);
+        self.save_button(ui);
     }
 
     fn tool_button(&mut self, ui: &mut Ui, tool: Tool, label: &str, hint: &str) {
@@ -1528,7 +1880,7 @@ impl PhotoEditor {
             return;
         }
         self.noise_on = true;
-        let (Some(item), Some((_, rotation))) = (self.item.clone(), self.photo.clone()) else { return };
+        let (Some(item), rotation) = (self.original.clone(), self.turn()) else { return };
         let photo = (item.key.clone(), rotation);
         let (area, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width() - 6.0, 160.0), Sense::drag());
         let scale = ui.ctx().pixels_per_point();
@@ -1835,10 +2187,24 @@ impl PhotoEditor {
                 self.split = Split::Vertical;
             }
             "edit-tuning" => {
-                self.open = [false, true, true, false, false, false, false, false];
+                self.open = [false, true, true, false, false, false, false, false, false];
                 self.edits.tune = Tuning { exposure: 0.35, contrast: 0.3, highlights: -0.3, shadows: 0.25, vibrance: 0.45, clarity: 0.4, ..Default::default() };
             }
             "edit-raw" => self.show_only(Section::Light),
+            "edit-history" | "edit-unsaved" => {
+                self.show_only(Section::History);
+                self.opened = Some(Section::History);
+                let steps: [fn(&mut Edits); 6] = [
+                    |e| e.auto_contrast = true, |e| e.tune.exposure = 0.25, |e| e.tune.shadows = 0.3, |e| e.tune.vibrance = 0.35,
+                    |e| e.crop = Some([0.06, 0.1, 0.94, 0.92]), |e| e.effects[Effect::Vignette.index()] = Some(Effect::Vignette.start()),
+                ];
+                for (i, step) in steps.into_iter().enumerate() {
+                    step(&mut self.edits);
+                    self.settle();
+                    if i == 4 { self.kept = self.edits.clone(); }
+                }
+                self.record = Record::for_demo();
+            }
             "edit-denoise" => {
                 self.show_only(Section::Detail);
                 self.noise_on = true;
@@ -2121,10 +2487,12 @@ struct Job {
     before: bool,
     /// The RAW without its noise, to mix in.
     clean: Option<Arc<CleanRaw>>,
+    /// The photo's file has edits in it, so send its original too.
+    separate: bool,
 }
 
 enum Work {
-    Opened { size: (usize, usize), small: Pixels, samples: Vec<ColorImage>, histogram: Histogram, start: Option<bool>, from_camera: Option<(bool, [u32; 2])> },
+    Opened { size: (usize, usize), small: Pixels, samples: Vec<ColorImage>, histogram: Histogram, start: Option<bool>, from_camera: Option<(bool, [u32; 2])>, scale: f32, whole: Option<ColorImage> },
     Edited { image: ColorImage, edits: Edits, inner: [f32; 4], histogram: Histogram, before: Option<ColorImage>, clean: bool },
 }
 
@@ -2194,7 +2562,7 @@ impl Worker {
                         if *effect == Effect::Warm { e.tune.temperature = WARM; } else { e.effects[i] = Some(effect.start()); }
                         to_image(&render(&small, &e).pixels)
                     }).collect();
-                    let opened = Work::Opened { size: (pixels.w, pixels.h), small, samples, histogram: Histogram::of(pixels), start, from_camera: *from_camera };
+                    let opened = Work::Opened { size: (pixels.w, pixels.h), small, samples, histogram: Histogram::of(pixels), start, from_camera: *from_camera, scale: *scale, whole: job.separate.then(|| to_image(pixels)) };
                     if !send(Ok(opened)) { return; }
                 }
                 if job.edits.is_none() { continue; }
@@ -2258,12 +2626,13 @@ fn to_pixels(image: ColorImage) -> Pixels {
 }
 
 fn open_photo(disk: &DiskCache, job: &Job) -> Result<Opened, String> {
-    if let Some(camera) = job.edits.camera_start {
+    let camera = job.edits.camera_start;
+    if camera.is_some() || job.separate {
         let (image, (w, h), from_camera) = disk.raw_start(&PhotoDescriptor::from_item(&job.photo), job.rotation, camera).map_err(|e| e.message().to_string())?;
         if image.size.contains(&0) { return Err("The picture is empty".into()); }
         let scale = (image.size[0].max(image.size[1]) as f32 / w.max(h).max(1) as f32).min(1.0);
         let size = if job.rotation % 2 == 1 { [h, w] } else { [w, h] };
-        return Ok(Opened { pixels: to_pixels(image), scale, from_camera: Some((from_camera, size)) });
+        return Ok(Opened { pixels: to_pixels(image), scale, from_camera: camera.map(|_| (from_camera, size)) });
     }
     let artifact = disk
         .load_or_generate(&PhotoDescriptor::from_item(&job.photo), ImageTier::Preview, job.rotation, true)

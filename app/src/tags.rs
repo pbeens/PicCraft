@@ -2182,6 +2182,7 @@ impl TagStore {
             .cloned()
             .unwrap_or_default();
         entry.rotation = 0; // The copy's pixels are already turned.
+        entry.edits = None; // And they have the edits in them.
         let mut imported = self.embedded_keywords_for_photo(photo);
         imported.extend(self.imported_people_for_photo(photo));
         (entry, imported)
@@ -2453,6 +2454,30 @@ impl TagStore {
         entry.rotation = steps;
         let _ = self.save_folder_sidecar(&canon);
         true
+    }
+
+    /// The photo's saved edits, as `saved_edits.rs` stores them.
+    pub fn edits_for_photo(&self, photo: &PhotoItem) -> Option<&serde_json::Value> {
+        let loaded = self.folders.get(&canonical_folder_key(&photo.folder_key))?;
+        find_photo_entry(&loaded.sidecar, &photo.filename)?.edits.as_ref()
+    }
+
+    /// Stores a photo's edits and its rotation together.
+    pub fn set_edits(&mut self, photo: &PhotoItem, edits: serde_json::Value, rotation: u8) -> std::io::Result<()> {
+        self.ensure_photo_sidecar_loaded(photo);
+        let PhotoSource::Disk(path) = &photo.source;
+        let Some(parent) = path.parent() else { return Ok(()) };
+        let canon = canonical_folder_key(&normalize_folder_key(parent));
+        let loaded = self.folders.entry(canon.clone()).or_insert_with(|| LoadedFolderSidecar {
+            folder_path: parent.to_path_buf(),
+            sidecar: FolderSidecar::default(),
+            newer_schema_version: None,
+        });
+        let key = resolve_or_insert_filename_key(&loaded.sidecar, &photo.filename);
+        let entry = loaded.sidecar.photos.entry(key).or_default();
+        entry.edits = Some(edits);
+        entry.rotation = rotation % 4;
+        self.save_folder_sidecar(&canon)
     }
 
     /// Returns the photo's caption (empty when it has none).
@@ -3552,6 +3577,23 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn edits_are_stored_with_the_photo_but_not_given_to_copies() {
+        let dir = temp_test_dir("edits");
+        let (photo, other) = (make_disk_photo(&dir, "a.jpg"), dir.join("other"));
+        let mut store = TagStore::new(true);
+        let edits = serde_json::json!({"version": 1, "steps": []});
+        store.set_edits(&photo, edits.clone(), 3).unwrap();
+        let mut again = TagStore::new(true);
+        again.ensure_photo_sidecar_loaded(&photo);
+        assert_eq!((again.edits_for_photo(&photo), again.rotation_for_photo(&photo)), (Some(&edits), 3));
+        assert!(again.data_for_copy(&photo).0.is_empty());
+        let moved = make_disk_photo(&other, "b.jpg");
+        again.migrate_moved_photos([(dir.join("a.jpg").as_path(), other.join("b.jpg").as_path())].into_iter());
+        assert_eq!((again.edits_for_photo(&moved), again.edits_for_photo(&photo)), (Some(&edits), None));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn make_disk_photo(folder: &Path, filename: &str) -> PhotoItem {

@@ -612,7 +612,7 @@ pub fn show_photo_viewer(
                     let edit_btn = egui::Button::new(egui::RichText::new("Edit").color(Color32::WHITE).size(12.0))
                         .fill(if editing { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
                     if ui.add(edit_btn)
-                        .on_hover_text("Crop, light, color, effects and frames (E). The file is never changed. Export saves an edited copy.")
+                        .on_hover_text("Crop, light, color, effects and frames (E). Nothing is changed until you save, and the original is kept.")
                         .clicked()
                     {
                         *action = Some(ViewerAction::ToggleEditor);
@@ -770,7 +770,7 @@ pub fn show_photo_viewer(
 
     if let Some(editor) = editor.as_deref_mut() {
         let turned = (cache.user_rotation(&photo.key) + viewer.rotation_steps) % 4;
-        editor.follow(photo, turned, ui.ctx());
+        editor.follow(photo, turned, tag_store, ui.ctx());
     }
     // A tool of the Edit panel uses clicks and drags on the photo itself.
     let tool_in_use = editor.as_ref().is_some_and(|e| e.takes_pointer());

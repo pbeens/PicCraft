@@ -69,14 +69,19 @@ impl SavedEffect {
 pub fn use_frame(saved: &Frame, edits: &mut Edits) {
     let words = edits.frame.take().map(|f| f.caption.lines).unwrap_or_default();
     let mut frame = saved.clone();
+    tidy_frame(&mut frame);
+    frame.caption.lines = words;
+    edits.frame = Some(frame);
+}
+
+/// Brings every setting of a stored frame within its limits.
+pub fn tidy_frame(frame: &mut Frame) {
     frame.width = frame.width.clamp(0.0, 1.0);
     frame.outer_width = frame.outer_width.clamp(0.0, 1.0);
     frame.caption.size = frame.caption.size.clamp(0.0, 1.0);
     frame.glow = frame.glow.clamp(0.0, 1.0);
     // Sides that no print has would make a picture too large to hold.
     frame.size = frame.size.filter(|[a, b]| *a > 0.0 && *b > 0.0 && a.max(*b) / a.min(*b) <= 4.0);
-    frame.caption.lines = words;
-    edits.frame = Some(frame);
 }
 
 /// A frame saved on its own.

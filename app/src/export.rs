@@ -1,7 +1,7 @@
 //! Saves resized copies of photos. Originals and existing files are never changed or replaced.
 
 use crate::tags::{canonical_tag_key, PhotoSidecarEntry};
-use crate::disk_cache::{apply_rotation, decode_source_for_export, flatten_onto_light_background};
+use crate::disk_cache::{apply_rotation, decode_original_for_export, decode_source_for_export, flatten_onto_light_background, ExportSource};
 use image::codecs::{jpeg::JpegEncoder, png::PngEncoder};
 use image::{imageops::FilterType, DynamicImage, ImageEncoder, ImageFormat};
 use std::collections::{HashMap, HashSet};
@@ -138,6 +138,9 @@ const MAX_JPEG_BLOCK_BYTES: usize = 65_000;
 
 pub struct ExportJob {
     pub path: PathBuf,
+    /// What the edits are drawn on, when that isn't the photo's own file, and how many quarter turns
+    /// bring it to the way the photo is shown.
+    pub original: Option<(PathBuf, u8)>,
     /// Rotation saved in PicCraft, in 90-degree clockwise steps.
     pub rotation: u8,
     /// Tags, rating, caption and so on saved in PicCraft, to give to the copy.
@@ -286,6 +289,10 @@ fn export_one(
     };
     let label = size_label(edge);
 
+    // A photo with saved edits that its own file doesn't have is copied from the finished picture.
+    let finished = if job.edits.is_none() { crate::saved_edits::stand_in(&job.path) } else { None };
+    let read = finished.as_deref().unwrap_or(&job.path);
+
     // Full size with nothing to bake in (no rotation, no edits): the copy is the original file,
     // byte for byte, so nothing is lost. Snagit captures are archives and must be drawn out.
     // Removing the location needs a fresh copy too: the original bytes can hold it in places
@@ -295,34 +302,32 @@ fn export_one(
         && !job.remove_location
         && job.rotation % 4 == 0
         && picasa_steps % 4 == 0
-        && !crate::snagit::is_snagx(&job.path)
+        && !crate::snagit::is_snagx(read)
         // A copy is for sharing, and few programs open a RAW.
-        && !crate::scanner::is_raw_extension(&job.path);
+        && !crate::scanner::is_raw_extension(read);
     if untouched {
-        let bytes = fs::read(&job.path).map_err(|e| format!("Could not read the photo: {e}"))?;
+        let bytes = fs::read(read).map_err(|e| format!("Could not read the photo: {e}"))?;
         let mut data = job.data.clone();
         keep_unembedded_tags(&mut data, job.imported.iter(), &bytes);
         fs::create_dir_all(&dest).map_err(|e| format!("Could not create {}: {}", dest.display(), e))?;
         let stem = job.path.file_stem().unwrap_or_default().to_string_lossy();
-        let ext = job.path.extension().unwrap_or_default().to_string_lossy();
+        let ext = read.extension().unwrap_or_default().to_string_lossy();
         let path = write_new_file(&dest, &format!("{stem}_{label}"), &ext, &bytes)
             .map_err(|e| format!("Could not save the file: {e}"))?;
         return Ok((path, data, true));
     }
 
-    let previews = job.camera_previews.starting_from(job.edits.as_ref().and_then(|e| e.camera_start));
-    let denoise = job.edits.as_ref().map_or(0.0, |e| e.raw_denoise);
-    // Cleaned at full size, so it is needed at that size to mix with.
-    let read_edge = if denoise > 0.0 { FULL_SIZE } else { edge };
-    let mut source = decode_source_for_export(&job.path, read_edge, &previews).map_err(|e| e.message().to_string())?;
-    if denoise > 0.0 && !source.from_camera && crate::scanner::is_raw_extension(&job.path) {
-        let clean = crate::raw_denoise::clean(&job.path, &Default::default())?;
-        source.image = DynamicImage::ImageRgb8(crate::raw_denoise::mix(source.image.into_rgb8(), &clean.image, denoise));
-    }
-    let mut img = apply_rotation(source.image, (picasa_steps % 4) + (job.rotation % 4));
-    if let Some(edits) = &job.edits {
-        img = apply_edits(img, edits, edge)?;
-    }
+    let turned = (picasa_steps % 4) + (job.rotation % 4);
+    let source = match (&job.edits, &job.original) {
+        (Some(edits), Some((original, turn))) => edited(original, *turn, edits, edge, &job.camera_previews)?,
+        (Some(edits), None) => edited(&job.path, turned, edits, edge, &job.camera_previews)?,
+        (None, _) => {
+            let mut source = decode_source_for_export(&job.path, edge, &job.camera_previews).map_err(|e| e.message().to_string())?;
+            source.image = apply_rotation(source.image, turned);
+            source
+        }
+    };
+    let mut img = source.image;
     let resized = edge != FULL_SIZE && img.width().max(img.height()) > edge;
     if resized {
         img = img.resize(edge, edge, FilterType::Lanczos3);
@@ -373,6 +378,52 @@ pub(crate) fn picture_for_page(job: &ExportJob, edge: u32) -> Result<(DynamicIma
         img = img.resize(edge, edge, FilterType::Lanczos3);
     }
     Ok((img, source.icc_profile))
+}
+
+/// The original turned as it is shown, with the edits drawn at the size it is saved at.
+fn edited(
+    original: &Path,
+    turn: u8,
+    edits: &crate::photo_edit::Edits,
+    edge: u32,
+    previews: &crate::raw_settings::CameraPreviews,
+) -> Result<ExportSource, String> {
+    let denoise = edits.raw_denoise;
+    // Cleaned at full size, so it is needed at that size to mix with.
+    let read_edge = if denoise > 0.0 { FULL_SIZE } else { edge };
+    let mut source = decode_original_for_export(original, read_edge, &previews.starting_from(edits.camera_start))
+        .map_err(|e| e.message().to_string())?;
+    if denoise > 0.0 && !source.from_camera && crate::scanner::is_raw_extension(original) {
+        let clean = crate::raw_denoise::clean(original, &Default::default())?;
+        source.image = DynamicImage::ImageRgb8(crate::raw_denoise::mix(source.image.into_rgb8(), &clean.image, denoise));
+    }
+    source.image = apply_edits(apply_rotation(source.image, turn), edits, edge)?;
+    Ok(source)
+}
+
+/// Files with the edits in them, at full size and with what the original says about the photo. One
+/// is made for each of `backs`, turned back by that many quarters. A PNG stays one if `png_too`.
+pub(crate) fn edited_files(
+    original: &Path,
+    turn: u8,
+    edits: &crate::photo_edit::Edits,
+    previews: &crate::raw_settings::CameraPreviews,
+    png_too: bool,
+    backs: &[u8],
+) -> Result<Vec<Vec<u8>>, String> {
+    let source = edited(original, turn, edits, FULL_SIZE, previews)?;
+    let as_png = png_too && source.format == Some(ImageFormat::Png);
+    let exif = source.exif.and_then(upright_exif);
+    let xmp = source.xmp.map(upright_xmp);
+    let mut made: Vec<(u8, Vec<u8>)> = Vec::new();
+    for back in backs {
+        let back = back % 4;
+        if made.iter().any(|(b, _)| *b == back) { continue; }
+        let img = apply_rotation(source.image.clone(), (4 - back) % 4);
+        let bytes = encode(&img, as_png, FULL_SIZE_JPEG_QUALITY, source.icc_profile.clone(), exif.clone())?;
+        made.push((back, embed_text_metadata(bytes, as_png, xmp.clone(), source.iptc.as_deref())));
+    }
+    Ok(backs.iter().filter_map(|b| made.iter().find(|(m, _)| *m == b % 4)).map(|(_, bytes)| bytes.clone()).collect())
 }
 
 /// The whole edited picture, drawn again at the size it is saved at. It can come out a little larger
@@ -1144,6 +1195,7 @@ pub(crate) mod tests {
             remove_location: false,
             camera_previews: Default::default(),
             edits: None,
+            original: None,
         }
     }
 

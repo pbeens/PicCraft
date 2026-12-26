@@ -2,6 +2,30 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-26T00:42:32-05:00 - RAW saving approved, and a task to rethink RAW
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Go ahead with the proposal for saving edits to RAW files. Offer "Also save an edited JPEG" only for RAWs, because a JPEG is saved in place with its original in the hidden folder. Add a task to reconsider how RAW files are treated, perhaps converting NEFs to DNG, to be talked through first.
+
+## 2026-12-26T00:39:42-05:00 - Edits inside a DNG
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out whether edits can be saved in a DNG file and undone later.
+
+## 2026-12-26T00:38:35-05:00 - How saving should work
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show a RAW's edits in its thumbnail, and perhaps save an edited JPEG beside it. Add a Save button and a File menu command, ask before leaving unsaved edits, keep the edits in the folder's JSON file, add a history panel of up to 100 steps, and take the original along when a photo is moved, renamed or deleted.
+
+## 2026-12-26T00:33:28-05:00 - Save edited photos
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: On a new branch, save edits to the photo and make its thumbnail again. Keep the original in a hidden `.PicCraft` folder, as Picasa did, and the edits in the JSON file, so a saved photo can be edited again from its original and its edits replayed.
+
 ## 2026-12-26T00:23:00-05:00 - Showcase details for a NEF
 
 Environment: XPS-8950 | Agent: Claude Code

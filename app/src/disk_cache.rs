@@ -457,6 +457,8 @@ pub struct CacheConfig {
     pub preview_max_edge: u32,
     /// Use the camera-rendered JPEG embedded in a RAW file instead of developing its sensor data.
     pub camera_previews: crate::raw_settings::CameraPreviews,
+    /// Read the file itself, even when it has saved edits that are kept beside it.
+    pub original: bool,
     pub max_source_pixels: u64,
     pub max_decode_bytes: u64,
 }
@@ -470,6 +472,7 @@ impl CacheConfig {
             thumb_max_edge: DEFAULT_THUMB_MAX_EDGE,
             preview_max_edge: preview_max_edge.clamp(640, 4096),
             camera_previews: Default::default(),
+            original: false,
             max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
             max_decode_bytes: decode_budget(),
         }
@@ -490,6 +493,7 @@ impl CacheConfig {
             thumb_max_edge: DEFAULT_THUMB_MAX_EDGE,
             preview_max_edge: preview_max_edge.clamp(640, 4096),
             camera_previews: Default::default(),
+            original: false,
             max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
             max_decode_bytes: decode_budget(),
         }
@@ -579,7 +583,7 @@ pub fn compute_cache_key(
     format!("{:016x}{:016x}", h1, h2)
 }
 
-fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
+pub(crate) fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
     let mut hash = seed;
     for &b in bytes {
         hash ^= b as u64;
@@ -1548,7 +1552,7 @@ impl DiskCache {
     }
 
     /// Returns any read-only Picasa `.picasa.ini` 90° CW rotation steps (0..=3) for `source_path`.
-    fn picasa_rotation_steps_for(&self, source_path: &Path) -> u8 {
+    pub fn picasa_rotation_steps_for(&self, source_path: &Path) -> u8 {
         let Some(parent) = source_path.parent() else {
             return 0;
         };
@@ -1567,6 +1571,7 @@ impl DiskCache {
     pub fn develop_raw(&self, path: &Path, edge: u32) -> Result<DevelopedRaw, String> {
         let mut cfg = CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE);
         cfg.preview_max_edge = edge;
+        cfg.original = true;
         let camera_picture = fs::read(path)
             .is_ok_and(|bytes| nef_preview_only(path, craft_raw::probe_info(&bytes).as_ref().err()));
         let (img, dims) = decode_source_safely(path, &cfg, self.picasa_rotation_steps_for(path))
@@ -1582,6 +1587,10 @@ impl DiskCache {
         source_path: &Path,
         meta: &crate::embedded_keywords::EmbeddedPhotoMetadata,
     ) -> Option<(u32, u32)> {
+        if let Some(finished) = crate::saved_edits::stand_in(source_path) {
+            let (w, h) = image::image_dimensions(finished).ok()?;
+            return Some(if self.picasa_rotation_steps_for(source_path) % 2 == 1 { (h, w) } else { (w, h) });
+        }
         // A RAW's header gives the size of the tiny picture inside it. Its thumbnail reports the
         // real one.
         if crate::scanner::is_raw_extension(source_path) {
@@ -2205,11 +2214,12 @@ impl DiskCache {
         self.existing_artifact_path_for(photo, tier).is_some()
     }
 
-    /// The whole picture with every pixel, even past what the graphics card takes in one piece.
+    /// The whole original with every pixel, even past what the graphics card takes in one piece.
     /// `camera` is as in `raw_start`, or `None` for what RAW Settings says.
     pub fn full_picture(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: Option<bool>) -> Result<ColorImage, DecodeError> {
         let mut cfg = self.config.lock().map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?.clone();
         cfg.preview_max_edge = 0;
+        cfg.original = true;
         cfg.camera_previews = cfg.camera_previews.starting_from(camera);
         let PhotoSource::Disk(path) = &photo.source;
         let (img, _) = decode_source_safely(path, &cfg, self.picasa_rotation_steps_for(path))?;
@@ -2221,12 +2231,13 @@ impl DiskCache {
         self.config.lock().is_ok_and(|cfg| cfg.camera_previews.enabled(path))
     }
 
-    /// A RAW at preview size, from the camera's own picture or from the sensor data, whatever RAW
-    /// Settings says. Nothing is cached. Where the one asked for can't be had it is the other.
+    /// The original at preview size, without any edits saved for it. A RAW comes from the camera's
+    /// own picture or from the sensor data, whatever RAW Settings says. Nothing is cached. Where the one asked for can't be had it is the other.
     /// Also returns the size of the whole picture, and whether it is the camera's.
-    pub fn raw_start(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: bool) -> Result<(ColorImage, (u32, u32), bool), DecodeError> {
+    pub fn raw_start(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: Option<bool>) -> Result<(ColorImage, (u32, u32), bool), DecodeError> {
         let mut cfg = self.config.lock().map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?.clone();
-        cfg.camera_previews = cfg.camera_previews.starting_from(Some(camera));
+        cfg.original = true;
+        cfg.camera_previews = cfg.camera_previews.starting_from(camera);
         // The grid's size would settle for its small picture.
         cfg.thumb_max_edge = u32::MAX;
         let PhotoSource::Disk(path) = &photo.source;
@@ -3241,6 +3252,12 @@ fn decode_source_with_keywords(
     cfg: &CacheConfig,
     picasa_steps: u8,
 ) -> Result<DecodedSource, DecodeError> {
+    if crate::saved_edits::stand_in(path).is_some() {
+        // The edits change the picture, not what the file says about it.
+        let meta = if crate::snagit::is_snagx(path) { Default::default() } else { crate::embedded_keywords::extract_embedded_metadata(path) };
+        let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
+        return Ok((img, dims, meta.keywords, meta.people, meta.people_sources, meta.date_taken));
+    }
     // A Snagit capture is an archive: no embedded keywords or people to read from it.
     if crate::snagit::is_snagx(path) {
         let (img, dims) = decode_source_safely(path, cfg, picasa_steps)?;
@@ -3393,6 +3410,9 @@ fn decode_source(
 ) -> Result<(DynamicImage, (u32, u32), bool), DecodeError> {
     if fs::metadata(path).is_ok_and(|m| m.len() == 0) {
         return Err(DecodeError::UnsupportedOrCorrupt(EMPTY_FILE_REASON.into()));
+    }
+    if let Some(finished) = (!cfg.original).then(|| crate::saved_edits::stand_in(path)).flatten() {
+        return decode_source(&finished, &CacheConfig { original: true, ..cfg.clone() }, picasa_steps);
     }
     if crate::snagit::is_snagx(path) {
         return decode_snagit(path, cfg, picasa_steps).map(|(img, dims)| (img, dims, false));
@@ -3647,11 +3667,22 @@ pub(crate) fn decode_source_for_export(
     edge: u32,
     camera_previews: &crate::raw_settings::CameraPreviews,
 ) -> Result<ExportSource, DecodeError> {
+    let finished = crate::saved_edits::stand_in(path);
+    decode_original_for_export(finished.as_deref().unwrap_or(path), edge, camera_previews)
+}
+
+/// The same without any edits saved for the photo.
+pub(crate) fn decode_original_for_export(
+    path: &Path,
+    edge: u32,
+    camera_previews: &crate::raw_settings::CameraPreviews,
+) -> Result<ExportSource, DecodeError> {
     let cfg = &CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE);
     if crate::scanner::is_raw_extension(path) {
         // The ordinary decoder would find only the tiny thumbnail stored in the file.
         let cfg = CacheConfig {
             preview_max_edge: edge,
+            original: true,
             thumb_max_edge: u32::MAX, // never settle for the grid's small picture
             camera_previews: camera_previews.clone(),
             ..cfg.clone()
@@ -4009,6 +4040,7 @@ mod tests {
 
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4056,6 +4088,7 @@ mod tests {
         let desc_v1 = write_test_png(&src_path, 3200, 2000, [20, 80, 140, 255]);
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4107,6 +4140,7 @@ mod tests {
 
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4129,6 +4163,7 @@ mod tests {
         // Strict memory/pixel guard rejects images exceeding max_source_pixels before full decode.
         let strict_cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: None,
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4171,6 +4206,7 @@ mod tests {
 
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4202,6 +4238,7 @@ mod tests {
         };
         let config = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(root.join("cache")),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4264,6 +4301,7 @@ mod tests {
         let desc = write_test_png(&src_path, 3200, 2400, [180, 120, 60, 255]);
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4317,6 +4355,7 @@ mod tests {
         let desc = write_test_png(&src_path, 1600, 1200, [70, 130, 180, 255]);
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4404,6 +4443,7 @@ mod tests {
 
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4478,6 +4518,7 @@ mod tests {
         };
         let config = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(root.join("cache")),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4546,6 +4587,7 @@ mod tests {
 
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4656,6 +4698,7 @@ mod tests {
 
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4756,6 +4799,7 @@ mod tests {
         let desc = PhotoDescriptor::from_item(&photo);
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4846,6 +4890,7 @@ mod tests {
         let desc = PhotoDescriptor::from_item(&photo);
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4955,6 +5000,7 @@ mod tests {
         // 1. Seed a genuine v3 cache (thumbnail on disk + v3 library-index.json lacking people fields).
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5059,6 +5105,7 @@ mod tests {
         let desc = PhotoDescriptor::from_item(&photo);
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5165,6 +5212,7 @@ mod tests {
 
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5426,6 +5474,7 @@ mod tests {
 
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -5575,6 +5624,7 @@ mod tests {
 
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -5692,6 +5742,7 @@ mod tests {
         };
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(root.join("cache")),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -5909,6 +5960,7 @@ mod tests {
 
         let dc = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(root.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,

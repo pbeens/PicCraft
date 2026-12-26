@@ -3008,6 +3008,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let disk_cache = Arc::new(DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3524,6 +3525,7 @@ mod tests {
         let cache_dir = dir.join("thumb_cache");
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3613,6 +3615,7 @@ mod tests {
         };
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3815,6 +3818,7 @@ mod tests {
         //    on the exclusive fast lane even when 0 background workers are running!
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4800,6 +4804,7 @@ mod tests {
         // cleanly mid-preparation without hanging or corrupting cache state.
         let cfg = CacheConfig {
             camera_previews: Default::default(),
+            original: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,

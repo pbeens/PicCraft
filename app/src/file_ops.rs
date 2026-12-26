@@ -666,12 +666,13 @@ pub fn move_file_preserving_timestamps(src: &Path, dst: &Path) -> Result<(), Str
 
 /// Takes a moved photo's `.xmp` files along: `photo.jpg.xmp`, and `photo.xmp` when it belongs to
 /// this photo. A `photo.xmp` that a file left behind also uses is copied instead. Nothing
-/// is ever replaced. Returns what could not be taken.
+/// is ever replaced. An edited photo's original in `.PicCraft` goes along too. Returns what could
+/// not be taken.
 fn move_sidecars(old: &Path, new: &Path) -> Vec<(PathBuf, String)> {
+    let mut problems = crate::saved_edits::move_along(old, new);
     use crate::file_meta::{
         bare_sidecar_for, full_name_xmp, has_raw_sibling, named_type, shares_sidecar,
     };
-    let mut problems = Vec::new();
 
     let full = full_name_xmp(old);
     if full.is_file() {
