@@ -258,27 +258,42 @@ pub fn hue_color(hue: f32, saturation: f32, value: f32) -> [f32; 3] {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum FrameStyle {
+    #[default]
     Border,
     Mat,
     Instant,
+    /// A thin line on a softly lit background, with the camera settings below the photo.
+    Showcase,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Frame {
     pub style: FrameStyle,
     /// 0 to 1.
     pub width: f32,
     pub color: [u8; 3],
-    /// Border only: a second one around the first. 0 is none.
+    /// Border: a second one around the first. Showcase: the thin line. 0 is none.
     #[serde(default)]
     pub outer_width: f32,
     #[serde(default)]
     pub outer_color: [u8; 3],
-    /// Instant only. The window draws the words; `render` leaves room for them.
+    /// Instant and Showcase. The window draws the words; `render` leaves room for them.
     #[serde(default)]
     pub caption: Caption,
+    /// The sides of the print the whole picture is shaped for, in inches. `None` follows the photo.
+    #[serde(default)]
+    pub size: Option<[f32; 2]>,
+    /// The print stands when the photo lies, or the other way round.
+    #[serde(default)]
+    pub turned: bool,
+    /// Showcase only: how much lighter the middle of the background is, from 0 to 1.
+    #[serde(default)]
+    pub glow: f32,
+    /// Showcase only: the aperture, focal length, shutter speed and ISO take the first line.
+    #[serde(default)]
+    pub camera_line: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -1423,40 +1438,114 @@ fn retouch(img: &mut Pixels, fix: &Fix) {
     for (i, p) in patch { img.px[i] = p; }
 }
 
+/// Where the parts of a framed picture go, in pixels.
+struct Layout {
+    w: usize,
+    h: usize,
+    /// The top left corner of the photo.
+    left: usize,
+    top: usize,
+    /// How far the part beside the photo reaches: the inner band, the mat or the thin line.
+    band: usize,
+    /// The narrowest side, before the picture is given the shape of a print.
+    side: usize,
+}
+
+/// How large the letters on a Showcase frame are, for a photo whose longest side is `long`.
+pub fn showcase_letters(size: f32, long: f32) -> f32 {
+    long * (0.012 + 0.03 * size)
+}
+
+fn layout(w: usize, h: usize, frame: &Frame) -> Layout {
+    let short = w.min(h) as f32;
+    let long = w.max(h) as f32;
+    let part = |v: f32| v.round().max(1.0) as usize;
+    let mut band = part((0.01 + 0.13 * frame.width) * short);
+    let mut side = band;
+    let (mut above, mut below) = (side, side);
+    match frame.style {
+        FrameStyle::Border => {
+            if frame.outer_width > 0.0 { side += part(0.13 * frame.outer_width * short); }
+            (above, below) = (side, side);
+        }
+        FrameStyle::Mat => {}
+        FrameStyle::Instant => below = side * 7 / 2,
+        FrameStyle::Showcase => {
+            band = if frame.outer_width > 0.0 { part(0.008 * frame.outer_width * long) } else { 0 };
+            side = band + part((0.01 + 0.1 * frame.width) * long);
+            // Room for two lines of text below, and as much above.
+            above = side.max(band + part(3.0 * showcase_letters(frame.caption.size, long)));
+            below = above;
+        }
+    }
+    let (mut left, mut top) = (side, above);
+    let (mut all_w, mut all_h) = (w + side * 2, h + above + below);
+    if let Some([a, b]) = frame.size {
+        // The print stands or lies like the photo, unless it is turned.
+        let ratio = if (w >= h) != frame.turned { a.max(b) / a.min(b) } else { a.min(b) / a.max(b) };
+        let (wide, high) = (part(all_h as f32 * ratio), part(all_w as f32 / ratio));
+        if wide > all_w {
+            left += (wide - all_w) / 2;
+            all_w = wide;
+        } else if high > all_h {
+            top += (high - all_h) * above / (above + below);
+            all_h = high;
+        }
+    }
+    Layout { w: all_w, h: all_h, left, top, band, side }
+}
+
+/// How large a picture of this size is with its frame.
+pub fn framed_size(w: usize, h: usize, frame: &Frame) -> (usize, usize) {
+    let l = layout(w, h, frame);
+    (l.w, l.h)
+}
+
 /// Returns the framed picture, and where the photo sits in it, from 0 to 1.
 fn add_frame(img: Pixels, frame: &Frame) -> (Pixels, [f32; 4]) {
-    let short = img.short_side();
-    let outside = if frame.style == FrameStyle::Border && frame.outer_width > 0.0 {
-        (0.13 * frame.outer_width * short).round().max(1.0) as usize
-    } else {
-        0
+    let Layout { w, h, left, top, band, side } = layout(img.w, img.h, frame);
+    let float = |c: [u8; 3]| c.map(|v| f32::from(v) / 255.0);
+    let (color, outer) = (float(frame.color), float(frame.outer_color));
+    let two_bands = frame.style == FrameStyle::Border && frame.outer_width > 0.0;
+    let mut px = vec![if two_bands { outer } else { color }; w * h];
+    let edge = side / 4;
+    let cut = (side / 30).max(1);
+    // Fills the part of a row that is within `by` of the photo.
+    let beside = |y: usize, row: &mut [Rgb], by: usize, color: Rgb| {
+        if y + by >= top && y < top + img.h + by { row[left - by..left + img.w + by].fill(color); }
     };
-    let side = outside + ((0.01 + 0.13 * frame.width) * short).round().max(1.0) as usize;
-    let bottom = if frame.style == FrameStyle::Instant { side * 7 / 2 } else { side };
-    let color = frame.color.map(|c| f32::from(c) / 255.0);
-    let edge = if outside > 0 { frame.outer_color.map(|c| f32::from(c) / 255.0) } else { color };
-    let (w, h) = (img.w + side * 2, img.h + side + bottom);
-    let mut px = vec![edge; w * h];
-    let outer = side / 4;
-    let line = (side / 30).max(1);
+    let (mid_x, mid_y) = (w as f32 / 2.0, h as f32 / 2.0);
+    let reach = 0.454 * mid_x.hypot(mid_y);
     each_row(&mut px, w, |y, row| {
-        if outside > 0 && y >= outside && y < h - outside {
-            row[outside..w - outside].fill(color);
-        }
-        if frame.style == FrameStyle::Mat && y >= outer && y < h - outer {
-            row[outer..w - outer].fill([0.97, 0.965, 0.945]);
-            // A thin line where the mat was cut.
-            if y >= side - line && y < h - bottom + line {
-                row[side - line..w - side + line].fill([0.72, 0.71, 0.69]);
+        match frame.style {
+            FrameStyle::Border => if two_bands { beside(y, row, band, color) },
+            FrameStyle::Mat => if y >= edge && y < h - edge {
+                row[edge..w - edge].fill([0.97, 0.965, 0.945]);
+                // A thin line where the mat was cut.
+                beside(y, row, cut, [0.72, 0.71, 0.69]);
+            },
+            FrameStyle::Instant => {}
+            FrameStyle::Showcase => {
+                let dy = (y as f32 + 0.5 - mid_y) / reach;
+                for (x, p) in row.iter_mut().enumerate() {
+                    let dx = (x as f32 + 0.5 - mid_x) / reach;
+                    let light = 0.8 * frame.glow * (-(dx * dx + dy * dy)).exp();
+                    // A little grain, or the soft light would show as rings.
+                    let n = ((x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77)).wrapping_mul(0xC2B2_AE3D);
+                    let n = (n ^ (n >> 15)).wrapping_mul(0x27D4_EB2F);
+                    let grain = ((n >> 16) as f32 / 65535.0 - 0.5) * 2.5 / 255.0;
+                    *p = color.map(|c| (c + (1.0 - c) * light + grain).clamp(0.0, 1.0));
+                }
+                beside(y, row, band, outer);
             }
         }
-        if y >= side && y < side + img.h {
-            let from = (y - side) * img.w;
-            row[side..side + img.w].copy_from_slice(&img.px[from..from + img.w]);
+        if y >= top && y < top + img.h {
+            let from = (y - top) * img.w;
+            row[left..left + img.w].copy_from_slice(&img.px[from..from + img.w]);
         }
     });
     let (fw, fh) = (w as f32, h as f32);
-    let inner = [side as f32 / fw, side as f32 / fh, (side + img.w) as f32 / fw, (side + img.h) as f32 / fh];
+    let inner = [left as f32 / fw, top as f32 / fh, (left + img.w) as f32 / fw, (top + img.h) as f32 / fh];
     (Pixels { w, h, px }, inner)
 }
 
@@ -1471,7 +1560,7 @@ mod tests {
     }
 
     fn frame(style: FrameStyle, width: f32, color: [u8; 3]) -> Frame {
-        Frame { style, width, color, outer_width: 0.0, outer_color: [0; 3], caption: Caption::default() }
+        Frame { style, width, color, ..Default::default() }
     }
 
     fn scene() -> Pixels {
@@ -1970,7 +2059,7 @@ mod tests {
     #[test]
     fn frames_go_round_the_photo_without_covering_it() {
         let src = scene();
-        for style in [FrameStyle::Border, FrameStyle::Mat, FrameStyle::Instant] {
+        for style in [FrameStyle::Border, FrameStyle::Mat, FrameStyle::Instant, FrameStyle::Showcase] {
             for width in [0.0, 0.5, 1.0] {
                 let mut framed = frame(style, width, [10, 20, 30]);
                 // Only a border has a second one, and it goes outside the first.
@@ -1992,6 +2081,46 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_print_size_gives_the_whole_picture_that_shape() {
+        for style in [FrameStyle::Border, FrameStyle::Mat, FrameStyle::Instant, FrameStyle::Showcase] {
+            for (w, h) in [(300, 200), (200, 300), (600, 200), (250, 250)] {
+                let src = picture(w, h, |x, y| [x, y, 0.4]);
+                for size in [[3.0, 5.0], [3.5, 5.0], [4.0, 6.0], [5.0, 7.0], [8.0, 10.0], [8.0, 12.0]] {
+                    for turned in [false, true] {
+                        let framed = Frame { size: Some(size), turned, outer_width: 0.3, ..frame(style, 0.4, [40; 3]) };
+                        let out = render(&src, &Edits { frame: Some(framed.clone()), ..Default::default() });
+                        let (fw, fh) = (out.pixels.w as f32, out.pixels.h as f32);
+                        assert_eq!((out.pixels.w, out.pixels.h), framed_size(w, h, &framed));
+                        let wanted = if (w >= h) != turned { size[1] / size[0] } else { size[0] / size[1] };
+                        // To the nearest pixel.
+                        assert!((fw - fh * wanted).abs() <= 0.5 * wanted.max(1.0) + 0.01, "{fw} x {fh} for {size:?}");
+                        // All of the photo is still there, in the middle from left to right.
+                        let [x0, y0, x1, y1] = out.inner;
+                        assert_eq!(((x1 - x0) * fw).round() as usize, w);
+                        assert_eq!(((y1 - y0) * fh).round() as usize, h);
+                        assert!((x0 - (1.0 - x1)).abs() * fw <= 1.1 && y1 < 1.0);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_showcase_background_is_lightest_in_the_middle() {
+        let src = picture(400, 100, |_, _| [0.0, 0.0, 1.0]);
+        let framed = Frame { glow: 0.5, outer_width: 0.3, outer_color: [255; 3], size: Some([4.0, 6.0]), ..frame(FrameStyle::Showcase, 0.4, [41; 3]) };
+        let out = render(&src, &Edits { frame: Some(framed), ..Default::default() });
+        let (w, h) = (out.pixels.w, out.pixels.h);
+        let level = |x: usize, y: usize| (0..100).map(|i| out.pixels.px[(y + i / 10) * w + x + i % 10][1] * 255.0).sum::<f32>() / 100.0;
+        assert!((level(0, 0) - 41.0).abs() < 4.0, "{}", level(0, 0));
+        let above_photo = (out.inner[1] * h as f32) as usize - 14;
+        assert!(level(w / 2, above_photo) > level(w / 2, 0) + 10.0 && level(w / 2, 0) > level(0, 0) + 5.0);
+        // The thin line touches the photo.
+        let photo = ((out.inner[1] * h as f32).round() as usize + 50) * w + (out.inner[0] * w as f32).round() as usize;
+        assert_eq!((out.pixels.px[photo - 1], out.pixels.px[photo]), ([1.0; 3], [0.0, 0.0, 1.0]));
     }
 
     #[test]

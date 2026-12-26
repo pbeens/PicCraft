@@ -72,6 +72,9 @@ pub fn use_frame(saved: &Frame, edits: &mut Edits) {
     frame.width = frame.width.clamp(0.0, 1.0);
     frame.outer_width = frame.outer_width.clamp(0.0, 1.0);
     frame.caption.size = frame.caption.size.clamp(0.0, 1.0);
+    frame.glow = frame.glow.clamp(0.0, 1.0);
+    // Sides that no print has would make a picture too large to hold.
+    frame.size = frame.size.filter(|[a, b]| *a > 0.0 && *b > 0.0 && a.max(*b) / a.min(*b) <= 4.0);
     frame.caption.lines = words;
     edits.frame = Some(frame);
 }
@@ -193,7 +196,7 @@ mod tests {
         e.effects[Effect::SoftFocus.index()] = Some([0.5, 0.25, 0.75, 0.0, 0.0]);
         e.tune.contrast = 0.5;
         let caption = Caption { lines: ["Paris".into(), "2026".into()], font: "Georgia".into(), size: 0.5, color: [1, 2, 3] };
-        e.frame = Some(Frame { style: FrameStyle::Instant, width: 0.5, color: [9; 3], outer_width: 0.0, outer_color: [0; 3], caption });
+        e.frame = Some(Frame { style: FrameStyle::Instant, width: 0.5, color: [9; 3], caption, ..Default::default() });
         e
     }
 

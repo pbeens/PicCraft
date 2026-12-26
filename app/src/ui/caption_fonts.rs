@@ -1,7 +1,7 @@
-//! The words on an Instant frame, in fonts that are already on the computer. PicCraft doesn't
+//! The words on an Instant or Showcase frame, in fonts that are already on the computer. PicCraft doesn't
 //! include or copy any of them.
 
-use crate::photo_edit::{Caption, Pixels};
+use crate::photo_edit::{Caption, Frame, FrameStyle, Pixels};
 use egui::{Color32, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -14,14 +14,14 @@ const FONTS: &[(&str, &str)] = &[
     ("Segoe Print", "segoepr.ttf"), ("Segoe Script", "segoesc.ttf"), ("Ink Free", "Inkfree.ttf"),
     ("Bradley Hand", "BRADHITC.TTF"), ("Comic Sans", "comic.ttf"), ("Gabriola", "Gabriola.ttf"),
     ("Georgia", "georgia.ttf"), ("Times New Roman", "times.ttf"), ("Palatino", "pala.ttf"),
-    ("Arial", "arial.ttf"), ("Verdana", "verdana.ttf"), ("Impact", "impact.ttf"), ("Courier New", "cour.ttf"),
+    ("Segoe UI", "segoeui.ttf"), ("Arial", "arial.ttf"), ("Verdana", "verdana.ttf"), ("Impact", "impact.ttf"), ("Courier New", "cour.ttf"),
 ];
 #[cfg(not(windows))]
 const FONTS: &[(&str, &str)] = &[
     ("Bradley Hand", "Supplemental/Bradley Hand Bold.ttf"), ("Noteworthy", "Noteworthy.ttc"),
     ("Marker Felt", "MarkerFelt.ttc"), ("Brush Script", "Supplemental/Brush Script.ttf"),
     ("Comic Sans", "Supplemental/Comic Sans MS.ttf"), ("Georgia", "Supplemental/Georgia.ttf"),
-    ("Times New Roman", "Supplemental/Times New Roman.ttf"), ("Arial", "Supplemental/Arial.ttf"),
+    ("Times New Roman", "Supplemental/Times New Roman.ttf"), ("Helvetica Neue", "HelveticaNeue.ttc"), ("Arial", "Supplemental/Arial.ttf"),
     ("Verdana", "Supplemental/Verdana.ttf"), ("Impact", "Supplemental/Impact.ttf"),
     ("Courier New", "Supplemental/Courier New.ttf"),
 ];
@@ -40,6 +40,11 @@ pub fn names() -> &'static [&'static str] {
         let folder = folder();
         FONTS.iter().filter(|(_, file)| folder.join(file).is_file()).map(|(name, _)| *name).chain([BUILT_IN]).collect()
     })
+}
+
+/// A plain font for camera settings.
+pub fn plain_name() -> &'static str {
+    ["Segoe UI", "Helvetica Neue", "Arial"].into_iter().find(|n| names().contains(n)).unwrap_or(BUILT_IN)
 }
 
 /// The font to draw with now. One that isn't loaded yet is there from the next frame on.
@@ -79,8 +84,42 @@ struct Placed {
     scale: f32,
 }
 
-/// Places the lines in the middle of `area`, smaller than asked if they wouldn't fit.
-fn place(ctx: &egui::Context, painter: &egui::Painter, area: Rect, caption: &Caption, sizes: &[f32]) -> Vec<Placed> {
+/// Where the words go, and how.
+#[derive(Debug, Clone, Copy)]
+pub struct Spot {
+    area: Rect,
+    /// The size of the letters, if they fit.
+    letters: f32,
+    /// From the top left corner instead of in the middle.
+    corner: bool,
+}
+
+impl Spot {
+    fn middle(area: Rect, size: f32) -> Self {
+        Self { area, letters: area.height() * (0.12 + 0.38 * size), corner: false }
+    }
+
+    /// The place for the words on a frame. `picture` is all of it, and `inner` is where the photo is,
+    /// from 0 to 1. `None` if this frame has no words.
+    pub fn on(frame: &Frame, picture: Rect, inner: [f32; 4]) -> Option<Self> {
+        let at = |x: f32, y: f32| picture.lerp_inside(egui::Vec2::new(x, y));
+        let below = Rect::from_min_max(at(inner[0], inner[3]), at(inner[2], 1.0));
+        match frame.style {
+            FrameStyle::Border | FrameStyle::Mat => None,
+            FrameStyle::Instant => Some(Self::middle(below, frame.caption.size)),
+            FrameStyle::Showcase => {
+                let photo_height = (inner[3] - inner[1]) * picture.height();
+                let letters = crate::photo_edit::showcase_letters(frame.caption.size, below.width().max(photo_height));
+                let area = Rect::from_min_max(below.min + egui::Vec2::new(0.0, letters * 0.45), below.max);
+                Some(Self { area, letters, corner: true })
+            }
+        }
+    }
+}
+
+/// Places the lines, smaller than asked if they wouldn't fit.
+fn place(ctx: &egui::Context, painter: &egui::Painter, spot: Spot, caption: &Caption, sizes: &[f32]) -> Vec<Placed> {
+    let Spot { area, letters: wanted, corner } = spot;
     let lines: Vec<&str> = caption.lines.iter().map(|l| l.trim()).collect();
     let used = if !lines[1].is_empty() { 2 } else { usize::from(!lines[0].is_empty()) };
     if used == 0 || !area.is_positive() { return Vec::new(); }
@@ -88,7 +127,6 @@ fn place(ctx: &egui::Context, painter: &egui::Painter, area: Rect, caption: &Cap
     let color = Color32::from_rgb(caption.color[0], caption.color[1], caption.color[2]);
     // Laid out at one of a few sizes and then scaled: letters as large as a zoomed-in frame needs
     // would not fit in egui's picture of all letters.
-    let wanted = area.height() * (0.12 + 0.38 * caption.size);
     let laid_at = sizes.iter().copied().find(|s| *s >= wanted).unwrap_or(sizes[sizes.len() - 1]);
     let rows: Vec<_> = lines[..used].iter()
         .map(|l| painter.layout_no_wrap(l.to_string(), FontId::new(laid_at, family.clone()), color)).collect();
@@ -97,26 +135,27 @@ fn place(ctx: &egui::Context, painter: &egui::Painter, area: Rect, caption: &Cap
     let high = 1.2 + LINE_STEP * (rows.len() - 1) as f32;
     let scale = (wanted / laid_at).min(area.width() / wide).min(area.height() * 0.94 / (high * laid_at));
     let em = laid_at * scale;
-    let first = area.center().y + em * (0.27 - LINE_STEP * (rows.len() - 1) as f32 / 2.0);
+    let first = if corner { area.top() + em * 0.87 } else { area.center().y + em * (0.27 - LINE_STEP * (rows.len() - 1) as f32 / 2.0) };
     rows.into_iter().enumerate().map(|(i, row)| {
         // Letters stand on a line at `y` inside the row, wherever the font puts it.
         let stands = row.rows.first().and_then(|r| r.glyphs.first()).map_or(0.0, |g| g.pos.y);
-        let at = Pos2::new(area.center().x - row.size().x * scale / 2.0, first + i as f32 * LINE_STEP * em - stands * scale);
+        let left = if corner { area.left() } else { area.center().x - row.size().x * scale / 2.0 };
+        let at = Pos2::new(left, first + i as f32 * LINE_STEP * em - stands * scale);
         Placed { row, at, scale }
     }).collect()
 }
 
 /// Draws the words on screen.
-pub fn draw(ctx: &egui::Context, painter: &egui::Painter, area: Rect, caption: &Caption) {
-    for Placed { row, at, scale } in place(ctx, painter, area, caption, &[16.0, 32.0, 64.0, 128.0]) {
+pub fn draw(ctx: &egui::Context, painter: &egui::Painter, spot: Spot, caption: &Caption) {
+    for Placed { row, at, scale } in place(ctx, painter, spot, caption, &[16.0, 32.0, 64.0, 128.0]) {
         let mut shape = egui::Shape::galley(Pos2::ZERO, row, Color32::PLACEHOLDER);
         shape.transform(egui::emath::TSTransform::new(at.to_vec2(), scale));
         painter.add(shape);
     }
 }
 
-/// Draws the words into an exported picture, looking as they do on screen. `area` is in pixels.
-pub fn stamp(picture: &mut Pixels, area: Rect, caption: &Caption) {
+/// Draws the words into an exported picture, looking as they do on screen. `spot` is in pixels.
+pub fn stamp(picture: &mut Pixels, spot: Spot, caption: &Caption) {
     // A window of its own that is never shown, as the letters are needed at the picture's own size.
     let ctx = egui::Context::default();
     let mut words = Vec::new();
@@ -125,7 +164,7 @@ pub fn stamp(picture: &mut Pixels, area: Rect, caption: &Caption) {
         let input = egui::RawInput { max_texture_side: Some(8192), ..Default::default() };
         let _ = ctx.run(input, |ctx| {
             let painter = ctx.layer_painter(egui::LayerId::background());
-            words = place(ctx, &painter, area, caption, &[32.0, 64.0, 128.0, 256.0, 384.0]);
+            words = place(ctx, &painter, spot, caption, &[32.0, 64.0, 128.0, 256.0, 384.0]);
         });
     }
     let letters = ctx.fonts(|f| f.image());
@@ -174,7 +213,7 @@ mod tests {
                     let area = Rect::from_min_size(Pos2::ZERO, Vec2::new(height * 6.0, height));
                     let out = ctx.run(Default::default(), |ctx| {
                         let painter = ctx.layer_painter(egui::LayerId::background());
-                        draw(ctx, &painter, area, &caption);
+                        draw(ctx, &painter, Spot::middle(area, caption.size), &caption);
                     });
                     let words = out.shapes.iter().filter(|s| matches!(s.shape, egui::Shape::Text(_))).count();
                     assert_eq!(words, 2);
@@ -194,7 +233,7 @@ mod tests {
             for (w, h) in [(300usize, 60usize), (3000, 500)] {
                 let mut picture = Pixels { w, h: h * 2, px: vec![[1.0; 3]; w * h * 2] };
                 let caption = Caption { lines: ["Sunny day".into(), "June 2026".into()], font: name.to_string(), size: 0.4, color: [0, 0, 160] };
-                stamp(&mut picture, Rect::from_min_size(Pos2::new(0.0, h as f32), Vec2::new(w as f32, h as f32)), &caption);
+                stamp(&mut picture, Spot::middle(Rect::from_min_size(Pos2::new(0.0, h as f32), Vec2::new(w as f32, h as f32)), caption.size), &caption);
                 let inked = |y: usize| picture.px[y * w..(y + 1) * w].iter().filter(|p| p[0] < 0.5).count();
                 assert!((0..h).all(|y| inked(y) == 0), "{name}: above its area");
                 let total: usize = (h..h * 2).map(inked).sum();

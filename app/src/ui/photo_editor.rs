@@ -140,6 +140,18 @@ const SHAPES: [(&str, Shape); 7] = [
     ("16 x 9", Shape::Ratio(16.0, 9.0)),
 ];
 
+/// The prints a frame can be shaped for, in inches.
+const PRINTS: [(&str, Option<[f32; 2]>); 8] = [
+    ("Same as the photo", None),
+    ("3 x 5", Some([3.0, 5.0])),
+    ("3.5 x 5", Some([3.5, 5.0])),
+    ("4 x 6", Some([4.0, 6.0])),
+    ("5 x 7", Some([5.0, 7.0])),
+    ("8 x 10", Some([8.0, 10.0])),
+    ("8 x 12", Some([8.0, 12.0])),
+    ("16 x 9 screen", Some([9.0, 16.0])),
+];
+
 /// What a drag on the crop does.
 #[derive(Debug, Clone, Copy)]
 enum CropDrag {
@@ -201,6 +213,8 @@ pub struct Picture {
 pub struct PhotoEditor {
     photo: Option<(String, u8)>,
     item: Option<PhotoItem>,
+    /// The photo's camera settings, ready for a frame.
+    camera_line: Option<String>,
     edits: Edits,
     /// As they were at the last finished change. Undo goes back to these.
     settled: Edits,
@@ -295,6 +309,7 @@ impl PhotoEditor {
         Self {
             photo: None,
             item: None,
+            camera_line: None,
             edits: Edits::default(),
             settled: Edits::default(),
             undo: Vec::new(),
@@ -575,7 +590,12 @@ impl PhotoEditor {
         }
         edits.clipping = self.clipping;
         // The words are drawn on top, so typing doesn't redo the picture.
-        if let Some(frame) = &mut edits.frame { frame.caption = Caption::default(); }
+        if let Some(frame) = &mut edits.frame {
+            // A Showcase frame makes room for the letters.
+            let size = if frame.style == FrameStyle::Showcase { frame.caption.size } else { 0.0 };
+            frame.caption = Caption { size, ..Default::default() };
+            frame.camera_line = false;
+        }
         edits
     }
 
@@ -932,15 +952,45 @@ impl PhotoEditor {
         self.edits.lines = lines;
     }
 
-    /// The words on an Instant frame.
+    pub fn item(&self) -> Option<&PhotoItem> {
+        self.item.as_ref()
+    }
+
+    pub fn set_camera_line(&mut self, line: Option<String>) {
+        self.camera_line = line;
+    }
+
+    /// The words on this photo's frame, with its camera settings if they are wanted.
+    fn words(&self, frame: &Frame) -> Caption {
+        let mut words = frame.caption.clone();
+        if frame.style == FrameStyle::Showcase && frame.camera_line {
+            let own = std::mem::take(&mut words.lines[0]);
+            words.lines = match &self.camera_line {
+                Some(camera) => [camera.clone(), own],
+                None => [own, String::new()],
+            };
+        }
+        words
+    }
+
+    /// The edits as an exported copy needs them, with every word on the frame written out.
+    pub fn edits_for_copy(&self) -> Edits {
+        let mut edits = self.edits.clone();
+        if let Some(frame) = &mut edits.frame {
+            frame.caption = self.words(frame);
+            frame.camera_line = false;
+        }
+        edits
+    }
+
+    /// The words on an Instant or Showcase frame.
     fn draw_caption(&self, ui: &Ui, painter: &egui::Painter, drawn: Rect) {
         if self.show_original || self.tool == Tool::Crop || self.wanted().is_none() { return; }
-        let Some(frame) = self.edits.frame.as_ref().filter(|f| f.style == FrameStyle::Instant) else { return };
+        let Some(frame) = &self.edits.frame else { return };
         // The picture on screen may still be the one from before the frame was chosen.
-        let Some(shown) = self.shown.as_ref().filter(|s| s.edits.frame.as_ref().is_some_and(|f| f.style == FrameStyle::Instant)) else { return };
-        let [x0, _, x1, y1] = shown.inner;
-        let area = Rect::from_min_max(drawn.lerp_inside(Vec2::new(x0, y1)), drawn.lerp_inside(Vec2::new(x1, 1.0)));
-        crate::ui::caption_fonts::draw(ui.ctx(), painter, area, &frame.caption);
+        let Some(shown) = self.shown.as_ref().filter(|s| s.edits.frame.as_ref().is_some_and(|f| f.style == frame.style)) else { return };
+        let Some(spot) = crate::ui::caption_fonts::Spot::on(frame, drawn, shown.inner) else { return };
+        crate::ui::caption_fonts::draw(ui.ctx(), painter, spot, &self.words(frame));
     }
 
     /// Draws the photo as it was on one side of the line, and lets the line be dragged.
@@ -1644,18 +1694,26 @@ impl PhotoEditor {
     }
 
     fn frame_section(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let now = self.edits.frame.as_ref().map(|f| f.style);
             if ui.selectable_label(now.is_none(), "None").clicked() { self.edits.frame = None; }
             for (style, label, hint) in [
                 (FrameStyle::Border, "Border", "One or two plain bands, each with its own width and color"),
                 (FrameStyle::Mat, "Mat", "Like a framed picture on a wall: a thin colored frame, then a wide cream mat with a cut edge around the photo"),
                 (FrameStyle::Instant, "Instant", "A wide lower edge with room for two lines of text"),
+                (FrameStyle::Showcase, "Showcase", "A thin line on a softly lit gray background, with the camera settings below the photo"),
             ] {
                 if ui.selectable_label(now == Some(style), label).on_hover_text(hint).clicked() && now != Some(style) {
                     let start = new_frame(style);
-                    // The width and words stay when trying another style.
+                    // The width, print size and words stay when trying another style. Showcase uses
+                    // the other settings in its own way.
                     self.edits.frame = Some(match self.edits.frame.take() {
+                        Some(old) if style == FrameStyle::Showcase || old.style == FrameStyle::Showcase => Frame {
+                            size: old.size.or(start.size),
+                            turned: old.turned,
+                            caption: Caption { lines: old.caption.lines, ..start.caption },
+                            ..start
+                        },
                         Some(old) => Frame { style, color: start.color, ..old },
                         None => start,
                     });
@@ -1669,7 +1727,27 @@ impl PhotoEditor {
         }
         let mut pick = None;
         let Some(frame) = &mut self.edits.frame else { return };
+        print_size(ui, frame);
         match frame.style {
+            FrameStyle::Showcase => {
+                ui.label(RichText::new("Text").size(12.5).strong());
+                ui.checkbox(&mut frame.camera_line, "Camera Settings")
+                    .on_hover_text("Aperture, focal length, shutter speed and ISO, read from the photo");
+                if frame.camera_line && self.camera_line.is_none() {
+                    note(ui, "This photo doesn't say how it was taken. You can type a line of your own.");
+                }
+                let hints: &[&str] = if frame.camera_line { &["Your own line"] } else { &["First line", "Second line"] };
+                text_settings(ui, &mut frame.caption, hints, 0.25);
+                if colors(ui, "Text Color", &mut frame.caption.color) { pick = Some(FramePart::Text); }
+                ui.add_space(4.0);
+                ui.label(RichText::new("Background and Line").size(12.5).strong());
+                amount(ui, "Width", "How wide the background around the photo is", &mut frame.width, 0.0..=1.0, 0.4);
+                if colors(ui, "Background", &mut frame.color) { pick = Some(FramePart::Main); }
+                amount(ui, "Glow", "How much lighter the background is in the middle", &mut frame.glow, 0.0..=1.0, 0.5);
+                ui.add_space(4.0);
+                amount(ui, "Line Width", "The thin line around the photo. 0 leaves it out", &mut frame.outer_width, 0.0..=1.0, 0.3);
+                if colors(ui, "Line Color", &mut frame.outer_color) { pick = Some(FramePart::Outer); }
+            }
             FrameStyle::Mat => {
                 amount(ui, "Width", "How wide the frame is", &mut frame.width, 0.0..=1.0, 0.4);
                 if colors(ui, "Color", &mut frame.color) { pick = Some(FramePart::Main); }
@@ -1688,18 +1766,8 @@ impl PhotoEditor {
                 if colors(ui, "Color", &mut frame.color) { pick = Some(FramePart::Main); }
                 ui.add_space(4.0);
                 ui.label(RichText::new("Text").size(12.5).strong());
-                let words = &mut frame.caption;
-                for (line, hint) in words.lines.iter_mut().zip(["First line", "Second line"]) {
-                    ui.add(egui::TextEdit::singleline(line).hint_text(hint).char_limit(60).desired_width(ui.available_width() - 16.0));
-                }
-                ui.horizontal(|ui| {
-                    ui.label("Font");
-                    egui::ComboBox::from_id_salt("caption_font").width(150.0).selected_text(words.font.as_str()).show_ui(ui, |ui| {
-                        for name in crate::ui::caption_fonts::names() { ui.selectable_value(&mut words.font, name.to_string(), *name); }
-                    });
-                });
-                amount(ui, "Text Size", "Long lines are made smaller to fit", &mut words.size, 0.0..=1.0, 0.4);
-                if colors(ui, "Text Color", &mut words.color) { pick = Some(FramePart::Text); }
+                text_settings(ui, &mut frame.caption, &["First line", "Second line"], 0.4);
+                if colors(ui, "Text Color", &mut frame.caption.color) { pick = Some(FramePart::Text); }
             }
         }
         if let Some(part) = pick { (self.tool, self.original_on) = (Tool::FrameColor(part), false); }
@@ -1788,6 +1856,11 @@ impl PhotoEditor {
                 let mut frame = new_frame(FrameStyle::Instant);
                 frame.caption.lines = ["Sunrise over the hills".into(), "First morning, July 2024".into()];
                 self.edits.frame = Some(frame);
+            }
+            "edit-showcase" => {
+                self.show_only(Section::Frame);
+                self.edits.crop = Some([0.0, 0.22, 1.0, 0.78]);
+                self.edits.frame = Some(new_frame(FrameStyle::Showcase));
             }
             "edit-border" => {
                 self.show_only(Section::Frame);
@@ -1893,15 +1966,50 @@ fn hue_slider(ui: &mut Ui, label: &str, hint: &str, value: &mut f32, start: f32)
     reset_on_double_click(ui, &slider, value, start);
 }
 
+/// The shape of the whole picture, for a print.
+fn print_size(ui: &mut Ui, frame: &mut Frame) {
+    ui.horizontal(|ui| {
+        ui.label("Print Size");
+        let now = PRINTS.iter().find(|(_, size)| *size == frame.size).map_or("Other", |(name, _)| name);
+        egui::ComboBox::from_id_salt("print_size").width(130.0).selected_text(now).show_ui(ui, |ui| {
+            for (name, size) in PRINTS { ui.selectable_value(&mut frame.size, size, name); }
+        }).response.on_hover_text("Makes the frame wider or taller until an exported copy has the shape of this print, in inches. The photo isn't cropped");
+        if frame.size.is_some() {
+            ui.checkbox(&mut frame.turned, "Turn").on_hover_text("The print stands or lies like the photo. This turns it the other way");
+        }
+    });
+    ui.add_space(4.0);
+}
+
+fn text_settings(ui: &mut Ui, words: &mut Caption, hints: &[&str], start: f32) {
+    for (line, hint) in words.lines.iter_mut().zip(hints) {
+        ui.add(egui::TextEdit::singleline(line).hint_text(*hint).char_limit(60).desired_width(ui.available_width() - 16.0));
+    }
+    ui.horizontal(|ui| {
+        ui.label("Font");
+        egui::ComboBox::from_id_salt("caption_font").width(150.0).selected_text(words.font.as_str()).show_ui(ui, |ui| {
+            for name in crate::ui::caption_fonts::names() { ui.selectable_value(&mut words.font, name.to_string(), *name); }
+        });
+    });
+    amount(ui, "Text Size", "Long lines are made smaller to fit", &mut words.size, 0.0..=1.0, start);
+}
+
 fn new_frame(style: FrameStyle) -> Frame {
+    if style == FrameStyle::Showcase {
+        let caption = Caption { lines: Default::default(), font: crate::ui::caption_fonts::plain_name().into(), size: 0.25, color: [255; 3] };
+        return Frame {
+            style, width: 0.4, color: [41; 3], outer_width: 0.3, outer_color: [255; 3], caption,
+            size: Some([4.0, 6.0]), turned: false, glow: 0.5, camera_line: true,
+        };
+    }
     let color = match style {
         FrameStyle::Border => [0x1E; 3],
         FrameStyle::Mat => [0x3A, 0x2A, 0x20],
-        FrameStyle::Instant => [0xF7, 0xF5, 0xEF],
+        FrameStyle::Instant | FrameStyle::Showcase => [0xF7, 0xF5, 0xEF],
     };
     let font = crate::ui::caption_fonts::names()[0].to_string();
     let caption = Caption { lines: Default::default(), font, size: 0.4, color: [0x2B, 0x2B, 0x33] };
-    Frame { style, width: 0.4, color, outer_width: 0.0, outer_color: [0xF7, 0xF5, 0xEF], caption }
+    Frame { style, width: 0.4, color, outer_width: 0.0, outer_color: [0xF7, 0xF5, 0xEF], caption, ..Default::default() }
 }
 
 /// The colour at a place from 0 to 1 across and down, evened out over a few pixels.

@@ -378,7 +378,8 @@ pub(crate) fn picture_for_page(job: &ExportJob, edge: u32) -> Result<(DynamicIma
 /// The whole edited picture, drawn again at the size it is saved at. It can come out a little larger
 /// than `edge`, when a frame goes round it.
 fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -> Result<DynamicImage, String> {
-    use crate::photo_edit::{FrameStyle, Pixels};
+    use crate::photo_edit::Pixels;
+    const TOO_LARGE: &str = "This photo is too large to edit at full size. Choose a size in pixels instead";
     let mut img = flatten_onto_light_background(&img);
     let [x0, y0, x1, y1] = edits.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]);
     let kept = ((x1 - x0) * img.width() as f32).max((y1 - y0) * img.height() as f32);
@@ -391,7 +392,15 @@ fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -
         img = image::imageops::resize(&img, size[0], size[1], FilterType::Lanczos3);
     }
     if u64::from(img.width()) * u64::from(img.height()) > MOST_EDITED_PIXELS {
-        return Err("This photo is too large to edit at full size. Choose a size in pixels instead".into());
+        return Err(TOO_LARGE.into());
+    }
+    // A print of another shape can be much larger than the photo on it.
+    let part = |share: f32, side: u32| ((share * side as f32) as usize).max(1);
+    if edits.frame.as_ref().is_some_and(|f| {
+        let (w, h) = crate::photo_edit::framed_size(part(x1 - x0, img.width()), part(y1 - y0, img.height()), f);
+        (w * h) as u64 > 2 * MOST_EDITED_PIXELS
+    }) {
+        return Err(TOO_LARGE.into());
     }
     let mut pixels = Pixels::from_image(&img);
     drop(img);
@@ -401,11 +410,11 @@ fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -
     let out = crate::photo_edit::render(&pixels, edits);
     drop(pixels);
     let mut picture = out.pixels;
-    if let Some(frame) = edits.frame.as_ref().filter(|f| f.style == FrameStyle::Instant) {
-        let (w, h) = (picture.w as f32, picture.h as f32);
-        let [x0, _, x1, y1] = out.inner;
-        let area = egui::Rect::from_min_max(egui::pos2(x0 * w, y1 * h), egui::pos2(x1 * w, h));
-        crate::ui::caption_fonts::stamp(&mut picture, area, &frame.caption);
+    if let Some(frame) = &edits.frame {
+        let all = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(picture.w as f32, picture.h as f32));
+        if let Some(spot) = crate::ui::caption_fonts::Spot::on(frame, all, out.inner) {
+            crate::ui::caption_fonts::stamp(&mut picture, spot, &frame.caption);
+        }
     }
     let bytes = picture.to_rgb8().into_flattened();
     image::RgbImage::from_raw(picture.w as u32, picture.h as u32, bytes)
@@ -1021,7 +1030,7 @@ pub(crate) mod tests {
         let caption = Caption { lines: ["Hello".into(), "There".into()], font: "Plain".into(), size: 0.5, color: [200, 0, 0] };
         let mut edits = Edits {
             crop: Some([0.25, 0.0, 0.75, 1.0]),
-            frame: Some(Frame { style: FrameStyle::Instant, width: 0.6, color: [255; 3], outer_width: 0.0, outer_color: [0; 3], caption }),
+            frame: Some(Frame { style: FrameStyle::Instant, width: 0.6, color: [255; 3], caption, ..Default::default() }),
             ..Default::default()
         };
         edits.effects[Effect::BlackWhite.index()] = Some(Effect::BlackWhite.start());
@@ -1044,6 +1053,29 @@ pub(crate) mod tests {
             }
         }
         assert_eq!(fs::read(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn a_copy_framed_for_a_print_has_its_shape_and_its_words() {
+        use crate::photo_edit::{Caption, Edits, Frame, FrameStyle};
+        let dir = TempDir::new("print");
+        let path = dir.0.join("p.jpg");
+        RgbImage::from_pixel(1500, 560, Rgb([30, 60, 120])).save(&path).unwrap();
+        let caption = Caption { lines: ["\u{192}11 | 27mm | 1/30 sec | ISO 800".into(), String::new()], font: "Plain".into(), size: 0.25, color: [255; 3] };
+        for (edge, size) in [(FULL_SIZE, [4.0, 6.0]), (900, [5.0, 7.0]), (640, [8.0, 10.0])] {
+            let frame = Frame { style: FrameStyle::Showcase, width: 0.4, color: [41; 3], outer_width: 0.3, outer_color: [255; 3], glow: 0.5,
+                size: Some(size), caption: caption.clone(), ..Default::default() };
+            let edits = Some(Box::new(Edits { frame: Some(frame), ..Default::default() }));
+            let report = export_photos_to_directory(&[ExportJob { edits, ..job(&path, 0) }], edge, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            let picture = image::open(&report.saved[0]).unwrap().to_rgb8();
+            let (w, h) = picture.dimensions();
+            assert!((w as f32 - h as f32 * size[1] / size[0]).abs() <= 1.5, "{w} x {h}");
+            // The words are below the left end of the photo, and nowhere on the right.
+            let photo_bottom = (0..h).rev().find(|y| { let p = picture.get_pixel(w / 2, *y).0; i32::from(p[2]) > i32::from(p[0]) + 50 }).unwrap();
+            let white = |x0: u32, x1: u32| (photo_bottom + w / 80..h).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|(x, y)| picture.get_pixel(*x, *y).0[0] > 170).count();
+            assert!(white(0, w / 2) > 40 && white(w / 2, w) == 0, "{} {}", white(0, w / 2), white(w / 2, w));
+        }
     }
 
     #[test]

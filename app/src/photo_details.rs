@@ -23,6 +23,8 @@ pub struct PhotoDetails {
     pub exposure: Option<String>,
     /// Focal length, with the full-frame equivalent when the camera records a different one.
     pub focal_length: Option<String>,
+    /// Aperture, focal length, shutter speed and ISO for a frame: `ƒ11 | 27mm | 1/30 sec | ISO 800`.
+    pub camera_line: Option<String>,
     /// `Fired` or `Did not fire`; `None` when the camera has no flash or doesn't say.
     pub flash: Option<String>,
     /// Where the photo was taken.
@@ -206,6 +208,7 @@ pub fn from_metadata(m: &craft_metadata::Metadata) -> PhotoDetails {
         lens: lens_name(m),
         exposure: exposure(m),
         focal_length: focal_length(m),
+        camera_line: camera_line(m),
         flash: m.flash.and_then(|f| {
             // Bit 0x20 means the camera has no flash.
             if f.raw & 0x20 != 0 {
@@ -252,6 +255,17 @@ fn exposure(m: &craft_metadata::Metadata) -> Option<String> {
         parts.push(format!("ISO {iso}"));
     }
     (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
+fn camera_line(m: &craft_metadata::Metadata) -> Option<String> {
+    let real = |v: Option<f64>| v.filter(|v| v.is_finite() && *v > 0.0);
+    let parts: Vec<String> = [
+        real(m.f_number).map(|f| format!("\u{192}{}", number(f))),
+        real(m.focal_length).map(|f| format!("{}mm", number(f))),
+        m.exposure_time.and_then(craft_metadata::format_exposure_time).map(|t| format!("{t} sec")),
+        m.iso.filter(|iso| *iso > 0).map(|iso| format!("ISO {iso}")),
+    ].into_iter().flatten().collect();
+    (!parts.is_empty()).then(|| parts.join(" | "))
 }
 
 fn focal_length(m: &craft_metadata::Metadata) -> Option<String> {
@@ -314,6 +328,7 @@ mod tests {
         assert_eq!(d.lens.as_deref(), Some("RF24-105mm F4 L IS USM"));
         assert_eq!(d.exposure.as_deref(), Some("1/250 s · f/4 · ISO 400"));
         assert_eq!(d.focal_length.as_deref(), Some("35 mm"));
+        assert_eq!(d.camera_line.as_deref(), Some("\u{192}4 | 35mm | 1/250 sec | ISO 400"));
         let gps = d.gps.expect("position");
         assert_eq!(gps.label(), "43.65320° N, 79.38320° W");
         let osm = gps.map_url(crate::model::MapService::OpenStreetMap);

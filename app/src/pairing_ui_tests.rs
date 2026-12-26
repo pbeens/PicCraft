@@ -2097,6 +2097,57 @@ fn zooming_stays_on_the_part_being_looked_at() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Showcase puts the photo's own camera settings on the frame, on screen and in a copy.
+#[test]
+fn a_showcase_frame_shows_the_camera_settings() {
+    use crate::ui::photo_editor::Section;
+    let dir = std::env::temp_dir().join(format!("piccraft_showcase_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("lake.jpg");
+    image::RgbImage::from_pixel(1200, 800, image::Rgb([40, 70, 120])).save(&file).unwrap();
+    let plain = std::fs::read(&file).unwrap();
+    let exif = craft_metadata::write_exif(&craft_metadata::Metadata {
+        f_number: Some(11.0), focal_length: Some(27.0), exposure_time: Some(1.0 / 30.0), iso: Some(800), ..Default::default()
+    });
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    bytes.extend_from_slice(&((exif.len() + 8) as u16).to_be_bytes());
+    bytes.extend_from_slice(b"Exif\0\0");
+    bytes.extend_from_slice(&exif);
+    bytes.extend_from_slice(&plain[2..]);
+    std::fs::write(&file, bytes).unwrap();
+
+    let line = "\u{192}11 | 27mm | 1/30 sec | ISO 800";
+    let mut w = viewing(&file);
+    w.app.effects_path = Some(dir.join("settings").join("effects.json"));
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.panel(Section::Frame);
+    w.click_and_wait("Showcase");
+    w.edit_ready();
+    assert!(w.shows(line) && w.shows("4 x 6"), "{:?}", w.texts);
+    let copy = w.app.editor.as_ref().unwrap().edits_for_copy().frame.unwrap();
+    assert_eq!(copy.caption.lines, [line.to_string(), String::new()]);
+
+    // A line of your own goes below it, or takes its place.
+    w.click_and_wait("Your own line");
+    w.frame(vec![Event::Text("Coniston".into())]);
+    let words = |w: &Window| w.app.editor.as_ref().unwrap().edits_for_copy().frame.unwrap().caption.lines;
+    assert_eq!(words(&w), [line.to_string(), "Coniston".into()]);
+    w.click_and_wait("Camera Settings");
+    w.edit_ready();
+    assert_eq!(words(&w), ["Coniston".to_string(), String::new()]);
+    assert!(!w.shows(line));
+
+    // The other frames can have the shape of a print too.
+    w.click_and_wait("Mat");
+    w.edit_ready();
+    assert!(w.shows("4 x 6"));
+    let shown = w.app.editor.as_ref().unwrap().drawn_at;
+    assert!((shown.width() / shown.height() - 1.5).abs() < 0.01, "{shown:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Moved photos used to stay at their old paths in the list saved for the next start, which then
 /// waited for thumbnails of files that were not there.
 #[test]

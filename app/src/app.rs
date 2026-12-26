@@ -2482,7 +2482,7 @@ impl PicCraftApp {
                     imported,
                     remove_location,
                     camera_previews: camera_previews.clone(),
-                    edits: editor.filter(|e| e.photo_key() == Some(p.key.as_str())).map(|e| Box::new(e.edits().clone())),
+                    edits: editor.filter(|e| e.photo_key() == Some(p.key.as_str())).map(|e| Box::new(e.edits_for_copy())),
                 }
             })
             .collect();
@@ -9123,6 +9123,11 @@ impl PicCraftApp {
                 "" => "the photo's own folder".to_string(),
                 name => format!("the photo's \"{name}\" folder"),
             };
+            let camera_line = match self.demo_shot.as_deref() {
+                Some("edit-showcase") => Some("\u{192}11 | 24mm | 1/60 sec | ISO 200".to_string()),
+                _ => editor.item().and_then(|p| self.image_cache.details_for_photo(p)).and_then(|d| d.camera_line.clone()),
+            };
+            editor.set_camera_line(camera_line);
             let done = egui::SidePanel::left("photo_editor_panel")
                 .resizable(false)
                 .exact_width(crate::ui::photo_editor::PANEL_WIDTH)
@@ -9670,6 +9675,7 @@ impl PicCraftApp {
                         lens: Some("RF24-105mm F4 L IS USM".to_string()),
                         exposure: Some("1/250 s · f/2.8 · ISO 400".to_string()),
                         focal_length: Some("50 mm".to_string()),
+                        camera_line: None,
                         flash: Some("Did not fire".to_string()),
                         gps: Some(crate::photo_details::GpsPosition {
                             latitude: 43.6532,

@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-26T00:15:00-05:00 - Showcase frame and print sizes
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add a frame like those seen in photography videos: a thin white line around the photo, a dark gray background lighter in the middle, and the aperture, focal length, shutter speed and ISO below with pipes between them. Offer common print sizes (3 x 5, 3.5 x 5, 4 x 6, 5 x 7, 8 x 10, 8 x 12), so exported copies have the right shape for a picture frame.
+
 ## 2026-12-25T23:56:00-05:00 - Zoom keeps the panned position
 
 Environment: XPS-8950 | Agent: Claude Code
