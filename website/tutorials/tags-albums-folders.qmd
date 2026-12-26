@@ -42,6 +42,6 @@ description: "Tag photos, put them in an album, and move them into a new folder.
 9. Moved. The files are now in that folder on your drive.
 :::
 
-The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: `Ctrl` on Windows is `Cmd` on a Mac, and the Recycle Bin is the Trash.
 
 Next: [Add captions and alt text](captions.qmd)

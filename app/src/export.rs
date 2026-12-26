@@ -146,6 +146,8 @@ pub struct ExportJob {
     pub imported: Vec<String>,
     /// Leave the GPS position and place names out of the copy.
     pub remove_location: bool,
+    /// Which RAW formats are shown with the camera's own picture, so the copy looks the same.
+    pub camera_previews: crate::raw_settings::CameraPreviews,
 }
 
 /// A saved copy and the data PicCraft should store for it.
@@ -202,6 +204,27 @@ pub fn export_photos(
     jobs: &[ExportJob],
     edge: u32,
     folder_name: &str,
+    progress: impl FnMut(usize, Option<ExportedCopy>),
+) -> ExportReport {
+    export_photos_at(jobs, edge, folder_name, None, progress)
+}
+
+/// Exports into one explicit managed directory. Used by smart albums; unlike the normal export
+/// menu this does not create a folder beside each source photo.
+pub fn export_photos_to_directory(
+    jobs: &[ExportJob],
+    edge: u32,
+    destination: &Path,
+    progress: impl FnMut(usize, Option<ExportedCopy>),
+) -> ExportReport {
+    export_photos_at(jobs, edge, "", Some(destination), progress)
+}
+
+fn export_photos_at(
+    jobs: &[ExportJob],
+    edge: u32,
+    folder_name: &str,
+    destination: Option<&Path>,
     mut progress: impl FnMut(usize, Option<ExportedCopy>),
 ) -> ExportReport {
     let mut report = ExportReport {
@@ -211,7 +234,7 @@ pub fn export_photos(
     let mut picasa = HashMap::new();
     for (i, job) in jobs.iter().enumerate() {
         let mut copy = None;
-        match export_one(job, edge, folder_name, &mut picasa) {
+        match export_one(job, edge, folder_name, destination, &mut picasa) {
             Ok((path, data, resized)) => {
                 report.saved.push(path.clone());
                 copy = Some((path, data));
@@ -234,6 +257,7 @@ fn export_one(
     job: &ExportJob,
     edge: u32,
     folder_name: &str,
+    destination: Option<&Path>,
     picasa: &mut HashMap<PathBuf, HashMap<String, u8>>,
 ) -> Result<(PathBuf, PhotoSidecarEntry, bool), String> {
     let folder = job.path.parent().ok_or("The photo has no folder")?;
@@ -248,7 +272,9 @@ fn export_one(
     let in_export_folder = folder
         .file_name()
         .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(folder_name));
-    let dest = if in_export_folder || folder_name.is_empty() {
+    let dest = if let Some(destination) = destination {
+        destination.to_path_buf()
+    } else if in_export_folder || folder_name.is_empty() {
         folder.to_path_buf()
     } else {
         folder.join(folder_name)
@@ -263,7 +289,9 @@ fn export_one(
         && !job.remove_location
         && job.rotation % 4 == 0
         && picasa_steps % 4 == 0
-        && !crate::snagit::is_snagx(&job.path);
+        && !crate::snagit::is_snagx(&job.path)
+        // A copy is for sharing, and few programs open a RAW.
+        && !crate::scanner::is_raw_extension(&job.path);
     if untouched {
         let bytes = fs::read(&job.path).map_err(|e| format!("Could not read the photo: {e}"))?;
         let mut data = job.data.clone();
@@ -276,7 +304,7 @@ fn export_one(
         return Ok((path, data, true));
     }
 
-    let source = decode_source_for_export(&job.path).map_err(|e| e.message().to_string())?;
+    let source = decode_source_for_export(&job.path, edge, &job.camera_previews).map_err(|e| e.message().to_string())?;
     let mut img = apply_rotation(source.image, (picasa_steps % 4) + (job.rotation % 4));
     let resized = edge != FULL_SIZE && img.width().max(img.height()) > edge;
     if resized {
@@ -311,14 +339,18 @@ fn export_one(
 
 /// Puts the photo itself on the clipboard, turned the way PicCraft shows it, ready to paste into
 /// a document, email or editor.
-pub fn copy_image_to_clipboard(path: &Path, rotation: u8) -> Result<(), String> {
+pub fn copy_image_to_clipboard(
+    path: &Path,
+    rotation: u8,
+    camera_previews: &crate::raw_settings::CameraPreviews,
+) -> Result<(), String> {
     let folder = path.parent().ok_or("The photo has no folder")?;
     let picasa_steps = crate::embedded_keywords::load_picasa_ini_folder(folder)
         .rotations
         .get(&path.file_name().unwrap_or_default().to_string_lossy().to_lowercase())
         .copied()
         .unwrap_or(0);
-    let source = decode_source_for_export(path).map_err(|e| e.message().to_string())?;
+    let source = decode_source_for_export(path, FULL_SIZE, camera_previews).map_err(|e| e.message().to_string())?;
     let img = apply_rotation(source.image, (picasa_steps % 4) + (rotation % 4)).to_rgba8();
     let (width, height) = (img.width() as usize, img.height() as usize);
     let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("Could not open the clipboard: {e}"))?;
@@ -724,6 +756,110 @@ mod tests {
         }
     }
 
+    /// A small DNG: grey sensor data, stored sideways (orientation 6).
+    fn small_dng(width: u16, height: u16) -> Vec<u8> {
+        let pixels: Vec<u8> = (0..width as usize * height as usize).flat_map(|_| 20_000u16.to_le_bytes()).collect();
+        let short = |v: u16| (3u16, 1u32, [v.to_le_bytes(), [0, 0]].concat());
+        let mut matrix = Vec::new();
+        for n in [1i32, 0, 0, 0, 1, 0, 0, 0, 1] {
+            matrix.extend(n.to_le_bytes());
+            matrix.extend(1i32.to_le_bytes());
+        }
+        let neutral: Vec<u8> = [1u32; 6].iter().flat_map(|n| n.to_le_bytes()).collect();
+        let entries: Vec<(u16, (u16, u32, Vec<u8>))> = vec![
+            (254, (4, 1, vec![0; 4])),
+            (256, short(width)),
+            (257, short(height)),
+            (258, short(16)),
+            (259, short(1)),
+            (262, short(32803)),
+            (271, (2, 6, b"Nikon\0".to_vec())),
+            (272, (2, 6, b"Zcam1\0".to_vec())),
+            (273, (4, 1, Vec::new())), // where the pixels start, filled in below
+            (274, short(6)),
+            (277, short(1)),
+            (278, short(height)),
+            (279, (4, 1, (pixels.len() as u32).to_le_bytes().to_vec())),
+            (306, (2, 20, b"2026:12:01 10:20:30\0".to_vec())),
+            (33421, (3, 2, vec![2, 0, 2, 0])),
+            (33422, (1, 4, vec![0, 1, 1, 2])),
+            (50706, (1, 4, vec![1, 4, 0, 0])),
+            (50721, (10, 9, matrix)),
+            (50728, (5, 3, neutral)),
+            (50778, short(21)),
+        ];
+        let mut extra = (8 + 2 + entries.len() * 12 + 4) as u32;
+        let pixels_at = extra + entries.iter().map(|(_, e)| if e.2.len() > 4 { e.2.len() as u32 } else { 0 }).sum::<u32>();
+        let mut out = vec![0x49, 0x49, 42, 0, 8, 0, 0, 0];
+        let mut tail = Vec::new();
+        out.extend((entries.len() as u16).to_le_bytes());
+        for (tag, (kind, count, value)) in entries {
+            out.extend(tag.to_le_bytes());
+            out.extend(kind.to_le_bytes());
+            out.extend(count.to_le_bytes());
+            if tag == 273 {
+                out.extend(pixels_at.to_le_bytes());
+            } else if value.len() > 4 {
+                out.extend(extra.to_le_bytes());
+                extra += value.len() as u32;
+                tail.extend(value);
+            } else {
+                out.extend(value);
+            }
+        }
+        out.extend([0; 4]);
+        out.extend(tail);
+        out.extend(pixels);
+        out
+    }
+
+    /// The ordinary decoder sees only the thumbnail inside a RAW, so exports were 160 px wide.
+    #[test]
+    fn a_raw_is_developed_for_its_copy() {
+        let dir = TempDir::new("raw_export");
+        let raw = dir.0.join("IMG_1.DNG");
+        let original = small_dng(96, 64);
+        fs::write(&raw, &original).unwrap();
+        for (edge, size) in [(48, (32, 48)), (FULL_SIZE, (64, 96))] {
+            let report = export_photos_to_directory(&[job(&raw, 0)], edge, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            let copy = &report.saved[0];
+            assert_eq!(copy.extension().unwrap(), "jpg");
+            assert_eq!(image::image_dimensions(copy).unwrap(), size, "upright, at the size asked for");
+            let read = craft_metadata::extract(&fs::read(copy).unwrap());
+            assert_eq!(read.model.as_deref(), Some("Zcam1"));
+            assert!(read.capture_time.is_some());
+            assert_eq!(read.orientation.map_or(1, |o| o.to_exif()), 1, "not turned a second time");
+        }
+        assert_eq!(fs::read(&raw).unwrap(), original, "the RAW is untouched");
+    }
+
+    /// Reads only the files named, and writes only to a temporary folder.
+    #[test]
+    #[ignore = "set PICCRAFT_RAW_SAMPLES to a platform-separated list of sample paths"]
+    fn exports_raw_samples() {
+        let out = TempDir::new("raw_samples");
+        let keep = std::env::var_os("PICCRAFT_RAW_OUT").map(PathBuf::from);
+        let paths: Vec<PathBuf> =
+            std::env::split_paths(&std::env::var_os("PICCRAFT_RAW_SAMPLES").unwrap()).collect();
+        for edge in [1200, FULL_SIZE] {
+            let jobs: Vec<ExportJob> = paths
+                .iter()
+                .map(|p| ExportJob { remove_location: edge == FULL_SIZE, ..job(p, 0) })
+                .collect();
+            let report = export_photos_to_directory(&jobs, edge, &out.0, |_, _| {});
+            for path in &report.saved {
+                let read = craft_metadata::extract(&fs::read(path).unwrap());
+                println!("{:?} {:?} {:?} {:?} gps={}", path.file_name().unwrap(),
+                    image::image_dimensions(path), read.model, read.capture_time, read.gps.is_some());
+                if let Some(keep) = &keep {
+                    fs::copy(path, keep.join(path.file_name().unwrap())).unwrap();
+                }
+            }
+            println!("failed: {:?}", report.failed);
+        }
+    }
+
     #[test]
     fn reads_a_typed_size_and_refuses_anything_else() {
         assert_eq!(parse_edge("1500"), Some(1500));
@@ -742,6 +878,7 @@ mod tests {
             data: PhotoSidecarEntry::default(),
             imported: Vec::new(),
             remove_location: false,
+            camera_previews: Default::default(),
         }
     }
 
@@ -836,6 +973,98 @@ mod tests {
         set_metadata(&mut enc, Some(fake_icc(icc)), Some(exif_with_orientation(orientation)));
         DynamicImage::ImageRgb8(img).write_with_encoder(enc).unwrap();
         fs::write(path, out).unwrap();
+    }
+
+    fn watched(root: &Path) -> crate::model::WatchedFolder {
+        crate::model::WatchedFolder {
+            path: root.to_owned(), mode: crate::model::WatchMode::ScanAlways,
+            hidden: false, excluded: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn watcher_full_size_tiff_export_only_indexes_the_saved_copy() {
+        let dir = TempDir::new("watch_tiff");
+        let src = dir.0.join("Photo.tiff");
+        image::RgbImage::new(32, 16).save(&src).unwrap();
+        let cache = dir.0.join("cache");
+        let mut initial = crate::scanner::scan_library(&[watched(&dir.0)]);
+        initial[0].dimensions = Some((32, 16));
+        crate::library_inventory::save(&cache, "test", &initial).unwrap();
+        let before = fs::read(&src).unwrap();
+        let mut progress = Vec::new();
+        let report = export_photos(&[job(&src, 0)], FULL_SIZE, "exports",
+            |done, _| progress.push(done));
+        assert_eq!(progress, [1]);
+        assert_eq!(report.saved.len(), 1, "{:?}", report.failed);
+        let copy = report.saved[0].clone();
+        let changes = crate::scanner::watch_changes(
+            vec![dir.0.join("exports"), copy.clone(), copy.clone()], &[watched(&dir.0)]);
+        assert_eq!(changes.files.len(), 1);
+        let row = changes.files[copy.to_string_lossy().as_ref()].as_ref().unwrap();
+        assert_eq!(row.folder_name, "exports");
+        assert_eq!(row.file_size, fs::metadata(&copy).unwrap().len());
+        assert_eq!(fs::read(src).unwrap(), before);
+        crate::library_inventory::apply_patch(&cache, "test", changes.files).unwrap();
+        let saved = crate::library_inventory::load(&cache, "test").unwrap();
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[0].dimensions, Some((32, 16)));
+        assert_eq!(saved[1].key, copy.to_string_lossy());
+    }
+
+    #[test]
+    fn watcher_external_deletion_only_removes_the_missing_copy() {
+        let dir = TempDir::new("watch_delete");
+        let folder = dir.0.join("exports");
+        fs::create_dir_all(&folder).unwrap();
+        let copy = folder.join("removed.tif");
+        let kept = folder.join("kept.jpg");
+        fs::write(&copy, b"copy").unwrap();
+        fs::write(&kept, b"other").unwrap();
+        let cache = dir.0.join("cache");
+        let initial = crate::scanner::scan_library(&[watched(&dir.0)]);
+        assert_eq!(initial.len(), 2);
+        crate::library_inventory::save(&cache, "test", &initial).unwrap();
+        fs::remove_file(&copy).unwrap();
+        let changes = crate::scanner::watch_changes(vec![copy.clone(), copy.clone()], &[watched(&dir.0)]);
+        assert_eq!(changes.files.len(), 1);
+        assert!(changes.files[copy.to_string_lossy().as_ref()].is_none());
+        assert!(kept.exists());
+        crate::library_inventory::apply_patch(&cache, "test", changes.files).unwrap();
+        let saved = crate::library_inventory::load(&cache, "test").unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].key, kept.to_string_lossy());
+    }
+
+    #[test]
+    fn watcher_removes_missing_raw_without_enrolling_new_raws() {
+        let dir = TempDir::new("watch_pair");
+        let gone = dir.0.join("gone.NEF");
+        let added = dir.0.join("new.DNG");
+        fs::write(&added, b"raw").unwrap();
+        let evt = notify::Event::new(notify::EventKind::Remove(notify::event::RemoveKind::File))
+            .add_path(gone.clone());
+        assert!(crate::scanner::is_relevant_watch_event(&evt, &[]));
+        let changes = crate::scanner::watch_changes(vec![gone.clone(), added], &[watched(&dir.0)]);
+        assert_eq!(changes.files.len(), 1);
+        assert!(changes.files[gone.to_string_lossy().as_ref()].is_none());
+    }
+
+    #[test]
+    fn watcher_snagit_save_in_new_directory_preserves_exclusions() {
+        let dir = TempDir::new("watch_snag");
+        let folder = dir.0.join("Captures");
+        fs::create_dir_all(&folder).unwrap();
+        let capture = folder.join("Example.snagx");
+        let excluded = folder.join("Private.png");
+        fs::write(&capture, b"capture").unwrap();
+        fs::write(&excluded, b"private").unwrap();
+        fs::write(dir.0.join("unrelated.jpg"), b"other").unwrap();
+        let mut root = watched(&dir.0);
+        root.excluded.push(excluded.clone());
+        let changes = crate::scanner::watch_changes(vec![folder, excluded], &[root]);
+        assert_eq!(changes.files.len(), 1);
+        assert_eq!(changes.files[ capture.to_string_lossy().as_ref() ].as_ref().unwrap().format_label, "SNAGX");
     }
 
     #[test]
@@ -1132,6 +1361,6 @@ mod clipboard_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a.png");
         image::RgbaImage::from_pixel(8, 4, image::Rgba([200, 30, 30, 255])).save(&path).unwrap();
-        super::copy_image_to_clipboard(&path, 0).unwrap();
+        super::copy_image_to_clipboard(&path, 0, &Default::default()).unwrap();
     }
 }

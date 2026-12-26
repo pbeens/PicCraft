@@ -25,6 +25,8 @@ mod library;
 mod open;
 #[path = "tutorial_organize.rs"]
 mod organize;
+#[path = "tutorial_raw.rs"]
+mod raw;
 #[path = "tutorial_share.rs"]
 mod share;
 #[path = "tutorial_slideshow.rs"]
@@ -50,12 +52,14 @@ pub enum Tutorial {
     PickPhotos,
     CompareAndDates,
     ChooseKeepers,
+    AddRawFiles,
+    ReviewRawPairs,
     ExportCopies,
     Slideshow,
 }
 
 impl Tutorial {
-    pub const ALL: [Tutorial; 11] = [
+    pub const ALL: [Tutorial; 13] = [
         Tutorial::WatchFolders,
         Tutorial::OpenPhoto,
         Tutorial::OrganizePhotos,
@@ -65,6 +69,8 @@ impl Tutorial {
         Tutorial::PickPhotos,
         Tutorial::CompareAndDates,
         Tutorial::ChooseKeepers,
+        Tutorial::AddRawFiles,
+        Tutorial::ReviewRawPairs,
         Tutorial::ExportCopies,
         Tutorial::Slideshow,
     ];
@@ -79,6 +85,7 @@ impl Tutorial {
             | Tutorial::RejectPhotos
             | Tutorial::PickPhotos => "Organizing your photos",
             Tutorial::CompareAndDates | Tutorial::ChooseKeepers => "Finding and comparing",
+            Tutorial::AddRawFiles | Tutorial::ReviewRawPairs => "Working with RAW files",
             Tutorial::ExportCopies => "Sharing your photos",
             Tutorial::Slideshow => "Viewing your photos",
         }
@@ -89,6 +96,8 @@ impl Tutorial {
             Tutorial::WatchFolders => "Add your photo folders",
             Tutorial::OpenPhoto => "Open a photo from your files",
             Tutorial::ChooseKeepers => "Choose the keepers in Compare",
+            Tutorial::AddRawFiles => "Add your RAW files",
+            Tutorial::ReviewRawPairs => "Delete RAWs you don't need",
             Tutorial::ExportCopies => "Export copies to share",
             Tutorial::OrganizePhotos => "Tags, albums and folders",
             Tutorial::CaptionsAndAltText => "Add captions and alt text",
@@ -108,6 +117,8 @@ impl Tutorial {
             Tutorial::CaptionsAndAltText => (captions::HEADING, captions::TIPS),
             Tutorial::CompareAndDates => (compare::HEADING, compare::TIPS),
             Tutorial::Slideshow => (slideshow::HEADING, slideshow::TIPS),
+            Tutorial::AddRawFiles => (raw::ADD_HEADING, raw::ADD_TIPS),
+            Tutorial::ReviewRawPairs => (raw::REVIEW_HEADING, raw::REVIEW_TIPS),
             Tutorial::ExportCopies => (share::HEADING, share::TIPS),
             Tutorial::ChooseKeepers => (keepers::HEADING, keepers::TIPS),
             Tutorial::OpenPhoto => (open::HEADING, open::TIPS),
@@ -139,6 +150,8 @@ impl Tutorial {
             Tutorial::CaptionsAndAltText => intro::CAPTIONS,
             Tutorial::CompareAndDates => intro::COMPARE,
             Tutorial::Slideshow => intro::SLIDESHOW,
+            Tutorial::AddRawFiles => intro::ADD_RAW,
+            Tutorial::ReviewRawPairs => intro::REVIEW_RAW,
             Tutorial::ExportCopies => intro::SHARE,
             Tutorial::ChooseKeepers => intro::KEEPERS,
             Tutorial::OpenPhoto => intro::OPEN,
@@ -155,6 +168,8 @@ impl Tutorial {
             Tutorial::CaptionsAndAltText => captions::DURATION,
             Tutorial::CompareAndDates => compare::DURATION,
             Tutorial::Slideshow => slideshow::DURATION,
+            Tutorial::AddRawFiles => raw::ADD_DURATION,
+            Tutorial::ReviewRawPairs => raw::REVIEW_DURATION,
             Tutorial::ExportCopies => share::DURATION,
             Tutorial::ChooseKeepers => keepers::DURATION,
             Tutorial::OpenPhoto => open::DURATION,
@@ -438,6 +453,7 @@ fn draw_stage(
         Tutorial::CompareAndDates => compare::draw(painter, rect, t),
         Tutorial::Slideshow => slideshow::draw(painter, rect, t),
         Tutorial::ExportCopies => share::draw(painter, rect, t),
+        Tutorial::AddRawFiles | Tutorial::ReviewRawPairs => raw::draw(painter, rect, tutorial, t),
         Tutorial::ChooseKeepers => keepers::draw(painter, rect, t),
         Tutorial::OpenPhoto => open::draw(painter, rect, t),
         kind => flags::draw(painter, rect, kind, t),
@@ -1031,7 +1047,8 @@ mod tests {
 
     #[test]
     fn newer_scenes_keep_their_notes_apart_and_their_pointer_on_the_stage() {
-        for (tutorial, steps) in [(Tutorial::OpenPhoto, 5), (Tutorial::ChooseKeepers, 7), (Tutorial::ExportCopies, 5)] {
+        for (tutorial, steps) in [(Tutorial::OpenPhoto, 5), (Tutorial::ChooseKeepers, 7), (Tutorial::ExportCopies, 5),
+            (Tutorial::AddRawFiles, 6), (Tutorial::ReviewRawPairs, 8)] {
             let ctx = egui::Context::default();
             let rect = Rect::from_min_size(Pos2::ZERO, STAGE);
             // Fonts are only ready from the second frame, and every moment must draw.

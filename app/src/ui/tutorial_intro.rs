@@ -141,3 +141,28 @@ pub(super) const SHARE: Intro = (
         ("Originals", "Your photos are not changed. If a name is taken, the new copy is numbered, so nothing is replaced."),
     ],
 );
+
+pub(super) const ADD_RAW: Intro = (
+    "PicCraft leaves RAW files alone until you ask for them, because reading them takes time. Think of it like an import into Lightroom: start it, let it work, and it is much quicker the next time.",
+    &[
+        ("Allow time", "A RAW file is large, and PicCraft has to read every one, then make its preview. A few files are quick, but a folder with thousands, or one on a slow or network drive, can take a long time. This is normal."),
+        ("Start it", "Right-click a folder and choose Scan for RAW. When the folder you are looking at has RAW files that are not in PicCraft yet, there is also a Scan for RAW button above the photos. Subfolders are included."),
+        ("Start small", "Try one shoot before a whole library. The bar shows how many files are done and about how long is left. You can't use PicCraft or pause until the scan ends, so start a big folder when you can leave it."),
+        ("Next time", "PicCraft remembers the folder and keeps the previews it made. After that it reads only RAW files that are new or have changed."),
+        ("Pair them", "Tick Pair RAW/JPEG above the photos to show a RAW and the JPEG with the same name as one photo, marked J+RAW. A RAW or JPEG on its own still shows."),
+        ("Both files", "While they are paired, tags, stars, flags and deleting apply to both files. The Photo Viewer shows both types beside the name, such as Lake_1.JPG / NEF. PicCraft always asks before it deletes a pair."),
+        ("Changed your mind?", "Right-click the folder and choose Stop Including RAW. The RAW files leave PicCraft but stay on your drive, and their tags and stars are kept."),
+    ],
+);
+
+pub(super) const REVIEW_RAW: Intro = (
+    "RAW files take up a lot of space, and you may not need one for every photo. This window shows each RAW beside its JPEG, so you can decide which RAWs to delete.",
+    &[
+        ("Open it", "Right-click a folder and choose Review RAW/JPEG Pairs. It is greyed out until the folder has pairs in PicCraft, so choose Scan for RAW first."),
+        ("Look", "The JPEG is on the left. On the right is the RAW, developed without the camera's processing, so it often looks flatter or darker. Scroll to zoom in on both, and drag to look around."),
+        ("Mark", "Press X, or click Mark for Delete, to mark the RAW and go to the next pair. Press Left or Right to change pairs without marking. Press X on a marked RAW to remove its mark."),
+        ("Delete", "Click Delete Marked RAWs when you are ready. PicCraft asks first, then moves them to the Trash or Recycle Bin. The space is free once you empty it. Delete RAW removes just the one you are looking at."),
+        ("The JPEG stays", "Only RAWs can be deleted in this window, and PicCraft checks that the JPEG is still there before it deletes one."),
+        ("Not the Reject flag", "These marks have nothing to do with rejected photos. They belong to this window and are forgotten when you close it. PicCraft asks first if any are left."),
+    ],
+);

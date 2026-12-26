@@ -325,13 +325,19 @@ pub fn sort_folder_views(
     reverse: bool,
 ) {
     let mut direct: HashMap<String, FolderStats> = HashMap::new();
-    for p in photos {
-        let st = direct
-            .entry(canonical_folder_key(&p.folder_key))
-            .or_default();
-        st.bytes = st.bytes.saturating_add(p.file_size);
-        st.count += 1;
-        st.newest = st.newest.max(p.modified_secs);
+    if matches!(sort, FolderSort::Name | FolderSort::ImageCount) {
+        for folder in flat.iter() {
+            direct.entry(canonical_folder_key(&folder.key)).or_default().count = folder.photo_count;
+        }
+    } else {
+        for p in photos {
+            let st = direct
+                .entry(canonical_folder_key(&p.folder_key))
+                .or_default();
+            st.bytes = st.bytes.saturating_add(p.file_size);
+            st.count += 1;
+            st.newest = st.newest.max(p.modified_secs);
+        }
     }
     sort_folder_level(roots, &direct, sort, reverse);
     flat.sort_by(|a, b| {
@@ -725,6 +731,19 @@ pub struct AppConfig {
     #[serde(default = "default_config_version")]
     pub version: u32,
     pub watched_folders: Vec<WatchedFolder>,
+    /// Folders where the user explicitly opted into RAW discovery. Other watched folders remain RAW-free.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub raw_scan_folders: Vec<PathBuf>,
+    /// Use camera-embedded JPEG previews for RAW files instead of developing sensor data.
+    #[serde(default)]
+    pub use_embedded_raw_previews: bool,
+    #[serde(default)]
+    pub pair_raw_jpeg: bool,
+    #[serde(default)]
+    pub embedded_nef: bool,
+    /// Per-extension choices override the earlier global and NEF-only preferences.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub raw_camera_previews: BTreeMap<String, bool>,
     pub show_sample_gallery: bool,
     /// Show nothing but the Sample Gallery, for demonstrations. Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -922,6 +941,11 @@ impl Default for AppConfig {
         Self {
             version: default_config_version(),
             watched_folders: Vec::new(),
+            raw_scan_folders: Vec::new(),
+            use_embedded_raw_previews: false,
+            pair_raw_jpeg: false,
+            embedded_nef: false,
+            raw_camera_previews: BTreeMap::new(),
             show_sample_gallery: true,
             sample_gallery_only: false,
             preview_max_edge: default_preview_max_edge(),
@@ -1500,6 +1524,17 @@ pub fn build_folder_tree_with_extra_folders(
         disk_counts.entry(canon).or_insert_with(|| (norm, 0));
     }
 
+    tree_from_counts(watched, disk_counts, simplified)
+}
+
+/// The flat sidebar already stores direct counts. A watcher change only needs
+/// to propagate those counts through folder ancestors, without reparsing every photo.
+pub fn tree_from_flat(watched: &[WatchedFolder], flat: &[FlatFolderEntry], simplified: bool) -> Vec<FolderNode> {
+    let counts = flat.iter().map(|f| (canonical_folder_key(&f.key), (f.key.clone(), f.photo_count))).collect();
+    tree_from_counts(watched, counts, simplified)
+}
+
+fn tree_from_counts(watched: &[WatchedFolder], disk_counts: BTreeMap<String, (String, usize)>, simplified: bool) -> Vec<FolderNode> {
     let mut roots: Vec<FolderNode> = Vec::new();
 
     if !simplified {

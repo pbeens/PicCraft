@@ -27,6 +27,9 @@ pub fn clamp_filmstrip_height(desired: f32, viewport_height: f32) -> f32 {
     safe_desired.clamp(MIN_FILMSTRIP_HEIGHT, dynamic_max)
 }
 
+/// How fast the wheel zooms: one notch (40 points) makes the photo about 20% larger or smaller.
+const WHEEL_ZOOM_PER_POINT: f32 = 0.0045;
+
 /// Computes proportional `(thumb_w, thumb_h)` inside a filmstrip of `strip_height`.
 pub fn filmstrip_thumb_dimensions(strip_height: f32) -> (f32, f32) {
     let thumb_h = (strip_height - 24.0).clamp(48.0, 224.0).round();
@@ -49,6 +52,10 @@ pub struct ViewerState {
     /// cached `Preview` tier and never loads the full-resolution original.
     /// Set to true only when the user explicitly clicks "Inspect Original".
     pub inspect_original: bool,
+    /// Whether the last drawn frame showed the full-size copy.
+    pub full_size_shown: bool,
+    /// The JPEG of the pair whose RAW is shown in its place. Moving to another photo ends it.
+    pub raw_shown_for: Option<String>,
     /// After rating or flagging a photo, move on to the next one.
     pub auto_advance: bool,
     /// Scale that "Fit" resolved to on the last drawn frame (used to label the zoom button).
@@ -70,6 +77,8 @@ impl Default for ViewerState {
             show_filmstrip: true,
             filmstrip_height: DEFAULT_FILMSTRIP_HEIGHT,
             inspect_original: false,
+            full_size_shown: false,
+            raw_shown_for: None,
             auto_advance: false,
             last_fit_scale: 1.0,
             exact_one_to_one: false,
@@ -84,14 +93,25 @@ impl ViewerState {
         self.pan_offset = Vec2::ZERO;
         self.rotation_steps = 0;
         self.inspect_original = false;
+        self.raw_shown_for = None;
         self.exact_one_to_one = false;
         self.last_auto_scrolled_idx = None;
+    }
+
+    /// Whether the RAW of the pair with this JPEG is shown instead of the JPEG.
+    pub fn shows_raw_of(&self, jpeg_key: &str) -> bool {
+        self.raw_shown_for.as_deref() == Some(jpeg_key)
+    }
+
+    /// Switches a pair between its JPEG and its RAW. The zoom and position stay, to compare detail.
+    pub fn switch_raw(&mut self, jpeg_key: &str) {
+        self.raw_shown_for = (!self.shows_raw_of(jpeg_key)).then(|| jpeg_key.to_string());
     }
 
     /// Returns the active image tier for the Photo Viewer.
     /// Ordinary browsing always returns `ImageTier::Preview`.
     pub fn active_tier(&self) -> ImageTier {
-        if self.inspect_original {
+        if self.inspect_original || self.zoom_slider >= 0.5 {
             ImageTier::Original
         } else {
             ImageTier::Preview
@@ -103,12 +123,14 @@ impl ViewerState {
     }
 
     pub fn set_fit(&mut self) {
+        self.inspect_original = false;
         self.exact_one_to_one = false;
         self.zoom_slider = 0.0;
         self.pan_offset = Vec2::ZERO;
     }
 
     pub fn set_1to1(&mut self) {
+        self.inspect_original = true;
         self.exact_one_to_one = true;
         self.zoom_slider = 0.5;
         self.pan_offset = Vec2::ZERO;
@@ -119,6 +141,30 @@ impl ViewerState {
         self.zoom_slider = (self.zoom_slider + delta_slider).clamp(0.0, 1.0);
         if self.is_fit() {
             self.pan_offset = Vec2::ZERO;
+        }
+    }
+
+    /// Zooms by the distance scrolled, by the same proportion at every size. The wheel's movement is
+    /// spread over several frames, so a fixed step per frame would leap from Fit past 100% in one
+    /// notch.
+    pub fn wheel_zoom(&mut self, points: f32) {
+        let fit = self.last_fit_scale;
+        let target = self.effective_scale(fit) * (points * WHEEL_ZOOM_PER_POINT).exp();
+        self.exact_one_to_one = false;
+        self.zoom_slider = slider_for_scale(target, fit);
+        if self.is_fit() {
+            self.pan_offset = Vec2::ZERO;
+        }
+    }
+
+    /// The copy to draw. The full-size one is asked for as soon as the photo is drawn larger than
+    /// the preview, so it is usually there by 100%, and then kept until the photo fits again.
+    /// Changing copies while zooming around 100% would make the picture flicker.
+    fn tier_to_draw(&self, long_side_drawn: f32, preview_edge: u32, original_ready: bool) -> ImageTier {
+        if !self.is_fit() && (original_ready || long_side_drawn > preview_edge as f32) {
+            ImageTier::Original
+        } else {
+            self.active_tier()
         }
     }
 
@@ -150,6 +196,21 @@ impl ViewerState {
             2.0_f32.powf((s - 0.5) * 4.0)
         }
     }
+}
+
+/// The slider position that shows a photo at `scale`: the reverse of `effective_scale`.
+fn slider_for_scale(scale: f32, fit_scale: f32) -> f32 {
+    let fit = fit_scale.max(0.0001);
+    let slider = if scale <= fit {
+        0.0
+    } else if fit >= 1.0 {
+        if fit >= 4.0 { 1.0 } else { (scale / fit).ln() / (4.0 / fit).ln() }
+    } else if scale < 1.0 {
+        (1.0 + (scale / fit - 1.0) / (1.0 / fit - 1.0)).log2() / 2.0
+    } else {
+        0.5 + scale.log2() / 4.0
+    };
+    slider.clamp(0.0, 1.0)
 }
 
 pub enum ViewerAction {
@@ -336,10 +397,39 @@ fn show_mark_bar(
     action
 }
 
+/// The small J, arrows, RAW switch for a pair. The file being shown is bright, the other is dim.
+fn raw_switch(ui: &mut Ui, raw_shown: bool) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(RAW_SWITCH_WIDTH, 20.0), Sense::click());
+    let resp = resp.on_hover_text(if raw_shown {
+        "You are looking at the RAW. Click to switch to the JPEG (J)."
+    } else {
+        "You are looking at the JPEG. Click to switch to the RAW (J)."
+    });
+    let painter = ui.painter();
+    let (bright, dim) = (Color32::WHITE, Color32::from_rgb(0x8E, 0x94, 0x9D));
+    let edge = if resp.hovered() { bright } else { Color32::from_rgb(0x5A, 0x60, 0x69) };
+    painter.rect(rect, Rounding::same(4.0), Color32::from_rgb(0x3B, 0x3F, 0x46), Stroke::new(1.0_f32, edge));
+    let font = egui::FontId::proportional(11.5);
+    let y = rect.center().y;
+    let (jpeg, raw) = if raw_shown { (dim, bright) } else { (bright, dim) };
+    painter.text(Pos2::new(rect.left() + 7.0, y), egui::Align2::LEFT_CENTER, "J", font.clone(), jpeg);
+    painter.text(Pos2::new(rect.right() - 7.0, y), egui::Align2::RIGHT_CENTER, "RAW", font, raw);
+    // Drawn, because not every font has the double arrow.
+    let (left, right) = (rect.left() + 18.0, rect.left() + 31.0);
+    let line = Stroke::new(1.2_f32, Color32::from_rgb(0xC5, 0xCA, 0xD1));
+    for (y, tip, back) in [(y - 2.5, right, -3.0), (y + 2.5, left, 3.0)] {
+        painter.line_segment([Pos2::new(left, y), Pos2::new(right, y)], line);
+        let head = if back < 0.0 { -2.5 } else { 2.5 };
+        painter.line_segment([Pos2::new(tip + back, y + head), Pos2::new(tip, y)], line);
+    }
+    resp.clicked()
+}
+
 #[allow(clippy::too_many_arguments)]
 /// Room the top bar's left and right groups need, not counting the filename.
 const NAVIGATION_WIDTH: f32 = 390.0;
 const VIEW_CONTROLS_WIDTH: f32 = 640.0;
+const RAW_SWITCH_WIDTH: f32 = 70.0;
 
 pub fn show_photo_viewer(
     ui: &mut Ui,
@@ -348,10 +438,12 @@ pub fn show_photo_viewer(
     viewer: &mut ViewerState,
     right_panel_open: bool,
     cache: &mut ImageCache,
-    marks: (u8, PhotoFlag),
+    tag_store: &crate::tags::TagStore,
     caption: &str,
     albums: &[crate::albums::AlbumSummary],
     export_folders: &crate::export::ExportFolders,
+    pairs: &crate::pairing::Pairs,
+    raw: Option<&PhotoItem>,
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -368,6 +460,7 @@ pub fn show_photo_viewer(
 
     let idx = current_idx.min(photos.len() - 1);
     let photo = photos[idx];
+    let mut switch_raw = false;
 
     // Top Viewer Control Bar
     egui::Frame::none()
@@ -376,14 +469,18 @@ pub fn show_photo_viewer(
         .show(ui, |ui| {
             // One row when everything fits; otherwise the view controls move to their own row
             // (and wrap again if they must), so buttons never sit on top of each other.
+            let name = pairs.name_of(photo);
             let name_width = ui.fonts(|f| {
-                f.layout_no_wrap(photo.filename.clone(), egui::FontId::proportional(13.0), Color32::WHITE)
+                f.layout_no_wrap(name.clone(), egui::FontId::proportional(13.0), Color32::WHITE)
                     .size()
                     .x
             });
-            let one_row = ui.available_width() >= NAVIGATION_WIDTH + name_width + VIEW_CONTROLS_WIDTH;
+            let switch_width = if raw.is_some() { RAW_SWITCH_WIDTH + 8.0 } else { 0.0 };
+            let one_row = ui.available_width()
+                >= NAVIGATION_WIDTH + switch_width + name_width + VIEW_CONTROLS_WIDTH;
+            let raw_shown = viewer.shows_raw_of(&photo.key);
 
-            let navigation = |ui: &mut Ui, action: &mut Option<ViewerAction>| {
+            let mut navigation = |ui: &mut Ui, action: &mut Option<ViewerAction>| {
                 let back_btn = egui::Button::new(
                     egui::RichText::new("< Back to Library")
                         .size(12.5)
@@ -442,10 +539,16 @@ pub fn show_photo_viewer(
                 }
 
                 ui.add_space(10.0);
-                ui.add(
-                    egui::Label::new(egui::RichText::new(&photo.filename).size(13.0).strong().color(Color32::WHITE))
+                if raw.is_some() {
+                    switch_raw |= raw_switch(ui, raw_shown);
+                }
+                let shown = ui.add(
+                    egui::Label::new(egui::RichText::new(&name).size(13.0).strong().color(Color32::WHITE))
                         .truncate(),
                 );
+                if pairs.visible.contains_key(&photo.key) {
+                    shown.on_hover_text(crate::pairing::BOTH_FILES);
+                }
 
             };
             let view_controls = |ui: &mut Ui, viewer: &mut ViewerState, action: &mut Option<ViewerAction>| {
@@ -554,13 +657,16 @@ pub fn show_photo_viewer(
                     if ui
                         .add(
                             egui::Slider::new(&mut viewer.zoom_slider, 0.0..=1.0)
-                                .show_value(false)
-                                .fixed_decimals(2),
+                                // No rounding: it would pull the wheel's zoom back on every frame.
+                                .show_value(false),
                         )
                         .on_hover_text("Zoom slider: Fit (left) -> 1:1 (center) -> 400% (right)")
                         .changed()
                     {
                         viewer.exact_one_to_one = false;
+                        // Above Fit scale, request the Original tier so 1:1 and higher zooms
+                        // use the best available source instead of scaling the medium preview.
+                        viewer.inspect_original = viewer.zoom_slider >= 0.5;
                     }
 
                     if ui
@@ -585,22 +691,24 @@ pub fn show_photo_viewer(
                         }
                     };
                     if ui
-                        .add(
+                        .add_sized(
+                            Vec2::new(86.0, 22.0),
                             egui::Button::new(
                                 egui::RichText::new(zoom_lbl)
                                     .color(Color32::WHITE)
                                     .size(12.0),
                             )
-                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46))
-                            .min_size(Vec2::new(66.0, 22.0)),
+                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
                         )
                         .on_hover_text("Toggle Fit / 1:1 (100%). Keys: F = fit, Z = 1:1")
                         .clicked()
                     {
                         if viewer.is_fit() {
                             viewer.set_1to1();
+                            viewer.inspect_original = true;
                         } else {
                             viewer.set_fit();
+                            viewer.inspect_original = false;
                         }
                     }
             };
@@ -621,6 +729,14 @@ pub fn show_photo_viewer(
                 );
             }
         });
+
+    if switch_raw {
+        viewer.switch_raw(&photo.key);
+        ui.ctx().request_repaint();
+    }
+    // The file on the canvas. Tags, rating, flag, rename and delete still go by the pair's JPEG.
+    let pair_photo = photo;
+    let photo = raw.filter(|_| viewer.shows_raw_of(&pair_photo.key)).unwrap_or(pair_photo);
 
     let full_rect = ui.available_rect_before_wrap();
     let mark_bar_top = (full_rect.bottom() - MARK_BAR_H).max(full_rect.top() + 120.0);
@@ -674,6 +790,7 @@ pub fn show_photo_viewer(
     {
         let is_disk = matches!(photo.source, PhotoSource::Disk(_));
         let cur_key = photo.key.clone();
+        let pair_key = pair_photo.key.clone();
         canvas_resp.context_menu(|ui| {
             ui.set_min_width(210.0);
             if ui.button("Back to Library").clicked() {
@@ -712,7 +829,7 @@ pub fn show_photo_viewer(
             }
             if is_disk {
                 if ui.button("Rename...").clicked() {
-                    action = Some(ViewerAction::RenamePhoto(cur_key.clone()));
+                    action = Some(ViewerAction::RenamePhoto(pair_key.clone()));
                     ui.close_menu();
                 }
                 use crate::ui::library_view::{export_size_menu, ExportChoice};
@@ -733,7 +850,7 @@ pub fn show_photo_viewer(
                     .on_hover_text("Asks first, then moves the file into the system bin. You can restore it from there.")
                     .clicked()
                 {
-                    action = Some(ViewerAction::TrashPhoto(cur_key.clone()));
+                    action = Some(ViewerAction::TrashPhoto(pair_key.clone()));
                     ui.close_menu();
                 }
             }
@@ -792,9 +909,8 @@ pub fn show_photo_viewer(
         // Mouse wheel zoom when pointer hovers canvas
         if canvas_resp.hovered() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-            if scroll.abs() > 0.5 {
-                let delta = if scroll > 0.0 { 0.08 } else { -0.08 };
-                viewer.step_zoom(delta);
+            if scroll != 0.0 {
+                viewer.wheel_zoom(scroll);
             }
         }
 
@@ -810,145 +926,100 @@ pub fn show_photo_viewer(
             }
         }
 
-        let active_tier = viewer.active_tier();
-        match cache.request_photo(
-            photo,
-            active_tier,
-            viewer.rotation_steps,
-            LoadPriority::Visible,
-        ) {
-            TextureLookup::Ready(tex) => {
-                let tex_size = tex.size_vec2();
-                let fit_bounds = canvas_rect.shrink(20.0);
-                // Fit never enlarges a photo beyond 200% so small images are not blown up soft.
-                let fit_scale = (fit_bounds.width() / tex_size.x.max(1.0))
-                    .min(fit_bounds.height() / tex_size.y.max(1.0))
-                    .min(MAX_FIT_SCALE);
-                viewer.last_fit_scale = fit_scale;
-                let scale = viewer.effective_scale(fit_scale);
-                let draw_rect = if viewer.is_fit() {
-                    Rect::from_center_size(fit_bounds.center() + viewer.pan_offset, tex_size * fit_scale)
+        // Keep zoom geometry tied to the source image's dimensions, not the current texture
+        // tier. Preview textures are much smaller than Originals; using each texture's size
+        // makes the image jump in size when the Original becomes ready at 1:1.
+        let source_size = cache
+            .discovered_dims
+            .get(&photo.key)
+            .copied()
+            .or(photo.dimensions)
+            .map(|(w, h)| {
+                if viewer.rotation_steps % 2 == 1 {
+                    Vec2::new(h as f32, w as f32)
                 } else {
-                    Rect::from_center_size(canvas_rect.center() + viewer.pan_offset, tex_size * scale)
-                };
-
-                painter.rect_filled(
-                    draw_rect.translate(Vec2::new(3.0, 4.0)),
-                    Rounding::ZERO,
-                    Color32::from_black_alpha(90),
-                );
-                painter.image(
-                    tex.id(),
-                    draw_rect,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            }
-            TextureLookup::Loading => {
-                // Progressive instant display: if a cached Thumbnail (or Preview when inspecting
-                // Original) is already in GPU memory, draw it immediately while the sharper image
-                // finishes loading on the interactive fast-lane worker.
-                let fallback_tex = if viewer.inspect_original {
-                    cache
-                        .peek_cached_texture(photo, ImageTier::Preview, viewer.rotation_steps)
-                        .or_else(|| {
-                            cache.peek_cached_texture(
-                                photo,
-                                ImageTier::Thumbnail,
-                                viewer.rotation_steps,
-                            )
-                        })
-                } else {
-                    cache.peek_cached_texture(photo, ImageTier::Thumbnail, viewer.rotation_steps)
-                };
-
-                let msg = if viewer.inspect_original {
-                    "Loading full-resolution original..."
-                } else {
-                    "Preparing viewer preview..."
-                };
-
-                if let Some(tex) = fallback_tex {
-                    let tex_size = tex.size_vec2();
-                    let fit_bounds = canvas_rect.shrink(20.0);
-                    let fit_scale = (fit_bounds.width() / tex_size.x.max(1.0))
-                        .min(fit_bounds.height() / tex_size.y.max(1.0));
-                    let scale = viewer.effective_scale(fit_scale);
-                    let draw_rect = if viewer.is_fit() {
-                        fit_rect_inside(fit_bounds, tex_size).translate(viewer.pan_offset)
-                    } else {
-                        Rect::from_center_size(
-                            canvas_rect.center() + viewer.pan_offset,
-                            tex_size * scale,
-                        )
-                    };
-                    painter.rect_filled(
-                        draw_rect.translate(Vec2::new(3.0, 4.0)),
-                        Rounding::ZERO,
-                        Color32::from_black_alpha(90),
-                    );
-                    painter.image(
-                        tex.id(),
-                        draw_rect,
-                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                        Color32::WHITE,
-                    );
-
-                    // Subtle status badge in the bottom-right corner while sharpening
-                    let badge_txt = if viewer.inspect_original {
-                        "Loading full-resolution original..."
-                    } else {
-                        "Sharpening preview..."
-                    };
-                    let galley = painter.layout_no_wrap(
-                        badge_txt.to_string(),
-                        egui::FontId::proportional(11.5),
-                        Color32::from_rgb(0xEC, 0xEF, 0xF4),
-                    );
-                    let badge_size = galley.size() + Vec2::new(16.0, 8.0);
-                    let badge_rect = Rect::from_min_size(
-                        Pos2::new(
-                            canvas_rect.right() - badge_size.x - 12.0,
-                            canvas_rect.bottom() - badge_size.y - 10.0,
-                        ),
-                        badge_size,
-                    );
-                    painter.rect_filled(
-                        badge_rect,
-                        Rounding::same(4.0),
-                        Color32::from_rgba_unmultiplied(0x18, 0x1A, 0x1E, 210),
-                    );
-                    painter.galley(
-                        badge_rect.min + Vec2::new(8.0, 4.0),
-                        galley,
-                        Color32::WHITE,
-                    );
-                } else {
-                    painter.text(
-                        canvas_rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        msg,
-                        egui::FontId::proportional(14.0),
-                        Color32::from_rgb(0xC0, 0xC4, 0xCA),
-                    );
+                    Vec2::new(w as f32, h as f32)
                 }
-            }
-            TextureLookup::Failed(reason) => {
-                painter.text(
-                    canvas_rect.center() - Vec2::new(0.0, 10.0),
-                    egui::Align2::CENTER_CENTER,
-                    crate::disk_cache::failure_label(reason),
-                    egui::FontId::proportional(15.0),
-                    Color32::from_rgb(0xE8, 0x9C, 0x95),
-                );
-                painter.text(
-                    canvas_rect.center() + Vec2::new(0.0, 12.0),
-                    egui::Align2::CENTER_CENTER,
-                    crate::disk_cache::failure_detail(reason),
-                    egui::FontId::proportional(12.0),
-                    Color32::from_rgb(0xB8, 0xBC, 0xC4),
-                );
-            }
+            });
+        let fit_bounds = canvas_rect.shrink(20.0);
+        // Fit never enlarges a photo beyond 200% so small images are not blown up soft.
+        let fit_for = |size: Vec2| {
+            (fit_bounds.width() / size.x.max(1.0))
+                .min(fit_bounds.height() / size.y.max(1.0))
+                .min(MAX_FIT_SCALE)
+        };
+        let steps = viewer.rotation_steps;
+        let long_side_drawn = source_size.map_or(0.0, |size| {
+            size.max_elem() * viewer.effective_scale(fit_for(size)) * ui.ctx().pixels_per_point()
+        });
+        let original_ready = cache.peek_cached_texture(photo, ImageTier::Original, steps).is_some();
+        let tier = viewer.tier_to_draw(long_side_drawn, cache.preview_max_edge(), original_ready);
+        let (mut texture, loading, failure) =
+            match cache.request_photo(photo, tier, steps, LoadPriority::Visible) {
+                TextureLookup::Ready(tex) => (Some((tex.id(), tex.size_vec2())), false, None),
+                TextureLookup::Loading => (None, true, None),
+                TextureLookup::Failed(reason) => (None, false, Some(reason.to_string())),
+            };
+        viewer.full_size_shown = tier == ImageTier::Original && texture.is_some();
+        // Until it is ready, or if it can't be read, show the sharpest copy there is.
+        if texture.is_none() {
+            texture = [ImageTier::Preview, ImageTier::Thumbnail]
+                .into_iter()
+                .filter(|t| *t != tier && (loading || *t == ImageTier::Preview))
+                .find_map(|t| cache.peek_cached_texture(photo, t, steps))
+                .map(|tex| (tex.id(), tex.size_vec2()));
+        }
+        if let Some((id, texture_size)) = texture {
+            let image_size = source_size.unwrap_or(texture_size);
+            let fit_scale = fit_for(image_size);
+            viewer.last_fit_scale = fit_scale;
+            let draw_rect = if viewer.is_fit() {
+                Rect::from_center_size(fit_bounds.center() + viewer.pan_offset, image_size * fit_scale)
+            } else {
+                let scale = viewer.effective_scale(fit_scale);
+                Rect::from_center_size(canvas_rect.center() + viewer.pan_offset, image_size * scale)
+            };
+            painter.rect_filled(
+                draw_rect.translate(Vec2::new(3.0, 4.0)),
+                Rounding::ZERO,
+                Color32::from_black_alpha(90),
+            );
+            painter.image(
+                id,
+                draw_rect,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        } else if let Some(reason) = &failure {
+            painter.text(
+                canvas_rect.center() - Vec2::new(0.0, 10.0),
+                egui::Align2::CENTER_CENTER,
+                crate::disk_cache::failure_label(reason),
+                egui::FontId::proportional(15.0),
+                Color32::from_rgb(0xE8, 0x9C, 0x95),
+            );
+            painter.text(
+                canvas_rect.center() + Vec2::new(0.0, 12.0),
+                egui::Align2::CENTER_CENTER,
+                crate::disk_cache::failure_detail(reason),
+                egui::FontId::proportional(12.0),
+                Color32::from_rgb(0xB8, 0xBC, 0xC4),
+            );
+        }
+        if loading {
+            let label = match (tier, texture.is_some()) {
+                (ImageTier::Original, _) => "Loading full-resolution original...",
+                (_, true) => "Loading sharper preview...",
+                (_, false) => "Preparing viewer preview...",
+            };
+            crate::ui::draw_loading_badge(
+                &painter,
+                canvas_rect,
+                label,
+                texture.is_none(),
+                ui.input(|input| input.time),
+            );
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
         }
     }
 
@@ -1170,6 +1241,8 @@ pub fn show_photo_viewer(
                                 Color32::WHITE,
                             );
                         }
+                        let (rating, flag) = tag_store.rating_and_flag(item);
+                        crate::ui::draw_photo_marks(p, thumb_rect, rating, flag);
                         if is_cur {
                             p.rect_stroke(
                                 thumb_rect,
@@ -1207,6 +1280,7 @@ pub fn show_photo_viewer(
         paint_caption_overlay(ui, canvas_rect, caption.trim());
     }
 
+    let marks = photos.get(current_idx).map_or((0, PhotoFlag::None), |p| tag_store.rating_and_flag(p));
     if let Some(mark_action) = show_mark_bar(ui, mark_bar_rect, marks.0, marks.1, &mut viewer.auto_advance) {
         action = Some(mark_action);
     }
@@ -1231,6 +1305,40 @@ fn filmstrip_visible_range(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_wheel_zooms_evenly_through_100_percent_and_back() {
+        for fit in [0.05_f32, 0.17, 0.6, 1.0, 1.7] {
+            for scale in [1.01, 1.5, 3.0, 3.9].map(|k| (fit * k).min(3.99)) {
+                let mut v = ViewerState::default();
+                v.zoom_slider = slider_for_scale(scale, fit);
+                assert!((v.effective_scale(fit) / scale - 1.0).abs() < 1e-3, "{fit} {scale}");
+            }
+            let mut v = ViewerState { last_fit_scale: fit, ..Default::default() };
+            let mut before = v.effective_scale(fit);
+            for _ in 0..60 {
+                v.wheel_zoom(8.0);
+                let now = v.effective_scale(fit);
+                assert!(now >= before * 0.999 && now <= before * 1.04, "{fit}: {before} to {now}");
+                before = now;
+            }
+            for _ in 0..300 { v.wheel_zoom(-8.0); }
+            assert!(v.is_fit(), "{fit}");
+        }
+    }
+
+    #[test]
+    fn the_full_size_copy_is_kept_while_zooming_around_100_percent() {
+        let mut v = ViewerState::default();
+        assert_eq!(v.tier_to_draw(1000.0, 2048, true), ImageTier::Preview, "Fit uses the preview");
+        v.zoom_slider = 0.3;
+        assert_eq!(v.tier_to_draw(1500.0, 2048, false), ImageTier::Preview);
+        assert_eq!(v.tier_to_draw(2500.0, 2048, false), ImageTier::Original, "asked for before 100%");
+        for slider in [0.49, 0.51, 0.49] {
+            v.zoom_slider = slider;
+            assert_eq!(v.tier_to_draw(1500.0, 2048, true), ImageTier::Original);
+        }
+    }
+
     #[test]
     fn zoom_slider_never_shrinks_a_small_photo_and_still_offers_exact_1to1() {
         let mut v = ViewerState::default();

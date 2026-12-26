@@ -43,6 +43,9 @@ pub enum TreeAction {
     // Albums
     SelectAlbum(String),
     NewAlbum,
+    NewSmartAlbum,
+    SyncSmartAlbum(String),
+    EditSmartAlbum(String),
     TogglePinAlbum(String),
     RenameAlbum(String),
     DeleteAlbum(String),
@@ -55,6 +58,9 @@ pub enum TreeAction {
     /// Restore the Sample Gallery's tags, ratings, flags, captions and rotation to how they ship.
     RestoreSampleGallery,
     RescanFolder(String),
+    ScanForRaw(String),
+    StopIncludingRaw(String),
+    ReviewRawPairs(String),
     SetFolderWatchMode(String, WatchMode),
     /// Hide (`true`) or show a watched root folder.
     SetFolderHidden(String, bool),
@@ -81,6 +87,54 @@ static SCROLL_TO_SELECTED_TAG: std::sync::atomic::AtomicBool =
 /// when a tag is clicked in the photo list).
 pub fn request_scroll_to_selected_tag() {
     SCROLL_TO_SELECTED_TAG.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a folder's RAW files are listed, and which folder that was chosen on.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RawInclusion {
+    Off,
+    /// Chosen on this folder, or on folders inside it.
+    On,
+    /// Chosen on this folder above it, so it can only be stopped there.
+    FromParent(String),
+}
+
+pub fn raw_inclusion(folder_key: &str, raw_folders: &[String]) -> RawInclusion {
+    let within = crate::model::folder_key_is_within;
+    if let Some(parent) = raw_folders.iter()
+        .find(|raw| within(folder_key, raw) && !within(raw, folder_key))
+    {
+        return RawInclusion::FromParent(parent.clone());
+    }
+    if raw_folders.iter().any(|raw| within(raw, folder_key)) { RawInclusion::On } else { RawInclusion::Off }
+}
+
+/// Tells the folder menus which folders were scanned for RAW.
+pub fn set_raw_folders(ctx: &egui::Context, raw_folders: Vec<String>) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("raw_scan_folders"), std::sync::Arc::new(raw_folders)));
+}
+
+pub const REVIEW_HINT: &str = "Compare each RAW with its JPEG and delete the RAWs you don't need. Includes subfolders.";
+pub const NO_PAIRS_HINT: &str = "No RAW/JPEG pairs are listed here. If the folder has RAW files, choose Scan for RAW first.";
+
+fn open_menu_id() -> egui::Id { egui::Id::new("open_folder_menu") }
+fn without_raw_id() -> egui::Id { egui::Id::new("folder_without_raw") }
+
+/// The folder whose menu was drawn since the last call.
+pub fn take_open_folder_menu(ctx: &egui::Context) -> Option<String> {
+    ctx.data_mut(|d| d.remove_temp(open_menu_id()))
+}
+
+/// Names the folder known to hold no RAW files, so that its menu can grey out Scan for RAW.
+pub fn set_folder_without_raw(ctx: &egui::Context, folder: Option<String>) {
+    ctx.data_mut(|d| d.insert_temp(without_raw_id(), folder));
+}
+
+fn with_pairs_id() -> egui::Id { egui::Id::new("folder_with_raw_pairs") }
+
+/// Names the folder known to list RAW/JPEG pairs, so that its menu can offer to review them.
+pub fn set_folder_with_pairs(ctx: &egui::Context, folder: Option<String>) {
+    ctx.data_mut(|d| d.insert_temp(with_pairs_id(), folder));
 }
 
 static FOCUS_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -913,7 +967,10 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                         let is_selected = state
                             .selected_tag_key
                             .as_deref()
-                            .map(|k| k == tag.canonical_key)
+                            .map(|keys| {
+                                keys.split(crate::search_engine::TAG_FILTER_SEPARATOR)
+                                    .any(|key| key == tag.canonical_key)
+                            })
                             .unwrap_or(false);
 
                         if state.renaming_tag_key.as_deref() == Some(tag.canonical_key.as_str()) {
@@ -963,11 +1020,8 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                             resp.scroll_to_me(Some(egui::Align::TOP));
                         }
                         if resp.clicked() {
-                            if is_selected {
-                                action = Some(TreeAction::SelectTag(None));
-                            } else {
-                                action = Some(TreeAction::SelectTag(Some(tag.canonical_key.clone())));
-                            }
+                            // The app toggles this one tag, preserving any other active tags.
+                            action = Some(TreeAction::SelectTag(Some(tag.canonical_key.clone())));
                         }
                         resp.context_menu(|ui| {
                             if ui
@@ -978,11 +1032,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 })
                                 .clicked()
                             {
-                                action = Some(TreeAction::SelectTag(if is_selected {
-                                    None
-                                } else {
-                                    Some(tag.canonical_key.clone())
-                                }));
+                                action = Some(TreeAction::SelectTag(Some(tag.canonical_key.clone())));
                                 ui.close_menu();
                             }
                             ui.separator();
@@ -1031,13 +1081,22 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 egui::Frame::none()
                     .inner_margin(egui::Margin::symmetric(8.0, 2.0))
                     .show(ui, |ui| {
-                        if ui
-                            .small_button("+ New Album...")
-                            .on_hover_text("Group photos from any folder without moving them")
-                            .clicked()
-                        {
-                            action = Some(TreeAction::NewAlbum);
-                        }
+                        ui.horizontal(|ui| {
+                            if ui
+                                .small_button("+ New Album...")
+                                .on_hover_text("Group photos from any folder without moving them")
+                                .clicked()
+                            {
+                                action = Some(TreeAction::NewAlbum);
+                            }
+                            if ui
+                                .small_button("New Smart...")
+                                .on_hover_text("Save a rule that automatically finds matching photos")
+                                .clicked()
+                            {
+                                action = Some(TreeAction::NewSmartAlbum);
+                            }
+                        });
                     });
                 for album in state.albums {
                     let is_selected = state.selected_album_id.as_deref() == Some(album.id.as_str());
@@ -1049,7 +1108,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                         album.count,
                         matches.is_some(),
                     );
-                    let resp = draw_tag_row(ui, "\u{2022}", &album.name, &count_label, is_selected);
+                    let resp = draw_tag_row(ui, if album.smart { "★" } else { "\u{2022}" }, &album.name, &count_label, is_selected);
                     let hovering_drop = state.is_dragging_photos
                         && resp.rect.contains(
                             ui.input(|i| i.pointer.hover_pos())
@@ -1068,17 +1127,30 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                         action = Some(TreeAction::SelectAlbum(album.id.clone()));
                     }
                     resp.context_menu(|ui| {
-                        if ui
-                            .button(if album.pinned {
-                                "Remove from Add to Albums panel"
-                            } else {
-                                "Show in Add to Albums panel"
-                            })
-                            .on_hover_text("The Inspector on the right gets a one-click button for this album")
-                            .clicked()
-                        {
-                            action = Some(TreeAction::TogglePinAlbum(album.id.clone()));
-                            ui.close_menu();
+                        if album.smart {
+                            if ui.button("Edit Smart Album...").clicked() {
+                                action = Some(TreeAction::EditSmartAlbum(album.id.clone()));
+                                ui.close_menu();
+                            }
+                            if ui.button("Sync Export Folder Now").clicked() {
+                                action = Some(TreeAction::SyncSmartAlbum(album.id.clone()));
+                                ui.close_menu();
+                            }
+                            ui.separator();
+                        }
+                        if !album.smart {
+                            if ui
+                                .button(if album.pinned {
+                                    "Remove from Add to Albums panel"
+                                } else {
+                                    "Show in Add to Albums panel"
+                                })
+                                .on_hover_text("The Inspector on the right gets a one-click button for this album")
+                                .clicked()
+                            {
+                                action = Some(TreeAction::TogglePinAlbum(album.id.clone()));
+                                ui.close_menu();
+                            }
                         }
                         ui.separator();
                         if ui.button("Rename Album...").clicked() {
@@ -1905,6 +1977,44 @@ fn attach_folder_context_menu(
             *action = Some(TreeAction::RescanFolder(key.clone()));
             ui.close_menu();
         }
+        ui.data_mut(|d| d.insert_temp(open_menu_id(), key.clone()));
+        let without_raw: Option<String> = ui.data(|d| d.get_temp(without_raw_id())).flatten();
+        if ui.add_enabled(without_raw.as_ref() != Some(&key), egui::Button::new("Scan for RAW"))
+            .on_hover_text("Add the camera RAW files in this folder and its subfolders. Like a Lightroom import, this takes time, and a large folder can take a long time.")
+            .on_disabled_hover_text("There are no RAW files in this folder or its subfolders.")
+            .clicked()
+        {
+            *action = Some(TreeAction::ScanForRaw(key.clone()));
+            ui.close_menu();
+        }
+        let raw_folders: std::sync::Arc<Vec<String>> = ui
+            .data(|d| d.get_temp(egui::Id::new("raw_scan_folders")))
+            .unwrap_or_default();
+        let inclusion = raw_inclusion(&key, &raw_folders);
+        if inclusion != RawInclusion::Off {
+            let button = ui
+                .add_enabled(inclusion == RawInclusion::On, egui::Button::new("Stop Including RAW"))
+                .on_hover_text("Take the RAW files in this folder and its subfolders out of PicCraft. The files and their tags and ratings are kept. Scan for RAW brings them back.");
+            let button = match &inclusion {
+                RawInclusion::FromParent(parent) => button.on_disabled_hover_text(format!(
+                    "RAW files are included here because of {parent}. Right-click that folder to stop."
+                )),
+                _ => button,
+            };
+            if button.clicked() {
+                *action = Some(TreeAction::StopIncludingRaw(key.clone()));
+                ui.close_menu();
+            }
+        }
+        let with_pairs: Option<String> = ui.data(|d| d.get_temp(with_pairs_id())).flatten();
+        if ui.add_enabled(with_pairs.as_ref() == Some(&key), egui::Button::new("Review RAW/JPEG Pairs..."))
+            .on_hover_text(REVIEW_HINT)
+            .on_disabled_hover_text(NO_PAIRS_HINT)
+            .clicked()
+        {
+            *action = Some(TreeAction::ReviewRawPairs(key.clone()));
+            ui.close_menu();
+        }
         if let Some(props_lbl) = platform::os_properties_label() {
             if ui.button(props_lbl).clicked() {
                 *action = Some(TreeAction::OpenFolderOsProperties(key.clone()));
@@ -2386,6 +2496,18 @@ mod tests {
         assert_eq!(draw(Some(folder.clone()), Some(0.0)), 0.0);
         request_scroll_to_selected_folder();
         assert_eq!(draw(Some(folder), None), centred);
+    }
+
+    #[test]
+    fn raw_can_only_be_stopped_on_the_folder_it_was_chosen_on_or_above() {
+        let raw = [r"D:\P\2025\12".to_string(), r"D:\P\2025\12\Trip".into(), r"D:\P\2024".into()];
+        let state = |key: &str| raw_inclusion(key, &raw);
+        assert_eq!(state(r"D:\P\2025\12"), RawInclusion::On);
+        assert_eq!(state(r"D:\P\2025"), RawInclusion::On);
+        assert_eq!(state(r"D:\P\2025\12\Trip"), RawInclusion::FromParent(raw[0].clone()));
+        assert_eq!(state(r"D:\P\2025\12\Other"), RawInclusion::FromParent(raw[0].clone()));
+        assert_eq!(state(r"D:\P\2025\11"), RawInclusion::Off);
+        assert_eq!(state(r"D:\P\2025\123"), RawInclusion::Off);
     }
 
     #[test]

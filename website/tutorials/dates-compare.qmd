@@ -42,6 +42,6 @@ description: "Show photos from a range of years, then compare two similar photos
 8. Close the window when you have decided.
 :::
 
-The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: `Ctrl` on Windows is `Cmd` on a Mac, and the Recycle Bin is the Trash.
 
 Next: [Choose the keepers in Compare](compare-keepers.qmd)

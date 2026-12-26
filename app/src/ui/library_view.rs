@@ -19,6 +19,9 @@ pub enum LibraryAction {
     SortBy(SortField),
     /// Show the photos as a list (true) or as thumbnails (false).
     SetListView(bool),
+    TogglePairing,
+    /// Look for RAW files in the folder being shown.
+    ScanForRaw,
     /// A tag was clicked in the list: show only the photos with it, as clicking it in the sidebar does.
     FilterByTag(String),
     /// Turn Sample Gallery Only off (from the checkbox in the header).
@@ -30,6 +33,8 @@ pub enum LibraryAction {
     OpenFolderManager,
     Refresh,
     ClearTagFilter,
+    /// Clear one specific active filter from the header chips.
+    ClearFilter(FilterChipKind),
     /// Clear the search text, Marks filter and tag filter together.
     ClearAllFilters,
     ClearSearch,
@@ -76,6 +81,19 @@ pub enum LibraryAction {
     NewAlbumWith(Vec<String>),
     /// Take these photos out of the album being viewed (the files are not touched).
     RemoveFromAlbum(Vec<String>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FilterChipKind {
+    Search,
+    Marks,
+    Tag(String),
+    Dates,
+}
+
+pub struct FilterChip {
+    pub kind: FilterChipKind,
+    pub label: String,
 }
 
 /// Distinct empty-view states so the library clearly explains why zero thumbnails are shown.
@@ -154,6 +172,8 @@ pub struct LibraryViewParams<'a> {
     pub tag_store: &'a TagStore,
     /// What is narrowing the view (see `filter_summary`), or `None` when nothing is.
     pub filter_summary: Option<&'a str>,
+    /// Individual removable filters shown in the header.
+    pub filter_chips: &'a [FilterChip],
     /// Photos in the folder or album being viewed before any filter.
     pub unfiltered_count: usize,
     /// State of the "Include subfolders" checkbox, or `None` when no folder is selected.
@@ -167,6 +187,9 @@ pub struct LibraryViewParams<'a> {
     pub search_query: &'a str,
     pub search_options: SearchOptions,
     pub tag_panel_open: bool,
+    pub pair_raw_jpeg: bool,
+    pub raw_control: crate::raw_probe::RawControl,
+    pub pairs: &'a std::collections::HashMap<String, String>,
     pub thumb_size: f32,
     pub show_captions: bool,
     pub albums: &'a [crate::albums::AlbumSummary],
@@ -208,6 +231,11 @@ pub enum AlbumChoice {
     New,
 }
 
+/// Smart albums are rule-driven views, so they are never valid targets for manual additions.
+pub fn manual_album_targets(albums: &[crate::albums::AlbumSummary]) -> Vec<crate::albums::AlbumSummary> {
+    albums.iter().filter(|album| !album.smart).cloned().collect()
+}
+
 /// The "Add to Album" submenu: the most recently used albums first, about six visible at a time
 /// with a scroll bar for the rest, and a "New Album..." entry that stays visible below the list.
 /// `albums` must already be ordered newest first.
@@ -236,6 +264,24 @@ pub fn album_pick_menu(ui: &mut Ui, albums: &[crate::albums::AlbumSummary]) -> O
         }
     });
     choice
+}
+
+#[cfg(test)]
+mod album_menu_tests {
+    use super::manual_album_targets;
+    use crate::albums::AlbumSummary;
+
+    #[test]
+    fn smart_albums_are_not_manual_add_targets() {
+        let albums = vec![
+            AlbumSummary { id: "manual".into(), name: "Manual".into(), count: 0, pinned: false, modified_secs: 0, smart: false },
+            AlbumSummary { id: "smart".into(), name: "5 Stars".into(), count: 0, pinned: false, modified_secs: 0, smart: true },
+        ];
+
+        let targets = manual_album_targets(&albums);
+
+        assert_eq!(targets.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), vec!["manual"]);
+    }
 }
 
 pub enum ExportChoice {
@@ -378,7 +424,7 @@ pub fn show_library_view(
     // Folder header bar (`constants.ui`: alabel_fldrcol = #E2E2E2, alayout_titleColor = #634B45)
     let header_rect = ui.allocate_space(Vec2::new(ui.available_width(), 62.0)).1;
     // Room kept for the buttons on the right of the header.
-    let buttons_width = if params.include_subfolders.is_some() { 446.0 } else { 316.0 };
+    let buttons_width = if params.include_subfolders.is_some() { 566.0 } else { 436.0 };
     let title_right;
     {
         let painter = ui.painter();
@@ -475,8 +521,8 @@ pub fn show_library_view(
         pills_left += width + 8.0;
     }
 
-    // Amber "FILTERED" pill beside the title, so a narrowed view is hard to miss.
-    if let Some(summary) = params.filter_summary {
+    // Amber filter chips beside the title, so each active filter can be removed independently.
+    if !params.filter_chips.is_empty() {
         let left = pills_left;
         // Stop short of the header buttons; long summaries are cut off with an ellipsis.
         let pill_area = Rect::from_min_max(
@@ -484,23 +530,32 @@ pub fn show_library_view(
             Pos2::new((header_rect.right() - buttons_width).max(left + 110.0), header_rect.top() + 33.0),
         );
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(pill_area), |ui| {
-            let pill = egui::Button::new(
-                egui::RichText::new(format!("\u{00D7}   FILTERED:  {summary}"))
-                    .size(12.0)
-                    .strong()
-                    .color(Color32::from_rgb(0x2D, 0x21, 0x00)),
-            )
-            .fill(Color32::from_rgb(0xFF, 0xC1, 0x07))
-            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xC4, 0x8C, 0x00)))
-            .rounding(Rounding::same(11.0))
-            .wrap_mode(egui::TextWrapMode::Truncate);
-            if ui
-                .add(pill)
-                .on_hover_text(format!("{summary}\nClick to clear all filters"))
-                .clicked()
-            {
-                action = Some(LibraryAction::ClearAllFilters);
-            }
+            egui::ScrollArea::horizontal()
+                .id_salt("active_filter_chips")
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for chip in params.filter_chips {
+                            let pill = egui::Button::new(
+                                egui::RichText::new(format!("\u{00D7} {}", chip.label))
+                                    .size(11.5)
+                                    .strong()
+                                    .color(Color32::from_rgb(0x2D, 0x21, 0x00)),
+                            )
+                            .fill(Color32::from_rgb(0xFF, 0xC1, 0x07))
+                            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xC4, 0x8C, 0x00)))
+                            .rounding(Rounding::same(11.0))
+                            .wrap_mode(egui::TextWrapMode::Truncate);
+                            if ui
+                                .add(pill)
+                                .on_hover_text(format!("Remove {} filter", chip.label))
+                                .clicked()
+                            {
+                                action = Some(LibraryAction::ClearFilter(chip.kind.clone()));
+                            }
+                        }
+                    });
+                });
         });
     }
 
@@ -511,7 +566,7 @@ pub fn show_library_view(
     let can_compare = params.selected_photo_keys.len() >= crate::ui::compare::MIN_PHOTOS;
     let btn_area = Rect::from_min_max(
         Pos2::new(
-            (header_rect.right() - if can_compare { 676.0 } else { 516.0 }).max(header_rect.left() + 140.0),
+            (header_rect.right() - if can_compare { 796.0 } else { 636.0 }).max(header_rect.left() + 140.0),
             header_rect.top() + 12.0,
         ),
         Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
@@ -578,6 +633,31 @@ pub fn show_library_view(
             {
                 action = Some(LibraryAction::SetListView(!params.list_view));
             }
+            use crate::raw_probe::RawControl;
+            match params.raw_control {
+                RawControl::Scan => {}
+                RawControl::Pair | RawControl::PairAndScan => {
+                    if pairing_control(ui, params.pair_raw_jpeg) {
+                        action = Some(LibraryAction::TogglePairing);
+                    }
+                }
+                RawControl::Unavailable => {
+                    let mut on = params.pair_raw_jpeg;
+                    ui.add_enabled(false, egui::Checkbox::new(&mut on, "Pair RAW/JPEG"))
+                        .on_disabled_hover_text("No RAW files are listed here.");
+                }
+            }
+            // After the checkbox, so that it doesn't move when the look for RAW files ends.
+            if matches!(params.raw_control, RawControl::Scan | RawControl::PairAndScan) {
+                if ui
+                    .add(egui::Button::new("Scan for RAW").fill(Color32::WHITE)
+                        .stroke(Stroke::new(1.0_f32, palette::TEXT_MUTED)))
+                    .on_hover_text("This folder or its subfolders have RAW files that PicCraft hasn't added yet. Click to add them, including those in its subfolders. Like a Lightroom import, this takes time, and a large folder can take a long time.")
+                    .clicked()
+                {
+                    action = Some(LibraryAction::ScanForRaw);
+                }
+            }
             // One click to compare while photos are selected. With more than the screen has
             // room for, the button is greyed out and says how many fit.
             if can_compare {
@@ -630,12 +710,7 @@ pub fn show_library_view(
                 // One above the other, so they take no more width than one would.
                 ui.allocate_ui_with_layout(stack, egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = gap;
-                    // An empty box would otherwise disappear into the grey header.
-                    let widgets = &mut ui.visuals_mut().widgets;
-                    for w in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active] {
-                        w.bg_fill = Color32::WHITE;
-                        w.bg_stroke = Stroke::new(1.0_f32, palette::TEXT_MUTED);
-                    }
+                    header_checkbox_style(ui);
                     if ui
                         .checkbox(&mut include, LABELS[0])
                         .on_hover_text(INCLUDE_SUBFOLDERS_HINT)
@@ -1156,47 +1231,13 @@ pub fn show_library_view(
 
                         // Rating / pick / reject marks in the top-left corner of the thumbnail
                         let (mark_rating, mark_flag) = params.tag_store.rating_and_flag(photo);
-                        if mark_rating > 0 || mark_flag != crate::tags::PhotoFlag::None {
-                            let mut x = img_area.left() + 5.0;
-                            let top = img_area.top() + 5.0;
-                            if mark_flag != crate::tags::PhotoFlag::None {
-                                let (letter, col) = if mark_flag == crate::tags::PhotoFlag::Picked {
-                                    ("P", Color32::from_rgb(0x2E, 0x8B, 0x57))
-                                } else {
-                                    ("X", Color32::from_rgb(0xB0, 0x3A, 0x33))
-                                };
-                                let chip = Rect::from_min_size(Pos2::new(x, top), Vec2::splat(15.0));
-                                painter.rect_filled(chip, Rounding::same(3.0), col);
-                                painter.text(
-                                    chip.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    letter,
-                                    egui::FontId::proportional(10.0),
-                                    Color32::WHITE,
-                                );
-                                x += 18.0;
-                            }
-                            if mark_rating > 0 {
-                                let chip = Rect::from_min_size(Pos2::new(x, top), Vec2::new(30.0, 15.0));
-                                painter.rect_filled(
-                                    chip,
-                                    Rounding::same(3.0),
-                                    Color32::from_rgba_unmultiplied(0x1E, 0x20, 0x24, 200),
-                                );
-                                crate::ui::photo_viewer::paint_star(
-                                    &painter,
-                                    Pos2::new(chip.left() + 8.5, chip.center().y),
-                                    5.5,
-                                    Color32::from_rgb(0xF2, 0xB7, 0x2D),
-                                );
-                                painter.text(
-                                    Pos2::new(chip.left() + 16.0, chip.center().y),
-                                    egui::Align2::LEFT_CENTER,
-                                    format!("{}", mark_rating),
-                                    egui::FontId::proportional(10.0),
-                                    Color32::WHITE,
-                                );
-                            }
+                        let marks_end = crate::ui::draw_photo_marks(painter, img_area, mark_rating, mark_flag);
+
+                        if params.pairs.contains_key(&photo.key) {
+                            let badge = pair_badge_rect(img_area, marks_end);
+                            painter.rect_filled(badge, Rounding::same(3.0), Color32::from_rgb(28, 83, 109));
+                            painter.text(badge.center(), egui::Align2::CENTER_CENTER, "J+RAW",
+                                egui::FontId::proportional(10.0), Color32::WHITE);
                         }
 
                         // Subtle unobtrusive tag count badge on tagged thumbnails
@@ -1274,6 +1315,9 @@ pub fn show_library_view(
                                 tags_line
                             )
                         };
+                        let hover_text = if let Some(raw) = params.pairs.get(&photo.key) {
+                            format!("{hover_text}\nPaired with {raw}\nTags, ratings, flags, moving, renaming and deleting apply to both files.")
+                        } else { hover_text };
                         let resp = resp.on_hover_text(hover_text);
 
                         photo_interaction(ui, params, photo, is_selected, &resp, room, most_photos, &mut action);
@@ -1947,7 +1991,11 @@ fn show_list_view(
                         );
                     };
                     let primary = if is_selected { palette::ALIST_SELECTED } else { palette::TEXT_PRIMARY };
-                    text(cols.x[0], cols.w[0], &photo.filename, primary);
+                    if params.pairs.contains_key(&photo.key) {
+                        text(cols.x[0], cols.w[0], &format!("[J+RAW] {}", photo.filename), primary);
+                    } else {
+                        text(cols.x[0], cols.w[0], &photo.filename, primary);
+                    }
                     text(cols.x[2], cols.w[2], &photo.display_date(), palette::TEXT_MUTED);
                     text(cols.x[3], cols.w[3], &photo.display_size(), palette::TEXT_MUTED);
 
@@ -2458,9 +2506,38 @@ pub fn fit_rect_inside(bounds: Rect, content_size: Vec2) -> Rect {
     Rect::from_center_size(bounds.center(), size)
 }
 
+/// Where the J+RAW badge goes: along the top edge, in the middle, or just after the rating and flag
+/// if they reach that far. On thumbnails too narrow for both, it goes below them.
+fn pair_badge_rect(img_area: Rect, marks_end: f32) -> Rect {
+    let size = Vec2::new(44.0, 15.0);
+    let left = (img_area.center().x - size.x / 2.0).max(marks_end + 3.0);
+    if left + size.x + 2.0 <= img_area.right() {
+        Rect::from_min_size(Pos2::new(left, img_area.top() + 5.0), size)
+    } else {
+        Rect::from_min_size(Pos2::new(img_area.left() + 5.0, img_area.top() + 23.0), size)
+    }
+}
+
 #[cfg(test)]
 mod fit_all_tests {
     use super::*;
+
+    #[test]
+    fn the_pair_badge_stays_at_the_top_and_clear_of_the_marks() {
+        let image = |w: f32| Rect::from_min_size(Pos2::ZERO, Vec2::new(w, w * 0.7));
+        // Nothing, stars only, and a flag with stars.
+        for marks_end in [0.0, 35.0, 53.0] {
+            for w in [66.0, 100.0, 140.0, 280.0, 570.0] {
+                let badge = pair_badge_rect(image(w), marks_end);
+                assert!(image(w).contains_rect(badge), "{w} {marks_end}");
+                assert!(badge.left() > marks_end || badge.top() >= 20.0, "{w} {marks_end}");
+                if w >= 140.0 {
+                    assert_eq!(badge.top(), 5.0);
+                }
+            }
+        }
+        assert_eq!(pair_badge_rect(image(280.0), 35.0).center().x, 140.0);
+    }
 
     #[test]
     fn fit_all_picks_the_largest_size_that_needs_no_scrolling() {
@@ -2774,4 +2851,22 @@ mod export_menu_tests {
         assert_eq!(h.sizes, [crate::export::EXPORT_EDGES[0]]);
         assert!(h.find(&size).is_none(), "the menu closes");
     }
+}
+
+fn header_checkbox_style(ui: &mut egui::Ui) {
+    // An empty box would otherwise disappear into the grey header.
+    let widgets = &mut ui.visuals_mut().widgets;
+    for w in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active] {
+        w.bg_fill = Color32::WHITE;
+        w.bg_stroke = Stroke::new(1.0_f32, palette::TEXT_MUTED);
+    }
+}
+
+pub fn pairing_control(ui: &mut egui::Ui, mut enabled: bool) -> bool {
+    ui.scope(|ui| {
+        header_checkbox_style(ui);
+        ui.checkbox(&mut enabled, "Pair RAW/JPEG")
+            .on_hover_text("Show matching files together. Tags, ratings, flags, moving, renaming and deleting apply to both files.")
+            .changed()
+    }).inner
 }

@@ -25,9 +25,9 @@ description: "Flag the ones you don't want, check them, then delete them togethe
 
 - **X (Reject):** Press X to flag the photo you are looking at, or the photos you have selected. It gets a red X. The file stays where it is, and nothing is deleted until you choose Delete.
 - **Changed your mind?** Select the photo and press U to remove the flag. Or press P, which turns the Reject into a Pick.
-- **Check first:** Choose Ratings &amp; Flags &gt; Rejected to see only the rejects. Look through them before you delete, in case a good one slipped in.
+- **Check first:** Choose Ratings &amp; Flags → Rejected to see only the rejects. Look through them before you delete, in case a good one slipped in.
 - **Still safe:** PicCraft asks before it deletes, unless you have turned off Confirm Before Delete in the Tools menu. Deleted photos go to the Trash or Recycle Bin, so you can restore them if you need to.
-- **Hide, don't delete:** If you would rather keep everything, choose Ratings &amp; Flags &gt; Hide rejected. The rejects stay on your drive but are out of the way.
+- **Hide, don't delete:** If you would rather keep everything, choose Ratings &amp; Flags → Hide rejected. The rejects stay on your drive but are out of the way.
 - **When to reject:** Good reasons are blur, very poor exposure, eyes shut, or a near-copy of a better shot. If you are not sure, leave the photo alone.
 
 ::: {.callout-note collapse="true" title="The steps in words"}
@@ -40,6 +40,6 @@ description: "Flag the ones you don't want, check them, then delete them togethe
 7. Set Ratings &amp; Flags back to Any flag to see your other photos.
 :::
 
-The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: `Ctrl` on Windows is `Cmd` on a Mac, and the Recycle Bin is the Trash.
 
 Next: [Pick photos, use them, then unpick](pick.qmd)

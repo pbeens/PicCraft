@@ -2,6 +2,750 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-24T15:19:00-05:00 - Switch between a pair's JPEG and RAW in the viewer
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: When RAW/JPEG pairs are shown as one photo, add a small J / RAW switch to the Photo Viewer's title bar, without covering the picture, to change between the JPEG and the RAW.
+
+## 2026-12-24T15:14:00-05:00 - Thumbnails queued after a restart
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why 740 thumbnails were queued after a restart when no folders had been added, and why the progress display stayed at 0% and then disappeared without counting down.
+
+## 2026-12-24T15:08:00-05:00 - Photo Tray for Beta 12, and is Beta 11 ready?
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Put the Photo Tray on the Beta 12 list, and check whether Beta 11 is ready to wrap up.
+
+## 2026-12-24T15:07:00-05:00 - Picasa's hold section
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add a task for Picasa's bottom-left hold section, where held photos could be uploaded to Google Photos, emailed, printed, exported or added to an album. Either build it or explain on the website why it isn't necessary now.
+
+## 2026-12-24T15:02:00-05:00 - Show both RAW buttons in the tutorial
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show the Mark for Delete and Delete RAW buttons of Review RAW/JPEG Pairs in its tutorial, which left them out.
+
+## 2026-12-24T14:57:00-05:00 - Beta 12: review only the selected pairs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add to the Beta 12 list: when photos are selected, Review RAW/JPEG Pairs should cover only those photos, whether or not Pair RAW/JPEG is on.
+
+## 2026-12-24T14:31:00-05:00 - Show when a folder still has RAW files to add
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Improve the logic for showing the Pair RAW/JPEG checkbox. A folder showed it as if its RAW files had been added, but Scan for RAW then found many more.
+
+## 2026-12-24T13:59:00-05:00 - Steady zoom around 100%
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Stop the Photo Viewer flickering between zoom levels as the zoom passes through 100%. Zooming at the extremes already works well.
+
+## 2026-12-24T13:25:00-05:00 - Pair names in Compare, filmstrip marks and the J+RAW label
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show the RAW type beside a pair's name in Compare too, show ratings and flags on the filmstrip's thumbnails, and move the J+RAW label to the top of the thumbnail so it doesn't cover the picture.
+
+## 2026-12-24T12:58:00-05:00 - Show that a pair's actions affect both files
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: In the Photo Viewer, add the RAW type to a joined photo's name, such as `/DNG` or `/NEF`, so it is clear that actions apply to both files.
+
+## 2026-12-24T12:50:00-05:00 - Lock down Beta 11
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep the RAW features as they work now and prepare Beta 11 for release: release notes, setup file, features list, README, website and new RAW tutorials. Stress everywhere that bringing in RAW files takes time, like a Lightroom import.
+
+## 2026-12-24T12:45:15-05:00 - RAW compatibility list for the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: List every RAW file format PicCraft can currently read, and add that compatibility list to the website when Beta 11 is posted.
+
+## 2026-12-24T12:42:03-05:00 - Decide how to handle Nikon Zf RAWs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find what can be done about the owner's Nikon Zf High Efficiency NEFs, which PicCraft can't develop from the sensor data.
+
+## 2026-12-24T12:33:40-05:00 - Keep pairs together in Compare
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: With Pair RAW/JPEG on, Compare should treat each RAW and JPEG as one photo, so that many images can be deleted quickly.
+
+## 2026-12-24T11:25:50-05:00 - Build Review RAW/JPEG Pairs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Build Review RAW/JPEG Pairs for Beta 11, as designed.
+
+## 2026-12-24T11:03:11-05:00 - Settle marks and confirmation for Review RAW/JPEG Pairs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Arrows move between pairs. Only RAWs marked in the current review are deleted at the end, never photos rejected elsewhere. Marks need not survive closing PicCraft, and Delete RAW follows Confirm Before Delete.
+
+## 2026-12-24T11:01:13-05:00 - Pair DNGs named with _dng
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Match files ending in `_dng.dng` to the camera's JPEG when pairing, because the owner names DNGs that way to tell exports made from them apart.
+
+## 2026-12-24T10:59:03-05:00 - Shape Review RAW/JPEG Pairs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Name the mode Review RAW/JPEG Pairs and base it on the Compare Photos window, with Delete, Mark for Delete and arrows to the next or previous pair. Decide whether Mark for Delete should use the Reject flag.
+
+## 2026-12-24T10:55:29-05:00 - Discuss a mode for pruning unneeded RAWs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Discuss a mode that steps through a folder's RAW/JPEG pairs side by side, deletes RAWs that aren't needed and moves straight to the next pair, to free disk space. Settle its name and whether it belongs in the Tools or Folder menu.
+
+## 2026-12-24T10:43:24-05:00 - Deleted photo stays in the grid
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find why a photo deleted with the Delete button in Compare stayed in the thumbnails as "Can't open this file", and fix it.
+
+## 2026-12-24T10:22:59-05:00 - Grey out Scan for RAW in folders without RAWs
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Quickly check a folder for RAW files when it gets the focus, and grey out Scan for RAW in its right-click menu when there are none.
+
+## 2026-12-24T10:12:10-05:00 - Fix heavy RAW scans and add a scan button
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find why scanning a small folder without RAWs caused heavy disk activity. Show a Scan for RAW button in place of the pairing checkbox when the open folder has unscanned RAWs, and grey out the checkbox when it has none.
+
+## 2026-12-24T09:50:19-05:00 - Plan adding locations and stop including RAW
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add a roadmap item for giving photos without GPS a location, by place name or by choosing a spot on a map. Add a folder command that stops including RAW files.
+
+## 2026-12-24T09:45:40-05:00 - Keep RAW scanning opt-in and document it
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep the right-click Scan for RAW command so people add RAWs when they choose and first scans stay quick, and make sure this is well documented when Beta 11 and the website are published.
+
+## 2026-12-24T09:18:35-05:00 - Pairs still not combining
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make Pair RAW/JPEG combine every RAW and JPEG pair into one thumbnail so that deleting, tagging, rating and picking apply to both files, and check whether the right build was in use.
+
+## 2026-12-24T09:00:43-05:00 - Fix Pair RAW/JPEG not pairing files
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find why ticking Pair RAW/JPEG leaves matching files separate in the real app, fix it without library rescans, keep unmatched files visible and add regression tests for the whole checkbox-to-grid path.
+
+## 2026-12-24T08:52:00-05:00 - Make the pairing checkbox visible
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the empty Pair RAW/JPEG checkbox stand out against the grey thumbnail header.
+
+## 2026-12-24T08:47:00-05:00 - Choose preview sources separately for each RAW format
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Provide a RAW Settings window listing discovered formats, allowing Nikon NEF camera previews alongside Ricoh DNG sensor previews.
+
+## 2026-12-24T08:40:00-05:00 - Thumbnail preparation stopped at 26%
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Investigate why 515 thumbnails stayed queued after disabling embedded RAW previews and prevent a stalled preparation display.
+
+## 2026-12-24T08:37:00-05:00 - Preserve Ricoh GR IV sensor rendering
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep Ricoh DNGs independent of the camera JPEG recipe while viewing Nikon High Efficiency NEFs.
+
+## 2026-12-24T08:36:00-05:00 - Nikon Zf files failing to open
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Diagnose the two Nikon Zf NEFs shown as unreadable in the grid and restore browsing where possible.
+
+## 2026-12-24T08:32:00-05:00 - Correct misleading scan estimates
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Investigate a scan reporting about zero seconds remaining after 15 seconds at 192 of 382 files and keep the progress display credible during RAW checks.
+
+## 2026-12-24T08:25:00-05:00 - Improve RAW preview quality and pair RAW/JPEG files
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Compare the embedded images in Nikon NEFs and other RAWs with grid and viewer output. Preserve fast local updates and sensor rendering choices. Add reversible pairing in the toolbar and Tools with JPEG representatives, badges, shared tagging, rating, pruning, explicit Trash confirmation and regression tests.
+
+## 2026-12-24T07:59:00-05:00 - Include external Snagit saves
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Ensure saving a Snagit capture in a watched folder no longer starts library-wide preparation.
+
+## 2026-12-24T07:58:00-05:00 - Keep export and deletion updates local
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Investigate full-library scans after full-size TIFF export and deletion. Provide immediate export feedback and confirmation, unify progress in one modal, preserve state and add regression tests. Consider smaller libraries with shared tags and global search.
+
+## 2026-12-24T01:24:00-05:00 - Stop rescanning the library when adding one folder
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent a one-folder scan from walking all watched roots and reporting the entire library's 223,251 files.
+
+Prompt summary: Reported that PicCraft had started scanning the whole library again, showing 27,648 of 223,251 files.
+
+## 2026-12-24T01:15:00-05:00 - Remove stale completed-scan wording
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Ensure the standard executable presents the finalizing state instead of “Almost done” with a remaining-time suffix after all files are checked.
+
+Prompt summary: Repeated that a 62-of-62 scan immediately showed 100% and “almost done,” then left a nonsensical remaining-time label while elapsed time continued.
+
+## 2026-12-24T01:02:00-05:00 - Avoid needless work on unchanged folder rescans
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Clarify that the scan count is files checked, scope folder rescans, and skip rewriting the full inventory when a folder has no additions or changes.
+
+Prompt summary: Added that the 22-file scan had no photos to add, making the full progress bar and long finalization especially confusing.
+
+## 2026-12-24T00:55:00-05:00 - Keep scan progress below 100 until finalization
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Avoid showing a completed scan bar while the scan worker is still saving the library inventory.
+
+Prompt summary: Reported that scans displayed 22 of 22 files and 100% with “almost done” and “remaining,” then left the full bar sitting onscreen.
+
+## 2026-12-24T00:45:00-05:00 - Keep user-started scans modal
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Ensure user-started library scans always show the blocking modal and scan ETA instead of the non-modal “Scanning folders” preparation bar.
+
+Prompt summary: Reported that a library preparation scan stayed on “Scanning folders” without a countdown, then disappeared abruptly; it was not modal.
+
+## 2026-12-24T00:35:00-05:00 - Add Smart Albums to Beta 11 release story
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Record Smart Albums as an early Beta 11 delivery and include the owner's Mac/PC testing workflow in video and social planning.
+
+Prompt summary: Smart Albums arrived sooner than anticipated and made it easy to target photos for availability at separate Mac and PC test locations; highlight that practical use in Beta 11 release video and social notes.
+
+## 2026-12-24T00:28:00-05:00 - Raise sharpening badge above caption
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent the Photo Viewer sharpening message from overlapping a visible caption.
+
+Prompt summary: Reported that the caption overlays the sharpening message and asked to move the message higher.
+
+## 2026-12-24T00:22:00-05:00 - Separate scan completion and remaining labels
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Clarify the scan modal's 100% status text by separating “Almost done” from “remaining.”
+
+Prompt summary: Reported a short folder scan reaching 77 of 77 almost immediately and asked for a divider between “Almost done” and “remaining.”
+
+## 2026-12-24T00:18:00-05:00 - Correct Photo Viewer 1:1 flicker
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Fix the persistent Photo Viewer flash at the 100% / 1:1 transition after the zoom-readout layout adjustment did not help.
+
+Prompt summary: Confirmed the zoom still flashes at exactly 100%.
+
+## 2026-12-24T00:05:00-05:00 - Avoid repeated RAW startup scans
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make repeat startup perform one quiet reconciliation without reprocessing unchanged RAW files or reopening the blocking preparation banner.
+
+Prompt summary: Startup became faster, then rescanned previously scanned RAWs and showed “Preparing Library” again; the owner expects one scan.
+
+## 2026-12-23T23:42:00-05:00 - Fix Photo Viewer zoom threshold flicker
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Investigate and fix the Photo Viewer zoom flashing at exactly 100% / 1:1.
+
+Prompt summary: Zoom is smooth below 100%, then flashes at the 1:1 transition.
+
+## 2026-12-23T23:38:00-05:00 - Track dark NEF development
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep a RAW rendering issue on the Beta 11 follow-up list.
+
+Prompt summary: Observed that Nikon NEF RAWs look very dark (DNGs look better) and suspected exposure or XMP development settings are not being applied.
+
+Decision: Record an investigation to compare NEF metadata and XMP exposure/development settings with the sensor-development path and camera-rendered preview; leave image rendering unchanged for now.
+
+## 2026-12-23T23:20:00-05:00 - Scope RAW scans to the selected folder
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep a per-folder RAW scan from restarting the full library scan and avoid duplicate progress bars.
+
+Prompt summary: Reported that scanning one folder with 129 JPEGs triggered another 223k-file scan, followed by separate thumbnail-preparation progress bars.
+
+Decision: Make **Scan for RAW** enumerate the selected folder only, replace that subtree in the in-memory and saved inventory, and show the scan bar in place of thumbnail preparation progress while scanning.
+
+## 2026-12-23T23:16:00-05:00 - Keep large scans responsive
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent a 223,623-file scan from appearing stuck during progress updates.
+
+Prompt summary: Reported the scan stopped visibly at 120,032 files with an ETA still counting down.
+
+Decision: Process sampling showed the app was responsive but a thread was consuming a full core. Remove repeated full folder-tree rebuilds from each 250-photo batch, rebuild once at completion, and send progress less frequently to avoid UI-thread work compounding over a large library.
+
+## 2026-12-23T21:45:00-05:00 - Avoid repeated full-library startup scans
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make only the first full inventory scan potentially long; later launches must open promptly.
+
+Prompt summary: Objected to a 20-minute full-library scan on every startup and authorized a versioned inventory cache with background reconciliation.
+
+Decision: Persist the complete scan result and scan-relevant settings in a versioned JSON inventory under the configured cache. Load it at startup, keep the library usable while changes reconcile in the background, and fall back to a blocking full scan when the inventory is absent or no longer matches the scan settings.
+
+## 2026-12-23T21:40:00-05:00 - Stabilize Compare zoom around 1:1
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make Compare zoom predictable at and beyond 100%.
+
+Prompt summary: Reported that zoom jumps between 100% and 73%, then behaves erratically at higher magnification.
+
+Decision: Stop combining the raw wheel signal with egui's separate pinch multiplier, and reduce wheel zoom to a small, capped linear step per frame so precision touchpad input cannot apply the same gesture twice.
+
+## 2026-12-23T21:35:00-05:00 - Show image loading while sharper copies prepare
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Give users visible feedback while Photo Viewer and Compare load full-resolution or sharper images.
+
+Prompt summary: Asked for an on-screen loading indicator while images are still blurry in the viewer and comparer.
+
+Decision: Add a shared animated loading badge, centered when no image is ready and placed near the image edge when a lower-resolution fallback is visible. Show it while sharper preview or full-resolution tiers are loading.
+
+## 2026-12-23T21:30:00-05:00 - Make the top scan bar the only modal
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep library scans visibly modal without freezing the application.
+
+Prompt summary: Clarified that the full-width bar at the top must itself be the modal scan surface, with no duplicate preparation screen or counters, and reported that PicCraft became Not Responding.
+
+Decision: Use a single foreground top bar with one progress count and steadied ETA; keep filesystem enumeration and RAW path collection on the scan worker, reuse collected RAW paths, and limit scan-message processing per UI frame so the modal can repaint.
+
+## 2026-12-23T21:13:11-05:00 - Make scans blocking and show estimated time
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent interactions during scans and give users a useful time estimate.
+
+Prompt summary: Requested a foreground modal that disables PicCraft operations while scanning, with a counter or ETA so users know how long to wait.
+
+Decision: Make the scan a blocking foreground overlay, count candidate files before processing, show a determinate progress bar and a rolling remaining-time estimate, and keep the modal non-cancellable until the scan completes.
+
+## 2026-12-23T21:00:32-05:00 - Integrate RAW discovery into the library scan
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Show determinate progress while a large folder scan discovers RAW files.
+
+Prompt summary: Reported that scans of a folder with about 500 mixed JPEG and RAW photos gave no visible activity, requested an immediate progress bar, and clarified that RAW discovery should run as part of the regular library scan rather than produce a separate report.
+
+Decision: Have **Scan for RAW** start the normal background library scan. Scan only RAW-enabled folders for RAW formats, send per-file progress through the existing scan channel, and display it in the existing top preparation banner. Filter by RAW extension before reading file bytes.
+
+## 2026-12-23T20:49:11-05:00 - Reduce Compare zoom sensitivity
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make gentle mouse-wheel and trackpad input zoom more gradually in Compare.
+
+Prompt summary: Reported that a slight movement of the zoom control could zoom much too quickly while evaluating the RAW comparison.
+
+Decision: Reduce scroll sensitivity and cap each frame's wheel/pinch zoom factor to avoid large jumps.
+
+## 2026-12-23T20:05:45-05:00 - Inspect LightCraft's RAW workflow
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Use LightCraft's implementation to inform PicCraft's RAW preview pipeline.
+
+Prompt summary: Asked to inspect LightCraft if useful for handling RAW files.
+
+Decision: Follow its sensor-development flow rather than treating a camera JPEG preview as sensor data: develop, apply as-shot white balance and the camera transform, then orient and scale.
+
+## 2026-12-23T20:05:45-05:00 - Add RAW preview settings and sensor rendering
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Let the owner disable embedded RAW previews and regenerate derived previews from RAW sensor data.
+
+Prompt summary: Requested a RAW settings section with an embedded-preview option (off for this library), a way to rescan existing RAW folders, and a fix for blurry previews.
+
+Decision: Add a persisted toggle and invalidate discovered RAW cache entries when it changes. Develop sensor data for thumbnails and previews with the Craft pipeline; use full demosaicing for Original-tier viewing. Keep RAW source files unchanged.
+
+## 2026-12-23T14:45:53-05:00 - Plan non-destructive frames for Beta 12
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Add frame editing that leaves originals untouched, updates the thumbnail/preview, and applies the frame automatically on export.
+
+Prompt summary: Requested this as Beta 12 work because Beta 11 already has a large scope, with Picasa/Lightroom-style pending edit tracking.
+
+Decision: Record the frame as the first Beta 12 non-destructive edit milestone. Keep the persistence format open for design and approval, require viewer/thumbnail preview updates, and make framed exports newly encoded copies. Defer website work until Beta 11 is complete.
+
+## 2026-12-23T14:20:47-05:00 - Combine multiple tag filters
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep an existing tag filter active when selecting an additional tag filter and show only photos matching all selected tags.
+
+Prompt summary: Reported that selecting the High Contrast Black and White film recipe cleared the existing GR4 filter and requested a regression test.
+
+Decision: Store multiple active tag keys, match them as an intersection, expose each as a removable chip, and add a regression test for two-tag filtering.
+
+## 2026-12-23T14:20:47-05:00 - Copy the project logo to the repository root
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Place a copy of the existing PicCraft project logo in the repository root.
+
+Prompt summary: Asked to copy the logo and name it `project-logo` using the repository's underscore convention if appropriate.
+
+Decision: Copied `website/assets/images/piccraft-icon.png` to `project-logo.png`; the original remains unchanged.
+
+## 2026-12-23T14:20:47-05:00 - Preserve tag filters during folder navigation
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep an active tag filter when the user clears a filename/date search and navigates to another folder.
+
+Prompt summary: Reported that switching folders unexpectedly removed the active Negative Film recipe tag filter and requested a regression test.
+
+Decision: Folder navigation now changes only the folder scope, while the active tag filter remains; added a regression test for search clear plus navigation.
+
+## 2026-12-23T13:57:03-05:00 - Categorize Beta 11 documentation changes
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Record Beta 11 changes in the website documentation under Performance fixes, UI improvements, and Bug fixes.
+
+Prompt summary: Asked to document the smart-album performance fix, individual filter removal, and empty-folder fix by category.
+
+Decision: Added a Beta 11 revision page and newest-first revisions-index entry marked In development.
+
+## 2026-12-23T13:55:08-05:00 - Remove individual active filters
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Allow each filter shown above the photo grid to be removed without clearing the other active filters.
+
+Prompt summary: Requested individually removable filters when multiple filters are active.
+
+Decision: Replaced the single composite filter button with separately clickable Search, Marks, Tag, and Dates chips while retaining clear-all behavior.
+
+## 2026-12-23T13:42:19-05:00 - Reveal an existing empty folder after a create collision
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make an existing empty subfolder visible and usable as a move target when creating a same-named folder reports that it already exists.
+
+Prompt summary: Reported that a subfolder was hidden despite Show All Folders being enabled and needed to move files into it.
+
+Decision: Reveal the exact existing directory on collision, expand its ancestors, select it, and retain the normal collision error.
+
+## 2026-12-23T13:40:44-05:00 - Cache smart album membership during imports
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Remove the repeated full-library smart-album scans that made photo importing extremely slow.
+
+Prompt summary: Asked whether the identified smart-album regression could be fixed easily.
+
+Decision: Added generation-keyed in-memory membership caching and verified the application compiles; the existing unrelated Windows test failures remain.
+
+## 2026-12-23T13:36:48-05:00 - Diagnose very slow photo importing
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Find out why importing photos has become dramatically slower, especially since smart albums were added.
+
+Prompt summary: Asked for an investigation after observing import throughput below two images per second.
+
+Decision: Investigation only for this turn; identify the responsible import, smart-album, thumbnail, or metadata path before changing code.
+
+## 2026-12-23T12:16:00-05:00 - Create a stronger Beta 10 social image
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Replace the generic Beta 10 social card with a composite that shows the Inspector's GPS and camera details alongside the new Tools menu.
+
+Prompt summary: Asked whether a composite could include the Inspector, GPS/lens data and new tool menus in one image.
+
+Decision: Added a screenshot-only demo fixture for synthetic camera/GPS details, hid the filesystem location in that mode, captured the Inspector and Tools menu from the Sample Gallery, and assembled exact UI crops into a 1200x628 composite for the social post.
+
+## 2026-12-23T12:06:00-05:00 - Reuse the social posting format for Beta 10
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Inspect the previous Beta 9 video post and use its established per-platform copy, intent links and terminal-launch format for the Beta 10 release announcement.
+
+Prompt summary: Asked to look at `PicCraft-notes/social/2026-12-22-beta-9-video/post.md` and create any reusable skills or scripts needed for the same posting workflow.
+
+Decision: Reused the existing Markdown posting template and created the Beta 10 release post with short and long copy, image alt text, platform-specific links and Mac/Windows launch snippets; no new skill or script was needed.
+
+## 2026-12-23T12:01:45-05:00 - Announce PicCraft Beta 10 on social platforms
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Create tailored Beta 10 (0.10.0) announcement posts for all configured social platforms, using the Beta 10 page as the main link and attaching the social-card image where supported.
+
+Prompt summary: Requested first-person, plain and friendly Canadian-spelling posts focused on reading keywords, ratings, Pick/Reject flags and captions from photos and `.xmp` sidecars, with the supplied limitations and links accurately represented.
+
+Decision: Publishing could not start because the available social scheduler connectors are not installed or connected in this workspace; Upload-Post was identified as the broadest matching option.
+
+## 2026-12-23T11:25:00-05:00 - Improve URL visibility and placement
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the lower-right `piccraft.dev` URL easier to see and move it closer to the bottom edge.
+
+Prompt summary: Reported that the URL had low contrast and sat too high.
+
+Decision: Rebuilt both banner sizes from the clean artwork, adding one ivory URL on a subtle dark translucent badge with stronger contrast and a smaller bottom margin.
+
+## 2026-12-23T11:20:00-05:00 - Add website URL to subreddit banners
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Add `piccraft.dev` to the lower-right corner of the approved Reddit banner.
+
+Prompt summary: Requested the URL in a contrasting, readable color.
+
+Decision: Added warm ivory `piccraft.dev` with a subtle dark shadow to both the 2160x256 and 1080x128 final banner variants.
+
+## 2026-12-23T11:15:00-05:00 - Correct banner wordmark and export exact sizes
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep the layered scrapbook banner while correcting the slanted-looking PicCraft wordmark and unsupported dimensions.
+
+Prompt summary: Requested an upright, non-italic-looking P and exact 2160x256 / 1080x128 banner sizes.
+
+Decision: Reworked the wordmark as upright black Pic plus orange-red Craft, preserved the collage, and saved both exact-size variants without changing the earlier files.
+
+## 2026-12-23T11:10:00-05:00 - Apply layered scrapbook style to subreddit banner
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Carry the style of a layered photo-album collage into the PicCraft Reddit banner.
+
+Prompt summary: Supplied a reference showing overlapping cream-bordered landscape prints, textured paper, sage and terracotta accents, and botanical details, and asked to incorporate that style into the banner.
+
+Decision: Generated and saved a new full-bleed 2160x256 banner with the layered scrapbook treatment, four landscape scenes, and the PicCraft wordmark; kept the earlier refined banner unchanged.
+
+## 2026-12-23T11:08:23-05:00 — Recreate the Reddit banner direction
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Resume work on the PicCraft subreddit banner after the previous thread was closed.
+
+Prompt summary: Pointed to `social-media\\piccraft-subreddit-banner-2160x256.png` as the available banner and asked to incorporate the preferred visual direction from the earlier draft.
+
+Decision: Preserved the warm landscape photo collage, cream paper panel, and PicCraft wordmark; generated a refined sibling banner and cropped it to the required 2160×256 dimensions without overwriting the original.
+
+## 2026-12-23T13:40:00-05:00 — Move wordmark off photo-frame divider
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Preserve the overlapping landscape-photo collage while giving the PicCraft wordmark clean breathing room.
+
+Prompt summary: Approved the collage direction but noted that the wordmark was nearly sitting on one of the image-divider lines.
+
+Decision: Kept the collage and moved the smaller wordmark fully into the open paper area between the overlapping photos.
+
+## 2026-12-23T13:25:00-05:00 — Restore photo collage to subreddit banner
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep the banner visually rich without duplicating Reddit's community icon.
+
+Prompt summary: Approved omitting the extra right-side icon, but requested that the earlier landscape/photo collage return instead of the plain wave background.
+
+Decision: Generated a new full-width landscape photo collage, overlaid the properly spaced PicCraft wordmark in the open left-center area, and saved new 2160×256 and 1080×128 variants.
+
+## 2026-12-23T13:10:00-05:00 — Refine subreddit banner wordmark placement
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the Reddit banner work with Reddit's overlaid community icon and tighten the PicCraft wordmark.
+
+Prompt summary: Supplied a Reddit screenshot showing the banner logo underneath the community icon and an unwanted gap between “Pic” and “Craft.”
+
+Decision: Removed the duplicate banner logo, shifted the wordmark away from the avatar area, and corrected the typographic spacing between the black and orange wordmark segments.
+
+## 2026-12-23T13:00:00-05:00 — Preserve banner proportions
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the Reddit banner fill the available width without vertically distorting the PicCraft logo or wordmark.
+
+Prompt summary: Reported that the full-bleed shallow banner looked squished in Reddit's desktop header.
+
+Decision: Rebuilt the shallow variants with an undistorted circular logo, naturally proportioned PicCraft wordmark, and decorative full-width background rather than stretching the previous artwork.
+
+## 2026-12-23T12:50:00-05:00 — Make Reddit banner full bleed
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Remove the blank side margins visible when the Reddit community banner is displayed.
+
+Prompt summary: Reported that the shallow banner fit the height but was too narrow because the artwork was surrounded by blank margins.
+
+Decision: Rebuilt the 2160×256 and 1080×128 variants as full-bleed images spanning the entire canvas width.
+
+## 2026-12-23T12:40:00-05:00 — Create a Reddit-safe PicCraft banner
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Provide a subreddit banner that remains visible in Reddit's shallow desktop community-banner area.
+
+Prompt summary: Reported that the 1920×384 banner fit the width but was cropped incorrectly in the desktop display.
+
+Decision: Added 2160×256 and 1080×128 banner variants using Reddit's current recommended shallow-banner proportion, while retaining the original 1920×384 version.
+
+## 2026-12-23T12:20:00-05:00 — Label smart-album editing as Save
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the smart-album edit dialog clearly indicate that its rule and export settings are being saved.
+
+Prompt summary: Reported that editing a smart album incorrectly displayed “Rename Album” and a “Rename” button.
+
+Decision: Smart-album editing now displays “Edit Smart Album” with a “Save” button; ordinary album renaming retains its existing labels.
+
+## 2026-12-23T12:10:00-05:00 — Remove smart-album pinning command
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Keep smart albums out of the manual Add to Albums workflow everywhere in the UI.
+
+Prompt summary: Pointed out that the smart-album sidebar context menu still offered “Show in Add to Albums panel” after smart albums had been removed from the add destinations.
+
+Decision: Hide the pin/show-in-Add-to-Albums command for smart albums; retain it for ordinary albums.
+
+## 2026-12-23T12:00:00-05:00 — Keep smart albums out of manual album additions
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Prevent rule-driven smart albums from appearing as destinations in the Add to Album controls.
+
+Prompt summary: Asked that smart albums not be offered in the Add to Album option.
+
+Decision: Filter smart albums from the library and viewer Add to Album menus and from the pinned Add to Albums inspector panel; smart albums remain available in the sidebar and retain their automatic membership and export behavior.
+
+## 2026-12-23T11:45:00-05:00 — Fix smart-album counts, export and editing
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make smart albums usable after first-draft testing.
+
+Prompt summary: Reported zero smart-album counts, missing automatic exports and no edit action; requested clarification of whether the album name is appended to the selected export folder.
+
+Decision: smart-album counts are live; creating or saving an export-enabled smart album starts a background export; **Edit Smart Album...** is available from the context menu; exports go directly into the selected folder and the album name is not appended.
+
+## 2026-12-23T11:30:00-05:00 — Add export-folder browsing to smart albums
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Make the optional smart-album export folder easier to configure.
+
+Prompt summary: Asked for a Browse button beside the export-folder field in the New Smart Album dialog.
+
+## 2026-12-23T11:15:00-05:00 — Show folder size before deletion
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Include the total disk space being moved to the Recycle Bin or Trash in the Delete Folder confirmation.
+
+Prompt summary: Asked to show the total size in an appropriate unit such as KB or MB alongside the existing photo, file and subfolder counts.
+
+## 2026-12-23T11:00:00-05:00 — Implement the first smart-album draft
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Begin implementing Beta 11 smart albums with saved rules and managed export folders.
+
+Prompt summary: Approved the first smart-album draft and clarified that OneDrive and Google Drive should be treated as ordinary local folders, without service APIs.
+
+## 2026-12-23T10:45:00-05:00 — Record synchronized smart albums
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Add smart albums with automatically synchronized export folders to the Beta 11 notes.
+
+Prompt summary: Requested that photos leaving a smart album, such as a 5-star photo changed to 4 stars, be removed from its associated export folder with per-photo or grouped confirmation and safe deletion limited to PicCraft-managed files.
+
+## 2026-12-23T10:30:00-05:00 — Deprioritize JPEG XL for Beta 11
+
+Environment: XPS-8950 | Agent: Codex GPT-5.6 Luna
+
+Goal: Remove JPEG XL from the Beta 11 priority scope because Windows lacks built-in support.
+
+Prompt summary: Asked to deprioritize JPEG XL and retain it as a later optional investigation rather than a Beta 11 export requirement.
+
+## 2026-12-23T10:15:00-05:00 — Note JPEG XL platform recommendations
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Record the recommended Windows JPEG XL extension and the unresolved macOS support question.
+
+Prompt summary: Supplied Microsoft's JPEG XL Image Extension link and asked that it be recommended if JPEG XL is incorporated, with macOS support investigated separately.
+
+## 2026-12-23T10:00:00-05:00 — Define Beta 11 priorities for RAW and export
+
+Environment: XPS-8950 | Agent: Codex
+
+Goal: Establish a clear Beta 11 checklist led by RAW reading and format-specific export.
+
+Prompt summary: Made RAW reading the top priority, requested XMP colour/development metadata handling, RAW/JPEG pairing rules, TIFF/JPEG/RAW-to-JPEG export with PNG and GIF preserved, and asked for the current JPEG XL decision.
+
 ## 2026-12-23T09:30:00-05:00 — Center wrapped navigation on narrow screens
 
 Environment: XPS-8950 | Agent: Codex

@@ -37,6 +37,7 @@ Choose **Folder → Undo Last Rename**, or press `Ctrl+Z` (`Cmd+Z` on a Mac), to
 
 - This renames the files on your drive, so other programs will see the new names too.
 - Tags, ratings, captions and albums stay with your photos.
+- With **Pair RAW/JPEG** on, both files of a [pair](raw.qmd#pair) get the same new name.
 - A name that's already in use is refused, so no file is ever replaced.
 - If Picasa saved faces or a rotation for a photo, they may stop showing once it's renamed. PicCraft warns you first.
 

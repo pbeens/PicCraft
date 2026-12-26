@@ -9,6 +9,15 @@ use std::path::{Path, PathBuf};
 
 pub const ALBUMS_FILE_VERSION: u32 = 1;
 
+/// A smart album's optional folder synchronization settings. The folder is ordinary filesystem
+/// storage, so OneDrive, Google Drive and photo-frame folders work without service APIs.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SmartAlbumExport {
+    pub folder: PathBuf,
+    #[serde(default)]
+    pub remove_when_unmatched: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Album {
     pub id: String,
@@ -24,6 +33,11 @@ pub struct Album {
     /// Photo keys (full paths) in the order they were added.
     #[serde(default)]
     pub photos: Vec<String>,
+    /// A saved search expression makes this a smart album. Manual albums leave it absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart_query: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart_export: Option<SmartAlbumExport>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -41,6 +55,7 @@ pub struct AlbumSummary {
     pub count: usize,
     pub pinned: bool,
     pub modified_secs: i64,
+    pub smart: bool,
 }
 
 #[derive(Default)]
@@ -108,6 +123,7 @@ impl AlbumStore {
                 count: a.photos.len(),
                 pinned: a.pinned,
                 modified_secs: a.modified_secs.max(a.created_secs),
+                smart: a.smart_query.is_some(),
             })
             .collect();
         v.sort_by_key(|a| a.name.to_lowercase());
@@ -186,9 +202,78 @@ impl AlbumStore {
             modified_secs: now_secs(),
             pinned: false,
             photos: Vec::new(),
+            smart_query: None,
+            smart_export: None,
         });
         self.touch();
         Ok(id)
+    }
+
+    /// Creates a saved-search album. Its membership is calculated from the current library rather
+    /// than stored as a second photo list, so rating/tag changes can update it automatically.
+    pub fn create_smart(
+        &mut self,
+        name: &str,
+        query: &str,
+        export: Option<SmartAlbumExport>,
+    ) -> Result<String, String> {
+        let name = self.validate_name(name, None)?;
+        let query = query.trim().to_string();
+        if query.is_empty() {
+            return Err("Please enter a smart-album rule.".to_string());
+        }
+        let mut n = now_secs();
+        let mut id = format!("smart-album-{}", n);
+        while self.albums.iter().any(|a| a.id == id) {
+            n += 1;
+            id = format!("smart-album-{}", n);
+        }
+        self.albums.push(Album {
+            id: id.clone(),
+            name,
+            created_secs: now_secs(),
+            modified_secs: now_secs(),
+            pinned: false,
+            photos: Vec::new(),
+            smart_query: Some(query),
+            smart_export: export,
+        });
+        self.touch();
+        Ok(id)
+    }
+
+    pub fn smart_query(&self, id: &str) -> Option<&str> {
+        self.albums.iter().find(|a| a.id == id)?.smart_query.as_deref()
+    }
+
+    pub fn smart_export(&self, id: &str) -> Option<&SmartAlbumExport> {
+        self.albums.iter().find(|a| a.id == id)?.smart_export.as_ref()
+    }
+
+    pub fn update_smart(
+        &mut self,
+        id: &str,
+        name: &str,
+        query: &str,
+        export: Option<SmartAlbumExport>,
+    ) -> Result<(), String> {
+        let name = self.validate_name(name, Some(id))?;
+        let query = query.trim().to_string();
+        if query.is_empty() {
+            return Err("Please enter a smart-album rule.".to_string());
+        }
+        let Some(album) = self.albums.iter_mut().find(|a| a.id == id) else {
+            return Err("That smart album no longer exists.".to_string());
+        };
+        if album.smart_query.is_none() {
+            return Err("That is a manual album.".to_string());
+        }
+        album.name = name;
+        album.smart_query = Some(query);
+        album.smart_export = export;
+        album.modified_secs = now_secs();
+        self.touch();
+        Ok(())
     }
 
     pub fn rename(&mut self, id: &str, name: &str) -> Result<(), String> {
@@ -411,5 +496,29 @@ mod tests {
         assert_eq!(loaded.summaries().len(), 1);
         assert!(loaded.contains(&id, "/p/two.jpg"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn smart_album_round_trip_keeps_rule_and_export_folder() {
+        let dir = std::env::temp_dir().join(format!("piccraft_smart_albums_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("albums.json");
+        let mut s = AlbumStore::load_from(Some(path.clone()));
+        let id = s
+            .create_smart(
+                "Five Stars",
+                "rating:5",
+                Some(SmartAlbumExport {
+                    folder: dir.join("OneDrive").join("Five Stars"),
+                    remove_when_unmatched: true,
+                }),
+            )
+            .unwrap();
+        s.save_if_dirty().unwrap();
+        let loaded = AlbumStore::load_from(Some(path));
+        assert_eq!(loaded.smart_query(&id), Some("rating:5"));
+        assert!(loaded.smart_export(&id).is_some_and(|e| e.remove_when_unmatched));
+        assert!(loaded.summaries()[0].smart);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

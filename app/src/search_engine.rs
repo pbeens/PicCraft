@@ -10,6 +10,9 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
+/// Separator used inside the existing selected-tag filter field when several tag filters are active.
+pub const TAG_FILTER_SEPARATOR: char = '\u{1f}';
+
 /// Compact, pre-lowercased, immutable record for one library photo so search queries and
 /// Search Options toggles run with ZERO `HashSet` allocations and ZERO `TagStore`/`DiskCache` locks.
 #[derive(Debug, Clone)]
@@ -229,7 +232,10 @@ fn record_matches_query_parsed(
     power_terms: Option<&[crate::search_query::QueryTerm]>,
 ) -> bool {
     if let Some(sel_tag) = selected_tag_key {
-        if !record_has_tag(rec, sel_tag) {
+        if !sel_tag
+            .split(TAG_FILTER_SEPARATOR)
+            .all(|tag| record_has_tag(rec, tag))
+        {
             return false;
         }
     }

@@ -23,11 +23,11 @@ description: "Make a short list, export it, and clear it when you're done."
 
 ## Things to do with your Picks
 
-- **P (Pick):** Press P to add the photo you are looking at, or the photos you have selected, to your short list. It gets a green P. Choose Ratings &amp; Flags &gt; Picked to see the whole list together.
+- **P (Pick):** Press P to add the photo you are looking at, or the photos you have selected, to your short list. It gets a green P. Choose Ratings &amp; Flags → Picked to see the whole list together.
 - **Export:** Select your Picks, right-click and choose Export to make copies to email, share or print. The copies go into an exports folder, and your originals stay as they are.
 - **Tag or album:** If you will want this group again, give the photos a tag or add them to an album before you unpick them.
 - **Finished?** Select the photos and press U to remove the flag, so the list is empty and ready for your next job.
-- **What is left:** Choose Ratings &amp; Flags &gt; Unflagged to see the photos you have not picked or rejected yet.
+- **What is left:** Choose Ratings &amp; Flags → Unflagged to see the photos you have not picked or rejected yet.
 - **A job at a time:** Pick for one purpose, such as a printing order, finish it, unpick, and then start the next. That way two jobs do not get mixed together.
 
 ::: {.callout-note collapse="true" title="The steps in words"}
@@ -40,6 +40,6 @@ description: "Make a short list, export it, and clear it when you're done."
 7. Set Ratings &amp; Flags back to Any flag. You are ready for the next job.
 :::
 
-The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. It was made on a Mac: on Windows, use `Ctrl` where it says `Cmd`, and the Recycle Bin where it says Trash.
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: `Ctrl` on Windows is `Cmd` on a Mac, and the Recycle Bin is the Trash.
 
 Next: [Find photos by date, and compare them](dates-compare.qmd)

@@ -38,9 +38,14 @@ fn tidy_path(path: &Path) -> PathBuf {
 fn photo_item(path: &Path) -> Result<PhotoItem, String> {
     let meta = std::fs::metadata(path).map_err(|_| format!("Couldn't find {}.", path.display()))?;
     if !meta.is_file() || !crate::scanner::is_supported_image(path) {
-        return Err(format!("PicCraft can't open {}: it isn't a supported photo.", path.display()));
+        return Err(format!(
+            "PicCraft can't open {}: it isn't a supported photo.",
+            path.display()
+        ));
     }
-    let parent = path.parent().ok_or_else(|| format!("Couldn't open {}.", path.display()))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("Couldn't open {}.", path.display()))?;
     let folder_key = normalize_folder_key(parent);
     let folder_name = parent
         .file_name()
@@ -49,7 +54,11 @@ fn photo_item(path: &Path) -> Result<PhotoItem, String> {
     Ok(PhotoItem {
         key: path.to_string_lossy().to_string(),
         source: PhotoSource::Disk(path.to_path_buf()),
-        filename: path.file_name().unwrap_or_default().to_string_lossy().to_string(),
+        filename: path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string(),
         folder_key,
         folder_name,
         file_size: meta.len(),
@@ -58,9 +67,10 @@ fn photo_item(path: &Path) -> Result<PhotoItem, String> {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_secs() as i64),
-        format_label: path
-            .extension()
-            .map_or_else(|| "IMG".to_string(), |e| e.to_string_lossy().to_ascii_uppercase()),
+        format_label: path.extension().map_or_else(
+            || "IMG".to_string(),
+            |e| e.to_string_lossy().to_ascii_uppercase(),
+        ),
         dimensions: None,
     })
 }
@@ -78,7 +88,9 @@ fn is_inside(folder: &Path, root: &Path) -> bool {
 fn library_lists(watched: &[crate::model::WatchedFolder], photo: &Path) -> bool {
     let folder = photo.parent().unwrap_or(photo);
     watched.iter().any(|wf| {
-        !wf.hidden && is_inside(folder, &wf.path) && !wf.excluded.iter().any(|ex| is_inside(photo, ex))
+        !wf.hidden
+            && is_inside(folder, &wf.path)
+            && !wf.excluded.iter().any(|ex| is_inside(photo, ex))
     })
 }
 
@@ -92,9 +104,14 @@ fn folders_to_offer(photo: &Path, home: Option<&Path>) -> Vec<PathBuf> {
             let too_big = dir.parent().is_none()
                 || home.is_some_and(|home| {
                     // The Mac's Library and cloud-drive containers hold far more than photos.
-                    home.starts_with(dir) || *dir == home.join("Library") || *dir == home.join("Library/CloudStorage")
+                    home.starts_with(dir)
+                        || *dir == home.join("Library")
+                        || *dir == home.join("Library/CloudStorage")
                 })
-                || matches!(dir.parent().and_then(Path::to_str), Some("/Volumes" | "/Users" | "/home" | "/media" | "/mnt"));
+                || matches!(
+                    dir.parent().and_then(Path::to_str),
+                    Some("/Volumes" | "/Users" | "/home" | "/media" | "/mnt")
+                );
             !too_big
         })
         .take(OFFER_LEVELS)
@@ -103,7 +120,11 @@ fn folders_to_offer(photo: &Path, home: Option<&Path>) -> Vec<PathBuf> {
 }
 
 impl PicCraftApp {
-    pub fn attach_instance(&mut self, instance: crate::single_instance::Instance, ctx: egui::Context) {
+    pub fn attach_instance(
+        &mut self,
+        instance: crate::single_instance::Instance,
+        ctx: egui::Context,
+    ) {
         instance.wake_with(ctx);
         self.instance = Some(instance);
     }
@@ -111,7 +132,11 @@ impl PicCraftApp {
     /// Shows the window, and the photo if one was named, when PicCraft is launched again.
     pub(super) fn poll_other_launches(&mut self, ctx: &egui::Context) {
         #[allow(unused_mut)]
-        let mut requests = self.instance.as_ref().map(|i| i.take_requests()).unwrap_or_default();
+        let mut requests = self
+            .instance
+            .as_ref()
+            .map(|i| i.take_requests())
+            .unwrap_or_default();
         #[cfg(target_os = "macos")]
         requests.extend(crate::mac_open::take().into_iter().map(Some));
         for request in requests {
@@ -159,14 +184,24 @@ impl PicCraftApp {
                 return;
             }
         };
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
-        let offer = if self.config.sample_gallery_only || self.scan_will_list(&item) { Vec::new() } else { folders_to_offer(&path, home.as_deref()) };
+        let home = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(PathBuf::from);
+        let offer = if self.config.sample_gallery_only || self.scan_will_list(&item) {
+            Vec::new()
+        } else {
+            folders_to_offer(&path, home.as_deref())
+        };
         // The photo was asked for, so don't hold it behind the library preparation screen.
         self.prep_mode_cancelled = true;
         self.view_mode = ViewMode::Viewer;
         self.viewer.reset_view();
         self.set_single_photo_selection(Some(item.key.clone()));
-        self.opened_photo = Some(OpenedPhoto { item, offer, added: false });
+        self.opened_photo = Some(OpenedPhoto {
+            item,
+            offer,
+            added: false,
+        });
     }
 
     /// Whether a scan of the Watch List will list this photo.
@@ -214,7 +249,10 @@ impl PicCraftApp {
             let found = self
                 .photos
                 .iter()
-                .find(|p| p.filename.eq_ignore_ascii_case(&item.filename) && canonical_folder_key(&p.folder_key) == folder)
+                .find(|p| {
+                    p.filename.eq_ignore_ascii_case(&item.filename)
+                        && canonical_folder_key(&p.folder_key) == folder
+                })
                 .map(|p| (p.key.clone(), p.folder_key.clone()));
             if let Some((key, folder_key)) = found {
                 self.opened_photo = None;
@@ -260,7 +298,11 @@ impl PicCraftApp {
 
     /// While a photo is open on its own, it is the only one the viewer steps through.
     pub(super) fn show_only_opened_photo(&mut self) {
-        if let Some(&idx) = self.opened_photo.as_ref().and_then(|o| self.photo_index_by_key.get(&o.item.key)) {
+        if let Some(&idx) = self
+            .opened_photo
+            .as_ref()
+            .and_then(|o| self.photo_index_by_key.get(&o.item.key))
+        {
             self.cached_filtered_indices = vec![idx];
             self.cached_folder_sections.clear();
         }
@@ -268,7 +310,9 @@ impl PicCraftApp {
 
     /// Whether the offer to add a folder is waiting for an answer.
     pub(super) fn opened_photo_offer_pending(&self) -> bool {
-        self.opened_photo.as_ref().is_some_and(|o| !o.offer.is_empty())
+        self.opened_photo
+            .as_ref()
+            .is_some_and(|o| !o.offer.is_empty())
     }
 
     pub(super) fn dismiss_opened_photo_offer(&mut self) {
@@ -293,7 +337,8 @@ impl PicCraftApp {
             .show(ctx, |ui| {
                 // Takes the clicks and scrolling meant for what is behind it.
                 ui.allocate_response(screen.size(), egui::Sense::click_and_drag());
-                ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(140));
+                ui.painter()
+                    .rect_filled(screen, 0.0, Color32::from_black_alpha(140));
             });
         egui::Area::new(egui::Id::new("opened_photo_offer"))
             .order(egui::Order::Foreground)
@@ -353,14 +398,20 @@ mod tests {
             ]
             .map(PathBuf::from)
         );
-        assert_eq!(offer("/Users/sam/Desktop/a.jpg"), [PathBuf::from("/Users/sam/Desktop")]);
+        assert_eq!(
+            offer("/Users/sam/Desktop/a.jpg"),
+            [PathBuf::from("/Users/sam/Desktop")]
+        );
         assert!(offer("/Users/sam/a.jpg").is_empty());
         assert_eq!(
             offer("/Users/sam/Library/CloudStorage/OneDrive/a.jpg"),
             [PathBuf::from("/Users/sam/Library/CloudStorage/OneDrive")]
         );
         assert!(offer("/Volumes/Card/a.jpg").is_empty());
-        assert_eq!(offer("/Volumes/Card/DCIM/a.jpg"), [PathBuf::from("/Volumes/Card/DCIM")]);
+        assert_eq!(
+            offer("/Volumes/Card/DCIM/a.jpg"),
+            [PathBuf::from("/Volumes/Card/DCIM")]
+        );
     }
 
     #[test]
@@ -384,7 +435,10 @@ mod tests {
 
     #[test]
     fn tidies_dots_out_of_a_path() {
-        assert_eq!(tidy_path(Path::new("/a/b/./../c/d.jpg")), PathBuf::from("/a/c/d.jpg"));
+        assert_eq!(
+            tidy_path(Path::new("/a/b/./../c/d.jpg")),
+            std::path::absolute("/a/c/d.jpg").unwrap()
+        );
     }
 
     #[test]

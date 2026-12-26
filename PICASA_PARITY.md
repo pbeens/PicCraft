@@ -1,7 +1,7 @@
 # PicCraft vs Picasa 3.9
 
-> **Last updated:** 2026-12-22
-> **PicCraft:** 0.10.0 (Beta 10)
+> **Last updated:** 2026-12-24
+> **PicCraft:** 0.11.0 (Beta 11)
 > **Target:** Google Picasa 3.9 desktop, last Google build (3.9.141), Windows and Mac
 
 How close PicCraft is to the Picasa desktop app that inspired it. Use the headline numbers as a capability snapshot, and the tables as a roadmap. Status and roadmap labels are defined in [Legend](#legend). Recalculate the percentages when a row changes status.
@@ -14,22 +14,22 @@ PicCraft is an independent project. It is not affiliated with Google or Picasa.
 
 | | Value | Kind |
 |---|---|---|
-| **Feature breadth** vs Picasa desktop | **≈ 53%** | measured: 72 shipped + 7 partial of 143 (partial counts as half) |
+| **Feature breadth** vs Picasa desktop | **≈ 54%** | measured: 74 shipped + 7 partial of 143 (partial counts as half) |
 | **Must-have organizing features** | **≈ 83%** | measured: 28 shipped + 2 partial of 35 |
 | **Ready to replace Picasa**, typical user | **≈ 45%** | estimated (weighted by how a family Picasa library was used) |
 | **Ready to replace Picasa**, organizer-only | **≈ 68%** | estimated (browse, tag, album, search, export; no editing or new faces) |
 | **Stage** | public beta | product stage; Picasa replacement is still incomplete |
-| Beyond Picasa | 24 features | PicCraft has these; they do not raise the Picasa percentages |
+| Beyond Picasa | 27 features | PicCraft has these; they do not raise the Picasa percentages |
 
-The gap is concentrated: browsing, folders, tags, albums, search, and export copies are largely in place. Face detection, photo editing, collages, movies, maps, RAW, and video are the large missing blocks. A Picasa user who mainly browsed folders, tagged, and searched can already do most of that work in PicCraft. A user who relied on Name Tags, Basic Fixes, or Create → Collage / Movie / Slideshow cannot switch yet.
+The gap is concentrated: browsing, folders, tags, albums, search, and export copies are largely in place. Face detection, photo editing, collages, movies, maps, and video are the large missing blocks. A Picasa user who mainly browsed folders, tagged, and searched can already do most of that work in PicCraft. A user who relied on Name Tags, Basic Fixes, or Create → Collage / Movie / Slideshow cannot switch yet.
 
 ### Readiness by audience
 
 | Audience | Ready | What still dominates the gap |
 |---|---|---|
-| Organizer-only (folders, tags, albums, search, export) | ≈ 68% | Camera import, Photo Tray, writing tags into files, smart albums |
+| Organizer-only (folders, tags, albums, search, export) | ≈ 68% | Camera import, Photo Tray, writing tags into files |
 | Typical Picasa family library (organizing **and** people and light edits) | ≈ 45% | New face naming, crop/straighten/red-eye/auto-fix |
-| Full Picasa 3.9 desktop | ≈ 45% breadth 53% | Editing, People detection, creative projects, geotag, RAW, video, print |
+| Full Picasa 3.9 desktop | ≈ 45% breadth 54% | Editing, People detection, creative projects, geotag, video, print |
 
 ## Legend
 
@@ -53,7 +53,7 @@ Priority bands match `app/tasks.md`. They say when PicCraft intends to build a m
 |---|---|
 | **P0** | Next essential library and viewing work: similar browsing upgrades (slideshow, keyboard grid navigation and cache location are done) |
 | **P1** | Core organization and the first non-destructive edits: crop, straighten, auto-fix, export options, writing tags into files |
-| **P2** | Power features: effects, RAW and video, camera import, Photo Tray, duplicates, timeline |
+| **P2** | Power features: effects, video, camera import, Photo Tray, duplicates, timeline |
 | **P3** | Later extras, after P0–P2 are solid: collage, print, map/Places, on-device face tagging, batch timestamps, dark mode |
 | **later** | Wanted, but not yet assigned to a band |
 | **not planned** | Intentionally left out (for example Gift CD) |
@@ -174,7 +174,7 @@ Sources for the Picasa side: Picasa's public help, the 3.9 changelog (side-by-si
 
 ## D. Tags, albums, captions, stars
 
-**Breadth: 7 shipped of 12 → 58%.** Ready ≈ 70%. Manual albums, tags, captions, and stars work. Writing that data into the photo files, and smart albums, are still ahead.
+**Breadth: 8 shipped of 12 → 67%.** Ready ≈ 70%. Albums, smart albums, tags, captions, and stars work. Writing that data into the photo files is still ahead.
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
@@ -187,7 +187,7 @@ Sources for the Picasa side: Picasa's public help, the 3.9 changelog (side-by-si
 | Star photos | one star | 1–5 stars | Shipped | — |
 | Write tags into the JPEG / XMP | optional | sidecar only | Missing | step 1 of file-writing (`tasks.md`) |
 | Write captions into the file | yes | sidecar only | Missing | with file-writing |
-| Smart albums / saved searches | yes | manual albums only | Missing | after manual albums prove out |
+| Smart albums / saved searches | yes | yes, from a rule such as `rating:5` or `tag:family` (Beta 11) | Shipped | copies removed when photos stop matching, still open |
 | Custom order inside an album | yes | album membership only | Missing | later |
 | Export captions to a text file | yes | — | Missing | later |
 
@@ -272,7 +272,7 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 
 ## I. File formats
 
-**Breadth: 7 shipped of 10 → 70%.** Ready ≈ 55%, because Picasa users with cameras still expect RAW and holiday video.
+**Breadth: 8 shipped of 10 → 80%.** Ready ≈ 65%, because Picasa users with cameras still expect holiday video.
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
@@ -284,7 +284,7 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 | TGA | yes | yes | Shipped | — |
 | WebP | yes | yes | Shipped | — |
 | Photoshop PSD | yes | — | Missing | later |
-| Camera RAW (CR2, NEF, ARW, DNG, …) | yes, of that era | — | Missing | P2 |
+| Camera RAW (CR2, NEF, ARW, DNG, …) | yes, of that era | yes, added folder by folder; adding them takes time (Beta 11) | Shipped | — |
 | Video files with thumbnails and playback | MPG, AVI, MOV, WMV, … | — | Missing | P2 |
 
 ## J. Geotagging
@@ -382,7 +382,7 @@ Approximate effect on **typical-user readiness** if the area reached a solid shi
 | P1 write tags/ratings into files | Tags | +2 | Interop with other programs |
 | P2/P3 on-device People | People | +8 to +10 | Picasa's signature feature |
 | P2 Tuning + Effects | Editing | +3 to +5 | After Basic Fixes |
-| P2 RAW + video | Formats | +1 to +2 | Camera and holiday-video users |
+| P2 video | Formats | about +1 | Holiday-video users; RAW shipped in Beta 11 |
 | P2 Import wizard + Photo Tray | Library | +2 | First-run Picasa muscle memory |
 | P3 collage / print | Creative / Export | +1 to +2 | Nice-to-have for replacement claims |
 | P3 Places / GPS | Geotag | +2 | Map users only |
@@ -391,7 +391,7 @@ A plausible path:
 
 1. Basic Fixes + write metadata → typical user around 55–60%.
 2. Local face tagging → typical user around 65–70%, which is “most Picasa organizing and people work.”
-3. RAW, video, Places, collage, print → approach 80%+ full desktop replacement.
+3. Video, Places, collage, print → approach 80%+ full desktop replacement.
 
 Editing plus People is more than half of the remaining typical-user gap.
 
@@ -413,6 +413,7 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 | Include subfolders / Group by folder | Picasa always mixed a folder with its children |
 | Dates panel (year → month → day) | Richer than Picasa's time slider |
 | Compare 2–12 photos at one scale, zoom and pan them together, rate, flag or delete | Picasa compared two, or two edits |
+| RAW/JPEG pairs shown as one photo, with a side-by-side review | Clear out RAWs without losing a JPEG |
 | Open one photo from Finder, File Explorer or the command line, with an offer to watch its folder | Open With, without importing anything |
 | Snagit `.snagx` viewing (annotated picture only) | Screenshots with markup stay blurred |
 | Sample Gallery of real files, with Reset | Practise without personal photos on screen |
@@ -458,21 +459,21 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 | A Library and folders | 23 | 15 | 1 | 7 | 67% |
 | B Viewing | 16 | 14 | 2 | 0 | 94% |
 | C Search and filters | 15 | 9 | 1 | 5 | 63% |
-| D Tags, albums, captions, stars | 12 | 7 | 0 | 5 | 58% |
+| D Tags, albums, captions, stars | 12 | 8 | 0 | 4 | 67% |
 | E People and faces | 10 | 3 | 0 | 7 | 30% |
 | F Editing | 20 | 0 | 1 | 19 | 3% |
 | G Export, print, share | 13 | 3 | 1 | 9 | 27% |
 | H Creative projects | 6 | 1 | 0 | 5 | 17% |
-| I File formats | 10 | 7 | 0 | 3 | 70% |
+| I File formats | 10 | 8 | 0 | 2 | 80% |
 | J Geotagging | 4 | 1 | 0 | 3 | 25% |
 | K Photo information | 6 | 5 | 0 | 1 | 83% |
 | L Platform and reliability | 8 | 7 | 1 | 0 | 94% |
-| **In-scope total** | **143** | **72** | **7** | **64** | **53%** |
+| **In-scope total** | **143** | **74** | **7** | **62** | **54%** |
 | Must-have organizing | 35 | 28 | 2 | 5 | 83% |
-| Beyond Picasa | 24 | — | — | — | not in the % |
+| Beyond Picasa | 27 | — | — | — | not in the % |
 | Cloud n/a | 8 | — | — | — | not in the % |
 
-Arithmetic: `(72 + 7 × 0.5) / 143 = 75.5 / 143 ≈ 52.8%`, reported as **53%**.
+Arithmetic: `(74 + 7 × 0.5) / 143 = 77.5 / 143 ≈ 54.2%`, reported as **54%**.
 
 ---
 
@@ -495,6 +496,7 @@ Do not raise a row to Shipped unless a Picasa user can finish that job in the ru
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Beta 11: camera RAW and smart albums shipped. File formats 80%, Tags and albums 67%, breadth 54% (54.2%). RAW/JPEG pairing with a side-by-side review is a PicCraft extra. Must-have score and typical-user estimates unchanged; File formats readiness raised to about 65%. |
 | 2026-12-20 | Delete a folder shipped (unreleased beta 9), a new Library and folders row: Library and folders 67%, breadth 51% (50.7%). Very large pictures are now shown. Must-have and readiness estimates unchanged. |
 | 2026-12-19 | Beta 9 in development: rating in Compare, opening a photo from the file manager and new tutorials are PicCraft extras. No status or percentage changes. |
 | 2026-12-17 | List view shipped (unreleased beta 8): Viewing 94%, breadth stays 50% (50.4%). |

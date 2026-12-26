@@ -45,9 +45,15 @@ impl PicCraftApp {
         };
         let mut night = None;
         for (name, wanted) in [
-            ("Best of 2024", &["Alpine", "Autumn", "Coastal", "Desert", "Lighthouse_03"][..]),
+            (
+                "Best of 2024",
+                &["Alpine", "Autumn", "Coastal", "Desert", "Lighthouse_03"][..],
+            ),
             ("Garden Club", &["Orange", "Pink", "Purple", "Red"][..]),
-            ("Night Skies", &["City_Night", "Fireworks", "Skyline", "Evening"][..]),
+            (
+                "Night Skies",
+                &["City_Night", "Fireworks", "Skyline", "Evening"][..],
+            ),
         ] {
             if let Ok(id) = self.album_store.create(name) {
                 let members = keys(wanted, &self.photos);
@@ -60,8 +66,54 @@ impl PicCraftApp {
 
         self.tree_mode = TreeViewMode::SimplifiedTreeView;
         self.rebuild_tree_structures();
-        self.update_selected_folder(Some(gallery_key));
+        self.update_selected_folder(Some(gallery_key.clone()));
         match shot.as_str() {
+            "raw-settings" => {
+                // Illustrate the two sources with temporary Sample Gallery entries.
+                // The underlying gallery files and the user's settings stay unchanged.
+                let mut examples = self.photos.clone();
+                for (i, photo) in examples.iter_mut().enumerate() {
+                    let PhotoSource::Disk(path) = &mut photo.source;
+                    path.set_extension(if i % 2 == 0 { "DNG" } else { "NEF" });
+                }
+                self.config.raw_camera_previews.insert("NEF".into(), true);
+                self.raw_settings = Some(crate::raw_settings::Dialog::open(&self.config, examples.iter()));
+            }
+            "raw-review" => {
+                let key = self.demo_add_raws(&gallery);
+                self.open_raw_review(&key, ctx);
+                if let Some(review) = self.raw_review.as_mut() { review.mark_for_demo(); }
+            }
+            // The RAWs are on disk but not listed, so PicCraft offers to scan for them.
+            "raw-scan" => {
+                self.update_selected_folder(Some(normalize_folder_key(&gallery.join("Landscapes"))));
+            }
+            // Pairs in the thumbnails, and two of them in Compare.
+            "raw-pair-grid" | "raw-pair-compare" => {
+                self.demo_add_raws(&gallery);
+                self.config.pair_raw_jpeg = true;
+                self.update_selected_folder(Some(normalize_folder_key(&gallery.join("Landscapes"))));
+                self.ensure_filtered_cache();
+                if shot == "raw-pair-compare" {
+                    let mut pairs: Vec<String> = self.pairs.visible.keys().cloned().collect();
+                    pairs.sort();
+                    pairs.truncate(2);
+                    self.open_compare(ctx, &pairs);
+                }
+            }
+            "raw-pair-viewer" | "raw-pair-viewer-raw" => {
+                self.demo_add_raws(&gallery);
+                self.config.pair_raw_jpeg = true;
+                self.config.right_panel_open = true;
+                self.selected_photo_key = self.photos.iter()
+                    .find(|p| p.filename.eq_ignore_ascii_case("Alpine_Sunrise.jpg")).map(|p| p.key.clone());
+                self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
+                if shot == "raw-pair-viewer-raw" {
+                    self.viewer.raw_shown_for = self.selected_photo_key.clone();
+                }
+            }
             "tagging" => {
                 self.selected_album_id = night;
                 let chosen = keys(
@@ -156,6 +208,11 @@ impl PicCraftApp {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
             }
+            "beta10-tools" => {
+                self.set_sample_gallery_only(true);
+                self.config.right_panel_open = false;
+                self.update_selected_folder(Some(gallery_key));
+            }
             "list-view" | "list-click" | "list-resize" | "list-tag" | "list-tag-far" => {
                 self.list_view = true;
                 self.sort_field = SortField::Rating;
@@ -168,7 +225,9 @@ impl PicCraftApp {
             }
             "cache-location" => {
                 let mut dlg = crate::ui::cache_location_dialog::CacheLocationDialog::new();
-                dlg.target = Some(std::path::PathBuf::from("/Volumes/Photos Drive/PicCraft Cache"));
+                dlg.target = Some(std::path::PathBuf::from(
+                    "/Volumes/Photos Drive/PicCraft Cache",
+                ));
                 self.cache_location = Some(dlg);
             }
             "folder-manager" => self.folder_manager.open = true,
@@ -185,18 +244,91 @@ impl PicCraftApp {
         }
     }
 
+    /// Lists the made-up `.dng` files in the demo copy of the Landscapes folder, which
+    /// `scripts/make_demo_raws.py` puts beside JPEGs of the same name, and shows that folder.
+    fn demo_add_raws(&mut self, gallery: &Path) -> String {
+        let folder = gallery.join("Landscapes");
+        let mut raws = Vec::new();
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let key = path.to_string_lossy().into_owned();
+            // A frame can be drawn in two passes, which runs this twice.
+            if !crate::scanner::is_raw_extension(&path) || self.photos.iter().any(|p| p.key == key) { continue; }
+            let jpeg = path.with_extension("jpg");
+            let Some(partner) = self.photos.iter().find(|p| Path::new(&p.key) == jpeg) else { continue };
+            let mut raw = partner.clone();
+            raw.key = key;
+            raw.filename = entry.file_name().to_string_lossy().into_owned();
+            raw.file_size = entry.metadata().map_or(0, |m| m.len());
+            raw.format_label = "DNG".into();
+            raw.dimensions = None;
+            raw.source = PhotoSource::Disk(path);
+            raws.push(raw);
+        }
+        self.photos.extend(raws);
+        self.refresh_photo_canon_cache();
+        self.photos_generation += 1;
+        let key = normalize_folder_key(&folder);
+        self.update_selected_folder(Some(key.clone()));
+        key
+    }
+
     /// Opens the Ratings & Flags menu by clicking it.
     pub(super) fn screenshot_demo_input(&self, input: &mut egui::RawInput) {
-        if matches!(self.demo_shot.as_deref(), Some("list-resize" | "list-tag" | "list-tag-far")) {
+        if self.demo_shot.as_deref() == Some("beta10-tools") {
+            let at = egui::Pos2::new(132.0, 10.0);
+            let click = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            match (self.frame_count as usize).checked_sub(CLICK_FRAME) {
+                Some(0) => input.events.push(egui::Event::PointerMoved(at)),
+                Some(2) => input.events.push(click(true)),
+                Some(3) => input.events.push(click(false)),
+                Some(5) => input
+                    .events
+                    .push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
+                _ => {}
+            }
+            return;
+        }
+        if self.demo_shot.as_deref() == Some("raw-scan") {
+            // Right-click the gallery, then point at Scan for RAW.
+            let (folder, item) = (egui::Pos2::new(150.0, 159.0), egui::Pos2::new(200.0, 433.0));
+            let click = |pressed| egui::Event::PointerButton {
+                pos: folder,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            match (self.frame_count as usize).checked_sub(CLICK_FRAME) {
+                Some(0) => input.events.push(egui::Event::PointerMoved(folder)),
+                Some(2) => input.events.push(click(true)),
+                Some(3) => input.events.push(click(false)),
+                Some(6) => input.events.push(egui::Event::PointerMoved(item)),
+                _ => {}
+            }
+            return;
+        }
+        if matches!(
+            self.demo_shot.as_deref(),
+            Some("list-resize" | "list-tag" | "list-tag-far")
+        ) {
             let resize = self.demo_shot.as_deref() == Some("list-resize");
             // Resize: drag the line between Name and Tags to the left. Tag: click the first tag.
             let (from, to) = if resize {
                 (egui::Pos2::new(631.0, 146.0), egui::Pos2::new(500.0, 146.0))
             } else {
                 {
-                let p = if self.demo_shot.as_deref() == Some("list-tag-far") { egui::Pos2::new(745.0, 416.0) } else { egui::Pos2::new(672.0, 185.0) };
-                (p, p)
-            }
+                    let p = if self.demo_shot.as_deref() == Some("list-tag-far") {
+                        egui::Pos2::new(745.0, 416.0)
+                    } else {
+                        egui::Pos2::new(672.0, 185.0)
+                    };
+                    (p, p)
+                }
             };
             let button = |pos, pressed| egui::Event::PointerButton {
                 pos,
@@ -209,7 +341,9 @@ impl PicCraftApp {
                 Some(3) => input.events.push(button(from, true)),
                 Some(n @ 5..=14) => {
                     let t = (n - 4) as f32 / 10.0;
-                    input.events.push(egui::Event::PointerMoved(from + (to - from) * t));
+                    input
+                        .events
+                        .push(egui::Event::PointerMoved(from + (to - from) * t));
                 }
                 Some(16) => input.events.push(button(to, false)),
                 _ => {}
@@ -249,7 +383,9 @@ impl PicCraftApp {
                 Some(2) => input.events.push(button(from, true)),
                 Some(n @ 4..=14) => {
                     let t = (n - 4) as f32 / 10.0;
-                    input.events.push(egui::Event::PointerMoved(from + (to - from) * t));
+                    input
+                        .events
+                        .push(egui::Event::PointerMoved(from + (to - from) * t));
                 }
                 _ => {}
             }
@@ -268,11 +404,15 @@ impl PicCraftApp {
             modifiers: Default::default(),
         };
         match (self.frame_count as usize).checked_sub(CLICK_FRAME) {
-            Some(0) => input.events.push(egui::Event::PointerMoved(button.center())),
+            Some(0) => input
+                .events
+                .push(egui::Event::PointerMoved(button.center())),
             Some(2) => input.events.push(click(true)),
             Some(3) => input.events.push(click(false)),
             // Away from the button, so its tooltip does not cover the menu.
-            Some(5) => input.events.push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
+            Some(5) => input
+                .events
+                .push(egui::Event::PointerMoved(egui::Pos2::new(20.0, 400.0))),
             _ => {}
         }
     }

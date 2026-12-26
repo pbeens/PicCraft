@@ -1,0 +1,27 @@
+{
+  "source": "pair-raw-jpeg-raw.webp",
+  "output": "pair-raw-jpeg.webp",
+  "crop": [
+    1730,
+    16,
+    742,
+    338
+  ],
+  "size": 0.65,
+  "marks": [
+    {
+      "type": "zoom",
+      "rect": [
+        2080,
+        82,
+        115,
+        32
+      ],
+      "at": [
+        1810,
+        198
+      ],
+      "scale": 2.7
+    }
+  ]
+}

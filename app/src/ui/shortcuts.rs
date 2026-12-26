@@ -85,6 +85,7 @@ const SECTIONS: &[Section] = &[
             ("F", "Fit the window"),
             ("Z, or Ctrl+1", "Full size (1:1)"),
             ("Double-click", "Switch between fit and full size"),
+            ("J", "Switch between the JPEG and the RAW of a pair"),
             ("Drag", "Move around a zoomed photo"),
             ("Esc", "Back to the thumbnails"),
         ],
@@ -100,6 +101,17 @@ const SECTIONS: &[Section] = &[
             ("1 to 5, or 0", "Give stars, or remove them"),
             ("P, X, U", "Pick, reject or unflag"),
             ("Esc", "Close Compare"),
+        ],
+    ),
+    (
+        "Review RAW/JPEG Pairs",
+        &[
+            ("Left, Right", "Previous or next pair"),
+            ("X", "Mark the RAW for deletion, or remove the mark"),
+            ("Delete", "Delete the RAW now"),
+            ("+, -, scroll, or double-click", "Zoom both pictures"),
+            ("F", "Fit the whole pictures"),
+            ("Esc", "Close the review"),
         ],
     ),
     (

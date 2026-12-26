@@ -391,6 +391,92 @@ pub fn plan_photo_moves(
     })
 }
 
+/// The end of a RAW's name that stays when its pair is renamed: its extension, with the `_dng`
+/// that some people add before it when the JPEG does not have that too.
+fn raw_ending(raw: &str, jpeg: &str) -> String {
+    let stem_len = |name: &str| name.rfind('.').unwrap_or(name.len());
+    let marked = |stem: &str| stem.to_lowercase().ends_with("_dng");
+    let mut cut = stem_len(raw);
+    if marked(&raw[..cut]) && !marked(&jpeg[..stem_len(jpeg)]) {
+        cut -= "_dng".len();
+    }
+    raw[cut..].to_string()
+}
+
+/// Makes both files of each RAW/JPEG pair, given as (JPEG, RAW) keys, meet the same fate in a move:
+/// if one is skipped, so is the other, and if one needs a new name, both get the same one.
+/// Otherwise the two would part, and could each pair up with a stranger in the new folder.
+pub fn keep_pairs_together(plan: &mut MovePlan, pairs: &[(String, String)]) {
+    if pairs.is_empty() || plan.conflict_count == 0 {
+        return;
+    }
+    let position: HashMap<String, usize> =
+        plan.items.iter().enumerate().map(|(i, it)| (it.source_key.clone(), i)).collect();
+    let mut planned: HashSet<String> =
+        plan.items.iter().map(|it| it.dest_filename.to_lowercase()).collect();
+    for (jpeg, raw) in pairs {
+        let (Some(&j), Some(&r)) = (position.get(jpeg), position.get(raw)) else {
+            continue;
+        };
+        if plan.items[j].conflict_skipped || plan.items[r].conflict_skipped {
+            plan.items[j].conflict_skipped = true;
+            plan.items[r].conflict_skipped = true;
+        } else if plan.items[j].was_renamed || plan.items[r].was_renamed {
+            let jpeg_name = plan.items[j].source_filename.clone();
+            let (stem, jpeg_ending) = jpeg_name.split_at(jpeg_name.rfind('.').unwrap_or(jpeg_name.len()));
+            let raw_ending = raw_ending(&plan.items[r].source_filename, &jpeg_name);
+            let free = (1..=10_000usize)
+                .map(|n| [jpeg_ending, &raw_ending].map(|ending| format!("{stem} ({n}){ending}")))
+                .find(|names| {
+                    names.iter().all(|name| {
+                        !planned.contains(&name.to_lowercase()) && !plan.destination_dir.join(name).exists()
+                    })
+                });
+            for (i, name) in [j, r].into_iter().zip(free.into_iter().flatten()) {
+                planned.insert(name.to_lowercase());
+                let item = &mut plan.items[i];
+                item.dest_path = plan.destination_dir.join(&name);
+                item.dest_filename = name;
+                item.was_renamed = true;
+            }
+        }
+    }
+}
+
+/// Adds the RAW of each RAW/JPEG pair to a rename, under the new name of its JPEG, so that the two
+/// stay a pair. `raws` holds the RAWs by the key of their JPEG.
+pub fn rename_raws_too(
+    items: &mut Vec<PlannedPhotoMove>,
+    raws: &HashMap<String, (String, PathBuf)>,
+    names_in_use: &FolderNames,
+) -> Result<(), String> {
+    for i in 0..items.len() {
+        let jpeg = &items[i];
+        let Some((key, path)) = raws.get(&jpeg.source_key) else {
+            continue;
+        };
+        let (Some(folder), Some(old_name)) = (path.parent(), path.file_name()) else {
+            return Err(format!("Cannot rename {}.", path.display()));
+        };
+        let old_name = old_name.to_string_lossy().to_string();
+        let stem = &jpeg.dest_filename[..jpeg.dest_filename.rfind('.').unwrap_or(jpeg.dest_filename.len())];
+        let new_name = format!("{stem}{}", raw_ending(&old_name, &jpeg.source_filename));
+        if new_name.to_lowercase() != old_name.to_lowercase() && names_in_use.contains(folder, &new_name) {
+            return Err(format!("\"{new_name}\" already exists in this folder. Choose another name."));
+        }
+        items.push(PlannedPhotoMove {
+            source_key: key.clone(),
+            source_path: path.clone(),
+            dest_path: folder.join(&new_name),
+            was_renamed: new_name != old_name,
+            source_filename: old_name,
+            dest_filename: new_name,
+            conflict_skipped: false,
+        });
+    }
+    Ok(())
+}
+
 /// The lowercased names of everything in a set of folders, for spotting names already in use.
 #[derive(Debug, Clone, Default)]
 pub struct FolderNames(HashMap<PathBuf, HashSet<String>>);
@@ -818,6 +904,53 @@ mod tests {
         assert_eq!(fs::read(dir.join("Late.JPG")).unwrap(), b"late");
         assert_eq!(fs::read(&a.1).unwrap(), b"a");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A new name for one file of a pair must be free for both, or they would part.
+    #[test]
+    fn a_pair_keeps_one_name_when_moved_or_renamed() {
+        let dir = temp_dir("pair_names");
+        let dest = dir.join("dest");
+        fs::create_dir_all(&dest).unwrap();
+        let file = |path: PathBuf| {
+            fs::write(&path, b"x").unwrap();
+            (path.to_string_lossy().to_string(), path)
+        };
+        for taken in ["a.jpg", "a (1).NEF", "b.dng"] {
+            file(dest.join(taken));
+        }
+        let sources = ["a.JPG", "a.NEF", "b.jpg", "b_dng.dng", "c.jpg", "c.NEF"].map(|n| file(dir.join(n)));
+        let key = |i: usize| sources[i].0.clone();
+        let pairs = [(key(0), key(1)), (key(2), key(3)), (key(4), key(5))];
+        let names = |policy| {
+            let mut plan = plan_photo_moves(&sources, &dest, policy).unwrap();
+            keep_pairs_together(&mut plan, &pairs);
+            plan.items.iter().filter(|i| !i.conflict_skipped).map(|i| {
+                assert_eq!(i.dest_path, dest.join(&i.dest_filename));
+                i.dest_filename.clone()
+            }).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(MoveConflictPolicy::RenameAutomatically),
+            ["a (2).JPG", "a (2).NEF", "b.jpg", "b_dng.dng", "c.jpg", "c.NEF"]
+        );
+        assert_eq!(names(MoveConflictPolicy::Skip), ["b.jpg", "b_dng.dng", "c.jpg", "c.NEF"]);
+
+        file(dir.join("Taken.NEF"));
+        let in_use = FolderNames::read(sources.iter().map(|(_, p)| p.as_path()));
+        let raws = HashMap::from([(key(0), sources[1].clone()), (key(2), sources[3].clone())]);
+        let rename = |photos: &[(String, PathBuf)], name: &str| {
+            let mut items = plan_photo_renames(photos, name, &in_use)?;
+            rename_raws_too(&mut items, &raws, &in_use)?;
+            Ok::<_, String>(items.into_iter().map(|i| i.dest_filename).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            rename(&[sources[0].clone(), sources[2].clone()], "Lake").unwrap(),
+            ["Lake 001.JPG", "Lake 002.jpg", "Lake 001.NEF", "Lake 002_dng.dng"]
+        );
+        assert_eq!(rename(&sources[..1], "A").unwrap(), ["A.JPG", "A.NEF"]);
+        assert!(rename(&sources[..1], "Taken").is_err(), "the RAW's new name is in use");
+        let _ = fs::remove_dir_all(dir);
     }
 
     fn temp_dir(tag: &str) -> PathBuf {

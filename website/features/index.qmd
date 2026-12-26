@@ -37,7 +37,7 @@ See a folder with or without its subfolders, or give each folder its own heading
 
 ### [Albums](albums.qmd)
 
-Group photos from any folder without copying or moving them.
+Group photos from any folder without copying or moving them, or let a smart album fill itself.
 :::
 
 ::: {.card}
@@ -46,6 +46,14 @@ Group photos from any folder without copying or moving them.
 ### [Rename photos](rename.qmd)
 
 Give one photo a better name, or number a whole selection.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/raw.webp)\
+
+### [RAW files](raw.qmd)
+
+Add your camera's RAW files, keep each with its JPEG, and delete the ones you don't need. **Adding them takes time**, like importing into Lightroom. [Which files work](raw.qmd#compatibility).
 :::
 :::::
 

@@ -10,6 +10,27 @@ description: "Every version of PicCraft, newest first, with the main changes and
 :::
 
 :::: {.revision}
+## [Beta 11](beta-11.qmd) {#beta-11}
+
+[0.11.0 · {{< var released >}}]{.revision-date}
+
+**New**
+
+- See RAW files from most cameras. Right-click a folder and choose **Scan for RAW**. **This takes time, like importing into Lightroom.** [Which files work](../features/raw.qmd#compatibility).
+- **Pair RAW/JPEG** shows both files as one photo, and what you do applies to both.
+- **Review RAW/JPEG Pairs** shows them side by side, so you can delete the RAWs you don't need.
+- Smart albums fill themselves from a rule, such as `rating:5`.
+- Two new tutorials about RAW files.
+
+**Changed and fixed**
+
+- PicCraft lists your photos right away when it starts, and checks for changes in the background.
+- Each filter has its own button above the thumbnails, so you can remove one at a time. Two tags together show the photos that have both.
+- The photo no longer jumps in size when the full-size picture loads.
+
+::::
+
+:::: {.revision}
 ## [Beta 10](beta-10.qmd) {#beta-10}
 
 [0.10.0 · December 23, 2026]{.revision-date}

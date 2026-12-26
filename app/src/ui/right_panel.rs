@@ -15,6 +15,8 @@ const DOCKED_RAIL_WIDTH: f32 = 24.0;
 
 pub struct SinglePhotoInfo<'a> {
     pub photo: &'a PhotoItem,
+    /// The file name, with the RAW's type added for a RAW/JPEG pair.
+    pub name: String,
     pub dimensions_label: String,
     pub date_taken: Option<String>,
     /// Camera make and model from EXIF, when the file has them.
@@ -24,6 +26,8 @@ pub struct SinglePhotoInfo<'a> {
     /// Where the GPS position opens when clicked.
     pub map_service: crate::model::MapService,
     pub display_tier_label: Option<String>,
+    /// Hide the filesystem location in privacy-safe screenshot demos.
+    pub hide_location: bool,
     /// Stored caption for the photo (empty when none).
     pub caption: String,
     /// Stored alt text for the photo (empty when none).
@@ -769,7 +773,7 @@ fn render_photo_info_body(
             .num_columns(2)
             .spacing([8.0, 5.0])
             .show(ui, |ui| {
-                info_row(ui, "Filename", &info.photo.filename);
+                info_row(ui, "Filename", &info.name);
                 info_row(ui, "Format", &info.photo.format_label);
                 info_row(ui, "Dimensions", &info.dimensions_label);
                 if let Some(tier) = &info.display_tier_label {
@@ -804,8 +808,10 @@ fn render_photo_info_body(
                 }
                 info_row(ui, "Modified", &info.photo.display_date());
                 info_row(ui, "Folder", &info.photo.folder_name);
-                if link_row(ui, "Location", &location, crate::platform::reveal_file_label()) {
-                    outcome.reveal_photo = Some(info.photo.key.clone());
+                if !info.hide_location {
+                    if link_row(ui, "Location", &location, crate::platform::reveal_file_label()) {
+                        outcome.reveal_photo = Some(info.photo.key.clone());
+                    }
                 }
             });
     } else if selected_count > 1 {
@@ -967,12 +973,14 @@ mod tests {
                     selected_total_bytes: 1,
                     single_info: Some(SinglePhotoInfo {
                         photo: &self.photo,
+                        name: self.photo.filename.clone(),
                         dimensions_label: "1600 × 1200 px".into(),
                         date_taken: None,
                         camera: None,
                         details: None,
                         map_service: crate::model::MapService::default(),
                         display_tier_label: None,
+                        hide_location: false,
                         caption: String::new(),
                         alt_text: String::new(),
                     }),

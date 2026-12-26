@@ -1720,10 +1720,35 @@ impl ImageCache {
         Arc::clone(&self.file_store)
     }
 
+    /// Keep the fast thumbnail rows aligned with the library's append and swap_remove.
+    pub fn watch_insert(&mut self, photo: &PhotoItem, hidden: bool) {
+        let rows = self.disk_cache.build_fast_photo_index(std::slice::from_ref(photo));
+        let index = if hidden { &mut self.hidden_indexed_photos } else { &mut self.indexed_photos };
+        index.extend(rows);
+    }
+
+    pub fn watch_remove(&mut self, i: usize, key: &str, hidden: bool) {
+        let index = if hidden { &mut self.hidden_indexed_photos } else { &mut self.indexed_photos };
+        if index.get(i).is_some_and(|entry| entry.photo_key == key) {
+            index.swap_remove(i);
+        }
+        self.forget_file(key);
+    }
+
     /// Drops what is held in memory about a photo whose file has changed, so that it is read
     /// again. `new` has the file's new size and date.
     pub fn file_changed(&mut self, new: &PhotoItem) {
         let key = new.key.as_str();
+        self.forget_file(key);
+        if let Some(entry) = self.indexed_photos.iter_mut().chain(&mut self.hidden_indexed_photos).find(|e| e.photo_key == key) {
+            let fresh = self.disk_cache.build_fast_photo_index(std::slice::from_ref(new));
+            if let Some(fresh) = fresh.into_iter().next() {
+                *entry = fresh;
+            }
+        }
+    }
+
+    fn forget_file(&mut self, key: &str) {
         self.textures.retain(|k, _| k.photo_key != key);
         self.failed.retain(|k, _| k.photo_key != key);
         self.failed_thumb_photos.remove(key);
@@ -1732,12 +1757,6 @@ impl ImageCache {
         self.date_taken_cache.remove(key);
         self.camera_cache.remove(key);
         self.details_cache.remove(key);
-        if let Some(entry) = self.indexed_photos.iter_mut().find(|e| e.photo_key == key) {
-            let fresh = self.disk_cache.build_fast_photo_index(std::slice::from_ref(new));
-            if let Some(fresh) = fresh.into_iter().next() {
-                *entry = fresh;
-            }
-        }
     }
 
     pub fn take_discovered_imported_people(
@@ -1939,6 +1958,30 @@ impl ImageCache {
         self.textures.retain(|k, _| k.tier != ImageTier::Preview);
         self.failed.retain(|k, _| k.tier != ImageTier::Preview);
         self.pending.retain(|k, _| k.tier != ImageTier::Preview);
+    }
+
+    /// Invalidation can create misses behind all three completed warming passes.
+    /// Reuse the hydrated hash tables, without rescanning folders or rebuilding paths.
+    pub fn refresh_cached_thumbnails(
+        &mut self,
+        targets: &[&PhotoItem],
+        selected_folder: Option<&str>,
+        selected_cursor: &mut usize,
+        library_cursor: &mut usize,
+        hidden_cursor: &mut usize,
+    ) {
+        if targets.is_empty() {
+            return;
+        }
+        self.invalidate_photos(targets);
+        *selected_cursor = 0;
+        *library_cursor = 0;
+        *hidden_cursor = 0;
+        self.recalculate_remaining_for_folder(selected_folder);
+    }
+
+    pub fn set_camera_previews(&mut self, prefs: crate::raw_settings::CameraPreviews) {
+        self.disk_cache.set_camera_previews(prefs);
     }
 
     /// Drains finished worker results and uploads visible/nearby images to GPU textures using
@@ -2752,7 +2795,9 @@ impl ImageCache {
                         enqueued += 1;
                     }
                 }
-                return enqueued > 0 || *selected_cursor < photos.len();
+                // An already warm selection must still wake the next pass for
+                // invalidated files outside this folder.
+                return enqueued > 0 || *selected_cursor < photos.len() || *library_cursor < photos.len();
             }
         }
 
@@ -2957,6 +3002,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let disk_cache = Arc::new(DiskCache::new(CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3306,6 +3352,28 @@ mod tests {
     }
 
     #[test]
+    fn raw_setting_change_restarts_finished_warming_passes_for_515_files() {
+        let (mut cache, dir) = paused_cache_with_dir("raw_refresh");
+        let photos: Vec<_> = (0..515)
+            .map(|i| make_disk_photo_item("Other", &format!("capture{i}.NEF")))
+            .collect();
+        let hidden = vec![make_disk_photo_item("Hidden", "hidden.DNG")];
+        let folder = Some("AlreadyWarm");
+        cache.recalculate_remaining(&photos, folder);
+        cache.set_hidden_photo_index(cache.disk_cache.build_fast_photo_index(&hidden), folder);
+        let (mut selected, mut library, mut hidden_cursor) = (photos.len(), photos.len(), hidden.len());
+        let targets: Vec<_> = photos.iter().chain(&hidden).collect();
+        cache.set_camera_previews(Default::default());
+        cache.refresh_cached_thumbnails(&targets, folder, &mut selected, &mut library, &mut hidden_cursor);
+        assert_eq!((selected, library, hidden_cursor), (0, 0, 0));
+        assert_eq!(cache.progress().remaining_total, 516);
+        assert!(cache.trickle_background_thumbnails(&photos, folder, &mut selected, &mut library));
+        assert!(cache.trickle_background_thumbnails(&photos, folder, &mut selected, &mut library));
+        assert_eq!(cache.progress().background_pending, 16);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn selected_folder_deep_in_large_library_warms_on_first_tick_without_stalling() {
         let (mut cache, dir) = paused_cache_with_dir("deep_in_lib");
         let mut photos: Vec<PhotoItem> = (0..2000)
@@ -3450,6 +3518,7 @@ mod tests {
 
         let cache_dir = dir.join("thumb_cache");
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3538,6 +3607,7 @@ mod tests {
             dimensions: Some((300, 200)),
         };
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3739,6 +3809,7 @@ mod tests {
         // 2. End-to-end latency check: active selected uncached thumbnail AND preview complete
         //    on the exclusive fast lane even when 0 background workers are running!
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4723,6 +4794,7 @@ mod tests {
         // Verify ImageCache::new_async_with_ctx opens immediately, runs async init, and shuts down
         // cleanly mid-preparation without hanging or corrupting cache state.
         let cfg = CacheConfig {
+            camera_previews: Default::default(),
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,

@@ -17,10 +17,23 @@ struct Contents {
     photos: usize,
     other_files: usize,
     folders: usize,
+    total_bytes: u64,
     counted: bool,
 }
 
 impl Contents {
+    fn size_text(bytes: u64) -> String {
+        const KB: f64 = 1024.0;
+        const MB: f64 = 1024.0 * KB;
+        const GB: f64 = 1024.0 * MB;
+        match bytes {
+            0..=1023 => format!("{} bytes", bytes),
+            b if (b as f64) < MB => format!("{:.1} KB ({} bytes)", b as f64 / KB, b),
+            b if (b as f64) < GB => format!("{:.1} MB ({} bytes)", b as f64 / MB, b),
+            b => format!("{:.2} GB ({} bytes)", b as f64 / GB, b),
+        }
+    }
+
     /// `3 photos, 1 other file and 2 subfolders`.
     fn describe(&self) -> String {
         let count = |n: usize, one: &str| match n {
@@ -53,10 +66,15 @@ fn count_contents(root: &Path, stop: &AtomicBool, mut report: impl FnMut(Content
         }
         if entry.file_type().is_dir() {
             found.folders += 1;
-        } else if crate::scanner::is_supported_image(entry.path()) {
-            found.photos += 1;
-        } else if entry.file_name() != crate::tags::SIDECAR_FILENAME {
-            found.other_files += 1;
+        } else {
+            found.total_bytes = found.total_bytes.saturating_add(
+                entry.metadata().map(|m| m.len()).unwrap_or(0),
+            );
+            if crate::scanner::is_supported_image(entry.path()) {
+                found.photos += 1;
+            } else if entry.file_name() != crate::tags::SIDECAR_FILENAME {
+                found.other_files += 1;
+            }
         }
         if i % 500 == 499 {
             report(found);
@@ -224,6 +242,7 @@ impl DeleteFolder {
                     let found = self.contents.lock().map(|c| *c).unwrap_or_default();
                     if !self.is_deleting() {
                         ui.label(found.describe());
+                        ui.label(format!("Total size: {}.", Contents::size_text(found.total_bytes)));
                     }
                     if found.other_files > 0 {
                         ui.label("The other files go too, including any that PicCraft doesn't show.");
@@ -279,8 +298,9 @@ mod tests {
         }
         let mut last = Contents::default();
         count_contents(&root, &AtomicBool::new(false), |c| last = c);
-        assert_eq!(last, Contents { photos: 2, other_files: 1, folders: 2, counted: true });
+        assert_eq!(last, Contents { photos: 2, other_files: 1, folders: 2, total_bytes: 4, counted: true });
         assert_eq!(last.describe(), "Inside: 2 photos, 1 other file and 2 subfolders.");
+        assert_eq!(Contents::size_text(last.total_bytes), "4 bytes");
 
         let mut reports = 0;
         count_contents(&root, &AtomicBool::new(true), |_| reports += 1);

@@ -1,6 +1,6 @@
 ---
 pagetitle: "PicCraft and Picasa"
-description: "How close the PicCraft beta is to Picasa 3.9: about 53% of the desktop features, 83% of everyday organizing."
+description: "How close the PicCraft beta is to Picasa 3.9: about 54% of the desktop features, 83% of everyday organizing."
 ---
 
 ::: {.page-head}
@@ -21,13 +21,13 @@ Picasa's old online albums, Google+ buttons and similar cloud tools are left out
 
 ::::: {.scores}
 ::: {.score}
-<p class="score-n">53%</p>
+<p class="score-n">54%</p>
 
 ### Feature breadth
 
-72 shipped and 7 partial of 143 Picasa desktop features. A partial feature counts as half.
+74 shipped and 7 partial of 143 Picasa desktop features. A partial feature counts as half.
 
-<div class="bar" aria-hidden="true"><span style="width: 53%"></span></div>
+<div class="bar" aria-hidden="true"><span style="width: 54%"></span></div>
 :::
 
 ::: {.score}
@@ -61,7 +61,7 @@ Estimated. Browse, tag, album, search and export, without editing or naming new 
 :::
 :::::
 
-Browsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, collages, movies, maps, RAW and video are the large missing blocks.
+Browsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, collages, movies, maps and video are the large missing blocks.
 
 If you mainly browsed folders, tagged and searched in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags, Basic Fixes, or Create → Collage or Movie, you cannot switch yet.
 
@@ -69,9 +69,9 @@ If you mainly browsed folders, tagged and searched in Picasa, you can already do
 
 | If you used Picasa for… | Ready | Main gaps |
 |---|---|---|
-| Folders, tags, albums, search and export | ≈ 68% | Camera import, writing tags into files, smart albums |
+| Folders, tags, albums, search and export | ≈ 68% | Camera import, writing tags into files |
 | That, plus people and light edits | ≈ 45% | Naming new faces, crop / straighten / red-eye |
-| The full Picasa 3.9 desktop app | ≈ 45% (53% breadth) | Editing, People detection, creative projects, map, RAW, video, print |
+| The full Picasa 3.9 desktop app | ≈ 45% (54% breadth) | Editing, People detection, creative projects, map, video, print |
 
 :::
 
@@ -103,7 +103,7 @@ These labels say when PicCraft intends to build a missing or partial row. They a
 |---|---|
 | **P0** | Next essential library and viewing work: similar browsing upgrades (slideshow, keyboard grid navigation and cache location are done) |
 | **P1** | Core organization and the first non-destructive edits: crop, straighten, auto-fix, export options, writing tags into files |
-| **P2** | Power features: effects, RAW and video, camera import, Photo Tray, duplicates, timeline |
+| **P2** | Power features: effects, video, camera import, Photo Tray, duplicates, timeline |
 | **P3** | Later extras, after P0–P2 are solid: collage, print, map/Places, on-device face tagging |
 | **later** | Wanted, but not yet assigned to a band |
 | **not planned** | Intentionally left out (for example Gift CD) |
@@ -136,16 +136,16 @@ Jump to an area, or read the tables in order.
 | [Library and folders](#folders) | 67% | ≈ 75% | 15 | 1 | 7 |
 | [Viewing](#viewing) | 94% | ≈ 78% | 14 | 2 | 0 |
 | [Search and filters](#search) | 63% | ≈ 70% | 9 | 1 | 5 |
-| [Tags, albums, captions, stars](#tags) | 58% | ≈ 70% | 7 | 0 | 5 |
+| [Tags, albums, captions, stars](#tags) | 67% | ≈ 70% | 8 | 0 | 4 |
 | [People and faces](#people) | 30% | ≈ 25% | 3 | 0 | 7 |
 | [Editing](#editing) | 3% | ≈ 5% | 0 | 1 | 19 |
 | [Export, print, share](#export) | 27% | ≈ 35% | 3 | 1 | 9 |
 | [Creative projects](#creative) | 17% | ≈ 15% | 1 | 0 | 5 |
-| [File formats](#formats) | 70% | ≈ 55% | 7 | 0 | 3 |
+| [File formats](#formats) | 80% | ≈ 65% | 8 | 0 | 2 |
 | [Geotagging](#map) | 25% | 0% | 1 | 0 | 3 |
 | [Photo information](#info) | 83% | — | 5 | 0 | 1 |
 | [Platform and reliability](#platform) | 94% | — | 7 | 1 | 0 |
-| **All in-scope features** | **53%** | **≈ 45%** | **72** | **7** | **64** |
+| **All in-scope features** | **54%** | **≈ 45%** | **74** | **7** | **62** |
 
 :::
 
@@ -241,7 +241,7 @@ See [Search](features/search.qmd), [Filters](features/filters.qmd) and [Date ran
 
 ## Tags, albums, captions, stars {#tags}
 
-**58% breadth, about 70% ready.** Manual albums, tags, captions and stars work. Writing that data into the photo files, and smart albums, are still ahead.
+**67% breadth, about 70% ready.** Albums, smart albums, tags, captions and stars work. Writing that data into the photo files is still ahead.
 
 ::: {.compare}
 
@@ -256,7 +256,7 @@ See [Search](features/search.qmd), [Filters](features/filters.qmd) and [Date ran
 | Star photos | Shipped | 1–5 stars (Picasa had one star) | — |
 | Write tags into the JPEG / XMP | Missing | sidecar only | P1 |
 | Write captions into the file | Missing | sidecar only | P1 |
-| Smart albums / saved searches | Missing | manual albums only | after albums settle |
+| Smart albums / saved searches | Shipped | a rule such as `rating:5` or `tag:family` | — |
 | Custom order inside an album | Missing | membership only | later |
 | Export captions to a text file | Missing | — | later |
 
@@ -362,7 +362,7 @@ See [Export](features/export.qmd).
 
 ## File formats {#formats}
 
-**70% breadth, about 55% ready.** Common still-image types are there. Camera RAW and holiday video are not.
+**80% breadth, about 65% ready.** Common still-image types and camera RAW are there. Holiday video is not.
 
 ::: {.compare}
 
@@ -370,7 +370,7 @@ See [Export](features/export.qmd).
 |---|---|---|---|
 | JPEG, PNG, BMP, GIF, TIFF, TGA, WebP | Shipped | yes | — |
 | Photoshop PSD | Missing | — | later |
-| Camera RAW (CR2, NEF, ARW, DNG, …) | Missing | — | P2 |
+| Camera RAW (CR2, NEF, ARW, DNG, …) | Shipped | view, compare and export; added folder by folder, which takes time ([which files work](features/raw.qmd#compatibility)) | — |
 | Video files with thumbnails and playback | Missing | — | P2 |
 
 :::
@@ -495,7 +495,7 @@ Approximate effect on **typical-user readiness** if that area reached a solid sh
 | Write tags and ratings into files | P1 | +2 |
 | On-device People | P3 | +8 to +10 |
 | Tuning and Effects | P2 | +3 to +5 |
-| RAW and video | P2 | +1 to +2 |
+| Video | P2 | about +1 |
 | Import wizard and Photo Tray | P2 | +2 |
 | Collage and print | P3 | +1 to +2 |
 | Places / GPS | P3 | +2 |
@@ -506,7 +506,7 @@ A plausible path:
 
 1. Basic Fixes and write metadata → typical user around 55–60%.
 2. Local face tagging → typical user around 65–70%, which is most Picasa organizing and people work.
-3. RAW, video, Places, collage and print → toward 80% or more of the full desktop app.
+3. Video, Places, collage and print → toward 80% or more of the full desktop app.
 
 Editing plus People is more than half of the remaining typical-user gap. The shorter [What's planned](index.qmd#plans) list on the home page is the public version of the same order.
 
@@ -522,6 +522,7 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 - A search-aware folder tree, and **Include subfolders** / **Group by folder**
 - A **Dates** panel (year → month → day)
 - Compare **2–12 photos** at one scale, **zoom and pan them together**, and rate, flag or delete them there
+- **RAW/JPEG pairs** shown as one photo, and a side-by-side review for deleting RAWs
 - **Open one photo** from Finder, File Explorer or the command line, with an offer to add its folder
 - **Snagit `.snagx`** viewing (the annotated picture only)
 - A **Sample Gallery** of real files, with Reset, and animated tutorials
@@ -547,5 +548,5 @@ These were in Picasa 3.9 and are **n/a** here. They do not affect the percentage
 PicCraft stays on your computer. Sharing later means export, print and files you copy yourself.
 
 ::: {.panel}
-Compared with Picasa 3.9 desktop, 17 December 2026, against PicCraft {{< var beta >}}. The working copy of this scoreboard in the repository is [`PICASA_PARITY.md`](https://github.com/pbeens/PicCraft/blob/main/PICASA_PARITY.md).
+Compared with Picasa 3.9 desktop, 24 December 2026, against PicCraft {{< var beta >}}. The working copy of this scoreboard in the repository is [`PICASA_PARITY.md`](https://github.com/pbeens/PicCraft/blob/main/PICASA_PARITY.md).
 :::

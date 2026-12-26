@@ -133,10 +133,6 @@ pub struct DateRangeState {
     scan: Option<(usize, usize)>,
     /// Photos whose thumbnails are still being made; their dates arrive with the thumbnail.
     thumbs_left: usize,
-    scan_paused: bool,
-    /// The scan ran during this session, so its "all done" notice is due.
-    scan_seen: bool,
-    banner_closed: bool,
 }
 
 impl Default for DateRangeState {
@@ -155,9 +151,6 @@ impl Default for DateRangeState {
             stale: false,
             scan: None,
             thumbs_left: 0,
-            scan_paused: false,
-            scan_seen: false,
-            banner_closed: false,
         }
     }
 }
@@ -227,10 +220,6 @@ impl DateRangeState {
         thumbs_left: usize,
     ) {
         let scan = cache.date_scan();
-        if scan.is_some() {
-            self.scan_seen = true;
-            self.banner_closed = false;
-        }
         let finished = self.scan.is_some() && scan.is_none();
         if scan != self.scan || thumbs_left != self.thumbs_left {
             self.stale = true;
@@ -252,10 +241,6 @@ impl DateRangeState {
                 .map(|d| d.is_some_and(|d| from.is_none_or(|f| d >= f) && to.is_none_or(|t| d <= t)))
                 .collect(),
         )
-    }
-
-    fn scanning(&self) -> bool {
-        self.scan.is_some()
     }
 
     /// True while some photos may still be dated by file name or modified date only.
@@ -467,71 +452,6 @@ impl DateRangeState {
             });
     }
 
-    /// The one-time scan banner. Returns `Some(pause)` when the user clicks Pause or Resume.
-    pub fn show_banner(&mut self, ctx: &egui::Context, paused: bool) -> Option<bool> {
-        self.scan_paused = paused;
-        if self.banner_closed || !self.scan_seen {
-            return None;
-        }
-        let mut toggle = None;
-        let fg = egui::Color32::from_rgb(0x66, 0x43, 0x08);
-        egui::TopBottomPanel::top("date_scan_banner")
-            .frame(
-                egui::Frame::none()
-                    .fill(egui::Color32::from_rgb(0xFF, 0xF7, 0xE6))
-                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0xD4, 0x9A, 0x2A)))
-                    .inner_margin(egui::Margin::symmetric(12.0, 7.0)),
-            )
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    let (title, reason) = if self.scanning() {
-                        (
-                            if paused {
-                                "One-time scan paused: reading the details stored in each photo"
-                            } else {
-                                "One-time scan: reading the details stored in each photo"
-                            },
-                            "PicCraft is reading each photo's date, camera, lens, location and caption. It only reads the start of each file, it only happens once, and you can keep using PicCraft.",
-                        )
-                    } else {
-                        (
-                            "All photo details have been read",
-                            "You won't see this again. Camera details and locations are in the Inspector, and captions from your photos are now in PicCraft.",
-                        )
-                    };
-                    ui.vertical(|ui| {
-                        ui.label(egui::RichText::new(title).strong().size(12.5).color(fg));
-                        ui.label(egui::RichText::new(reason).size(11.5).color(fg));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let Some((left, total)) = self.scan else {
-                            if ui.button("OK").clicked() {
-                                self.banner_closed = true;
-                                self.scan_seen = false;
-                            }
-                            return;
-                        };
-                        let done = total - left.min(total);
-                        let label = if paused { "Resume" } else { "Pause" };
-                        if ui.button(label).clicked() {
-                            toggle = Some(!paused);
-                        }
-                        ui.label(
-                            egui::RichText::new(format!("{} of {}", thousands(done), thousands(total)))
-                                .size(11.5)
-                                .color(fg),
-                        );
-                        ui.add(
-                            egui::ProgressBar::new(done as f32 / total.max(1) as f32)
-                                .desired_width(140.0)
-                                .desired_height(9.0)
-                                .fill(egui::Color32::from_rgb(0x25, 0x64, 0x8B)),
-                        );
-                    });
-                });
-            });
-        toggle
-    }
 }
 
 #[cfg(test)]

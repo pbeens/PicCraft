@@ -1,0 +1,42 @@
+{
+  "source": "scan-for-raw-raw.webp",
+  "output": "scan-for-raw.webp",
+  "crop": [
+    0,
+    232,
+    1100,
+    810
+  ],
+  "size": 0.8,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        276,
+        797,
+        376,
+        38
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        800,
+        750
+      ],
+      "to": [
+        664,
+        814
+      ],
+      "bend": 0.2
+    },
+    {
+      "type": "label",
+      "text": "Takes time, like a\nLightroom import",
+      "at": [
+        740,
+        640
+      ]
+    }
+  ]
+}

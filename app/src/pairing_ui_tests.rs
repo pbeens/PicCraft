@@ -1,0 +1,994 @@
+//! Drives the real window code with pretend clicks, so pairing is checked from the checkbox all
+//! the way to the thumbnails that are painted.
+use super::*;
+use egui::{Event, PointerButton, Pos2, RawInput, Rect, Shape, Vec2};
+
+/// Not a real folder, so what is on the disk can't change the results.
+const FOLDER: &str = r"D:\Pictures\2025\PicCraft tests\2025-06 Wolf Sanctuary";
+
+/// Each window starts every worker thread, so only one is open at a time.
+static ONE_WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+struct Window {
+    ctx: egui::Context,
+    app: PicCraftApp,
+    time: f64,
+    texts: Vec<(String, Rect)>,
+    _turn: std::sync::MutexGuard<'static, ()>,
+}
+
+fn photo(name: &str) -> PhotoItem {
+    let path = Path::new(FOLDER).join(name);
+    PhotoItem {
+        key: path.to_string_lossy().into_owned(),
+        source: PhotoSource::Disk(path),
+        filename: name.into(),
+        folder_key: FOLDER.into(),
+        folder_name: "2025-06 Wolf Sanctuary".into(),
+        file_size: 1,
+        modified_secs: 1,
+        format_label: String::new(),
+        dimensions: None,
+    }
+}
+
+fn collect(shape: &Shape, out: &mut Vec<(String, Rect)>) {
+    match shape {
+        Shape::Text(t) => out.push((t.galley.text().to_owned(), t.visual_bounding_rect())),
+        Shape::Vec(list) => list.iter().for_each(|s| collect(s, out)),
+        _ => {}
+    }
+}
+
+impl Window {
+    fn new(names: &[&str], filler: usize) -> Self {
+        let turn = ONE_WINDOW.lock().unwrap_or_else(|e| e.into_inner());
+        let ctx = egui::Context::default();
+        // Screenshot mode never reads or writes the person's settings.
+        let shot = ScreenshotConfig {
+            output_path: PathBuf::new(),
+            target_frames: usize::MAX as _,
+            open_tags_demo: false,
+        };
+        let mut app = PicCraftApp::with_context(&ctx, Some(shot), false);
+        app.tag_store = TagStore::new(false);
+        app.photos = names.iter().map(|n| photo(n)).collect();
+        app.photos.extend((0..filler).map(|i| {
+            let mut p = photo(&format!("other_{i}.jpg"));
+            p.folder_key = r"D:\Pictures\Other".into();
+            p.key = format!(r"D:\Pictures\Other\other_{i}.jpg");
+            p.source = PhotoSource::Disk(p.key.clone().into());
+            p
+        }));
+        app.refresh_photo_canon_cache();
+        app.photos_generation += 1;
+        app.rebuild_tree_structures();
+        app.update_selected_folder(Some(FOLDER.into()));
+        let mut window = Self { ctx, app, time: 0.0, texts: Vec::new(), _turn: turn };
+        for _ in 0..4 { window.frame(vec![]); }
+        window
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        self.time += 0.05;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))),
+            time: Some(self.time),
+            events,
+            ..Default::default()
+        };
+        let app = &mut self.app;
+        let out = self.ctx.run(input, |ctx| app.update_window(ctx, Instant::now()));
+        self.texts.clear();
+        for s in &out.shapes { collect(&s.shape, &mut self.texts); }
+    }
+
+    fn click(&mut self, label: &str) {
+        self.click_with(label, PointerButton::Primary);
+    }
+
+    fn click_with(&mut self, label: &str, button: PointerButton) {
+        let pos = self.texts.iter().find(|(t, _)| t == label)
+            .unwrap_or_else(|| panic!("{label} is not on screen: {:?}", self.texts)).1.center();
+        self.frame(vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            self.frame(vec![Event::PointerButton {
+                pos, button, pressed, modifiers: Default::default(),
+            }]);
+        }
+    }
+
+    /// File names painted under thumbnails, and the number of J+RAW badges.
+    fn grid(&self) -> (Vec<String>, usize) {
+        let names = self.app.photos.iter().map(|p| p.filename.clone())
+            .filter(|n| self.texts.iter().any(|(t, _)| t == n)).collect();
+        (names, self.texts.iter().filter(|(t, _)| t == "J+RAW").count())
+    }
+}
+
+const NAMES: [&str; 4] = [
+    "Zf_6771 20250603.JPG", "Zf_6771 20250603.NEF", "Zf_raw_only.NEF", "Zf_jpeg_only.JPG",
+];
+
+#[test]
+fn clicking_the_toolbar_checkbox_pairs_and_unpairs_the_painted_grid() {
+    let mut w = Window::new(&NAMES, 0);
+    assert_eq!(w.grid().0, NAMES);
+    w.click("Pair RAW/JPEG");
+    assert!(w.app.config.pair_raw_jpeg);
+    assert_eq!(w.grid(), (vec![NAMES[0].into(), NAMES[2].into(), NAMES[3].into()], 1));
+    w.click("Pair RAW/JPEG");
+    assert!(!w.app.config.pair_raw_jpeg);
+    assert_eq!(w.grid(), (NAMES.map(String::from).to_vec(), 0));
+}
+
+/// Large libraries search in the background, and loading thumbnails and tags keeps restarting that
+/// search. Pairing must not wait for it.
+#[test]
+fn pairing_is_immediate_during_a_search_while_tags_are_still_loading() {
+    let mut w = Window::new(&NAMES, 2_100);
+    w.app.search_query = "zf".into();
+    for _ in 0..200 {
+        w.frame(vec![]);
+        if w.app.filter_cache_key.as_ref().is_some_and(|k| k.search_query == "zf") { break; }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    w.frame(vec![]);
+    assert_eq!(w.grid().0, NAMES);
+    for paired in [true, false, true] {
+        w.app.tag_store.generation += 1;
+        w.click("Pair RAW/JPEG");
+        let expected = if paired { vec![NAMES[0], NAMES[2], NAMES[3]] } else { NAMES.to_vec() };
+        assert_eq!(w.grid(), (expected.into_iter().map(String::from).collect(), usize::from(paired)));
+        let count = if paired { "3 of 4 photos" } else { "4 of 4 photos" };
+        assert!(w.texts.iter().any(|(t, _)| t.contains(count)), "{count}: {:?}", w.texts);
+    }
+    // The search that finishes later must keep the pairs.
+    for _ in 0..100 { w.frame(vec![]); std::thread::sleep(Duration::from_millis(10)); }
+    assert_eq!(w.grid().1, 1);
+    assert_eq!(w.app.cached_filtered_indices.len(), 3);
+}
+
+#[test]
+fn tools_menu_and_toolbar_share_one_setting() {
+    let mut w = Window::new(&NAMES, 0);
+    w.click("Tools");
+    w.frame(vec![]);
+    let boxes = w.texts.iter().filter(|(t, _)| t == "Pair RAW/JPEG").count();
+    assert_eq!(boxes, 2, "one in the toolbar, one in the open menu");
+    // The menu's copy is on the left; the toolbar's is on the right.
+    w.texts.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));
+    w.click("Pair RAW/JPEG");
+    assert!(w.app.config.pair_raw_jpeg);
+    assert_eq!(w.grid().1, 1);
+    let saved = serde_json::to_string(&w.app.config).unwrap();
+    assert!(serde_json::from_str::<AppConfig>(&saved).unwrap().pair_raw_jpeg);
+}
+
+#[test]
+fn deleting_a_pair_always_asks_and_names_both_files() {
+    let mut w = Window::new(&NAMES, 0);
+    w.app.config.confirm_delete = false;
+    w.click("Pair RAW/JPEG");
+    let keys = |names: &[&str]| -> Vec<String> { names.iter().map(|n| photo(n).key).collect() };
+    let targets = w.app.pairs.trash_targets(&keys(&NAMES[..1]));
+    assert_eq!(targets, (keys(&NAMES[..2]), true));
+    // Files without a partner stay on their own.
+    for n in [NAMES[2], NAMES[3]] {
+        assert_eq!(w.app.pairs.trash_targets(&keys(&[n])), (keys(&[n]), false));
+    }
+}
+
+#[test]
+fn everything_done_to_a_pair_reaches_both_files() {
+    const PIXEL: [&str; 3] = [
+        "PXL_20250603_110756214.RAW-01.COVER.jpg",
+        "PXL_20250603_110756214.RAW-02.ORIGINAL.dng",
+        "PXL_20250603_110836951.RAW-01.COVER.jpg",
+    ];
+    for names in [[NAMES[0], NAMES[1], NAMES[3]], PIXEL] {
+        let mut w = Window::new(&names, 0);
+        // Even with "Confirm Before Delete" off, a pair must ask first.
+        w.app.config.confirm_delete = false;
+        w.click("Pair RAW/JPEG");
+        assert_eq!(w.app.cached_filtered_indices, [0, 2]);
+        assert_eq!(w.texts.iter().filter(|(t, _)| t == "J+RAW").count(), 1);
+        let files = names.map(photo);
+        let jpeg = [files[0].key.clone()];
+        w.app.set_single_photo_selection(Some(jpeg[0].clone()));
+
+        w.app.apply_tag_edit_action(TagEditAction::AddTags(vec!["Keeper".into()]), &jpeg);
+        w.app.mark_photos(&jpeg, Some(4), None);
+        w.app.mark_current_photo(None, Some(PhotoFlag::Picked));
+        for f in &files[..2] {
+            assert!(w.app.tag_store.photo_has_tag(f, "keeper"), "{}", f.filename);
+            assert_eq!(w.app.tag_store.rating_and_flag(f), (4, PhotoFlag::Picked), "{}", f.filename);
+        }
+        assert!(!w.app.tag_store.photo_has_tag(&files[2], "keeper"));
+        assert_eq!(w.app.tag_store.rating_and_flag(&files[2]), (0, PhotoFlag::None));
+
+        // Only the question is opened; nothing is deleted here.
+        let ctx = w.ctx.clone();
+        w.app.request_trash(jpeg.to_vec(), &ctx);
+        assert!(w.app.pending_trash_paired);
+        assert_eq!(w.app.pending_trash, Some(vec![files[0].key.clone(), files[1].key.clone()]));
+    }
+}
+
+/// Only the JPEG is on screen, so its name must say that the RAW is included.
+#[test]
+fn the_viewer_and_inspector_name_both_files_of_a_pair() {
+    let mut w = Window::new(&[NAMES[0], NAMES[1], NAMES[3]], 0);
+    w.app.config.right_panel_open = true;
+    let both = "Zf_6771 20250603.JPG / NEF";
+    let count = |w: &Window, name: &str| w.texts.iter().filter(|(t, _)| t == name).count();
+    w.app.set_single_photo_selection(Some(photo(NAMES[0]).key));
+    w.app.view_mode = ViewMode::Viewer;
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(count(&w, both), 0, "not paired yet");
+    w.app.view_mode = ViewMode::Library;
+    for _ in 0..2 { w.frame(vec![]); }
+    w.click("Pair RAW/JPEG");
+    w.app.view_mode = ViewMode::Viewer;
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(count(&w, both), 2, "the title and the Inspector: {:?}", w.texts);
+    w.app.set_single_photo_selection(Some(photo(NAMES[3]).key));
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(count(&w, both), 0);
+    assert!(count(&w, NAMES[3]) >= 2, "a photo with no RAW keeps its plain name");
+}
+
+#[test]
+fn the_filmstrip_shows_the_flag_and_stars_of_each_photo() {
+    let mut w = Window::new(&["a.jpg", "b.jpg", "c.jpg"], 0);
+    w.app.tag_store.set_rating_and_flag(&photo("b.jpg"), Some(3), Some(PhotoFlag::Picked));
+    w.app.tag_store.set_rating_and_flag(&photo("c.jpg"), None, Some(PhotoFlag::Rejected));
+    w.app.set_single_photo_selection(Some(photo("a.jpg").key));
+    w.app.view_mode = ViewMode::Viewer;
+    for _ in 0..3 { w.frame(vec![]); }
+    let x = |w: &Window, label: &str| w.texts.iter()
+        .find(|(t, r)| t == label && r.top() > 800.0).map(|(_, r)| r.left());
+    let (p, three, reject) = (x(&w, "P"), x(&w, "3"), x(&w, "X"));
+    assert!(p.is_some() && p < three && three < reject, "{p:?} {three:?} {reject:?}: {:?}", w.texts);
+
+    // A change shows at once.
+    w.app.mark_photos(&[photo("b.jpg").key], Some(5), None);
+    for _ in 0..2 { w.frame(vec![]); }
+    assert!(x(&w, "5").is_some() && x(&w, "3").is_none());
+}
+
+/// Moving or renaming the JPEG on screen must not leave its hidden RAW behind.
+#[test]
+fn moving_and_renaming_a_pair_takes_both_files_and_undo_brings_them_back() {
+    let (mut w, dir, folder) = window_on_disk("pair_move", &["a.JPG", "a.NEF", "b.JPG"]);
+    let dest = dir.join("Empty");
+    // The made-up NEF can't be read by a scan, so it is put in the library here.
+    let mut nef = photo("a.NEF");
+    let path = PathBuf::from(&folder).join("a.NEF");
+    nef.key = path.to_string_lossy().into_owned();
+    nef.source = PhotoSource::Disk(path);
+    nef.folder_key = folder.clone();
+    w.app.photos.push(nef);
+    w.app.refresh_photo_canon_cache();
+    w.app.photos_generation += 1;
+    w.app.config.pair_raw_jpeg = true;
+    w.settle();
+    let on_disk = |d: &Path| {
+        let mut v: Vec<String> = std::fs::read_dir(d).unwrap().flatten()
+            .filter(|e| e.path().is_file())
+            .map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        v.sort();
+        v
+    };
+    let key = w.app.photos.iter().find(|p| p.filename == "a.JPG").unwrap().key.clone();
+    assert_eq!(w.app.pairs.visible.len(), 1);
+
+    w.app.open_rename_dialog(&[key.clone()]);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("This is a RAW/JPEG pair. Both files get the new name."), "{:?}", w.texts);
+    w.frame(vec![Event::Text("Wolf".into())]);
+    w.frame(vec![]);
+    w.click("Rename");
+    w.settle();
+    assert_eq!(on_disk(&dir), ["Wolf.JPG", "Wolf.NEF", "b.JPG"]);
+    assert_eq!(w.app.pairs.visible.len(), 1, "still a pair");
+
+    let key = w.app.photos.iter().find(|p| p.filename == "Wolf.JPG").unwrap().key.clone();
+    w.app.open_move_photos_dialog(vec![key], normalize_folder_key(&dest));
+    if w.app.move_photos_dialog.is_some() {
+        for _ in 0..3 { w.frame(vec![]); }
+        assert!(w.shows("This includes a RAW/JPEG pair. Both files move together."), "{:?}", w.texts);
+        w.click("Move 2 Photos");
+    }
+    w.settle();
+    assert_eq!(on_disk(&dest), ["Wolf.JPG", "Wolf.NEF"]);
+    assert_eq!(on_disk(&dir), ["b.JPG"]);
+
+    w.app.undo_last_photo_move();
+    w.settle();
+    assert_eq!(on_disk(&dir), ["Wolf.JPG", "Wolf.NEF", "b.JPG"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Rating a photo in Compare can take it out of the filtered list behind the window. The RAW must
+/// still go with its JPEG after that.
+#[test]
+fn compare_keeps_pairs_together_even_when_a_rating_filters_them_out() {
+    let mut w = Window::new(&NAMES, 0);
+    w.app.config.confirm_delete = false;
+    w.click("Pair RAW/JPEG");
+    w.app.marks_filter.exactly = true; // only photos without stars
+    w.frame(vec![]);
+    let files = NAMES.map(photo);
+    let ctx = w.ctx.clone();
+    w.app.open_compare(&ctx, &[files[0].key.clone(), files[3].key.clone()]);
+    w.frame(vec![]);
+    w.frame(vec![]);
+    assert_eq!(w.app.compare.as_ref().unwrap().entries.len(), 2, "a pair is one photo");
+    assert!(w.shows("Delete Both") && w.shows("Delete"), "{:?}", w.texts);
+    assert!(w.shows("Zf_6771 20250603.JPG / NEF") && w.shows(NAMES[3]), "{:?}", w.texts);
+
+    w.app.compare.as_mut().unwrap().selected = Some(files[0].key.clone());
+    for (key, stars) in [(egui::Key::Num4, 4), (egui::Key::Num2, 2)] {
+        w.frame(vec![Event::Key {
+            key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default(),
+        }]);
+        w.frame(vec![]);
+        assert!(w.app.pairs.visible.is_empty(), "the filter has taken the pair away");
+        for f in &files[..2] {
+            assert_eq!(w.app.tag_store.rating_and_flag(f).0, stars, "{}", f.filename);
+        }
+    }
+
+    // Only the question is opened; nothing is deleted here.
+    w.click("Delete Both");
+    assert!(w.app.pending_trash_paired);
+    assert_eq!(w.app.pending_trash, Some(vec![files[0].key.clone(), files[1].key.clone()]));
+}
+
+#[test]
+fn stop_including_raw_from_the_folder_menu_removes_only_that_folders_raws() {
+    let mut w = Window::new(&NAMES, 0);
+    let other = {
+        let mut p = photo("kept.NEF");
+        p.folder_key = r"D:\Pictures\Other".into();
+        p.key = r"D:\Pictures\Other\kept.NEF".into();
+        p.source = PhotoSource::Disk(p.key.clone().into());
+        p
+    };
+    w.app.photos.push(other.clone());
+    w.app.refresh_photo_canon_cache();
+    w.app.photos_generation += 1;
+    w.app.rebuild_tree_structures();
+    w.app.config.raw_scan_folders = vec![FOLDER.into(), r"D:\Pictures\Other".into()];
+    w.app.tree_mode = TreeViewMode::FlatFolderView;
+    w.click("Pair RAW/JPEG");
+    assert_eq!(w.grid().1, 1);
+    let raw = photo(NAMES[1]);
+    w.app.tag_store.set_rating_and_flag(&raw, Some(5), None);
+
+    w.texts.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));
+    w.click_with("2025-06 Wolf Sanctuary", PointerButton::Secondary);
+    w.frame(vec![]);
+    w.click("Stop Including RAW");
+    w.frame(vec![]);
+
+    assert_eq!(w.app.config.raw_scan_folders, [PathBuf::from(r"D:\Pictures\Other")]);
+    assert_eq!(w.grid(), (vec![NAMES[0].into(), NAMES[3].into()], 0));
+    let mut left: Vec<_> = w.app.photos.iter().map(|p| p.filename.as_str()).collect();
+    left.sort();
+    assert_eq!(left, [NAMES[0], NAMES[3], "kept.NEF"]);
+    assert!(!w.app.is_scanning, "nothing needs scanning");
+    assert_eq!(w.app.tag_store.rating_and_flag(&raw).0, 5, "the rating is kept");
+    // The JPEG is now on its own, so an action no longer reaches the RAW.
+    let jpeg = [photo(NAMES[0]).key];
+    assert_eq!(w.app.pairs.trash_targets(&jpeg), (jpeg.to_vec(), false));
+}
+
+/// A real folder on disk, watched and open in a window beside a larger library.
+fn window_on_disk(name: &str, files: &[&str]) -> (Window, PathBuf, String) {
+    let dir = std::env::temp_dir().join(format!("piccraft_{name}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("Empty")).unwrap();
+    for f in files { std::fs::write(dir.join(f), b"not a real picture").unwrap(); }
+    let mut w = Window::new(&["elsewhere.jpg"], 50);
+    let folder = normalize_folder_key(&dir);
+    w.app.config.watched_folders = vec![crate::model::WatchedFolder {
+        path: dir.clone(), mode: WatchMode::ScanAlways, excluded: vec![], hidden: false,
+    }];
+    w.app.start_background_scan_folder(&dir);
+    w.wait_for_scan();
+    w.app.update_selected_folder(Some(folder.clone()));
+    w.settle();
+    (w, dir, folder)
+}
+
+impl Window {
+    fn settle(&mut self) {
+        for _ in 0..15 { self.frame(vec![]); std::thread::sleep(Duration::from_millis(10)); }
+    }
+
+    fn wait_for_scan(&mut self) {
+        for _ in 0..500 {
+            self.frame(vec![]);
+            if !self.app.is_scanning { return; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the scan did not finish");
+    }
+
+    fn shows(&self, label: &str) -> bool {
+        self.texts.iter().any(|(t, _)| t == label)
+    }
+}
+
+/// Scanning a small folder without RAWs used to search every watched folder and reload the tags
+/// and thumbnail index of the whole library.
+#[test]
+fn scanning_a_folder_without_raws_leaves_the_library_alone() {
+    let (mut w, dir, folder) = window_on_disk("no_raw", &["a.jpg", "b.jpg"]);
+    assert_eq!(w.app.photos.len(), 53);
+    assert_eq!(w.app.raw_control(), RawControl::Unavailable);
+    assert!(w.shows("Pair RAW/JPEG") && !w.shows("Scan for RAW"));
+    let generation = w.app.photos_generation;
+    let empties = w.app.selected_disk_subfolders.clone();
+    assert_eq!(empties, [PathBuf::from(&folder).join("Empty")]);
+    w.app.needs_hydration = false;
+    w.app.hydration_in_flight = false;
+
+    w.app.scan_for_raw(&folder);
+    w.wait_for_scan();
+
+    assert_eq!(w.app.photos_generation, generation, "nothing changed, so nothing is rebuilt");
+    assert!(!w.app.needs_hydration && !w.app.hydration_in_flight, "the library is not reloaded");
+    assert_eq!(w.app.selected_disk_subfolders, empties);
+    assert!(w.app.config.raw_scan_folders.is_empty(), "there is nothing to keep up to date");
+    assert!(w.app.status_message.contains("no RAW files"), "{}", w.app.status_message);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_toolbar_offers_a_scan_then_the_checkbox() {
+    let (mut w, dir, folder) = window_on_disk("raw_button", &["a.jpg", "a.NEF"]);
+    assert_eq!(w.app.raw_control(), RawControl::Scan);
+    assert!(w.shows("Scan for RAW") && !w.shows("Pair RAW/JPEG"));
+    w.click("Scan for RAW");
+    w.wait_for_scan();
+    w.settle();
+    // The made-up NEF can't be read, so there is nothing to pair and no point asking again.
+    assert_eq!(w.app.config.raw_scan_folders, [PathBuf::from(&folder)]);
+    assert!(w.app.status_message.contains("0 of 1 RAW file"), "{}", w.app.status_message);
+    assert_eq!(w.app.raw_control(), RawControl::Unavailable);
+
+    // The same scan with a readable one.
+    let item = |name: &str| {
+        let path = Path::new(&folder).join(name);
+        let mut p = photo(name);
+        let old = w.app.photos.iter().find(|p| p.filename == name);
+        p.key = path.to_string_lossy().into_owned();
+        p.folder_key = folder.clone();
+        p.source = PhotoSource::Disk(path);
+        old.cloned().unwrap_or(p)
+    };
+    let found = vec![item("a.jpg"), item("a.NEF")];
+    w.app.scan_scope = Some(folder.clone());
+    w.app.finish_folder_scan(found, 1, vec![]);
+    assert_eq!(w.app.photos.len(), 53);
+    w.settle();
+    assert!(w.shows("Pair RAW/JPEG") && !w.shows("Scan for RAW"));
+    w.click("Pair RAW/JPEG");
+    assert_eq!(w.app.cached_filtered_indices.len(), 1);
+
+    // A photo deleted outside PicCraft goes; other folders are untouched.
+    let nef = w.app.photos.iter().find(|p| p.filename == "a.NEF").unwrap().clone();
+    w.app.scan_scope = Some(folder.clone());
+    w.app.finish_folder_scan(vec![nef], 1, vec![]);
+    assert_eq!(w.app.photos.len(), 52);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// One scanned subfolder used to give the whole parent folder the checkbox alone, as if every RAW
+/// in it had been added.
+#[test]
+fn a_partly_scanned_folder_offers_both_the_scan_and_the_checkbox() {
+    let (mut w, dir, folder) = window_on_disk("raw_partly", &["a.jpg"]);
+    for day in ["Day 0", "Day 1"] {
+        std::fs::create_dir_all(dir.join(day)).unwrap();
+        std::fs::write(dir.join(day).join("b.NEF"), b"x").unwrap();
+    }
+    // Day 0 has been scanned, and its RAW is listed.
+    let day0 = dir.join("Day 0");
+    let mut raw = photo("b.NEF");
+    raw.key = day0.join("b.NEF").to_string_lossy().into_owned();
+    raw.folder_key = normalize_folder_key(&day0);
+    raw.source = PhotoSource::Disk(day0.join("b.NEF"));
+    w.app.config.raw_scan_folders = vec![day0.clone()];
+    w.app.apply_watch_changes(crate::scanner::WatchChanges {
+        files: HashMap::from([(raw.key.clone(), Some(raw))]), ..Default::default()
+    });
+    w.settle();
+    assert_eq!(w.app.raw_control(), RawControl::PairAndScan);
+    assert!(w.shows("Scan for RAW") && w.shows("Pair RAW/JPEG"));
+
+    // Day 0 itself has nothing more to add.
+    w.app.update_selected_folder(Some(normalize_folder_key(&day0)));
+    w.settle();
+    assert_eq!(w.app.raw_control(), RawControl::Pair);
+    assert!(!w.shows("Scan for RAW"));
+
+    // Neither has the parent, once all of it has been scanned.
+    w.app.update_selected_folder(Some(folder.clone()));
+    w.settle();
+    assert_eq!(w.app.raw_control(), RawControl::PairAndScan);
+    w.app.config.raw_scan_folders.push(dir.clone());
+    w.settle();
+    assert_eq!(w.app.raw_control(), RawControl::Pair);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_folder_menu_greys_out_scan_for_raw_when_there_are_none() {
+    let (mut w, dir, folder) = window_on_disk("raw_menu", &["a.jpg"]);
+    let without = |w: &Window| w.ctx
+        .data(|d| d.get_temp::<Option<String>>(egui::Id::new("folder_without_raw"))).flatten();
+    // Known from selecting the folder, before any menu opens.
+    assert_eq!(without(&w), Some(folder.clone()));
+
+    w.app.tree_mode = TreeViewMode::FlatFolderView;
+    w.frame(vec![]);
+    let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+    let open_menu = |w: &mut Window| {
+        w.texts.retain(|(_, r)| r.left() < 300.0);
+        w.click_with(&name, PointerButton::Secondary);
+        w.settle();
+        assert!(w.shows("Scan for RAW"));
+    };
+    open_menu(&mut w);
+    w.click("Scan for RAW");
+    assert!(!w.app.is_scanning, "a greyed command does nothing");
+
+    // A RAW copied into a subfolder is noticed the next time the menu opens.
+    std::fs::write(dir.join("Empty").join("b.NEF"), b"x").unwrap();
+    w.frame(vec![Event::Key {
+        key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default(),
+    }]);
+    w.settle();
+    open_menu(&mut w);
+    assert_eq!(without(&w), None);
+    // The folder has the toolbar button now too; the menu's command is on the left.
+    w.texts.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));
+    w.click("Scan for RAW");
+    assert!(w.app.raw_scan_request.is_some() || w.app.config.raw_scan_folders.len() == 1);
+    w.wait_for_scan();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A scan lists the files before it ends, so its list can hold a photo deleted since then.
+#[test]
+fn a_photo_deleted_during_a_scan_stays_gone_when_the_scan_ends() {
+    for whole_library in [true, false] {
+        let mut w = Window::new(&NAMES, 0);
+        let listed = w.app.photos.clone();
+        let (tx, rx) = mpsc::channel();
+        w.app.scan_rx = Some(rx);
+        w.app.is_scanning = true;
+        w.app.scan_scope = (!whole_library).then(|| FOLDER.to_string());
+
+        // The Trash move ends while the scan is running, and a new photo is saved.
+        let gone = photo(NAMES[3]);
+        let (done, trash_rx) = mpsc::channel();
+        w.app.trash_rx = Some(trash_rx);
+        done.send(TrashMsg::Done(vec![(gone.key.clone(), gone.filename.clone(), Ok(()))], None)).unwrap();
+        w.frame(vec![]);
+        w.app.apply_watch_changes(crate::scanner::WatchChanges {
+            files: [(photo("saved.JPG").key, Some(photo("saved.JPG")))].into(),
+            ..Default::default()
+        });
+        let expected = ["Zf_6771 20250603.JPG", "Zf_6771 20250603.NEF", "Zf_raw_only.NEF", "saved.JPG"];
+        let names = |w: &Window| {
+            let mut names: Vec<_> = w.app.photos.iter().map(|p| p.filename.clone()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(&w), expected);
+
+        if whole_library {
+            tx.send(ScanMessage::Batch(listed.clone())).unwrap();
+            w.frame(vec![]);
+            assert_eq!(names(&w), expected, "found by the scan before it ends");
+            tx.send(ScanMessage::Finished(listed)).unwrap();
+        } else {
+            tx.send(ScanMessage::FolderFinished {
+                photos: listed, raw_files: 2, empty_folders: vec![],
+            }).unwrap();
+        }
+        w.wait_for_scan();
+        w.settle();
+        assert_eq!(names(&w), expected, "whole library: {whole_library}");
+        assert!(!w.shows(NAMES[3]) && w.shows("saved.JPG"));
+        assert!(w.app.changed_during_scan.is_empty());
+    }
+}
+
+/// A window with the review open on `n` pairs. The Trash is pretend: moves wait until `finish`.
+fn review_window(name: &str, n: usize) -> (Window, PathBuf, mpsc::Sender<TrashMsg>) {
+    let names: Vec<String> = (1..=n).map(|i| format!("p{i}.jpg")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (mut w, dir, folder) = window_on_disk(name, &refs);
+    for i in 1..=n {
+        let path = Path::new(&folder).join(format!("p{i}.NEF"));
+        std::fs::write(&path, b"not a real RAW").unwrap();
+        let mut p = photo(&format!("p{i}.NEF"));
+        p.key = path.to_string_lossy().into_owned();
+        p.folder_key = folder.clone();
+        p.source = PhotoSource::Disk(path);
+        p.file_size = 1024 * 1024;
+        w.app.photos.push(p);
+    }
+    w.app.refresh_photo_canon_cache();
+    w.app.photos_generation += 1;
+    let (tx, rx) = mpsc::channel();
+    w.app.trash_rx = Some(rx);
+    let ctx = w.ctx.clone();
+    w.app.open_raw_review(&folder, &ctx);
+    for _ in 0..3 { w.frame(vec![]); }
+    (w, dir, tx)
+}
+
+impl Window {
+    fn key(&mut self, key: egui::Key) {
+        self.frame(vec![Event::Key {
+            key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default(),
+        }]);
+        for _ in 0..3 { self.frame(vec![]); }
+    }
+
+    fn click_and_wait(&mut self, label: &str) {
+        self.click(label);
+        for _ in 0..3 { self.frame(vec![]); }
+    }
+
+    fn reviewing(&self) -> String {
+        self.app.raw_review.as_ref().and_then(|r| r.shown())
+            .map(|(jpeg, raw)| format!("{} {}", jpeg.filename, raw.filename)).unwrap_or_default()
+    }
+
+    fn waiting(&self) -> Vec<String> {
+        self.app.review_deletes.iter()
+            .map(|k| Path::new(k).file_name().unwrap().to_string_lossy().into_owned()).collect()
+    }
+}
+
+#[test]
+fn review_deletes_only_the_raws_marked_in_it() {
+    use egui::Key;
+    let (mut w, dir, trash) = review_window("review_marks", 4);
+    let find = |w: &Window, name: &str| w.app.photos.iter().find(|p| p.filename == name).unwrap().clone();
+    // Rejected elsewhere, with pairing on: neither may be drawn into the review's deletes.
+    w.app.tag_store.set_rating_and_flag(&find(&w, "p4.NEF"), None, Some(PhotoFlag::Rejected));
+    w.app.config.pair_raw_jpeg = true;
+    w.app.filter_cache_key = None;
+    w.app.ensure_filtered_cache();
+    assert_eq!(w.app.pairs.visible.len(), 4);
+    // Marking still asks once at the end when single deletes don't ask.
+    w.app.config.confirm_delete = false;
+
+    assert_eq!(w.reviewing(), "p1.jpg p1.NEF");
+    assert!(w.shows("Pair 1 of 4") && w.shows("No RAWs Marked"), "{:?}", w.texts);
+    w.key(Key::X);
+    assert_eq!(w.reviewing(), "p2.jpg p2.NEF", "marking goes to the next pair");
+    w.key(Key::ArrowRight);
+    w.click_and_wait("Mark for Delete");
+    assert_eq!(w.reviewing(), "p4.jpg p4.NEF");
+    w.key(Key::ArrowRight);
+    assert_eq!(w.reviewing(), "p4.jpg p4.NEF", "stops at the end");
+    w.key(Key::ArrowLeft);
+    assert!(w.shows("Marked for delete") && w.shows("Remove Mark"));
+    for name in ["p1.NEF", "p1.jpg", "p3.NEF"] {
+        assert_eq!(w.app.tag_store.rating_and_flag(&find(&w, name)).1, PhotoFlag::None, "marks are not flags");
+    }
+
+    w.click_and_wait("Delete 2 Marked RAWs (2.0 MB)");
+    assert!(w.waiting().is_empty(), "asks first");
+    // Keys do nothing behind the question.
+    w.key(Key::ArrowLeft);
+    assert_eq!(w.reviewing(), "p3.jpg p3.NEF");
+    w.click_and_wait("Delete 2 RAWs");
+    assert_eq!(w.waiting(), ["p1.NEF", "p3.NEF"]);
+    assert_eq!(w.reviewing(), "p4.jpg p4.NEF");
+    assert!(w.shows("Pair 2 of 2"));
+
+    // One goes and one can't be deleted, so that one comes back.
+    let keys = std::mem::take(&mut w.app.review_deletes);
+    trash.send(TrashMsg::Done(vec![
+        (keys[0].clone(), "p1.NEF".into(), Ok(())),
+        (keys[1].clone(), "p3.NEF".into(), Err("in use".into())),
+    ], None)).unwrap();
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("Pair 3 of 3"), "{:?}", w.texts);
+    assert_eq!(w.reviewing(), "p4.jpg p4.NEF");
+    assert!(w.texts.iter().any(|(t, _)| t.contains("1 RAW deleted") && t.contains("could not be deleted")));
+    assert!(w.app.photos.iter().any(|p| p.filename == "p1.jpg"));
+    assert!(!w.app.photos.iter().any(|p| p.filename == "p1.NEF"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn deleting_one_raw_in_the_review_follows_confirm_before_delete() {
+    use egui::Key;
+    let (mut w, dir, _trash) = review_window("review_single", 3);
+    w.app.config.confirm_delete = true;
+    w.key(Key::Delete);
+    assert!(w.waiting().is_empty());
+    w.key(Key::Escape);
+    assert_eq!(w.reviewing(), "p1.jpg p1.NEF", "Esc answers no and leaves the review open");
+    w.key(Key::Delete);
+    w.texts.reverse(); // The question is painted last.
+    w.click_and_wait("Delete RAW");
+    assert_eq!(w.waiting(), ["p1.NEF"]);
+    assert_eq!(w.reviewing(), "p2.jpg p2.NEF", "goes straight to the next pair");
+
+    // With the setting off it doesn't ask, and it needn't wait for the move before it.
+    w.app.config.confirm_delete = false;
+    // Without its JPEG on disk a RAW is never deleted.
+    std::fs::remove_file(dir.join("p2.jpg")).unwrap();
+    w.key(Key::Delete);
+    assert_eq!(w.waiting(), ["p1.NEF"]);
+    w.key(Key::ArrowRight);
+    w.key(Key::Delete);
+    assert_eq!(w.waiting(), ["p1.NEF", "p3.NEF"]);
+    assert_eq!(w.reviewing(), "p2.jpg p2.NEF", "the last pair went, so the one before shows");
+    w.app.review_deletes.clear();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn closing_the_review_with_marks_asks_what_to_do() {
+    use egui::Key;
+    let (mut w, dir, _trash) = review_window("review_close", 2);
+    w.key(Key::X);
+    w.key(Key::Escape);
+    w.click_and_wait("Keep Reviewing");
+    assert!(w.app.raw_review.is_some());
+    w.key(Key::Escape);
+    w.click_and_wait("Close Without Deleting");
+    assert!(w.app.raw_review.is_none() && w.waiting().is_empty());
+
+    let folder = normalize_folder_key(&dir);
+    let ctx = w.ctx.clone();
+    w.app.open_raw_review(&folder, &ctx);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("No RAWs Marked"), "marks don't outlive the review");
+    w.key(Key::X);
+    w.key(Key::Escape);
+    w.click_and_wait("Delete 1 RAW");
+    assert!(w.app.raw_review.is_none());
+    assert_eq!(w.waiting(), ["p1.NEF"]);
+    w.app.review_deletes.clear();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_folder_menu_opens_the_review_only_where_there_are_pairs() {
+    let mut w = Window::new(&NAMES, 5);
+    assert!(w.app.has_raw_pairs(FOLDER));
+    assert!(!w.app.has_raw_pairs(r"D:\Pictures\Other"));
+    w.app.tree_mode = TreeViewMode::FlatFolderView;
+    w.frame(vec![]);
+    w.texts.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));
+    w.click_with("2025-06 Wolf Sanctuary", PointerButton::Secondary);
+    w.settle();
+    w.click_and_wait("Review RAW/JPEG Pairs...");
+    assert_eq!(w.reviewing(), format!("{} {}", NAMES[0], NAMES[1]));
+    assert!(w.shows("Pair 1 of 1"));
+}
+
+/// Reads real pairs, only to look at them: `PICCRAFT_REVIEW_FOLDER=... cargo test --release real_pairs -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn real_pairs_develop_in_the_background() {
+    let folders = std::env::var("PICCRAFT_REVIEW_FOLDER").unwrap();
+    let disk = Window::new(&[], 0).app.image_cache.disk_cache_handle();
+    crate::disk_cache::set_max_texture_side(16384);
+    for entry in folders.split(';').flat_map(|f| std::fs::read_dir(f).unwrap().flatten()
+        .filter(|e| crate::scanner::is_raw_extension(&e.path())).take(2))
+    {
+        for edge in [2048, 0] {
+            let t = Instant::now();
+            match disk.develop_raw(&entry.path(), edge) {
+                Ok(d) => println!("{:?} edge {edge}: {:?} of {:?}, camera picture {}, {:?}",
+                    entry.file_name(), d.image.size, d.dims, d.camera_picture, t.elapsed()),
+                Err(e) => println!("{:?}: {e}", entry.file_name()),
+            }
+        }
+    }
+}
+
+/// The biggest picture painted on the last frame: its width on screen and its texture's width.
+#[cfg(test)]
+fn big_picture(ctx: &egui::Context, app: &mut PicCraftApp, time: f64, events: Vec<Event>, dt: f32) -> Option<(f32, usize)> {
+    fn find(s: &Shape, ctx: &egui::Context, best: &mut Option<(f32, usize)>) {
+        match s {
+            Shape::Vec(v) => v.iter().for_each(|s| find(s, ctx, best)),
+            Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
+                let size = ctx.tex_manager().read().meta(m.texture_id).map_or(0, |t| t.size[0]);
+                let w = m.calc_bounds().width();
+                if best.is_none_or(|b| w > b.0) { *best = Some((w, size)); }
+            }
+            _ => {}
+        }
+    }
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))),
+        max_texture_side: Some(16384),
+        time: Some(time), predicted_dt: dt, events, ..Default::default()
+    };
+    let out = ctx.run(input, |ctx| app.update_window(ctx, Instant::now()));
+    let mut best = None;
+    for s in &out.shapes { find(&s.shape, ctx, &mut best); }
+    best
+}
+
+/// Opens one picture file in the Photo Viewer.
+#[cfg(test)]
+fn viewing(file: &std::path::Path) -> Window {
+    let mut w = Window::new(&["x.jpg"], 0);
+    let meta = std::fs::metadata(file).unwrap();
+    let mut p = photo(&file.file_name().unwrap().to_string_lossy());
+    p.key = file.to_string_lossy().into_owned();
+    p.source = PhotoSource::Disk(file.to_path_buf());
+    p.folder_key = file.parent().unwrap().to_string_lossy().into_owned();
+    p.file_size = meta.len();
+    p.modified_secs = meta.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    let key = p.key.clone();
+    w.app.photos = vec![p];
+    w.app.refresh_photo_canon_cache();
+    w.app.photos_generation += 1;
+    w.app.update_selected_folder(None);
+    w.app.set_single_photo_selection(Some(key));
+    w.app.view_mode = ViewMode::Viewer;
+    w
+}
+
+/// Turning the wheel through 100% and back moves the zoom one way only, in small steps, and never
+/// swaps the picture for a blurrier copy on the way.
+#[test]
+fn wheel_zoom_through_100_percent_is_steady() {
+    let dir = std::env::temp_dir().join(format!("piccraft_wheel_zoom_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("big.jpg");
+    image::RgbImage::from_fn(3600, 2400, |x, y| image::Rgb([(x / 15) as u8, (y / 10) as u8, 90]))
+        .save(&file)
+        .unwrap();
+    let mut w = viewing(&file);
+    let mut time = 100.0;
+    let mut draw = |w: &mut Window, events: Vec<Event>| {
+        time += 0.016;
+        big_picture(&w.ctx.clone(), &mut w.app, time, events, 0.016)
+    };
+    let notch = |dir: f32| Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: Vec2::new(0.0, dir),
+        modifiers: Default::default(),
+    };
+
+    let start = Instant::now();
+    let mut last = loop {
+        let shown = draw(&mut w, vec![Event::PointerMoved(Pos2::new(900.0, 450.0))]);
+        if let Some(shown) = shown.filter(|s| s.1 == 2048) {
+            break shown;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "the preview never came: {shown:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert!(!w.app.viewer.full_size_shown);
+
+    let mut scales = Vec::new();
+    for (way, notches) in [(1.0, 10), (-1.0, 5), (1.0, 5), (-1.0, 5)] {
+        for _ in 0..notches {
+            for frame in 0..30 {
+                let events = if frame == 0 { vec![notch(way)] } else { Vec::new() };
+                let now = draw(&mut w, events).expect("the picture stays on screen");
+                let change = now.0 / last.0;
+                assert!((change - 1.0) * way >= -0.0001, "zoom went back: {last:?} then {now:?}");
+                assert!((0.9..1.1).contains(&change), "zoom jumped: {last:?} then {now:?}");
+                assert!(now.1 >= last.1, "a blurrier copy was shown: {last:?} then {now:?}");
+                assert_eq!(w.app.viewer.full_size_shown, now.1 == 3600);
+                last = now;
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            scales.push(last.0 / 3600.0);
+        }
+    }
+    assert!(scales[9] > 1.2 && scales[14] < 1.0 && scales[19] > 1.2 && scales[24] < 1.0, "{scales:?}");
+    assert_eq!(last.1, 3600, "the full-size copy is in use");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Moved photos used to stay at their old paths in the list saved for the next start, which then
+/// waited for thumbnails of files that were not there.
+#[test]
+fn a_move_is_written_to_the_list_saved_for_the_next_start() {
+    let (mut w, dir, folder) = window_on_disk("saved_list", &["a.jpg", "b.jpg"]);
+    let cache = dir.join("cache");
+    let settings = crate::library_inventory::settings_key(&w.app.config);
+    crate::library_inventory::save(&cache, &settings, &w.app.photos).unwrap();
+    let (tx, rx) = mpsc::channel();
+    w.app.image_cache.disk_cache_handle().use_cache_dir_for_test(&cache);
+    w.app.inventory_writer = Some((cache.clone(), settings.clone(), tx));
+
+    let old = Path::new(&folder).join("a.jpg");
+    let new = Path::new(&folder).join("Empty").join("a.jpg");
+    let plan = file_ops::plan_photo_moves(&[(old.to_string_lossy().into_owned(), old.clone())], new.parent().unwrap(), file_ops::MoveConflictPolicy::Skip).unwrap();
+    let report = w.app.run_photo_move_plan(&plan);
+    assert_eq!(report.succeeded.len(), 1);
+    w.app.apply_completed_moves_to_library(&report.succeeded, true);
+
+    crate::library_inventory::apply_patch(&cache, &settings, rx.try_recv().unwrap()).unwrap();
+    let saved = crate::library_inventory::load(&cache, &settings).unwrap();
+    let has = |p: &Path| saved.iter().any(|s| s.key == p.to_string_lossy());
+    assert!(has(&new) && !has(&old));
+    assert_eq!(saved.len(), w.app.photos.len());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Thumbnails can't be made until the check after a quick start ends, so a count shown before
+/// then sat at 0% and disappeared.
+#[test]
+fn the_thumbnail_banner_waits_for_the_check_after_a_quick_start() {
+    let mut w = Window::new(&[], 150);
+    let cache = std::env::temp_dir().join(format!("piccraft_banner_{}", std::process::id()));
+    std::fs::create_dir_all(&cache).unwrap();
+    w.app.image_cache.disk_cache_handle().use_cache_dir_for_test(&cache);
+    w.app.is_scanning = true;
+    w.app.scan_blocks_ui = false;
+    w.app.image_cache.recalculate_remaining(&w.app.photos, None);
+    assert!(w.app.image_cache.progress().remaining_total >= 100);
+    w.frame(vec![]);
+    assert!(!w.app.preparation_visible, "nothing can be counted down yet");
+    w.app.is_scanning = false;
+    w.frame(vec![]);
+    assert!(w.app.preparation_visible, "the real count shows once the check ends");
+    drop(w);
+    std::fs::remove_dir_all(cache).unwrap();
+}
+
+/// The small J / RAW switch by the name of a pair, and its J key.
+#[test]
+fn the_viewer_switches_between_the_jpeg_and_the_raw_of_a_pair() {
+    let mut w = Window::new(&NAMES, 0);
+    let (jpeg, raw, alone) = (photo(NAMES[0]).key, photo(NAMES[1]).key, photo(NAMES[3]).key);
+    w.click("Pair RAW/JPEG");
+    let open = |w: &mut Window, key: &str| {
+        w.app.set_single_photo_selection(Some(key.to_string()));
+        w.app.view_mode = ViewMode::Viewer;
+        for _ in 0..3 { w.frame(vec![]); }
+    };
+    let press = |w: &mut Window| {
+        w.frame(vec![Event::Key {
+            key: egui::Key::J, physical_key: None, pressed: true, repeat: false, modifiers: Default::default(),
+        }]);
+        w.frame(vec![]);
+    };
+    open(&mut w, &jpeg);
+    assert!(w.shows("RAW") && !w.app.viewer.shows_raw_of(&jpeg), "the JPEG comes first");
+    w.app.viewer.zoom_slider = 0.6;
+    w.click("RAW");
+    w.frame(vec![]);
+    assert!(w.app.viewer.shows_raw_of(&jpeg));
+    assert_eq!(w.app.viewer.zoom_slider, 0.6, "the zoom stays, to compare detail");
+    assert_eq!(w.app.selected_photo_key.as_deref(), Some(jpeg.as_str()), "the pair stays selected");
+    assert_eq!(w.app.pairs.trash_targets(&w.app.current_photo_keys()), (vec![jpeg.clone(), raw.clone()], true));
+    assert_eq!(w.app.shown_photo_keys(), [raw], "copy and export use the file being shown");
+    press(&mut w);
+    assert_eq!(w.app.shown_photo_keys(), [jpeg.clone()]);
+    assert!(!w.app.viewer.shows_raw_of(&jpeg));
+    press(&mut w);
+    assert!(w.app.viewer.shows_raw_of(&jpeg));
+
+    // A photo without a RAW has no switch, and the key does nothing.
+    open(&mut w, &alone);
+    assert!(!w.shows("RAW"));
+    press(&mut w);
+    assert!(!w.app.viewer.shows_raw_of(&alone));
+}

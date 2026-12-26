@@ -1,0 +1,71 @@
+{
+  "source": "paired-name-raw.webp",
+  "output": "paired-name.webp",
+  "crop": [
+    450,
+    118,
+    1782,
+    600
+  ],
+  "size": 1.0,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1032,
+        125,
+        148,
+        48
+      ]
+    },
+    {
+      "type": "box",
+      "rect": [
+        1846,
+        438,
+        250,
+        40
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Switch between the\nJPEG and the RAW",
+      "at": [
+        860,
+        330
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        960,
+        275
+      ],
+      "to": [
+        1090,
+        184
+      ],
+      "bend": 0.15
+    },
+    {
+      "type": "label",
+      "text": "The name shows\nboth files",
+      "at": [
+        1330,
+        470
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1664,
+        500
+      ],
+      "to": [
+        1836,
+        462
+      ],
+      "bend": 0.12
+    }
+  ]
+}
