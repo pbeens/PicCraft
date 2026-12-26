@@ -1928,16 +1928,17 @@ fn real_pairs_develop_in_the_background() {
     }
 }
 
-/// The biggest picture painted on the last frame: its width on screen and its texture's width.
+/// The biggest picture painted on the last frame: its width on screen, its texture's width and where
+/// it is.
 #[cfg(test)]
-fn big_picture(ctx: &egui::Context, app: &mut PicCraftApp, time: f64, events: Vec<Event>, dt: f32) -> Option<(f32, usize)> {
-    fn find(s: &Shape, ctx: &egui::Context, best: &mut Option<(f32, usize)>) {
+fn big_picture(ctx: &egui::Context, app: &mut PicCraftApp, time: f64, events: Vec<Event>, dt: f32) -> Option<(f32, usize, Rect)> {
+    fn find(s: &Shape, ctx: &egui::Context, best: &mut Option<(f32, usize, Rect)>) {
         match s {
             Shape::Vec(v) => v.iter().for_each(|s| find(s, ctx, best)),
             Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
                 let size = ctx.tex_manager().read().meta(m.texture_id).map_or(0, |t| t.size[0]);
                 let w = m.calc_bounds().width();
-                if best.is_none_or(|b| w > b.0) { *best = Some((w, size)); }
+                if best.is_none_or(|b| w > b.0) { *best = Some((w, size, m.calc_bounds())); }
             }
             _ => {}
         }
@@ -2026,6 +2027,73 @@ fn wheel_zoom_through_100_percent_is_steady() {
     }
     assert!(scales[9] > 1.2 && scales[14] < 1.0 && scales[19] > 1.2 && scales[24] < 1.0, "{scales:?}");
     assert_eq!(last.1, 3600, "the full-size copy is in use");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Zooming after moving to one side of the photo stays there, instead of sliding back to the middle.
+#[test]
+fn zooming_stays_on_the_part_being_looked_at() {
+    let dir = std::env::temp_dir().join(format!("piccraft_zoom_place_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("big.jpg");
+    image::RgbImage::from_pixel(3600, 2400, image::Rgb([90, 120, 90])).save(&file).unwrap();
+    let mut w = viewing(&file);
+    let mut time = 100.0;
+    let mut draw = |w: &mut Window, events: Vec<Event>| {
+        time += 0.016;
+        big_picture(&w.ctx.clone(), &mut w.app, time, events, 0.016)
+    };
+    let pointer = Pos2::new(1000.0, 400.0);
+    let start = Instant::now();
+    let fit = loop {
+        let shown = draw(&mut w, vec![Event::PointerMoved(pointer)]);
+        if let Some(shown) = shown.filter(|s| s.1 >= 2048) { break shown.2; }
+        assert!(start.elapsed() < Duration::from_secs(20), "the preview never came");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let middle = fit.center();
+    // Which part of the photo is at a place on screen, from 0 to 1 each way.
+    let part = |shown: Rect, at: Pos2| (at - shown.min) / shown.size();
+    let same = |a: Vec2, b: Vec2, what: &str| assert!((a - b).length() < 0.002, "{what}: {a:?} then {b:?}");
+
+    // The buttons, the keys and the slider zoom on the middle of the view.
+    w.app.viewer.step_zoom(0.25);
+    draw(&mut w, vec![]);
+    w.app.viewer.pan_offset = Vec2::new(-400.0, 60.0);
+    let looking_at = part(draw(&mut w, vec![]).unwrap().2, middle);
+    assert!(looking_at.x > 0.6, "{looking_at:?}");
+    for step in [0.125, 0.125, 0.25, -0.125] {
+        w.app.viewer.step_zoom(step);
+        same(looking_at, part(draw(&mut w, vec![]).unwrap().2, middle), "+ and -");
+    }
+    w.app.viewer.set_1to1();
+    same(looking_at, part(draw(&mut w, vec![]).unwrap().2, middle), "1:1");
+    w.app.viewer.zoom_slider = 0.7;
+    same(looking_at, part(draw(&mut w, vec![]).unwrap().2, middle), "slider");
+
+    // The wheel zooms on the pointer.
+    let under = part(draw(&mut w, vec![]).unwrap().2, pointer);
+    let before = w.app.viewer.zoom_slider;
+    for frame in 0..30 {
+        let events = if frame == 0 {
+            vec![Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: Vec2::new(0.0, 1.0), modifiers: Default::default() }]
+        } else { vec![] };
+        same(under, part(draw(&mut w, events).unwrap().2, pointer), "wheel");
+    }
+    assert!(w.app.viewer.zoom_slider > before);
+
+    // Zooming out from an edge never leaves a gap beside it, and ends with the whole photo.
+    let shown = draw(&mut w, vec![]).unwrap().2;
+    // The photo fits by its height, with 20 points to spare, so this is the bottom of the canvas.
+    let bottom = fit.bottom() + 20.0;
+    w.app.viewer.pan_offset.y += bottom - shown.bottom();
+    while !w.app.viewer.is_fit() {
+        w.app.viewer.step_zoom(-0.05);
+        let shown = draw(&mut w, vec![]).unwrap().2;
+        assert!(shown.bottom() >= bottom - 20.5, "{shown:?}");
+    }
+    let back = draw(&mut w, vec![]).unwrap().2;
+    assert!((back.center() - middle).length() < 1.0 && (back.width() - fit.width()).abs() < 1.0);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

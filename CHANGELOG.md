@@ -39,6 +39,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Changed (Beta 12)
 
+- Zooming in the Photo Viewer and the Edit panel keeps the part you are looking at, instead of sliding back toward the middle. The wheel and a double-click zoom on the pointer. The buttons, slider and keys zoom on the middle of the view, and **1:1** no longer recenters the photo.
 - **Fit** and **1:1** in the Photo Viewer are separate buttons that do what they say, and the one in use is lit. The size is shown beside them. Before, one button named the current view and switched to the other.
 - The version number is 0.12.0. Test builds also show when they were made.
 - Automated tests and `--screenshot` runs no longer open the saved albums list, so they can't show or change it.

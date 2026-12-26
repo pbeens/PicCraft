@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-25T23:56:00-05:00 - Zoom keeps the panned position
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix zooming after panning to the right side of a photo, which slid back to the center instead of staying on that side.
+
 ## 2026-12-25T09:26:00-05:00 - Gentler Light sliders, clipping indicator, Noise & Texture
 
 Environment: XPS-8950 | Agent: Claude Code

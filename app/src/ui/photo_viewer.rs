@@ -60,6 +60,9 @@ pub struct ViewerState {
     pub auto_advance: bool,
     /// Scale that "Fit" resolved to on the last drawn frame (used to label the zoom button).
     pub last_fit_scale: f32,
+    /// Scale of the last drawn frame, to keep the same part of the photo in view when it changes.
+    /// `None` until the photo has been drawn.
+    pub drawn_scale: Option<f32>,
     /// Small photos (Fit >= 100%) show exactly 100% after the 1:1 button/key, because the slider
     /// itself only grows from Fit upward for them.
     pub exact_one_to_one: bool,
@@ -81,6 +84,7 @@ impl Default for ViewerState {
             raw_shown_for: None,
             auto_advance: false,
             last_fit_scale: 1.0,
+            drawn_scale: None,
             exact_one_to_one: false,
             last_auto_scrolled_idx: None,
         }
@@ -91,6 +95,7 @@ impl ViewerState {
     pub fn reset_view(&mut self) {
         self.zoom_slider = 0.0;
         self.pan_offset = Vec2::ZERO;
+        self.drawn_scale = None;
         self.rotation_steps = 0;
         self.inspect_original = false;
         self.raw_shown_for = None;
@@ -133,7 +138,25 @@ impl ViewerState {
         self.inspect_original = true;
         self.exact_one_to_one = true;
         self.zoom_slider = 0.5;
-        self.pan_offset = Vec2::ZERO;
+    }
+
+    /// Notes that the photo is about to be drawn at `scale`. If that is a new size, moves it so the
+    /// part `around` (measured from the centre of the canvas) stays where it is. Zooming out
+    /// never opens a wider gap beside an edge of the photo than there was.
+    fn keep_place(&mut self, scale: f32, around: Vec2, photo: Vec2, canvas: Vec2) {
+        let before = self.drawn_scale.replace(scale).unwrap_or(scale);
+        if before == scale || before <= 0.0 {
+            return;
+        }
+        let ratio = scale / before;
+        // How far the photo can move each way before an edge comes into the canvas.
+        let room = |scale: f32| ((photo * scale - canvas) * 0.5).max(Vec2::ZERO);
+        let past_edge = (self.pan_offset.abs() - room(before)).max(Vec2::ZERO);
+        let mut limit = room(scale) + past_edge;
+        if ratio > 1.0 {
+            limit = limit.max(self.pan_offset.abs() * ratio);
+        }
+        self.pan_offset = (around - (around - self.pan_offset) * ratio).clamp(-limit, limit);
     }
 
     pub fn step_zoom(&mut self, delta_slider: f32) {
@@ -682,6 +705,9 @@ pub fn show_photo_viewer(
                         // Above Fit scale, request the Original tier so 1:1 and higher zooms
                         // use the best available source instead of scaling the medium preview.
                         viewer.inspect_original = viewer.zoom_slider >= 0.5;
+                        if viewer.is_fit() {
+                            viewer.set_fit();
+                        }
                     }
 
                     if ui
@@ -921,11 +947,14 @@ pub fn show_photo_viewer(
         let painter = ui.painter().with_clip_rect(canvas_rect);
         painter.rect_filled(canvas_rect, Rounding::ZERO, palette::VIEWER_CANVAS_BG);
 
-        // Mouse wheel zoom when pointer hovers canvas
+        // The wheel and a double-click zoom on the pointer. Everything else zooms on the middle.
+        let mut zoom_around = Vec2::ZERO;
+        let from_middle = |at: Option<Pos2>| at.map_or(Vec2::ZERO, |at| at - canvas_rect.center());
         if canvas_resp.hovered() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
             if scroll != 0.0 {
                 viewer.wheel_zoom(scroll);
+                zoom_around = from_middle(canvas_resp.hover_pos());
             }
         }
 
@@ -936,6 +965,7 @@ pub fn show_photo_viewer(
         if canvas_resp.double_clicked() && !pointer_on_arrows && !tool_in_use {
             if viewer.is_fit() {
                 viewer.set_1to1();
+                zoom_around = from_middle(canvas_resp.interact_pointer_pos());
             } else {
                 viewer.set_fit();
             }
@@ -993,10 +1023,11 @@ pub fn show_photo_viewer(
             let image_size = if edited.is_some() { texture_size } else { source_size.unwrap_or(texture_size) };
             let fit_scale = fit_for(image_size);
             viewer.last_fit_scale = fit_scale;
+            let scale = viewer.effective_scale(fit_scale);
+            viewer.keep_place(scale, zoom_around, image_size, canvas_rect.size());
             let draw_rect = if viewer.is_fit() {
                 Rect::from_center_size(fit_bounds.center() + viewer.pan_offset, image_size * fit_scale)
             } else {
-                let scale = viewer.effective_scale(fit_scale);
                 Rect::from_center_size(canvas_rect.center() + viewer.pan_offset, image_size * scale)
             };
             let draw_rect = draw_rect.translate(editor.as_ref().map_or(Vec2::ZERO, |e| e.crop_shift()) * draw_rect.size());
