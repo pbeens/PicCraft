@@ -6080,6 +6080,10 @@ mod raw_preview_tests {
                     let (im, dims) = decode_source_safely(&path, &cfg, 0).unwrap();
                     let small = im.thumbnail(160, 160).into_luma8();
                     let mean = small.iter().map(|&v| u64::from(v)).sum::<u64>() / small.len() as u64;
+                    if let (Some(out), 320) = (std::env::var_os("PICCRAFT_RAW_OUT"), edge) {
+                        let name = path.file_stem().unwrap().to_string_lossy();
+                        small.save(Path::new(&out).join(format!("{name}-{}.png", if embedded { "camera" } else { "sensor" }))).unwrap();
+                    }
                     println!("edge={edge} embedded={embedded} decoded={}x{} original={dims:?} mean luma={mean}", im.width(), im.height());
                 }
             }

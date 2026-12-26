@@ -1,32 +1,130 @@
-# PicCraft — Prioritized Feature Roadmap (`tasks.md`)
+# PicCraft Application Tasks
 
-This roadmap organizes every major feature from our target desktop photo organizer into clear, incremental milestones so we can build and test piece by piece in Rust. Any ad-hoc tasks, architecture decisions, or refinements requested along the way are also logged here so everything stays tracked for documentation and website changelog purposes.
+Coding tasks for the PicCraft app: bugs, speed, internal changes and the numbered feature roadmap. Releases, decisions, testing and documentation are in the root [tasks.md](../tasks.md). Each open task is in one list only.
+
+Like the root list, this file has two parts, **Outstanding** and **Finished**, followed by reference notes. The priority bands P1 to P3 are used by `PICASA_PARITY.md`.
+
+Last reviewed: 2026-12-26.
 
 ---
 
-## Beta 12 planned work
+# Outstanding
 
-- [x] **Photo Tray** (built 2026-12-24, awaiting the owner's test; `app/src/ui/photo_tray.rs`; kept in memory only): hold photos from several folders, then Clear, Add to Album or Export. See item 17 below and the root `tasks.md`.
+## 1. Bugs and rough edges
 
+- [ ] **Investigate dark Nikon NEF development:** the owner reports that developed NEFs look very dark (DNGs look better). Check whether exposure compensation or other camera/XMP development settings are read and applied by the sensor-development path; compare metadata with the camera-rendered preview and avoid changing RAW source files.
+- [ ] Photo Viewer bottom bar: in a narrow window **Reject** and the **Auto-advance** checkbox overlap (seen 2026-12-20 at 1800 px wide with the Inspector open). Wrap or shorten them as was done for the top buttons in Beta 9.
+- [ ] **Viewer Fit too tall on some photos**: Reported by the user; geometry code looks correct, needs a reproducing photo (orientation, size, window layout).
+- [ ] A RAW moved to a folder outside `raw_scan_folders` leaves the library at the next scan. Decide whether to offer **Scan for RAW** there.
+- [ ] **RAW pairs, checks on disposable files:** more camera models, portrait orientation, mixed selections, and a delete where only one file reaches the Recycle Bin.
+- [ ] **Compare zoom on a precision touchpad:** retest at 1:1 and higher.
+- [ ] **More forgiving GIF reading (do on the Windows PC):** a few old but valid GIFs (for example 20x20 single-frame images in old web material) are rejected with "Unexpected End of File" by the GIF reader even though other programs open them. The sample files were deleted on the Mac, so reproduce it on the PC with real files first (keep copies of any GIF PicCraft rejects that another program opens), then try a fallback decoder used only when the current one fails, so nothing that decodes today changes.
+
+## 2. Speed and large libraries
+
+- [ ] Full scans, excluding photos and hiding folders still search every watched folder for empty subfolders on the UI thread (`refresh_selected_disk_subfolders`). Move that search to a worker.
+- [ ] **Freezes on the owner's PC while a large library loads (reported 2026-12-20).** About 216,000 indexed photos on a hard drive. The window's thread used about 126 s of processor time in the first five minutes. Read `freeze.log` from the next run, then fix the steps it names.
+  - Pausing only covers thumbnails, reading dates and people, and index saves. Folder scans, loading tags and building the search index carry on, and nothing can pause while the window's thread is busy, because that thread is the one that notices the user.
+  - Background threads are set below normal priority on Windows only (`lower_current_thread_priority` in `image_loader.rs`); Mac and Linux need an equivalent.
+  - Suspects from reading the code: `refresh_selected_disk_subfolders` (walks the disk after every scan) and whole-library rescans after each new Snagit capture.
+- [ ] **Investigate slow startup on huge watch lists**: Observed with the whole 2 TB external drive watched (about 975,000 files, 42,000 photos, 19 MB `library-index.json`) in a debug build. Recommend release builds; consider the warm-start catalogue (see AlbumCraft review) and a "watching an entire drive" hint in Folder Manager.
+- [ ] Verify modal timing and responsiveness on a large library. Profile background JSON snapshot writes separately from directory scans.
+- [ ] **Measure a large RAW library:** first scan, background thumbnails, cache and index growth, memory and viewer quality.
+- [ ] **Renaming a folder still makes its thumbnails again.** Moves and photo renames now carry them along (`ImageCache::retarget_photos`); folder renames start a full scan and should do the same.
+- [ ] One-time scan banner: show how many photos are left and a rough time remaining. On the first real run (2026-12-20) there was no way to tell how long it would take.
+- [ ] Cache maintenance: clear index entries for photos in folders that are no longer listed (excluded or ignored), about 12,000 on the owner's PC.
+- [ ] Repair the thumbnail cache index: on the owner's Mac about 66,750 cached thumbnails had no index entry (found 2026-12-19; cause not known), so their sizes, keywords, people and dates are not recorded.
+- [ ] **Benchmark compact cache formats**: Compare the current JPEG cache with JPEG XL, WebP, and AVIF using representative PicCraft thumbnail and viewer-preview workloads. Measure encode time, decode time, total cache-generation time, browsing latency, CPU use, disk size, startup scanning, and backup/maintenance behavior before choosing a format.
+- [ ] If the results justify a change, consider JPEG for small thumbnails and a more compact codec such as JPEG XL for larger previews. Keep the choice behind a versioned cache-codec setting, preserve read-only access to existing caches, and never modify original photos automatically.
+- [ ] **Bounded background jobs:** apply the progress, cancellation, and crash-safe persistence patterns used for AlbumCraft export, analysis, and editing to future PicCraft jobs.
+
+## 3. Internal changes
+
+- [ ] **Use the saved photo details in the Inspector** instead of reading the file each time a photo is selected.
+- [ ] **Replace PicCraft's own readers** of date, orientation, camera and XMP/IPTC fields in `embedded_keywords.rs` with `craft-metadata` (about 1,000 lines). Keep PicCraft's keyword merging, `XPKeywords`, the people sources and the Picasa file readers. The values must not change: compare on the PC and Mac libraries before switching.
+- [ ] **Read each photo file once** instead of up to three times during background checks.
+- [ ] **`chrono` is flagged as unmaintained (library check, issue 3, 2026-12-21; a notice, not a vulnerability; no target version).** PicCraft uses `chrono` directly and so does `craft-metadata`, so removing it from PicCraft would not remove it from the build. Decide whether to replace PicCraft's own use (for example with the `time` crate) or wait to see whether a maintained `chrono` follows. The other two notices, `paste` and `ttf-parser`, come through egui and go when egui is upgraded.
+- [ ] **Weekly library check: include LightCraft.** `scripts/check_libraries.py` doesn't watch it yet.
+- [ ] **One copy of the shared crates:** `lightcraft-denoise-core` brings a second, newer copy of three small `craft-libs` crates. That ends when PicCraft and LightCraft use the same `craft-libs` commit.
+
+## 4. Interface
+
+- [ ] **Caption and alt text for several photos at once**: requested by the owner, because a set of photos often shares the same caption or alt text. Today the Caption and Alt text boxes in the Inspector's Caption & Alt Text section (`ui/right_panel.rs`) edit one photo. When several photos are selected, let the user type one caption or alt text and apply it to all of them, like tags with **+All**. To decide: what the boxes show when the selected photos already have different text (for example "Different captions"), and whether applying replaces existing text without asking. Should work across folders (each folder's `.piccraft.json`) and come with Undo if possible.
+- [ ] **Dedicated Watch List Popup**: Remove the always-visible Watch List panel from the bottom-left sidebar and provide a dedicated Watch Folders popup opened from `+ Watch Folders` and `Folder Manager`, following the simple add-folder workflow familiar from Picasa while retaining scan-mode controls, folder removal, and rescan actions.
+- [ ] **Make pop-ups and dialogs stand out more (consider later):** egui draws pop-ups itself, so they have a thin border, almost no shadow, and a fill close to the page colour. Options the owner liked: a stronger drop shadow, a darker and thicker border (about 1.5 px), and a different (whiter) fill. Do these together through one shared frame helper so every pop-up and dialog changes at once. A dimmed background behind modal dialogs is also possible. The Search Options pop-up already has a title bar (done in 0.1.0-beta.3); give the other dialogs the same title-bar look if they do not already have one.
+- [ ] **Folder Manager:** remember the window's size between sessions.
+
+## 5. Feature roadmap
+
+The numbers are the original ones; missing numbers are finished. P0, the essential viewing upgrades, is finished.
+
+### P1: organizing and export
+
+- [ ] **11. Export options:**
+    - [ ] Let people choose the file name suffix (or none), since the current one is the owner's preference.
+    - [ ] Choose any destination folder (photos in the Photo Tray can already go to one folder), JPEG quality, and an optional text watermark; export a whole folder or album.
+    - [ ] Option to leave camera details out of exported copies (leaving out the location is done); write PicCraft's own tags, captions and alt text into them (they are stored in `.piccraft.json` for the copy today, while embedded XMP/IPTC is carried over). Also adjust face-region positions for copies that were turned upright.
+- [ ] **Picasa.ini follow-through on photo moves**: When a photo moves between folders, also move that photo's section from the source folder's `.picasa.ini` into the destination's `.picasa.ini` (create it if needed; remove the empty source section; leave every other section untouched; never lose data on failure; handle renames from conflict policy). Needs real `.picasa.ini` samples from the user's PC to test (none on the Mac). Related: keep `[Contacts2]` people references working after the move. PicCraft already reads `.picasa.ini` read-only; this would be the first time it writes one, so confirm the policy first.
+
+### P2: larger features
+
+- [ ] **15. Duplicate photo finder:** exact duplicates (content hash) and near-duplicates (perceptual hash), with a safe review screen.
+- [ ] **16. Timeline view:** photos by year and month, using Date Taken.
+- [ ] **18. Video:** thumbnails and playback for MP4, MOV and AVI. (The RAW half is finished.)
+- [ ] **19. Import wizard:** from SD cards, cameras or external drives, with duplicate detection and date-based folder names.
+
+### P3: later
+
+- [ ] **21. Contact sheets and printing:** one photo or many, on standard paper sizes. Email and print from the Photo Tray belong here too.
+- [ ] **22. Map of many photos (Places),** and geotagging from GPX track logs. The map of one photo is finished.
+- [ ] **23. Local face tagging:** optional, on the computer only, with People albums.
+- [ ] **24. Batch timestamp adjustment,** for photos from a camera whose clock was wrong.
+- [ ] **25. Dark theme and accent color.**
+- [ ] **Later — Reconsider JPEG XL export and viewing support.** Deprioritized from Beta 11 because Windows does not support JPEG XL out of the box. Do not add JPEG XL export or make it a required dependency until its platform and interoperability costs are justified. If reconsidered, compare it with JPEG, WebP and AVIF for quality, file size, encode/decode time, platform/library support and compatibility with common photo programs.
+  - **Windows reference:** Microsoft's [JPEG XL Image Extension](https://apps.microsoft.com/detail/9mzprth5c0tb?hl=en-US&gl=US) may be recommended if support is eventually offered.
+  - **macOS follow-up:** identify a native or trusted third-party JPEG XL viewer/codec before documenting cross-platform support. Do not assume the Microsoft extension has a Mac equivalent.
+
+### Ideas
+
+- [ ] **Text recognition, tag proposals and smart search.** Keep models optional and outside the browsing path.
+- [ ] **Immich synchronization,** once albums, metadata and edits are stable.
+- [ ] **AI-friendly mode (opt-in)** and commands that the interface and other programs share. AlbumCraft's `commands.rs`, `mcp.rs` and `control.rs` are examples. Ask for confirmation before destructive actions.
+- [ ] Design a safe, extensible skill system for folder-level photo workflows.
+  - Start with external skills launched by the Rust host so users can write skills in Python, shell, or any executable language without waiting for a Rust plugin SDK.
+  - Define a versioned JSON skill manifest describing the skill name, entry point, supported platforms, inputs, outputs, required permissions, and dry-run support.
+  - Provide a user-managed skills directory and configuration UI; never scan and execute arbitrary programs silently.
+  - Require explicit confirmation for skills that modify, move, delete, upload, or transmit files.
+  - Stream progress, warnings, and results back into PicCraft and make operations cancellable where possible.
+  - Keep a future native Rust skill API as an optional high-performance extension, not the only initial mechanism.
+  - Keep configured agent actions separate from the skill runner: opening a folder in an installed agent must not automatically send prompts or expose files to an external service.
+
+---
+
+# Finished
+
+## Beta 12 (in progress)
+
+- [x] **Smart album rules and panels (2026-12-26, awaiting the owner's test):** `AlbumRule` in `search_query.rs` reads stars, flags and search words. `ui/right_panel.rs` has the Caption & Alt Text section. Sections open at the height of their contents, there and in `ui/tree_panel.rs`.
+- [x] **Photo Tray** (built 2026-12-24, awaiting the owner's test; `app/src/ui/photo_tray.rs`; kept in memory only): hold photos from several folders, then Clear, Add to Album or Export.
 - [x] **Review only the selected RAW/JPEG pairs (owner, 2026-12-24; built the same day, awaiting the owner's test).** One clicked photo doesn't count as a selection in the Folder menu, because opening or clicking a photo would otherwise shrink the review to it. When photos are selected, **Review RAW/JPEG Pairs** goes through only the pairs among them, whether or not **Pair RAW/JPEG** is ticked. With nothing selected, it reviews the whole folder and its subfolders, as now.
-  - Selecting either file of a pair is enough. Decide what to show when the selection holds no pairs, and what the folder's right-click menu does when that folder isn't the one with the selection.
-
 - [x] **Collage, web page and map (2026-12-24, awaiting the owner's test):** `collage.rs` lays out and draws a collage, with its window in `ui/collage.rs`. `web_page.rs` writes the page folder, with its window in `ui/web_page_dialog.rs`. `ui/map_pane.rs` is the Inspector map; tests and screenshots never use the network. No library was added.
 - [x] **Saved edits (2026-12-26, awaiting the owner's test):** `saved_edits.rs` keeps the original, writes the photo and stores the steps; its file-safety tests are in `saved_edits/tests.rs`. `ui/photo_editor.rs` has Save and History, and `ui/unsaved_edits.rs` asks about unsaved edits. `disk_cache.rs` shows the finished picture of an edited RAW through `stand_in`. `scanner.rs` never lists `.PicCraft`. This covers frames too.
 - [x] **Edit panel demonstration (2026-12-24):** `photo_edit.rs` does the picture work and `ui/photo_editor.rs` is the panel. Edits live in memory for the open photo only and are drawn on the preview-size picture by a background thread, which also makes the histogram and the "before" side of Compare. Each effect lists its sliders in `Effect::controls`, and the panel draws whatever is listed. `saved_effects.rs` keeps named effects in the versioned `effects.json`; `ui/caption_fonts.rs` draws frame text with fonts found on the computer. `export.rs` applies the edits to the full-size picture for an edited copy. Saving came later; see above.
 - [x] **Non-destructive frames and framed export (saved with the other edits since 2026-12-26):** add the first pending edit in the Photo Viewer's Edit panel, which has a demonstration of frames. Keep the source image untouched and persist frame parameters as PicCraft edit metadata, with the exact sidecar representation to be designed before implementation. Render the frame in the viewer and regenerate the derived thumbnail/preview; when exporting, encode a new copy with the frame automatically applied. Include undo/revert/clear, rotation and resize ordering, metadata preservation, and regression tests proving that the source file is unchanged.
-- [ ] **Frame design decisions before implementation:** choose the initial frame styles and controls, decide whether frames are viewer-visible immediately or only on preview/export, define batch behavior, and decide how the edit record can later interoperate with XMP without making source-file writes mandatory.
+- [x] **Frame design decisions,** settled by building them: Border, Mat, Showcase and Instant, shown at once in the viewer, saved with the other edits.
+- [x] **Roadmap items finished here:** 8 (sidecar edits), 9 (Basic Fixes), 10 (Tuning), 13 (effects), 14 (before and after while editing), 17 (Photo Tray) and 20 (collage).
 
-## Beta 11 RAW work
+## Beta 11
 
+- [x] **Cached library inventory for startup** (`library_inventory.rs`, `library-inventory.json`): later launches show the saved listing at once and check folders in the background. Unchanged RAWs are reused. **Scan for RAW**, **Rescan Folder** and adding one folder update only that folder.
+- [x] **Large-scan UI cost:** the folder tree is rebuilt once, when the scan finishes.
+- [x] **RAW settings and developed previews,** with a loading badge while a sharper image loads.
+- [x] **Compare zoom** uses one small, capped step for each scroll.
+- [x] **Photo Viewer 1:1:** the image no longer jumps when the full-size picture finishes loading, and the sharpening badge sits above the caption.
 - [x] Replace global and Nikon-only controls with a per-format RAW Settings window. Preserve earlier preferences as defaults, store overrides by extension and invalidate only affected formats. Verify DNG and Nikon choices, persistence, empty state, cancellation and startup inventory compatibility.
-
 - [x] Restart selected, background and hidden thumbnail scheduling after invalidation. Recount from the existing in-memory index and test a completed pass with 515 affected visible files plus a hidden RAW.
-
 - [x] Verified two Nikon Zf High Efficiency NEFs at all viewing tiers with camera previews both enabled and disabled. A 640 x 424 grid source reports 6048 x 4032 full preview geometry. Sensor editing remains unsupported for this compression.
-
 - [x] Keep a single combined scan count, report worker progress at quarter-second intervals and estimate RAW time independently of ordinary metadata checks. Cover the 192 of 382 transition and stale estimates in regression tests.
-
 - [x] Pair indexed RAWs and JPEGs in the filtered view. Keep the index in sync with watcher changes and share action targets across the inspector, viewer, keyboard and deletion prompt. No companion files are consulted for RAW decoding.
 - [x] Compare embedded and sensor output using the opt-in inspect_raw_samples test. Both Nikon samples provided 640 x 424 and 6048 x 4024 camera previews. The 320-pixel grid can use the smaller JPEG. The default 2048-pixel viewer downsizes the larger preview and 1:1 can use it directly. One sample previously supplied a 1008 x 670 sensor preview and now supplies 3024 x 2012 before resizing. The DNG sample provided 6192 x 4128 at both requested embedded sizes. Sensor development remains the default. Nikon-only embedded rendering is opt-in.
 - [x] Keep pairing out of the filter and search cache key: `toggle_pairing` folds or unfolds the list already on screen (`apply_pairing`). `pairing_ui_tests.rs` clicks the real checkboxes and checks the painted grid, including during a large-library search.
@@ -37,42 +135,20 @@ This roadmap organizes every major feature from our target desktop photo organiz
 - [x] Show **Scan for RAW**, the pairing checkbox or a greyed checkbox (`raw_probe.rs`, `raw_control`). The background check lists names only and stops after 20,000.
 - [x] Grey out **Scan for RAW** in the folder menu when there are no RAWs (`update_raw_menu`). Selecting a folder or opening its menu looks. The command stays available while looking, or if the folder is too big or can't be read.
 - [x] Keep a photo deleted, excluded or saved during a scan as it is when the scan ends (`changed_during_scan`). The scan's older list used to bring deleted photos back as "Can't open this file".
-- [ ] Full scans, excluding photos and hiding folders still search every watched folder for empty subfolders on the UI thread (`refresh_selected_disk_subfolders`). Move that search to a worker.
 - [x] Show both files in a pair's name (`Pairs::name_of`), and take the RAW along when a pair is moved, renamed or undone (`keep_pairs_together`, `rename_raws_too`).
 - [x] Develop RAWs for export and Copy Photo (`decode_source_for_export`), and always export them as JPEG.
-- [ ] A RAW moved to a folder outside `raw_scan_folders` leaves the library at the next scan. Decide whether to offer **Scan for RAW** there.
-- [ ] Check additional camera models and portrait orientation in the field. Test the two pairing controls, mixed selections and a partial Trash failure on disposable files.
-
 - [x] Apply watched photo changes incrementally, coalesce background inventory updates and show one modal for foreground preparation and export. Cover full-size TIFF export, external deletion and Snagit saves.
-- [ ] Verify modal timing and responsiveness on a large library. Profile background JSON snapshot writes separately from directory scans.
 
-- [ ] **Investigate dark Nikon NEF development:** the owner reports that developed NEFs look very dark (DNGs look better). Check whether exposure compensation or other camera/XMP development settings are read and applied by the sensor-development path; compare metadata with the camera-rendered preview and avoid changing RAW source files.
-- [ ] **Cached library inventory for startup:** the first complete scan saves versioned `library-inventory.json` in the configured cache. Later launches populate the grid from that inventory immediately and run a non-modal background reconciliation; changed watched roots or ignore rules force a fresh scan. Unchanged enrolled RAW files are reused from the inventory and only new/changed RAW files are decoded. Startup hydration stays in the background after the saved listing is available. **Scan for RAW**, **Rescan Folder**, and adding one watched folder are scoped to the affected folder and update only that subtree; unchanged rescans skip rewriting the full inventory snapshot. Every user-started scan remains blocking even during startup hydration; only automatic warm-start reconciliation is non-modal. The scan modal says “files checked,” then shows an animated finalizing state while changed inventory data is saved.
-- [ ] **Large-scan UI cost:** batch arrivals update counts without rebuilding the full folder tree each time; rebuild once at scan completion. Progress messages are less frequent to reduce channel and UI work on very large libraries.
+## Earlier betas
 
-- [ ] **RAW settings and developed previews:** implemented **Tools -> RAW Settings -> Use embedded previews for browsing** (off by default), derived-cache invalidation on changes, binned sensor development for thumbnail/preview tiers, full AHD development for Original tier, and crop-aware Compare dimensions. Based on LightCraft's order of sensor development, as-shot white balance, camera transform, orientation and output scaling. **Scan for RAW** joins the regular background library scan; one full-width top modal shows combined file progress and a smoothed remaining-time estimate. Filesystem enumeration and RAW path collection run on the scan worker, and UI message handling is bounded per frame to keep the window responsive. Photo Viewer and Compare show an animated loading badge while sharper image tiers load, including over a lower-resolution fallback. Ordinary files are extension-filtered before reads. Retest Ricoh DNG/NEF output and a large mixed folder for color, sharpness, 1:1 dimensions, progress and speed; never modify RAW sources.
-- [ ] **Compare zoom refinement:** wheel and trackpad scroll now use a single small, capped input step instead of combining raw scroll and egui pinch multipliers. Retest at 1:1 and higher magnification on the owner's precision touchpad.
-- [ ] **Photo Viewer 1:1 transition:** keep display geometry based on source dimensions while the viewer swaps between Preview and Original textures, so the image does not jump or flash when Original loading completes at 100%.
-- [ ] Keep the Photo Viewer sharpening badge above the caption overlay while a sharper image loads.
-
----
-
-## Completed in Milestone 1 (Current Build)
-
-- [x] Fixed search-result folder restoration when clearing a search, and invalidated stale asynchronous search results after tag edits so newly tagged photos appear immediately.
-- [x] Added configurable Open with applications: persistent application paths, Tools editor, and photo context-menu launching for selected files.
-
-- [x] **Core Desktop Shell**: Classic light-toned top menu bar (`File`, `View`, `Folder`, `Tools`, `Help`), primary toolbar, resizable left sidebar, center canvas, and bottom status bar with thumbnail size slider.
-- [x] **Folder Tree View**: Hierarchical `Tree View`, `Flat Folder View`, and `Simplified Tree` modes with expand/collapse folders and live photo counts.
-- [x] **Watch List & Folder Manager**: Add folders via native OS folder picker or path input, choose **Scan Always** (live filesystem watching) or **Scan Once**, remove folders safely without deleting disk files, and persist the watch list automatically.
-- [x] **Library Thumbnail Grid**: Responsive multi-column grid with background thumbnail decoding, double-outline selection highlight, filename captions, live search filter, and sorting by Name / Date / Size (with reverse order).
-- [x] **Photo Viewer**: Full-canvas viewer with `← Back to Library`, Previous/Next navigation, mouse-wheel & button zoom (`Fit`, `100%`, `-`, `+`), click-drag pan, 90° preview rotation, bottom filmstrip, and collapsible Photo Properties panel.
-- [x] **Headless Screenshot Check**: `--screenshot <file.png>` flag for automated visual verification.
-
----
-
-## Completed User-Requested Enhancements & Refinements
-
+- [x] **`craft-atomic` adopted (Beta 9):** settings, albums, tag files and the cache index are written crash-safely.
+- [x] **Roadmap items finished:** 1 (thumbnail cache), 2 (camera details), 3 (favorites, as stars and flags), 4 (right-click menus), 5 (keyboard navigation and cache location), 6 (slideshow), 7 (albums and smart albums), 8 (search that keeps up while typing), 12 (tags, captions and search) and 14 (Compare).
+- [x] **Open photos in another program or editor (Beta 10):** **Tools → Open With Options**.
+    - [x] Export selected photos at a chosen longest side (640 to 3840 px) beside the original or in a per-size subfolder, with a `_1200 px` style suffix (`app/src/export.rs`).
+- [x] **Export at 100% and one export folder (0.1.0-beta.7)**: requested by the owner (2026-12-15). Exports now always go into a folder inside the photo's own folder (`exports` by default; `ExportFolders` in `export.rs`, saved as `export_folders` in the config), replacing the beta 6 "subfolder for each size" checkbox. The user can add other names (for example `Lightroom`), choose between them, and remove them, from the export menu or **Tools → Export folder**. The size ends every file name (`IMG_1_1200 px.jpg`, `IMG_1_full size.jpg`). **100% (full size)** copies the original file byte for byte when there is nothing to bake in, and saves it again at quality 95 when a rotation has to be applied; once editing exists, edits will be baked in the same way. A photo already inside the export folder is saved beside itself, not in `exports/exports`. The library shows the export folder (decided by the owner). To do: hiding export folders is not planned; the website's Export page and the beta 7 release page must be updated at release (they describe the beta 6 subfolder checkbox).
+- [x] **Thumbnail Selection Shortcuts**: `Ctrl+A` / `Cmd+A` selects all visible thumbnails and `Ctrl+D` / `Cmd+D` clears the selection. Confirmed working by the owner (0.1.0-beta.5). No dedicated regression tests yet.
+- [x] **Configurable Sidebar Tag Sort Order (0.1.0-beta.5)**: **Popular** / **A-Z** toggle on the Tags header bar, saved as `AppConfig::sidebar_tags_alphabetical`; display order only (`tree_panel::sorted_tags`), so counts and filtering are unchanged. Awaiting user testing.
+- [x] **Vertically Resizable Folder Manager**: The Folder Manager watch list now fills the window height (previously fixed at 175 px), the window has a 520×360 minimum, and dragging the window edge resizes the list. Remaining: persisting the popup size between sessions (egui does not store it by default).
 - [x] **Explicit alt-text search:** `alt:` uses case-insensitive substring and quoted-phrase matching, while `has:alt` / `missing:alt` derive presence from the existing `.piccraft.json` text. Sidecar additions, edits, clearing and deletion are detected without a persistent status field. The native snapshot benchmark uses the `D:\Pictures\2023` distribution (8.32% coverage) through 1,000,000 synthetic photos; the simple `Option<Box<str>>` representation met the search target, so no inverted index was added.
 - [x] **Select Failed/Unreadable Files from Diagnostics**: Clicking a diagnostic path now clears conflicting search/tag filters, selects and highlights the matching photo in the PicCraft library, navigates to its folder, and reveals/selects the file in the native file manager where supported.
 - [x] **Do Not Reopen Blocking Preparation After Initial Completion**: Treat `Finish library preparation before browsing` as an initial-library gate only. Once the first preparation run completes, later watched-folder rescans—including the sidecar filesystem event caused by adding or changing a tag—leave the normal browsing UI available.
@@ -82,7 +158,6 @@ This roadmap organizes every major feature from our target desktop photo organiz
 - [x] **Exclude Subfolders from the Watch List**: Added a per-watched-root `excluded` list (`WatchedFolder::excluded`, optional/backward-compatible in `watchedfolders.json`), a **Exclude from Watch List** folder right-click action (`exclude_folder_from_watch_list`: targets the deepest containing root, rejects roots/outside/duplicate folders, absorbs narrower exclusions), scanner skipping of excluded folders, and an **Excluded Folders** section with **Restore** in Folder Manager. Known gap: the menu item also appears on ancestor folders above a watched root, where it reports "not inside a watched folder".
 - [x] **Stop Spurious Library Rescans**: The filesystem watcher rescanned the whole library on *any* create/remove/modify event, including access-time and metadata changes, `.DS_Store`, `Thumbs.db`, `._*` files, `.piccraft.json`/`.picasa.ini`, temp downloads, and changes inside excluded folders, so the Library Preparation banner kept reappearing on external drives. Events are now filtered by `scanner::is_relevant_watch_event` to supported image files and folder create/remove/rename only. If unexplained rescans persist, capture `--diagnostics` output; the next suspect is rescans started by Cache Maintenance actions.
 - [x] **Ratings and Picked/Rejected Flags (step 1 of 2)**: Added `rating` (1–5) and `flag` (picked/rejected) to the `.piccraft.json` photo entry (`tags::PhotoFlag`, `TagStore::rating_and_flag` / `set_rating_and_flag`), a Photo Viewer bottom bar (clickable stars, Pick/Reject/Unflag with shortcut labels, persisted **Auto-advance** checkbox), keys `1`–`5`/`0`/`P`/`X`/`U` (zoom Fit/1:1 moved to `F`/`Z`), and thumbnail badges in the Library grid. Awaiting user testing.
-- [ ] **XMP sidecar interoperability** (planned, see `tasks.md`): `.xmp` alongside `.piccraft.json` for keywords/rating/caption with date+hash-based import and merge-only writes; remember to decide on edit-data storage when editing is built. JPEG XL deferred.
 - [x] **Version 0.1.0-beta.2 prepared**: `app/Cargo.toml` version bumped, CHANGELOG released, About box shows the version, a feature summary, and a Buy me a coffee button (also in the menu bar). Windows setup installer built with Inno Setup (`PicCraft-0.1.0-beta.2-setup.exe`). macOS DMG still needs to be built on a Mac.
 - [x] **Exit hang during a large scan (0.1.0-beta.4)**: reported hang when closing with X while a new watch folder was being added (window still up, one thread left, CPU busy, no disk I/O). Causes found: `library-index.json` (62 MB) was serialized up to three times on exit (`commit_preview_touches`, `on_exit` → `shutdown_now`, then `ImageCache::drop` → `shutdown_now`), followed by freeing ~1 GB of library memory. Fix: `DiskCache::record_preview_touches` (no flush), `shutdown_now` returns early once shut down, and `on_exit` calls `std::process::exit(0)` after saving (eframe persistence is not enabled, so nothing else needs the drop). `on_exit` writes per-step timings to `shutdown.log` in the config folder. If a hang recurs, read that log first.
 - [x] **Sample Gallery as real files (0.1.0-beta.5)**: `PhotoSource::Sample` and the `sample://` tree are gone. `sample_gallery::install` / `restore` write the `SAMPLES` table as PNG/JPEG files (file time = date taken) plus `.piccraft.json` presets, and `watch` adds the folder as an ordinary `WatchedFolder`. **Sample Gallery Only** is `AppConfig::sample_gallery_only`, applied through `shown_watched_folders` with the hidden-folder partition. Tests and `--screenshot` use a temporary folder.
@@ -110,12 +185,9 @@ This roadmap organizes every major feature from our target desktop photo organiz
 - [x] **Captions (step 2 of 2)**: Caption box in the right-hand Inspector under Photo Info (saved on blur, stored in the existing `caption` sidecar field) and a caption overlay in the Photo Viewer. Grid thumbnails keep filenames by user decision. Awaiting user testing. Open follow-ups: search over caption text. Date range filter and slideshow are explicitly deferred.
 - [x] **Filter by rating/flag**: Toolbar **Marks** menu (minimum rating and flag filter, session-only) applied as a post-filter on the filtered list (`MarksFilter`, `apply_marks_filter`), refreshed on returning to the grid. Sort by rating is done (`SortField::Rating`, layered after the normal sort). Open: sidebar folder/tag counts ignore the filter.
 - [x] **Camera in Photo Info**: EXIF IFD0 Make/Model parsed in `embedded_keywords.rs` (`combine_camera_make_model`), delivered by the same background header read as Date Taken (`ImageCache::camera_for_photo`) and shown as a **Camera** row. Lens, Exposure (shutter, aperture, ISO), Focal Length, Flash and GPS rows added for Beta 10 with `craft-metadata` (`photo_details.rs`); see the Beta 10 section of the root `tasks.md`.
-- [ ] **Investigate slow startup on huge watch lists**: Observed with the whole 2 TB external drive watched (about 975,000 files, 42,000 photos, 19 MB `library-index.json`) in a debug build. Recommend release builds; consider the warm-start catalogue (see AlbumCraft review) and a "watching an entire drive" hint in Folder Manager.
-- [ ] **Viewer Fit too tall on some photos**: Reported by the user; geometry code looks correct, needs a reproducing photo (orientation, size, window layout).
 - [x] **Failed/Unreadable Files under Tools** (done in 0.1.0-beta.3: Tools → Failed Files, per-file Retry, live list, ignore-too-large option): Move the corrupted-file handling to a clear entry in the Tools menu (alongside Cache Maintenance) with per-file actions: reveal in file manager, retry, and exclude the containing folder from the Watch List.
 - [x] **Check for Updates** (done in 0.1.0-beta.3: Help menu, quiet launch check with an opt-out, green Update available button; new `updates.rs` and the `ureq` dependency): Help → Check for Updates compares the running version with the latest GitHub Release and, if newer, shows release notes plus a button that opens the right download (Windows `.exe` or macOS `.dmg`) in the browser. Manual only at first; optional automatic check later. Needs an HTTP client dependency (decision pending); no silent self-replacing install because the macOS build is not notarized.
 - [x] **Transparent image fix, Fit cap, automatic moves**: `flatten_onto_light_background` for cached JPEGs; viewer Fit capped at `MAX_FIT_SCALE` (200%); `auto_confirm_moves` setting (Tools menu) skips the move dialog for watched destinations only.
-- [ ] **Picasa.ini follow-through on photo moves**: When a photo moves between folders, also move that photo's section from the source folder's `.picasa.ini` into the destination's `.picasa.ini` (create it if needed; remove the empty source section; leave every other section untouched; never lose data on failure; handle renames from conflict policy). Needs real `.picasa.ini` samples from the user's PC to test (none on the Mac). Related: keep `[Contacts2]` people references working after the move. PicCraft already reads `.picasa.ini` read-only; this would be the first time it writes one, so confirm the policy first.
 - [x] **Failed-File Recovery Guidance**: Add platform-specific instructions to the failed/unreadable-files dialog for opening files in Windows Photos, macOS Preview, or the system image viewer, saving a replacement copy, and avoiding automatic modification or deletion of originals.
 - [x] **Clickable Photo Location Path (0.1.0-beta.5)**: clicking Location in the Inspector shows the photo, selected, in Finder / File Explorer (`platform::reveal_file_in_file_manager`). The folder is already selected in the sidebar when a photo is clicked, so the owner chose this over sidebar navigation. Confirmed by the owner.
 - [x] **Hidden watched folders, multi-select Folder Manager, Watch List submenu (0.1.0-beta.4)**: `WatchedFolder::hidden` (optional, serialized only when true). `model::HiddenRootFilter` / `partition_hidden_photos` split scanned photos by deepest watched root into `photos` (browsable) and `hidden_photos` (thumbnail warming only, a second `trickle_background_thumbnails_fast` pass with its own cursor after the visible library). Hidden photos' cache index is built in the hydration worker and counted in preparation totals (`ImageCache::set_hidden_photo_index`). Hiding/showing re-splits in memory (`apply_hidden_partition`) without rescanning, then rehydrates. Folder Manager: row checkboxes plus click/Ctrl/Shift selection (`apply_row_click`), bulk Scan Always/Scan Once/Hide/Show/Remove, per-row Hide/Show, **Hidden** option when adding; window capped to screen height with a pinned footer so long lists scroll. Tree right-click: **Watch List** submenu (radio modes, Hide check item reflecting the folder's state, Remove). Sidebar Watch List panel lists hidden folders greyed (click does not select them; right-click to unhide). Watch List filter in the sidebar and Folder Manager (`model::watched_folder_matches_filter`; Select Shown, off-filter selection note). Awaiting user testing. Open: hiding a non-root subfolder (today only Exclude exists).
@@ -123,13 +195,20 @@ This roadmap organizes every major feature from our target desktop photo organiz
 - [x] **Unused-code compiler warnings fixed (2026-12-12, for 0.1.0-beta.4)**: release, debug and test builds now compile with no warnings. Deleted code nothing used, not even tests: `AlbumStore::is_empty`/`album_names_containing`, `CacheMigrationStatus::percent`/`needs_migration`, `DiskCache::unreadable_count`/`is_migration_running`/`cancel_or_defer_migration`, `ImageCache::unreadable_count`/`user_rotation_for`. Marked `#[cfg(test)]` the helpers only tests use: `AlbumStore::contains`/`is_dirty` and the retired cache-layout migration (`to_state_file`, `is_valid_jpeg_cache_file`, `write_layout_state_file_atomic`, `DiskCache::migration_status`/`run_layout_migration` and its private helpers). The legacy flat-layout lookup and `library-index.json` fields are unchanged. The migration code can be deleted outright later together with its tests.
 - [x] **Rotation lost when a photo is moved and moved back (reported, not yet reproduced)**: the unused `ImageCache::user_rotation_for` getter was removed in the warnings cleanup; it was not wired to anything, so investigate the move path (`.piccraft.json` `rotation` transfer and the in-memory `user_rotation` map) directly. The owner reports this is taken care of (2026-12-13); not separately reproduced here.
 
-Tasks and improvements requested after the initial Milestone 1 build (tracked here for project documentation and website release notes):
+## Before the first beta
 
+- [x] Fixed search-result folder restoration when clearing a search, and invalidated stale asynchronous search results after tag edits so newly tagged photos appear immediately.
+- [x] Added configurable Open with applications: persistent application paths, Tools editor, and photo context-menu launching for selected files.
+- [x] **Core Desktop Shell**: Classic light-toned top menu bar (`File`, `View`, `Folder`, `Tools`, `Help`), primary toolbar, resizable left sidebar, center canvas, and bottom status bar with thumbnail size slider.
+- [x] **Folder Tree View**: Hierarchical `Tree View`, `Flat Folder View`, and `Simplified Tree` modes with expand/collapse folders and live photo counts.
+- [x] **Watch List & Folder Manager**: Add folders via native OS folder picker or path input, choose **Scan Always** (live filesystem watching) or **Scan Once**, remove folders safely without deleting disk files, and persist the watch list automatically.
+- [x] **Library Thumbnail Grid**: Responsive multi-column grid with background thumbnail decoding, double-outline selection highlight, filename captions, live search filter, and sorting by Name / Date / Size (with reverse order).
+- [x] **Photo Viewer**: Full-canvas viewer with `← Back to Library`, Previous/Next navigation, mouse-wheel & button zoom (`Fit`, `100%`, `-`, `+`), click-drag pan, 90° preview rotation, bottom filmstrip, and collapsible Photo Properties panel.
+- [x] **Headless Screenshot Check**: `--screenshot <file.png>` flag for automated visual verification.
 - [x] **Non-Destructive Hash-Sharded Cache Layout & Resumable Background Migration (`STORAGE_DESIGN.md` §5.2, `DIAGNOSTICS_REPORT.md` §8)**:
   - **Sharded Layout & Dual-Layout Lookup**: Migrated disk cache layout from flat `thumbs/<hash>.jpg` / `previews/<hash>.jpg` to 256-bucket hash-sharded `thumbs/<xx>/<hash>.jpg` / `previews/<xx>/<hash>.jpg` using strictly the first two lowercase hex characters (`00`..`ff`) of the unchanged cache hash; lookups check sharded first and fall back to legacy flat (with race-safe retry if a file moves mid-read), while all newly generated thumbnails and previews always write directly to the sharded layout.
   - **Schema Versioning & Crash-Safe Resumable Migration**: Bumped `library-index.json` in place (`v3/v4 -> v5` with `layout_version` and `layout_migration_state`, zero regeneration) alongside a tiny atomic `cache/layout-state.json` checkpoint tracking `NotStarted`, `InProgress`, `Complete`, and `Interrupted` states; deterministic per-file move rules preserve valid sharded destinations, safely deduplicate flat copies, atomically swap corrupt destinations, remove corrupt/0-byte flat files, and keep sources intact on filesystem errors.
   - **Cooperative Off-UI-Thread Execution & Maintenance Tools**: Scheduled migration strictly off the UI thread and after startup + grace period, yielding immediately to user interaction and visible thumbnail requests; updated startup scanning, size accounting, targeted `invalidate_photos`, `Cache Statistics`, `Verify Cache` (including misplaced-shard detection), safe orphan cleanup (validating `00`..`ff` shard dirs), and verified ZIP backup across both layouts; added a distinct slate-blue **`Reorganizing thumbnail cache: XX%`** banner plus **`Tools -> Cache Maintenance -> Cache Layout & Reorganization...`** controls (Start/Resume, Cancel/Defer, Verify Cache Layout, Back Up Cache); verified with unit tests and a 20,000-file NTFS migration test (`0.06 ms` deferred open, `0` source decodes, clean interrupt/resume; 105/105 tests passing).
-
   - **Public-beta follow-up:** The one-time migration worker, banner, and user-facing reorganization controls were removed after the development cache completed conversion. The sharded layout remains the active format; lightweight legacy lookup compatibility is retained for safety during early development builds.
 - [x] **Non-Blocking Staged Async Startup, Configurable Startup Grace Period, Clean Shutdown & Startup Timing Diagnostics (`DIAGNOSTICS_REPORT.md` §7)**:
   - **Root-Cause Startup Blockers Removed**: Eliminated synchronous 4–8 s UI-thread startup stalls caused by `DiskCache::new` parsing the 34.6 MB `library-index.json` + walking ~91k `thumbs/` NTFS entries before Frame 0, synchronous `watch_service.sync_watched_folders` during construction, and synchronous post-scan 91k-photo `load_for_photos` / `recalculate_remaining` / embedded-metadata loading on the UI thread.
@@ -186,54 +265,31 @@ Tasks and improvements requested after the initial Milestone 1 build (tracked he
 - [x] **Footer Thumbnail cache Size & Status Display**: Added incremental, owned-file-only disk byte tracking to the persistent **Thumbnail cache** (`thumbs/*.jpg`, `previews/*.jpg`, and `library-index.json`, strictly excluding in-memory/GPU textures and unrelated files), updated the footer bar to hide filenames when no photo is picked (showing folder context instead), replaced the fluctuating active worker-batch counter with a steady, monotonic count of total remaining uncached thumbnails (folder-scoped when a folder is selected, whole-library otherwise), and tied `ready` and `skipped` to unique library photos so `ready + remaining + skipped` always equals the total photo count alongside `disk hits`, with clean layout, truncation/hover support, and unit tests.
 - [x] **ArtCraft Shared Libraries Audit (`CRAFT_LIBS_AUDIT.md`)**: Audited `https://github.com/storytold/craft-libs` (`main` + crates.io `1.4.7` release) against PicCraft's toolchain, `egui 0.29` UI, persistence design, and browsing-first Thumbnail cache pipeline; documented crate availability, compatibility risks, milestone assignments, wrapper boundaries, and the smallest safe first integration step (`craft-atomic = "1.4.7"`).
 - [x] **Ongoing Roadmap & Changelog Tracking**: Established this section in `tasks.md` to record all user-requested additions outside the initial feature list for future documentation and website updates.
-
----
-
-## Persistence & Storage Strategy
-
-PicCraft uses a **JSON-only, versioned persistence design** documented in detail in `STORAGE_DESIGN.md` (no `.piccraft.ini` sidecars exist or are planned):
-
-- **Application Configuration (`watchedfolders.json`)**: Already implemented in Milestone 1 inside the OS-native config directory (kept as-is, with `"version": 1`).
-- **Thumbnail cache & Index Data (`library-index.json` + cached thumbnails/previews)**: Implemented in **P0 (Item 1)** inside the OS-native cache directory; fully regenerable and tracked separately from in-memory GPU textures. A future user-configurable cache location is tracked below.
-- **Virtual Album Data (`albums.json`)**: Planned for **P1 (Item 7)** inside the OS-native local data directory using portable forward-slash relative paths.
-- **Per-Folder Metadata & Non-Destructive Edit Sidecars (`.piccraft.json`)**: Planned lazily per folder starting in **P0 (Item 3: Starred Photos)** and expanded in **P1 (Items 8–10, 12)**, keyed by bare filename for full cross-platform portability.
-
----
-
-## ArtCraft Shared Library Integration
-
-Full technical audit, verified crate availability, and concrete file/API impact live in `CRAFT_LIBS_AUDIT.md`. Near-term work stays focused on the thumbnail/index pipeline and keeps PicCraft's own models, JSON storage policies, and UI architecture decoupled from ArtCraft.
-
-## Future Website & Distribution
-
 - [x] Create a public PicCraft website (one-page Quarto site in `website/`, rendered to `docs/`; see the root `tasks.md`).
-  - Use Quarto and deploy through GitHub Pages.
-  - Follow the root `DESIGN.md` standard, including responsive light/dark themes and accessible software/product presentation.
-  - Include platform information, screenshots or interface previews, repository/download links, version information, and support options.
-  - Keep website source and generated output separate; do not create the Quarto site or generated `docs/` output yet.
 
-### Release & Compatibility Risks
+---
 
-- **Published vs. unreleased crates**: `storytold/craft-libs` currently has no GitHub releases or tags (`0.1.0` workspace on `main`). On crates.io, `1.4.7` (`edition = "2024"`, `rust-version = "1.97"`) publishes `craft-atomic`, `craft-settings`, `craft-cms`, and `craft-ui`, whereas **`craft-browse` and `craft-crs` are not published on crates.io yet** (only on `storytold/craft-libs` `main`).
-- **Rust toolchain**: Host `rustc 1.99.1` satisfies both `1.95` and `1.97` MSRVs; PicCraft (`edition = "2021"`) can depend on `edition = "2024"` crates without an immediate edition migration.
-- **`egui` / `eframe` / `winit` incompatibility**: PicCraft uses upstream `egui 0.29` / `eframe 0.29`. `craft-ui 1.4.7` requires `egui ^0.36.2`, and `storytold/craft-libs` `main` (`craft-ui` and `craft-browse` with `features = ["ui"]`) requires **forked `egui 0.37` + forked `winit` + `wgpu 30`** via `[patch.crates-io]`. Any `egui`-bearing ArtCraft crate is incompatible with PicCraft today and requires a deliberate multi-session UI migration.
+# Reference
 
-### Integration Plan by Category
+## Where PicCraft keeps its data
 
-#### 1. Recommended for Near-Term Adoption
-- **`craft-atomic` (`1.4.7`, crates.io)** — **Target Milestone: P0 (Immediate Next Step)**
-  - **Approach**: **Wrap behind a thin PicCraft abstraction** (`app/src/atomic_io.rs`).
-  - **Scope**: Replace hand-rolled `.tmp` + rename writes in `disk_cache.rs` (`save_jpeg_atomic`, `save_disk_index`) and plain `fs::write` in `model.rs` (`AppConfig::save` for `watchedfolders.json`), plus call `sweep_temp_files` on cache startup. Also backs future P0/P1 JSON writers (`albums.json`, `.piccraft.json`).
-  - **Why first**: Released and pinned on crates.io, zero `egui` coupling, immediate crash-safety win across cache, index, and config writes.
+Everything PicCraft saves is versioned JSON; see `STORAGE_DESIGN.md`. Saved edits are described in its section 5.4.
 
-#### 2. Audit Now, Defer Adoption
+- **Settings:** `watchedfolders.json`, in the system's settings folder.
+- **Cache:** `library-index.json`, `library-inventory.json`, `thumbs/` and `previews/`, in the cache folder. All of it can be made again.
+- **Albums:** `albums.json`. **Known tags:** `tags.json`. **Saved effects and frames:** `effects.json`.
+- **For each photo folder:** `.piccraft.json`, with the hidden `.PicCraft` folder for the originals of edited photos.
+
+## ArtCraft shared libraries
+
+The full audit is in `CRAFT_LIBS_AUDIT.md`. PicCraft uses `craft-atomic`, `craft-metadata`, `craft-raw`, `craft-develop` and `craft-develop-model`, all at one `craft-libs` commit pinned in `Cargo.toml`, and `lightcraft-denoise-core` from LightCraft. Not adopted; check the current versions before acting on these notes from the audit:
+
 - **`craft-browse` (unreleased; `main`-only)** — **Target Milestone: Post-P0 / P1 (Re-evaluate after pinned release)**
   - **Approach**: **Study for design guidance now** (`places::Directories` trait, `links::LinkMonitor`, `thumbs::ThumbDecoder`/`ThumbStore` separation); if adopted later, **wrap only the non-UI core (`default-features = false`)** behind a PicCraft adapter—never pull in the `ui` feature before a deliberate `craft-ui` migration.
   - **Reason & prerequisites**: Not yet in a pinned release, pulls in 6 internal ArtCraft runtime crates (`craft-host`, `craft-platform`, `craft-settings`, `craft-theme`, `craft-i18n`, `craft-docpath`), and PicCraft already has working, unit-tested shared-parent `build_folder_tree()`, `FolderWatchService`, and browsing-first `DiskCache` + `PriorityWorkQueue`.
 - **`craft-settings` (`1.4.7`, crates.io)** — **Target Milestone: P1/P2 (User Preferences Only)**
   - **Approach**: **Wrap behind a PicCraft preferences adapter** only if PicCraft adds a dedicated user-editable `config.toml` preferences store.
   - **Reason & prerequisites**: Opinionated around TOML (`toml_edit` / `config.toml`), whereas PicCraft keeps `watchedfolders.json` as-is and uses versioned JSON for `library-index.json`, `albums.json`, and `.piccraft.json`. Must **not** be used for thumbnail caches, generated metadata, or per-folder `.piccraft.json` sidecars.
-
 #### 3. Explicitly Postponed Until Later Milestones
 - **`craft-cms` (`1.4.7`, crates.io)** — **Target Milestone: P1/P2 (Color Management & Soft Proofing)**
   - **Approach**: **Wrap behind a PicCraft color-pipeline abstraction**.
@@ -244,118 +300,3 @@ Full technical audit, verified crate availability, and concrete file/API impact 
 - **`craft-ui` (`1.4.7` / `main`)** — **Target Milestone: P3 (Standalone UI Framework Migration)**
   - **Approach**: **Study for design guidance only** until a deliberate UI migration is scheduled.
   - **Reason & prerequisites**: Blocked by the `egui 0.29` vs. `egui 0.36.2` / forked `egui 0.37` + forked `winit` gap; migrating requires updating `Cargo.toml`, `main.rs`, `theme.rs`, and every UI view (`app.rs`, `tree_panel.rs`, `library_view.rs`, `photo_viewer.rs`, `folder_manager.rs`).
-
-### Recommended Smallest Safe First Integration Step
-Add pinned `craft-atomic = "1.4.7"` behind a small `app/src/atomic_io.rs` wrapper, wire it into `disk_cache.rs` (`save_jpeg_atomic`, `save_disk_index`, startup temp sweep) and `model.rs` (`AppConfig::save`), and add crash-safety unit tests—without changing any UI framework, storage filenames, or PicCraft domain models.
-
----
-
-## P0 — Next Up: Essential Library & Photo Viewing Upgrades
-
-These directly strengthen day-to-day browsing, speed, and reliability before we add editing tools.
-
-1. ~~**Persistent Thumbnail cache & Metadata Index (Versioned JSON Index + Disk Thumbnails)**~~ *(Completed — persistent Thumbnail cache with `library-index.json`, previews, and footer size display implemented; EXIF fields will extend the same index in Item 2.)*
-2. **EXIF Metadata Reader & Auto-Orientation** *(EXIF auto-orientation implemented across thumbnails, previews, and originals; remaining: full EXIF camera/lens/exposure/GPS fields in Photo Properties and `library-index.json`.)*
-3. **Starred Photos & Favorites Filter**
-   - Toggle a star on any photo (`Space` or star badge in grid/viewer), persisted lazily in per-folder `.piccraft.json` sidecars (`version: 1`), plus a one-click "Starred Only" filter and quick Smart Collection in the sidebar.
-4. **Right-Click Context Menus & File Actions** *(Core cross-platform folder & image right-click menus implemented: Open/Show in File Explorer/Finder/File Manager, Open in Terminal, Open with Default App, Copy Path, native OS Properties / Get Info, targeted Refresh Thumbnails, Rescan Folder, watch-mode switch, and confirmation-protected Remove from Watch List; remaining: editor/agent app detection such as VS Code / Antigravity and opt-in `AI-friendly` mode toggle.)*
-5. **Grid keyboard navigation and cache location (beta 8)** — DONE: arrows, Shift-extend, Home/End, Page Up/Down, Enter in `library_view.rs`; `cache_location.rs` and `ui/cache_location_dialog.rs` for the optional `cache_dir` setting and the move.
-6. **Fullscreen Slideshow Mode** — DONE (beta 8; interval and loop kept in memory only, no transitions or music)
-   - Clean fullscreen slideshow with play/pause, adjustable interval, loop toggle, and keyboard navigation (`Space`, `Left`, `Right`, `Esc`).
-6. **Keyboard-First Library Navigation**
-   - Arrow-key movement across the thumbnail grid, `Ctrl+A` Select All, multi-select (`Shift+Click`, `Ctrl+Click`), and `Enter` to open in Viewer.
-7. **Configurable Thumbnail Cache Location**
-   - Add a cross-platform setting to relocate the disk-backed thumbnail/preview cache and `library-index.json` from the default OS cache directory to a user-selected folder or volume.
-   - Validate the destination, create it when needed, explain required read/write permissions, and prevent selecting a source-photo folder or another unsafe/conflicting location.
-8. **Responsive Live Search Input for Large Libraries (50,000+ Photos)**
-   - Debounce toolbar search filtering (e.g., ~150–200 ms) and pre-index lowercased filename/path/tag search fields so typing in the search box never stalls recomputing filtered views, per-folder counts, and tag summaries synchronously on every keystroke.
-   - Support moving or copying existing cache data, preserving valid entries where possible, with progress, cancellation, failure recovery, and a safe fallback to the previous location.
-   - Persist the location in versioned application configuration, normalize paths per platform, and handle unavailable, disconnected, read-only, or changed-volume destinations gracefully.
-   - Keep the cache fully regenerable and never treat relocation as moving or copying original photos; update footer cache-size reporting and cache invalidation/cleanup behavior accordingly.
-   - Add migration, path-validation, relocation, restart, unavailable-destination, and permissions/error-path tests.
-
----
-
-## P1 — Core Organization & Non-Destructive Photo Editing
-
-Bring in the signature fast organization and non-destructive editing workflow.
-
-7. ~~**Virtual Albums & Collections**~~ *(manual albums done in 0.1.0-beta.4; Smart Albums and optional export folders arrived early in Beta 11. Owner testing used one rule-based album to target photos for separate Mac and PC test locations. Safe cleanup of exports when photos stop matching remains a follow-up in root `tasks.md`.)*
-   - Create named Albums stored in PicCraft's versioned `albums.json` data file (using portable relative photo references, not INI files) that group photos across multiple folders without duplicating files on disk.
-   - *Decided for 0.1.0-beta.4:* one app-level `albums.json`, manual albums only, shown in a new **Albums** section in the left sidebar.
-   - **Smart Albums (Beta 11):** saved search rules fill the album automatically; optional export folders make matching photos available in other locations. The owner's Mac/PC testing workflow is a planned Beta 11 video and social highlight.
-8. **Sidecar Edits (Non-Destructive Edit Pipeline)**
-   - Save edit parameters lazily in versioned per-folder `.piccraft.json` sidecars (keyed by bare filename) so original image files stay untouched until exported or explicitly saved (with `Undo All Edits` / `Revert`).
-9. **Basic Fixes Tab (Edit View)**
-   - Where it opens and how it looks: see "How the photo editor opens and looks" in the root `tasks.md`.
-   - Crop (with aspect ratio presets: 4×6, 5×7, 16×9, Square, Custom)
-   - Straighten (horizon tilt slider with alignment grid)
-   - Auto Contrast, Auto Color, Fill Light, and One-Click "Auto Enhance"
-   - Permanent lossless/saved 90° Rotate
-10. **Tuning Tab (Lighting & Color Sliders)**
-    - Fill Light, Highlights, Shadows, Black Point / White Point, Color Temperature, Saturation, and Neutral Color Picker dropper.
-11. **Export & Batch Resize**
-    - [x] Export selected photos at a chosen longest side (640 to 3840 px) beside the original or in a per-size subfolder, with a `_1200 px` style suffix (`app/src/export.rs`).
-    - [ ] Let people choose the file name suffix (or none), since the current one is the owner's preference.
-    - [ ] Choose a destination folder, `Original` size, JPEG quality, and an optional text watermark; export a whole folder or album.
-    - [ ] Option to leave location and camera details out of exported copies; write PicCraft's own tags, captions and alt text into them (they are stored in `.piccraft.json` for the copy today, while embedded XMP/IPTC is carried over). Also adjust face-region positions for copies that were turned upright.
-    - [ ] Alt text is saved in `.piccraft.json` only. When PicCraft writes files, use the IPTC 2021.1 field `Iptc4xmpCore:AltTextAccessibility`, read it from photos that already have it, and consider making it searchable.
-12. **Tags, Captions & Instant Search** *(PicCraft keyword tags, `.piccraft.json` sidecars, persistent `tags.json` autocomplete, live read-only embedded XMP/IPTC/EXIF keyword extraction, multi-photo tagging, sidebar tag browser, tag search/filtering, and weighted co-occurrence tag recommendations implemented; captions implemented; remaining: date-range/camera/starred filters.)*
-
----
-
-## Pop-up and dialog styling
-
-- [ ] **Make pop-ups and dialogs stand out more (consider later):** egui draws pop-ups itself, so they have a thin border, almost no shadow, and a fill close to the page colour. Options the owner liked: a stronger drop shadow, a darker and thicker border (about 1.5 px), and a different (whiter) fill. Do these together through one shared frame helper so every pop-up and dialog changes at once. A dimmed background behind modal dialogs is also possible. The Search Options pop-up already has a title bar (done in 0.1.0-beta.3); give the other dialogs the same title-bar look if they do not already have one.
-
-## P2 — Power Features & Creative Tools
-
-Features that elevate PicCraft from a fast organizer to a full creative studio.
-
-13. **Effects Tab (Creative Filters)**
-    - Sharpen, Sepia, Black & White, Filtered B&W, Warmify, Film Grain, Soft Focus, Vignette, Glow, Tint, Graduated Tint, and Boost.
-14. **Compare Side-by-Side View**
-    - Inspect two photos side-by-side (or Before/After split view while editing) with synchronized zoom and pan.
-15. **Duplicate Photo Finder**
-    - Scan watched folders for exact duplicates (content hash) and near-duplicates (perceptual hash) with a safe review screen.
-16. **Timeline View**
-    - Visual chronological timeline organized by year and month using EXIF Date Taken.
-17. **Photo Tray / Selection Basket**
-    - Bottom-left holding tray to gather photos from multiple folders for batch export, album creation, or collage building. Planned for Beta 12: see the root `tasks.md`.
-18. **RAW & Video Thumbnail Support** (RAW is planned for Beta 11; plan and decisions in the root `tasks.md`, **Reading DNG and other RAW files**)
-    - Preview common camera RAW formats (`.CR2`, `.NEF`, `.ARW`, `.DNG`, `.ORF`, `.RAF`) and video thumbnails (`.MP4`, `.MOV`, `.AVI`).
-19. **Import Wizard**
-    - Import photos from SD cards, cameras, or external drives with duplicate detection and automatic date-based subfolder naming.
-
----
-
-## P3 — Nice-to-Have / Future Exploration
-
-Optional features to consider once P0–P2 are rock solid.
-
-20. **Picture Collage Maker** — Grid, Mosaic, and Polaroid-style multi-photo layouts exported to PNG/JPEG. Built for Beta 12.
-21. **Contact Sheet & Print Layout** — Print single photos or multi-photo contact sheets with standard paper sizes (`4×6`, `5×7`, `8×10`).
-22. **Map / Places View (Geotagging)** — Display GPS-tagged photos on a local map view. Beta 12 has a map for one photo in the Inspector; a map of many photos is still open.
-23. **Local Face Tagging (Offline)** — Optional on-device face detection and People albums (100% private/offline, no cloud uploads).
-24. **Batch Timestamp Adjustment** — Shift EXIF timestamps across a set of photos (helpful when a camera clock was in the wrong time zone).
-25. **Dark / Light Theme Switcher & Custom Accent Color** — Keep the classic light organizer look by default while offering a full dark mode for editing.
-
-## Next-release interface refinements
-
-- [x] **Export at 100% and one export folder (0.1.0-beta.7)**: requested by the owner (2026-12-15). Exports now always go into a folder inside the photo's own folder (`exports` by default; `ExportFolders` in `export.rs`, saved as `export_folders` in the config), replacing the beta 6 "subfolder for each size" checkbox. The user can add other names (for example `Lightroom`), choose between them, and remove them, from the export menu or **Tools → Export folder**. The size ends every file name (`IMG_1_1200 px.jpg`, `IMG_1_full size.jpg`). **100% (full size)** copies the original file byte for byte when there is nothing to bake in, and saves it again at quality 95 when a rotation has to be applied; once editing exists, edits will be baked in the same way. A photo already inside the export folder is saved beside itself, not in `exports/exports`. The library shows the export folder (decided by the owner). To do: hiding export folders is not planned; the website's Export page and the beta 7 release page must be updated at release (they describe the beta 6 subfolder checkbox).
-- [ ] **Caption and alt text for several photos at once (0.1.0-beta.7)**: requested by the owner, because a set of photos often shares the same caption or alt text. Today the Caption and Alt text boxes in the Inspector (`ui/right_panel.rs`) edit one photo. When several photos are selected, let the user type one caption or alt text and apply it to all of them, like tags with **+All**. To decide: what the boxes show when the selected photos already have different text (for example "Different captions"), and whether applying replaces existing text without asking. Should work across folders (each folder's `.piccraft.json`) and come with Undo if possible.
-- [x] **Thumbnail Selection Shortcuts**: `Ctrl+A` / `Cmd+A` selects all visible thumbnails and `Ctrl+D` / `Cmd+D` clears the selection. Confirmed working by the owner (0.1.0-beta.5). No dedicated regression tests yet.
-- [x] **Configurable Sidebar Tag Sort Order (0.1.0-beta.5)**: **Popular** / **A-Z** toggle on the Tags header bar, saved as `AppConfig::sidebar_tags_alphabetical`; display order only (`tree_panel::sorted_tags`), so counts and filtering are unchanged. Awaiting user testing.
-- [ ] **Dedicated Watch List Popup**: Remove the always-visible Watch List panel from the bottom-left sidebar and provide a dedicated Watch Folders popup opened from `+ Watch Folders` and `Folder Manager`, following the simple add-folder workflow familiar from Picasa while retaining scan-mode controls, folder removal, and rescan actions.
-- [x] **Vertically Resizable Folder Manager**: The Folder Manager watch list now fills the window height (previously fixed at 175 px), the window has a 520×360 minimum, and dragging the window edge resizes the list. Remaining: persisting the popup size between sessions (egui does not store it by default).
-
-## Future Agent and Skill Integration
-
-- [ ] Design a safe, extensible skill system for folder-level photo workflows.
-  - Start with external skills launched by the Rust host so users can write skills in Python, shell, or any executable language without waiting for a Rust plugin SDK.
-  - Define a versioned JSON skill manifest describing the skill name, entry point, supported platforms, inputs, outputs, required permissions, and dry-run support.
-  - Provide a user-managed skills directory and configuration UI; never scan and execute arbitrary programs silently.
-  - Require explicit confirmation for skills that modify, move, delete, upload, or transmit files.
-  - Stream progress, warnings, and results back into PicCraft and make operations cancellable where possible.
-  - Keep a future native Rust skill API as an optional high-performance extension, not the only initial mechanism.
-  - Keep configured agent actions separate from the skill runner: opening a folder in an installed agent must not automatically send prompts or expose files to an external service.

@@ -2,6 +2,42 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-26T12:28:10-05:00 - Camera settings missing for a Pixel DNG
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix the frame saying that a DNG doesn't say how it was taken, although the Inspector shows its camera details.
+
+## 2026-12-26T12:05:58-05:00 - Review and consolidate the task lists
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Review and update the task list, and consolidate it into finished and outstanding sections.
+
+## 2026-12-26T08:48:04-05:00 - Panels open at the size of their contents
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make a panel that is opened size itself to its contents.
+
+## 2026-12-26T08:45:04-05:00 - Caption and alt text in their own panel
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Move the caption and alt text out of Photo Info into an Inspector section of their own.
+
+## 2026-12-26T08:42:46-05:00 - Highlight a smart album's stars in the menu
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: When a smart album about ratings is open, highlight its rating in the Ratings & Flags menu, not only in the chip and button.
+
+## 2026-12-26T08:17:57-05:00 - Flags in smart album rules
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let smart album rules use Picked and Rejected flags, and combine stars with tags and other conditions.
+
 ## 2026-12-26T08:04:01-05:00 - Feedback on saving edits, and smart album rules
 
 Environment: XPS-8950 | Agent: Claude Code

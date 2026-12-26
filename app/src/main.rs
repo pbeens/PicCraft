@@ -38,6 +38,7 @@ mod search_engine;
 mod single_instance;
 mod tags;
 mod theme;
+mod tiff_head;
 mod ui;
 mod updates;
 mod web_page;

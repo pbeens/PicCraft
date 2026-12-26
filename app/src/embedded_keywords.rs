@@ -426,9 +426,7 @@ fn extract_from_tiff<R: Read + Seek>(
     exif_camera: &mut Option<String>,
     xmp_date_taken: &mut Option<String>,
 ) {
-    let mut buf = Vec::new();
-    let mut limited = file.take(MAX_HEADER_SCAN_BYTES);
-    if limited.read_to_end(&mut buf).is_ok() {
+    if let Some(buf) = crate::tiff_head::read(file, MAX_HEADER_SCAN_BYTES) {
         parse_exif_ifd0(&buf, out, exif_orientation, exif_date_taken, exif_camera);
         if let Some(pos) = find_subsequence(&buf, b"<x:xmpmeta")
             .or_else(|| find_subsequence(&buf, b"<rdf:RDF"))

@@ -1,15 +1,15 @@
 //! Camera details and the GPS position stored inside a photo, read with `craft-metadata` (EXIF,
 //! IPTC and XMP) for the Inspector.
 //!
-//! They are read in the background when a photo is selected, from the first part of the file only,
-//! and kept in memory until PicCraft closes. Nothing is written to the cache or to the photo.
+//! They are read in the background when a photo is selected, from the first part of the file and,
+//! for a DNG, TIFF or RAW, from wherever its index points. They are kept in memory until PicCraft closes. Nothing is written to the cache or to the photo.
 
 use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 
 /// How much of a file is read. Camera details, captions and positions sit near the start of JPEG,
-/// PNG, WebP and most TIFF files (a JPEG's EXIF block is at most 64 KB). Measured on a 200,000
+/// PNG and WebP files (a JPEG's EXIF block is at most 64 KB); `tiff_head` finds them elsewhere in a
+/// TIFF, DNG or RAW. Measured on a 200,000
 /// photo library: opening the file costs far more than reading this much of it.
 const HEADER_BYTES: u64 = 256 * 1024;
 
@@ -87,9 +87,7 @@ fn read_metadata(path: &Path) -> Option<craft_metadata::Metadata> {
     if crate::snagit::is_snagx(path) {
         return None;
     }
-    let file = File::open(path).ok()?;
-    let mut bytes = Vec::new();
-    file.take(HEADER_BYTES).read_to_end(&mut bytes).ok()?;
+    let bytes = crate::tiff_head::read(&mut File::open(path).ok()?, HEADER_BYTES)?;
     Some(craft_metadata::extract(&bytes))
 }
 
@@ -245,7 +243,7 @@ fn lens_name(m: &craft_metadata::Metadata) -> Option<String> {
 
 fn exposure(m: &craft_metadata::Metadata) -> Option<String> {
     let mut parts = Vec::new();
-    if let Some(shutter) = m.exposure_time.and_then(craft_metadata::format_exposure_time) {
+    if let Some(shutter) = m.exposure_time.and_then(shutter_speed) {
         parts.push(format!("{shutter} s"));
     }
     if let Some(f) = m.f_number.filter(|f| f.is_finite() && *f > 0.0) {
@@ -257,12 +255,21 @@ fn exposure(m: &craft_metadata::Metadata) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
+/// `1/250`, `0.5` or `30`. Phones store times such as 0.005198 s, which people know as 1/192.
+fn shutter_speed(seconds: f64) -> Option<String> {
+    let nearest = (1.0 / seconds).round();
+    if nearest.is_finite() && nearest >= 10.0 {
+        return Some(format!("1/{nearest}"));
+    }
+    craft_metadata::format_exposure_time(seconds)
+}
+
 fn camera_line(m: &craft_metadata::Metadata) -> Option<String> {
     let real = |v: Option<f64>| v.filter(|v| v.is_finite() && *v > 0.0);
     let parts: Vec<String> = [
         real(m.f_number).map(|f| format!("\u{192}{}", number(f))),
         real(m.focal_length).map(|f| format!("{}mm", number(f))),
-        m.exposure_time.and_then(craft_metadata::format_exposure_time).map(|t| format!("{t} sec")),
+        m.exposure_time.and_then(shutter_speed).map(|t| format!("{t} sec")),
         m.iso.filter(|iso| *iso > 0).map(|iso| format!("ISO {iso}")),
     ].into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join(" | "))
@@ -314,6 +321,14 @@ mod tests {
             gps: Some(Gps { latitude: 43.6532, longitude: -79.3832, altitude: Some(76.0) }),
             ..Metadata::default()
         }
+    }
+
+    #[test]
+    fn shutter_speeds_read_as_photographers_write_them() {
+        for (seconds, text) in [(0.005198, "1/192"), (1.0 / 250.0, "1/250"), (1.0 / 3.0, "1/3"), (0.4, "0.4"), (30.0, "30")] {
+            assert_eq!(shutter_speed(seconds).as_deref(), Some(text));
+        }
+        assert_eq!(shutter_speed(0.0), None);
     }
 
     #[test]

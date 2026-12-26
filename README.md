@@ -159,7 +159,7 @@ The following is the current feature inventory. Items described as planned or in
 ### Albums
 
 - Group photos from any folder into named albums without moving or copying files. Add photos by right-clicking and choosing **Add to Album**, or drag them onto an album in the sidebar. Albums are saved in `albums.json` in PicCraft's settings folder.
-- **Smart albums** fill themselves from a rule, such as `rating:5` or `tag:family`. They can also save full-size copies of their photos in a folder you choose.
+- **Smart albums** fill themselves from a rule, such as `rating:5` or `tag:family`. From Beta 12, rules can use flags and combine conditions, such as `tag:family rating:4 flag:picked`. They can also save full-size copies of their photos in a folder you choose.
 
 ### Search and filtering
 

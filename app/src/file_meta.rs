@@ -7,7 +7,6 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -15,7 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::tags::PhotoFlag;
 
-/// As much of a photo as is read: metadata sits at the start.
+/// As much of a photo as is read: metadata sits at the start, except in some TIFFs, DNGs and RAWs
+/// (see `tiff_head`).
 const HEADER_BYTES: u64 = 2 * 1024 * 1024;
 /// Sidecars larger than this are left alone.
 const MAX_SIDECAR_BYTES: u64 = 4 * 1024 * 1024;
@@ -334,8 +334,7 @@ pub fn read(photo: &Path) -> Option<Record> {
 
     // A Snagit capture is a zip archive; only a sidecar can say anything about it.
     if !crate::snagit::is_snagx(photo) {
-        let mut bytes = Vec::new();
-        File::open(photo).ok()?.take(HEADER_BYTES).read_to_end(&mut bytes).ok()?;
+        let bytes = crate::tiff_head::read(&mut File::open(photo).ok()?, HEADER_BYTES)?;
         // Read as thumbnails do: a TIFF can keep its keywords far from the start.
         record.keywords = crate::embedded_keywords::extract_embedded_metadata(photo).keywords;
         if let Some(data) = craft_metadata::embedded(&bytes).xmp.as_deref().and_then(parse) {
