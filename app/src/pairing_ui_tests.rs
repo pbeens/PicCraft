@@ -1182,6 +1182,87 @@ fn a_smart_album_shows_its_rule() {
     assert!(!w.shows("Tag: Lake"));
 }
 
+/// Smart albums can ask for a flag, alone or with stars and words, and follow changes at once.
+#[test]
+fn a_smart_album_can_ask_for_flags_and_combine_them() {
+    let mut w = Window::new(&["lake1.jpg", "lake2.jpg", "lake3.jpg", "city.jpg"], 0);
+    let mark = |w: &mut Window, name: &str, stars: u8, flag: PhotoFlag| w.app.mark_photos(&[photo(name).key], Some(stars), Some(flag));
+    mark(&mut w, "lake1.jpg", 5, PhotoFlag::Picked);
+    mark(&mut w, "lake2.jpg", 5, PhotoFlag::Rejected);
+    mark(&mut w, "lake3.jpg", 2, PhotoFlag::Picked);
+    mark(&mut w, "city.jpg", 4, PhotoFlag::Picked);
+    let open = |w: &mut Window, rule: &str| {
+        let id = w.app.album_store.create_smart(rule, rule, None).unwrap();
+        w.app.selected_album_id = Some(id);
+        for _ in 0..3 { w.frame(vec![]); }
+        let mut names = w.grid().0;
+        names.sort();
+        names
+    };
+    assert_eq!(open(&mut w, "flag:rejected"), ["lake2.jpg"]);
+    assert_eq!(open(&mut w, "flag:not-rejected rating:4"), ["city.jpg", "lake1.jpg"]);
+    assert_eq!(open(&mut w, "file:lake rating:4 flag:picked"), ["lake1.jpg"]);
+    let has = |w: &Window, text: &str| w.texts.iter().any(|(t, _)| t == text);
+    assert!(has(&w, "File: lake") && has(&w, "4+ stars") && has(&w, "Picked"), "{:?}", w.texts);
+    assert!(has(&w, "4+ stars \u{b7} Picked") && !has(&w, "Ratings & Flags"), "the button is lit: {:?}", w.texts);
+    // The menu marks the album's choices, and one made there takes their place.
+    w.click_and_wait("4+ stars \u{b7} Picked");
+    let marked = |w: &Window| -> Vec<String> {
+        w.texts.iter().filter(|(t, r)| ["Any rating", "3+ stars", "4+ stars", "5 stars", "Any flag", "Picked", "Rejected"].contains(&t.as_str())
+            && w.boxes.iter().any(|(b, _)| b.contains_rect(r.shrink(1.0)) && b.height() < 40.0 && b.width() > 120.0))
+            .map(|(t, _)| t.clone()).collect()
+    };
+    assert_eq!(marked(&w), ["4+ stars", "Picked"], "{:?}", w.texts);
+    w.click_and_wait("5 stars");
+    assert_eq!((w.app.marks_filter.min_rating, w.grid().0), (5, vec!["lake1.jpg".to_string()]));
+    w.app.marks_filter = Default::default();
+    w.key(egui::Key::Escape);
+    for _ in 0..3 { w.frame(vec![]); }
+    // More stars put a photo in the open album, and losing its flag takes one out.
+    mark(&mut w, "lake3.jpg", 4, PhotoFlag::Picked);
+    mark(&mut w, "lake1.jpg", 5, PhotoFlag::None);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(w.grid().0, ["lake3.jpg"]);
+    // A tag of two words, in quotes, alone and combined.
+    w.app.tag_store.add_tags_to_photos(&[&photo("city.jpg"), &photo("lake2.jpg")], &["Golden Gate".into()]);
+    assert_eq!(open(&mut w, "tag:\"golden gate\""), ["city.jpg", "lake2.jpg"]);
+    assert_eq!(open(&mut w, "tag:\"golden gate\" flag:picked"), ["city.jpg"]);
+    let id = w.app.album_store.create_smart("Last", "file:lake rating:4 flag:picked", None).unwrap();
+    // A rule that can't be used is explained and not saved.
+    w.app.edit_smart_album(&id);
+    w.app.album_dialog.as_mut().unwrap().rule_buf = "flag:blue".into();
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Save");
+    assert!(w.app.album_dialog.as_ref().unwrap().error.as_ref().is_some_and(|e| e.contains("not-rejected")));
+    assert_eq!(w.app.album_store.smart_query(&id), Some("file:lake rating:4 flag:picked"));
+}
+
+/// Opening a section makes it as tall as what is in it, not as tall as it last was.
+#[test]
+fn sections_open_at_the_height_of_their_contents() {
+    let mut w = Window::new(&["a.jpg"], 0);
+    for i in 0..8 { w.app.album_store.create(&format!("Album {i}")).unwrap(); }
+    w.app.config.sidebar_albums_height = 44.0;
+    w.app.config.right_info_height = 56.0;
+    w.app.config.right_panel_open = true;
+    w.app.selected_photo_key = Some(photo("a.jpg").key);
+    w.app.selected_photo_keys = [photo("a.jpg").key].into();
+    for _ in 0..3 { w.frame(vec![]); }
+    for header in ["ALBUMS", "PHOTO INFO"] {
+        w.click_and_wait(header);
+        w.click_and_wait(header);
+    }
+    let rows = 9.0 * crate::theme::metrics::ALIST_ROW_HEIGHT;
+    let albums = w.app.config.sidebar_albums_height;
+    assert!(albums > rows - 20.0 && albums < rows + 30.0, "{albums} for {rows}");
+    let info = w.app.config.right_info_height;
+    assert!(info > 120.0 && info < 500.0, "{info}");
+    // The last row is above the next section, so nothing has to be scrolled to.
+    let row = |text: &str| w.texts.iter().find(|(t, _)| t == text).unwrap_or_else(|| panic!("{text}: {:?}", w.texts)).1;
+    assert!(row("Location").bottom() < row("RECOMMENDED TAGS").top());
+    assert!(row("FOLDERS").top() < row("ALBUMS").top() && w.shows("WATCH LIST"));
+}
+
 /// A collage and a web page start from the tray, an album and the selected photos.
 #[test]
 fn collages_and_web_pages_start_from_the_tray_an_album_or_the_selection() {

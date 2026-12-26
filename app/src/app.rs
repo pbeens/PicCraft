@@ -113,11 +113,7 @@ type MarksKey = Option<(
     Option<(crate::ui::date_range::Range, u64)>,
 )>;
 
-/// The fewest stars a smart album's rule asks for, if it is about stars. The rule is in lower case.
-fn rule_stars(rule: &str) -> Option<u8> {
-    let stars = rule.strip_prefix("rating:")?;
-    stars.strip_suffix('+').unwrap_or(stars).parse().ok()
-}
+use crate::search_query::AlbumRule;
 
 type SmartAlbumCacheEntry = (u64, u64, u64, u64, String, Arc<HashSet<String>>);
 
@@ -801,7 +797,10 @@ impl PicCraftApp {
                 .clamp(*INTERFACE_SIZES.start(), *INTERFACE_SIZES.end());
             egui_ctx.set_zoom_factor(f32::from(size) / 100.0);
         }
-        crate::scanner::set_scan_inside_app_bundles(config.scan_inside_app_bundles);
+        // Tests share it with the scanner's own tests, which run at the same time.
+        if !cfg!(test) {
+            crate::scanner::set_scan_inside_app_bundles(config.scan_inside_app_bundles);
+        }
         crate::scanner::set_ignore_rules(config.ignore_rules());
 
         // The Sample Gallery is an ordinary watched folder, created the first time it is shown.
@@ -5396,14 +5395,13 @@ impl PicCraftApp {
     }
 
     /// The rule of the smart album on screen.
-    fn open_album_rule(&self) -> Option<&str> {
-        self.album_store.smart_query(self.selected_album_id.as_deref()?)
+    fn open_album_rule(&self) -> Option<AlbumRule> {
+        self.album_store.smart_query(self.selected_album_id.as_deref()?).map(AlbumRule::parse)
     }
 
-    /// The stars the open smart album asks for, in the words of the Ratings & Flags button.
-    fn open_album_stars(&self) -> Option<String> {
-        let min_rating = rule_stars(&self.open_album_rule()?.trim().to_ascii_lowercase())?;
-        (1..=crate::tags::MAX_RATING).contains(&min_rating).then(|| MarksFilter { min_rating, ..Default::default() }.summary())
+    /// The stars and flag the open smart album asks for.
+    fn open_album_marks(&self) -> Option<MarksFilter> {
+        self.open_album_rule().map(|r| r.marks).filter(MarksFilter::is_active)
     }
 
     fn smart_album_members(&self, id: &str) -> Option<Arc<HashSet<String>>> {
@@ -5439,9 +5437,14 @@ impl PicCraftApp {
             }
         }
         let mut members = HashSet::new();
-        if let Some(min) = rule_stars(&query) {
+        let rule = AlbumRule::parse(&query);
+        let marked = |photo: &PhotoItem| {
+            let (rating, flag) = self.tag_store.rating_and_flag(photo);
+            rule.marks.matches(rating, flag)
+        };
+        if rule.search.is_empty() {
             for photo in &self.photos {
-                if self.tag_store.rating_and_flag(photo).0 >= min {
+                if marked(photo) {
                     members.insert(photo.key.clone());
                 }
             }
@@ -5465,7 +5468,7 @@ impl PicCraftApp {
             &None,
             true,
             &None,
-            &query,
+            &rule.search,
             SearchOptions::default(),
             Some(self.image_cache.date_taken_map()),
             SortField::Name,
@@ -5473,7 +5476,7 @@ impl PicCraftApp {
             &self.tag_store,
         );
         for idx in indices {
-            if let Some(photo) = self.photos.get(idx) {
+            if let Some(photo) = self.photos.get(idx).filter(|p| !rule.marks.is_active() || marked(p)) {
                 members.insert(photo.key.clone());
             }
         }
@@ -5735,7 +5738,8 @@ impl PicCraftApp {
             marks_filter: self.marks_filter,
             date_range: self.date_range.key(),
             marks_generation: if (self.marks_filter.is_active()
-                || self.sort_field == SortField::Rating)
+                || self.sort_field == SortField::Rating
+                || self.open_album_marks().is_some())
                 && self.view_mode == ViewMode::Library
             {
                 self.tag_store.marks_generation
@@ -8796,14 +8800,18 @@ impl PicCraftApp {
                         // Rating / flag filter menu
                         {
                             let active = self.marks_filter.is_active();
-                            // A smart album made of ratings lights the button too.
-                            let album_stars = self.open_album_stars();
-                            let lit = active || album_stars.is_some();
-                            let label = if active {
-                                self.marks_filter.summary()
-                            } else {
-                                album_stars.clone().unwrap_or_else(|| "Ratings & Flags".to_string())
-                            };
+                            // A smart album about ratings or flags lights the button too.
+                            let album_marks = self.open_album_marks();
+                            // Both together. A choice made here is shown in place of the album's.
+                            let mut shown = self.marks_filter;
+                            if let Some(album) = album_marks {
+                                if shown.min_rating == 0 && !shown.exactly {
+                                    (shown.min_rating, shown.exactly) = (album.min_rating, album.exactly);
+                                }
+                                if shown.flag == FlagFilter::Any { shown.flag = album.flag; }
+                            }
+                            let lit = shown.is_active();
+                            let label = if lit { shown.summary() } else { "Ratings & Flags".to_string() };
                             let mut btn = egui::Button::new(egui::RichText::new(label).color(
                                 if lit { Color32::WHITE } else { palette::TEXT_PRIMARY },
                             ));
@@ -8811,8 +8819,8 @@ impl PicCraftApp {
                                 btn = btn.fill(palette::ALIST_SELECTED);
                             }
                             let marks = egui::menu::menu_custom_button(ui, btn, |ui| {
-                                if let Some(stars) = &album_stars {
-                                    ui.label(format!("This smart album: {stars}"));
+                                if let Some(marks) = &album_marks {
+                                    ui.label(format!("This smart album: {}", marks.summary()));
                                     ui.label(egui::RichText::new("Choices here narrow it further.").size(11.5).color(palette::TEXT_MUTED));
                                     ui.separator();
                                 }
@@ -8825,8 +8833,7 @@ impl PicCraftApp {
                                     (4, "4+ stars"),
                                     (5, "5 stars"),
                                 ] {
-                                    let on = self.marks_filter.min_rating == n
-                                        && !(n == 0 && self.marks_filter.exactly);
+                                    let on = shown.min_rating == n && !(n == 0 && shown.exactly);
                                     if ui.selectable_label(on, txt).clicked() {
                                         let was_unrated =
                                             self.marks_filter.min_rating == 0 && self.marks_filter.exactly;
@@ -8838,7 +8845,7 @@ impl PicCraftApp {
                                 }
                                 if ui
                                     .selectable_label(
-                                        self.marks_filter.min_rating == 0 && self.marks_filter.exactly,
+                                        shown.min_rating == 0 && shown.exactly,
                                         "Unrated (no stars)",
                                     )
                                     .clicked()
@@ -8850,7 +8857,9 @@ impl PicCraftApp {
                                 ui.add_enabled_ui(
                                     (1..crate::tags::MAX_RATING).contains(&self.marks_filter.min_rating),
                                     |ui| {
-                                        ui.checkbox(&mut self.marks_filter.exactly, "Only this rating, not higher")
+                                        let own = self.marks_filter.min_rating > 0;
+                                        let exactly = if own { &mut self.marks_filter.exactly } else { &mut (shown.min_rating > 0 && shown.exactly) };
+                                        ui.checkbox(exactly, "Only this rating, not higher")
                                             .on_hover_text("Tick it to see just the 1-star (or 2-star, and so on) photos instead of that many or more.");
                                     },
                                 );
@@ -8864,7 +8873,7 @@ impl PicCraftApp {
                                     FlagFilter::HideRejected,
                                 ] {
                                     if ui
-                                        .selectable_label(self.marks_filter.flag == f, f.label())
+                                        .selectable_label(shown.flag == f, f.label())
                                         .clicked()
                                     {
                                         self.marks_filter.flag = f;
@@ -10169,8 +10178,7 @@ impl PicCraftApp {
                 );
                 let mut filter_chips = Vec::new();
                 if let Some(rule) = self.open_album_rule() {
-                    let pieces = self.open_album_stars().map_or_else(|| crate::search_query::describe(rule), |stars| vec![stars]);
-                    filter_chips.extend(pieces.into_iter().map(|label| FilterChip { kind: FilterChipKind::AlbumRule, label }));
+                    filter_chips.extend(rule.pieces().into_iter().map(|label| FilterChip { kind: FilterChipKind::AlbumRule, label }));
                 }
                 if !self.search_query.trim().is_empty() {
                     filter_chips.push(FilterChip {
@@ -12227,8 +12235,16 @@ impl PicCraftApp {
                             if dlg.rename_id.is_none() || dlg.smart {
                                 ui.checkbox(&mut dlg.smart, "Smart album (saved rule)");
                                 if dlg.smart {
-                                    ui.label("Rule (for example, rating:5 or tag:family):");
+                                    ui.label("Rule (for example, rating:4 flag:picked tag:family):");
                                     ui.add(egui::TextEdit::singleline(&mut dlg.rule_buf).desired_width(320.0));
+                                    let rule = AlbumRule::parse(&dlg.rule_buf);
+                                    let shows = match &rule.problem {
+                                        Some(problem) => problem.clone(),
+                                        None if rule.pieces().len() > 1 => format!("Photos that match all of: {}", rule.pieces().join(", ")),
+                                        None => format!("Photos that match: {}", rule.pieces().concat()),
+                                    };
+                                    ui.add(egui::Label::new(egui::RichText::new(shows).size(12.0).color(palette::TEXT_MUTED)).wrap());
+                                    ui.add_space(4.0);
                                     ui.label("Export folder (optional):");
                                     ui.horizontal(|ui| {
                                         ui.add(egui::TextEdit::singleline(&mut dlg.export_folder_buf).desired_width(240.0));
@@ -12277,7 +12293,9 @@ impl PicCraftApp {
             }
             if submit {
                 if let Some(dlg) = self.album_dialog.take() {
+                    let problem = AlbumRule::parse(&dlg.rule_buf).problem.filter(|_| dlg.smart);
                     let result = match &dlg.rename_id {
+                        _ if problem.is_some() => Err(problem.unwrap_or_default()),
                         Some(id) if dlg.smart => {
                             let export = (!dlg.export_folder_buf.trim().is_empty()).then(|| {
                                 crate::albums::SmartAlbumExport {

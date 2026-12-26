@@ -5,7 +5,7 @@ use crate::ui::tag_editor::{
     show_more_tags_line, show_recommended_tags_body, show_tag_chips, show_tag_inputs,
     MORE_TAGS_HEIGHT, MoreTagsClick, TagEditAction, TagEditorUiState,
 };
-use crate::ui::tree_panel::{draw_minimizable_section_header, draw_vertical_splitter};
+use crate::ui::tree_panel::{ask_to_fit, take_fit, draw_minimizable_section_header, draw_vertical_splitter};
 use egui::{Color32, Pos2, Rounding, Sense, Stroke, Ui, Vec2};
 
 pub const RIGHT_PANEL_MIN_WIDTH: f32 = 220.0;
@@ -56,6 +56,14 @@ impl AltTextEditState {
     /// Takes the unsaved text, if any, as `(photo key, text)`.
     pub fn take_unsaved(&mut self) -> Option<(String, String)> {
         std::mem::take(&mut self.dirty).then(|| (self.key.clone(), self.text.clone()))
+    }
+}
+
+/// Keeps how tall a section's contents are, and draws again if that changed.
+fn remember_content(ui: &Ui, id: egui::Id, height: f32) {
+    if ui.ctx().data(|d| d.get_temp::<f32>(id)).is_none_or(|h| (h - height).abs() > 0.5) {
+        ui.ctx().data_mut(|d| d.insert_temp(id, height));
+        ui.ctx().request_repaint();
     }
 }
 
@@ -314,7 +322,30 @@ pub fn show_right_panel(
             let map_h = (avail_h * 0.22).clamp(110.0, 200.0);
             let map_chrome = 23.0 + if map_open { map_h + 2.0 } else { 0.0 };
             let chrome_h = 3.0 * 23.0 + 2.0 * 8.0 + 14.0 + albums_chrome + map_chrome;
+
+            // CAPTION & ALT TEXT is as tall as its text, as measured in the last frame, and scrolls
+            // when the other open sections would be left without room.
+            let words_open_id = egui::Id::new((state.id_prefix, "right_words_open"));
+            let words_open: bool = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(words_open_id, true));
+            let words_height_id = egui::Id::new((state.id_prefix, "right_words_height"));
+            let words_h = if words_open {
+                let wanted: f32 = ui.ctx().data(|d| d.get_temp(words_height_id)).unwrap_or(140.0);
+                let others = [(info_open, MIN_INFO_H), (tags_open, MIN_TAGS_H), (recs_open, MIN_RECS_H)]
+                    .iter().filter(|(open, _)| *open).map(|(_, h)| h).sum::<f32>();
+                wanted.min((avail_h - chrome_h - 23.0 - others).max(MIN_INFO_H))
+            } else {
+                0.0
+            };
+            let chrome_h = chrome_h + 23.0 + words_h;
             let distributable = (avail_h - chrome_h).max(60.0);
+
+            // How tall their contents were when last drawn. With Tags closed nothing else fills the
+            // Inspector, so neither is made taller than that.
+            let info_content_id = egui::Id::new((state.id_prefix, "right_info_content"));
+            let recs_content_id = egui::Id::new((state.id_prefix, "right_recs_content"));
+            let content = |id| ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(f32::INFINITY);
+            let info_all = content(info_content_id).max(MIN_INFO_H);
+            let recs_all = content(recs_content_id).max(MIN_RECS_H);
 
             let (info_h, tags_h, recs_h, max_info_h, max_recs_h) =
                 match (info_open, tags_open, recs_open) {
@@ -334,8 +365,8 @@ pub fn show_right_panel(
                     }
                     (true, false, true) => {
                         let max_i = (distributable - MIN_RECS_H).max(MIN_INFO_H);
-                        let i = state.info_height.clamp(MIN_INFO_H, max_i);
-                        let r = (distributable - i).max(MIN_RECS_H);
+                        let i = if info_all + recs_all <= distributable { info_all } else { state.info_height.clamp(MIN_INFO_H, max_i).min(info_all) };
+                        let r = (distributable - i).max(MIN_RECS_H).min(recs_all);
                         (i, 0.0, r, max_i, (distributable - MIN_INFO_H).max(MIN_RECS_H))
                     }
                     (false, true, true) => {
@@ -345,12 +376,12 @@ pub fn show_right_panel(
                         (0.0, t, r, MIN_INFO_H, max_r)
                     }
                     (true, false, false) => {
-                        let i = distributable.max(MIN_INFO_H);
+                        let i = distributable.max(MIN_INFO_H).min(info_all);
                         (i, 0.0, 0.0, i, MIN_RECS_H)
                     }
                     (false, true, false) => (0.0, distributable.max(MIN_TAGS_H), 0.0, MIN_INFO_H, MIN_RECS_H),
                     (false, false, true) => {
-                        let r = distributable.max(MIN_RECS_H);
+                        let r = distributable.max(MIN_RECS_H).min(recs_all);
                         (0.0, 0.0, r, MIN_INFO_H, r)
                     }
                     (false, false, false) => (0.0, 0.0, 0.0, MIN_INFO_H, MIN_RECS_H),
@@ -390,6 +421,31 @@ pub fn show_right_panel(
             let map_hidden = opened && map_open && tags_h < tags_need;
             let tags_h = if map_hidden { tags_h + map_h + 2.0 } else { tags_h };
             map_open &= !map_hidden;
+            // And then more than the caption and alt text.
+            let words_hidden = opened && words_open && tags_h < tags_need;
+            let tags_h = if words_hidden { tags_h + words_h } else { tags_h };
+            let words_shown = words_open && !words_hidden;
+
+            // CAPTION & ALT TEXT collapsible section
+            if draw_minimizable_section_header(ui, "CAPTION & ALT TEXT", None, words_shown) {
+                if words_hidden { state.tag_editor_ui.opened_for = None; }
+                else { ui.ctx().data_mut(|d| d.insert_persisted(words_open_id, !words_open)); }
+            }
+            if words_shown {
+                let drawn = egui::ScrollArea::vertical()
+                    .id_salt((state.id_prefix, "right_words_scroll"))
+                    .min_scrolled_height(words_h)
+                    .max_height(words_h)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        egui::Frame::none()
+                            .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+                            .show(ui, |ui| words_body(ui, state.single_info.as_ref(), state.caption_edit, state.alt_text_edit, &mut outcome));
+                    });
+                remember_content(ui, words_height_id, drawn.content_size.y);
+            } else if let Some(typed) = state.alt_text_edit.take_unsaved() {
+                outcome.alt_text_commit = Some(typed);
+            }
 
             // 1. PHOTO INFO collapsible section
             let info_badge = if state.selected_count > 1 {
@@ -408,12 +464,16 @@ pub fn show_right_panel(
                     state.tag_editor_ui.opened_for = None;
                 } else {
                     *state.info_expanded = !*state.info_expanded;
+                    if *state.info_expanded {
+                        state.tag_editor_ui.opened_for = None;
+                        ask_to_fit(ui, "right_info");
+                    }
                 }
                 outcome.layout_changed = true;
             }
 
             if *state.info_expanded && info_h > 0.0 {
-                egui::ScrollArea::vertical()
+                let drawn = egui::ScrollArea::vertical()
                     .id_salt((state.id_prefix, "right_info_scroll"))
                     .min_scrolled_height(info_h)
                     .max_height(info_h)
@@ -427,12 +487,15 @@ pub fn show_right_panel(
                                     state.selected_count,
                                     state.selected_total_bytes,
                                     state.single_info.as_ref(),
-                                    state.caption_edit,
-                                    state.alt_text_edit,
                                     &mut outcome,
                                 );
                             });
                     });
+                remember_content(ui, info_content_id, drawn.content_size.y);
+                if take_fit(ui, "right_info") {
+                    *state.info_height = drawn.content_size.y;
+                    outcome.layout_changed = true;
+                }
             }
 
             // Draggable vertical splitter between PHOTO INFO and TAGS
@@ -465,6 +528,7 @@ pub fn show_right_panel(
                 *state.tags_expanded,
             ) {
                 *state.tags_expanded = !*state.tags_expanded;
+                if *state.tags_expanded { ask_to_fit(ui, "right_tags"); }
                 outcome.layout_changed = true;
             }
 
@@ -550,6 +614,12 @@ pub fn show_right_panel(
                 }
             }
 
+            // Just opened: like "n more below", it takes the room it needs for this photo.
+            if tags_open && take_fit(ui, "right_tags") {
+                state.tag_editor_ui.opened_for = Some(selection.clone());
+                state.tag_editor_ui.resized_at = Some(ui.input(|i| i.time));
+            }
+
             // Draggable vertical splitter between TAGS and RECOMMENDED TAGS
             let (recs_drag_y, recs_drag_stopped) = draw_vertical_splitter(
                 ui,
@@ -583,12 +653,16 @@ pub fn show_right_panel(
                     state.tag_editor_ui.opened_for = None;
                 } else {
                     *state.recs_expanded = !*state.recs_expanded;
+                    if *state.recs_expanded {
+                        state.tag_editor_ui.opened_for = None;
+                        ask_to_fit(ui, "right_recs");
+                    }
                 }
                 outcome.layout_changed = true;
             }
 
             if *state.recs_expanded && recs_h > 0.0 {
-                egui::ScrollArea::vertical()
+                let drawn = egui::ScrollArea::vertical()
                     .id_salt((state.id_prefix, "right_recs_scroll"))
                     .min_scrolled_height(recs_h)
                     .max_height(recs_h)
@@ -607,6 +681,11 @@ pub fn show_right_panel(
                                 }
                             });
                     });
+                remember_content(ui, recs_content_id, drawn.content_size.y);
+                if take_fit(ui, "right_recs") {
+                    *state.recs_height = drawn.content_size.y;
+                    outcome.layout_changed = true;
+                }
             }
 
             // 4. MAP: where the photo was taken.
@@ -761,10 +840,9 @@ fn alt_text_box(
         });
 }
 
-fn render_photo_info_body(
+/// The caption and alt text of the one photo selected.
+fn words_body(
     ui: &mut Ui,
-    selected_count: usize,
-    selected_total_bytes: u64,
     single_info: Option<&SinglePhotoInfo<'_>>,
     caption_edit: &mut CaptionEditState,
     alt_text_edit: &mut AltTextEditState,
@@ -798,8 +876,19 @@ fn render_photo_info_body(
         }
         ui.add_space(4.0);
         alt_text_box(ui, &info.photo.key, &info.alt_text, alt_text_edit, outcome);
-        ui.add_space(6.0);
+    } else {
+        ui.label(egui::RichText::new("Select one photo to write its caption and alt text.").size(11.0).color(palette::TEXT_MUTED));
+    }
+}
 
+fn render_photo_info_body(
+    ui: &mut Ui,
+    selected_count: usize,
+    selected_total_bytes: u64,
+    single_info: Option<&SinglePhotoInfo<'_>>,
+    outcome: &mut RightPanelOutcome,
+) {
+    if let Some(info) = single_info {
         let location = match &info.photo.source {
             PhotoSource::Disk(p) => p
                 .parent()
@@ -1237,6 +1326,27 @@ mod tests {
             "{:?}",
             h.tag_action
         );
+    }
+
+    #[test]
+    fn caption_and_alt_text_close_apart_from_photo_info() {
+        let input = egui::Id::new(("test", "add_tag_input"));
+        let mut h = Harness::new(300.0);
+        let caption = egui::Id::new(("caption_editor", &h.photo.key));
+        let open = h.ctx.read_response(caption).expect("the caption box").rect;
+        let tags = h.ctx.read_response(input).unwrap().rect;
+        // The header is just above the "Caption" label.
+        let header = Pos2::new(open.left() + 40.0, open.top() - 32.0);
+        h.press(header, true);
+        h.press(header, false);
+        for _ in 0..3 { h.frame(vec![]); }
+        assert!(h.ctx.read_response(caption).is_none(), "closed");
+        let now = h.ctx.read_response(input).unwrap().rect;
+        assert!(now.bottom() <= SCREEN.y && (now.bottom() - tags.bottom()).abs() < 4.0, "the tags get the room: {tags:?} {now:?}");
+        h.press(header, true);
+        h.press(header, false);
+        for _ in 0..3 { h.frame(vec![]); }
+        assert_eq!(h.ctx.read_response(caption).unwrap().rect, open);
     }
 
     #[test]

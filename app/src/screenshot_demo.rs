@@ -152,6 +152,10 @@ impl PicCraftApp {
             "smart-album-tag" => {
                 self.selected_album_id = self.album_store.create_smart("Mountain JPEGs", "tag:mountains type:jpg", None).ok();
             }
+            "smart-album-flag" | "smart-album-rule" => {
+                self.selected_album_id = self.album_store.create_smart("Best Night Picks", "tag:night rating:4 flag:picked", None).ok();
+                if shot.ends_with("rule") { if let Some(id) = self.selected_album_id.clone() { self.edit_smart_album(&id); } }
+            }
             "photo-tray" => {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);

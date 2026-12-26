@@ -46,9 +46,19 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
   - **Compare**, from two icons above the photo: a vertical or horizontal line to drag across the photo, with before on one side and after on the other. Click the icon again to turn it off. **Show Original**, or the `\` key, switches the whole photo; hold the button for a quick look.
   - Undo, Redo and Reset All.
 
+### Fixed (Beta 12)
+
+- An open smart album about stars updates as soon as a rating changes in the library.
+- A tag in quotes, such as `tag:"golden gate"`, now finds photos when it is the whole search or album rule.
+
 ### Changed (Beta 12)
 
-- An open smart album shows its rule beside its title, such as **Tag: family**. Click it to change the rule. A rule about stars also lights up the **Ratings & Flags** button.
+- **Caption & Alt Text** is its own section at the top of the Inspector, so it can be open while **Photo Info** is closed, or the other way around.
+- Sections of the Inspector and the left sidebar open at the height of what is in them, as far as there is room, instead of the height they last had. Dragging the lines between them still works.
+- **Smart album rules can use flags, and combine stars and flags with anything else.** For example, `tag:family rating:4 flag:picked` holds your picked family photos with 4 or more stars.
+  - **Stars:** `rating:4` (4 or more), `rating:=3` (exactly 3) or `rating:none`. **Flags:** `flag:picked`, `flag:rejected`, `flag:none` or `flag:not-rejected`.
+  - The album window says in words what the rule will show, and explains a rule it can't use.
+- An open smart album shows its rule beside its title, such as **Tag: family**. Click it to change the rule. A rule about stars or flags also lights up the **Ratings & Flags** button, and is highlighted in its menu.
 - PicCraft can now change photo files, but only when you save edits to them. A saved photo gets a new file date, so photos sorted by date can move. A PNG with see-through areas is saved without them; the original keeps them.
 - Zooming in the Photo Viewer and the Edit panel keeps the part you are looking at, instead of sliding back toward the middle. The wheel and a double-click zoom on the pointer. The buttons, slider and keys zoom on the middle of the view, and **1:1** no longer recenters the photo.
 - **Fit** and **1:1** in the Photo Viewer are separate buttons that do what they say, and the one in use is lit. The size is shown beside them. Before, one button named the current view and switched to the other.
