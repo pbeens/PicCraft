@@ -12,7 +12,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - Review RAW/JPEG Pairs will cover only the selected photos when some are selected.
 - Planned the first non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. Storage format and the initial frame controls remain design decisions for Beta 12 implementation.
 
-## [0.11.0] - 2026-12-24
+## [0.11.0] - 2026-12-25
 
 ### Added
 

@@ -14150,16 +14150,21 @@ mod tests {
 
     #[test]
     fn multiple_tag_filters_intersect_instead_of_replacing_each_other() {
-        let make_photo = |file: &str| PhotoItem {
-            key: format!(r"D:\Pictures\{file}"),
-            source: PhotoSource::Disk(PathBuf::from(format!(r"D:\Pictures\{file}"))),
-            filename: file.to_string(),
-            folder_key: r"D:\Pictures".to_string(),
-            folder_name: "Pictures".to_string(),
-            file_size: 1024,
-            modified_secs: 1000,
-            format_label: "JPG".to_string(),
-            dimensions: None,
+        let dir = std::env::temp_dir().join("piccraft_multi_tag_test");
+        let dir_str = dir.to_string_lossy().to_string();
+        let make_photo = |file: &str| {
+            let path = dir.join(file);
+            PhotoItem {
+                key: path.to_string_lossy().to_string(),
+                source: PhotoSource::Disk(path),
+                filename: file.to_string(),
+                folder_key: dir_str.clone(),
+                folder_name: "piccraft_multi_tag_test".to_string(),
+                file_size: 1024,
+                modified_secs: 1000,
+                format_label: "JPG".to_string(),
+                dimensions: None,
+            }
         };
         let gr4_only = make_photo("gr4.jpg");
         let both = make_photo("both.jpg");
@@ -14171,7 +14176,7 @@ mod tests {
             &[&both, &recipe_only],
             &["High Contrast Black and White film recipe".to_string()],
         );
-        let canons = vec![canonical_folder_key(r"D:\Pictures"); 3];
+        let canons = vec![canonical_folder_key(&dir_str); 3];
         let combined = format!(
             "gr4{}high contrast black and white film recipe",
             crate::search_engine::TAG_FILTER_SEPARATOR

@@ -1,6 +1,6 @@
 # PicCraft 0.11.0 (Beta 11)
 
-**Release date:** December 2026 (set the day when publishing, here and in `website/_variables.yml` and `CHANGELOG.md`)
+**Release date:** December 25, 2026
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source
 **Status:** Beta release candidate
 
@@ -8,7 +8,8 @@
 >
 > - **Windows:** built locally with `PICCRAFT_RELEASE=1 cargo build --release --locked` and Inno Setup 6. The installer is unsigned; see the SHA-256 checksum beside it.
 > - **Windows installer:** 9.19 MiB (`9,637,998` bytes), SHA-256 `0fcffb1100c8f3d2a6f5b18c4f2b17368df5a7e05497b15b4af2df8c2cbdc1c4`.
-> - **macOS:** not built. Use `scripts/package-macos.sh`.
+> - **macOS:** built with `scripts/package-macos.sh` (universal Apple Silicon + Intel), signed with Developer ID Application, notarized by Apple, and stapled.
+> - **macOS DMG:** 24.57 MiB (`25,763,087` bytes), SHA-256 `f2f9b1ecb9e7b2903f793aa6225f4dd3f3ba562d6ceac0657618487f57dc5554`.
 
 ## GitHub Release form values
 
@@ -92,7 +93,8 @@ This is a beta, so keep your original photos and your normal backups.
 - `PICCRAFT_RELEASE=1 cargo build --release --locked` completed without warnings.
 - `python scripts/third_party_notices.py --check` reports 298 crates and an up-to-date notice file.
 - RAW export was checked with real files from a Nikon Z6 II, Zf (High Efficiency) and D7000, and a Ricoh GR IV.
-- **Not checked:** installing over Beta 10, the macOS build, and deleting a real RAW/JPEG pair (automated tests cover the deletion logic, but no real files were deleted).
+- Universal macOS DMG built, signed, notarized (`status: Accepted`), stapled, and verified (`spctl`: `source=Notarized Developer ID`) via `scripts/package-macos.sh`; all 372 Rust tests pass on macOS (0 failed, 14 ignored).
+- **Not checked:** installing over Beta 10, and deleting a real RAW/JPEG pair (automated tests cover the deletion logic, but no real files were deleted).
 
 ## Tester email draft
 
