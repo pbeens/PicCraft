@@ -2032,6 +2032,13 @@ impl PicCraftApp {
         }
     }
 
+    /// Where the RAW of this JPEG is in `photos`, while the Photo Viewer shows that RAW.
+    fn raw_on_screen(&self, jpeg_key: &str) -> Option<usize> {
+        if self.view_mode != ViewMode::Viewer || !self.viewer.shows_raw_of(jpeg_key) { return None; }
+        let index = *self.photo_index_by_key.get(self.pairs.visible.get(jpeg_key)?)?;
+        (index < self.photos.len()).then_some(index)
+    }
+
     /// Opens the window for renaming these photos, numbered in the order they are shown.
     fn open_rename_dialog(&mut self, keys: &[String]) {
         let wanted: HashSet<&str> = keys.iter().map(String::as_str).collect();
@@ -9253,7 +9260,8 @@ impl PicCraftApp {
                     && self.selected_photo_keys.len() > 1
                 {
                     format!("{} photos selected", self.selected_photo_keys.len())
-                } else if let Some(p) = picked_photo {
+                } else if let Some(photo) = picked_photo {
+                    let p = self.raw_on_screen(&photo.key).map_or(photo, |i| &self.photos[i]);
                     // Reads the photo's header in the background if this is its first selection.
                     self.image_cache.date_taken_for_photo(p);
                     let dims = self
@@ -9264,7 +9272,7 @@ impl PicCraftApp {
                         .or(p.dimensions)
                         .map(|(w, h)| format!("{}×{}", w, h))
                         .unwrap_or_else(|| "—".into());
-                    let photo_tags = self.tag_store.all_effective_tags_for_photo(p);
+                    let photo_tags = self.tag_store.all_effective_tags_for_photo(photo);
                     if photo_tags.is_empty() {
                         format!(
                             "{} | {} | {} | {}",
@@ -9934,7 +9942,11 @@ impl PicCraftApp {
             };
 
             let t_rp_ui = Instant::now();
-            let single_info = single_photo_owned.as_ref().map(|p| {
+            let raw_on_screen = single_photo_owned.as_ref().and_then(|photo| self.raw_on_screen(&photo.key));
+            let single_info = single_photo_owned.as_ref().map(|photo| {
+                // The Photo Viewer shows one file of a pair, and the details are that file's.
+                let viewing = self.view_mode == ViewMode::Viewer;
+                let p = raw_on_screen.map_or(photo, |i| &self.photos[i]);
                 let dims = self
                     .image_cache
                     .discovered_dims
@@ -9980,8 +9992,9 @@ impl PicCraftApp {
                     None
                 };
                 SinglePhotoInfo {
-                    photo: p,
-                    name: self.pairs.name_of(p),
+                    photo,
+                    file: p,
+                    name: if viewing { p.filename.clone() } else { self.pairs.name_of(p) },
                     dimensions_label: dims,
                     date_taken,
                     camera,
@@ -9989,8 +10002,8 @@ impl PicCraftApp {
                     map_service: self.config.map_service,
                     display_tier_label,
                     hide_location: screenshot_photo_details,
-                    caption: self.tag_store.caption_for_photo(p),
-                    alt_text: self.tag_store.alt_text_for_photo(p),
+                    caption: self.tag_store.caption_for_photo(photo),
+                    alt_text: self.tag_store.alt_text_for_photo(photo),
                 }
             });
 

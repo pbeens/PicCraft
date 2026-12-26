@@ -151,7 +151,7 @@ The following is the current feature inventory. Items described as planned or in
 - Show RAW files from most cameras: DNG, CR2, CR3, CRW, NEF, NRW, ARW, RAF, RW2, ORF, PEF, SRW, 3FR, FFF, MRW, ERF and MEF ([compatibility list](https://piccraft.dev/features/raw.html#compatibility)).
 - Add them one folder at a time with **Scan for RAW**, in the folder's right-click menu or above the thumbnails. **This takes time, like a Lightroom import**, which is why ordinary scans leave RAW files out. PicCraft remembers the folder, and later reads only RAW files that are new or changed.
 - **Stop Including RAW** takes them out of PicCraft again. The files, their tags and their ratings are kept.
-- **Pair RAW/JPEG** shows a RAW and its JPEG as one thumbnail marked **J+RAW**, named like `IMG_1.jpg / NEF`. Tags, ratings, flags, moving, renaming and deleting apply to both files, and deleting a pair always asks first. Pixel phone names and DNGs ending in `_dng` are matched too.
+- **Pair RAW/JPEG** shows a RAW and its JPEG as one thumbnail marked **J+RAW**, named like `IMG_1.jpg / NEF`. The Photo Viewer opens the JPEG, and **J / RAW** switches between the two. Tags, ratings, flags, moving, renaming and deleting apply to both files, and deleting a pair always asks first. Pixel phone names and DNGs ending in `_dng` are matched too.
 - **Review RAW/JPEG Pairs** shows each JPEG beside its RAW, so you can mark and delete the RAWs you don't need. JPEGs are never deleted there.
 - Choose, for each RAW type, whether PicCraft develops the picture or shows the one the camera saved (**Tools → RAW Settings...**).
 - Export RAW files as JPEGs at any size, with their date and camera details. RAW files are never changed.

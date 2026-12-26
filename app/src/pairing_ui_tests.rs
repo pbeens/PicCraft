@@ -270,26 +270,46 @@ fn everything_done_to_a_pair_reaches_both_files() {
     }
 }
 
-/// Only the JPEG is on screen, so its name must say that the RAW is included.
+/// The Photo Viewer and its Inspector name and describe the file on screen: the JPEG first, and
+/// the RAW after switching. In the library, the Inspector names both files.
 #[test]
-fn the_viewer_and_inspector_name_both_files_of_a_pair() {
+fn the_viewer_and_inspector_describe_the_file_on_screen() {
     let mut w = Window::new(&[NAMES[0], NAMES[1], NAMES[3]], 0);
     w.app.config.right_panel_open = true;
+    w.app.config.right_info_expanded = true;
     let both = "Zf_6771 20250603.JPG / NEF";
     let count = |w: &Window, name: &str| w.texts.iter().filter(|(t, _)| t == name).count();
+    let press = |w: &mut Window, key| { w.key(key); for _ in 0..3 { w.frame(vec![]); } };
+    w.app.photos[0].format_label = "JPEG picture".into();
+    w.app.photos[1].format_label = "NEF picture".into();
     w.app.set_single_photo_selection(Some(photo(NAMES[0]).key));
-    w.app.view_mode = ViewMode::Viewer;
+    w.app.tag_store.set_caption(&photo(NAMES[0]), "By the lake");
     for _ in 0..3 { w.frame(vec![]); }
-    assert_eq!(count(&w, both), 0, "not paired yet");
-    w.app.view_mode = ViewMode::Library;
-    for _ in 0..2 { w.frame(vec![]); }
-    w.click("Pair RAW/JPEG");
-    w.app.view_mode = ViewMode::Viewer;
-    for _ in 0..3 { w.frame(vec![]); }
-    assert_eq!(count(&w, both), 2, "the title and the Inspector: {:?}", w.texts);
+    w.click_and_wait("Pair RAW/JPEG");
+    assert_eq!(count(&w, both), 1, "the library's Inspector: {:?}", w.texts);
+
+    press(&mut w, egui::Key::Enter);
+    assert!(w.app.view_mode == ViewMode::Viewer);
+    // The title and the Inspector; the filmstrip may name the JPEG too.
+    assert_eq!((count(&w, NAMES[0]) >= 2, count(&w, NAMES[1]), count(&w, both)), (true, 0, 0), "{:?}", w.texts);
+    assert!(count(&w, "JPEG picture") == 1 && count(&w, "NEF picture") == 0, "{:?}", w.texts);
+
+    press(&mut w, egui::Key::J);
+    assert_eq!((count(&w, NAMES[1]), count(&w, both)), (2, 0), "the title and the Inspector: {:?}", w.texts);
+    assert!(count(&w, "NEF picture") == 1 && count(&w, "JPEG picture") == 0, "{:?}", w.texts);
+    assert!(w.texts.iter().any(|(t, _)| t.contains("By the lake")), "the caption is the pair's");
+
+    let footer = |w: &Window, name: &str| w.texts.iter().any(|(t, _)| t.starts_with(&format!("{name} | ")));
+    assert!(footer(&w, NAMES[1]) && !footer(&w, NAMES[0]), "the status bar: {:?}", w.texts);
+
+    // Opening the pair again starts with the JPEG.
+    press(&mut w, egui::Key::Escape);
+    assert!(w.app.view_mode == ViewMode::Library);
+    press(&mut w, egui::Key::Enter);
+    assert!(count(&w, NAMES[0]) >= 2 && count(&w, NAMES[1]) == 0, "{:?}", w.texts);
+
     w.app.set_single_photo_selection(Some(photo(NAMES[3]).key));
     for _ in 0..3 { w.frame(vec![]); }
-    assert_eq!(count(&w, both), 0);
     assert!(count(&w, NAMES[3]) >= 2, "a photo with no RAW keeps its plain name");
 }
 

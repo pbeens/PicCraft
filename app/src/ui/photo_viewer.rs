@@ -498,7 +498,9 @@ pub fn show_photo_viewer(
         .show(ui, |ui| {
             // One row when everything fits; otherwise the view controls move to their own row
             // (and wrap again if they must), so buttons never sit on top of each other.
-            let name = pairs.name_of(photo);
+            // The name of the file on screen; the switch beside it says that there are two.
+            let raw_shown = viewer.shows_raw_of(&photo.key);
+            let name = raw.filter(|_| raw_shown).unwrap_or(photo).filename.clone();
             let name_width = ui.fonts(|f| {
                 f.layout_no_wrap(name.clone(), egui::FontId::proportional(13.0), Color32::WHITE)
                     .size()
@@ -507,7 +509,6 @@ pub fn show_photo_viewer(
             let switch_width = if raw.is_some() { RAW_SWITCH_WIDTH + 8.0 } else { 0.0 };
             let one_row = ui.available_width()
                 >= NAVIGATION_WIDTH + switch_width + name_width + VIEW_CONTROLS_WIDTH + if editing { crate::ui::photo_editor::COMPARE_WIDTH } else { 0.0 };
-            let raw_shown = viewer.shows_raw_of(&photo.key);
 
             let mut navigation = |ui: &mut Ui, action: &mut Option<ViewerAction>| {
                 let back_btn = egui::Button::new(

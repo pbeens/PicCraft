@@ -2,7 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
-<<<<<<< HEAD
+## 2026-12-26T12:57:12-05:00 - Name only the file on screen, and record the rescan notes
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record the Rescan Folder and Refresh Thumbnails discussion in the task list without building it. For a RAW/JPEG pair, open the JPEG first, and make the Photo Viewer's title and the Inspector name and describe only the file on screen, following the J / RAW switch.
+
+## 2026-12-26T12:50:48-05:00 - Note the Beta 11 fix, and discuss rescanning
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record in the task list that the DNG details fix must go into the Beta 11 branch before its release, and discuss whether Rescan Folder, rather than Refresh Thumbnails, should reread what is inside the files. No automatic rereading.
+
 ## 2026-12-26T12:28:10-05:00 - Camera settings missing for a Pixel DNG
 
 Environment: XPS-8950 | Agent: Claude Code
@@ -15,8 +26,6 @@ Environment: XPS-8950 | Agent: Claude Code
 
 Goal: Review and update the task list, and consolidate it into finished and outstanding sections.
 
-=======
->>>>>>> 24a7d5312118ee8ccecab4a2faa539b506e62176
 ## 2026-12-26T08:48:04-05:00 - Panels open at the size of their contents
 
 Environment: XPS-8950 | Agent: Claude Code

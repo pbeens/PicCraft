@@ -14,8 +14,11 @@ pub const RIGHT_PANEL_MAX_WIDTH: f32 = 420.0;
 const DOCKED_RAIL_WIDTH: f32 = 24.0;
 
 pub struct SinglePhotoInfo<'a> {
+    /// The photo, or the JPEG of a pair, which its caption, alt text and tags are kept under.
     pub photo: &'a PhotoItem,
-    /// The file name, with the RAW's type added for a RAW/JPEG pair.
+    /// The file described: `photo`, or its RAW while the Photo Viewer shows that.
+    pub file: &'a PhotoItem,
+    /// The file's name. In the library, a RAW/JPEG pair adds the RAW's type.
     pub name: String,
     pub dimensions_label: String,
     pub date_taken: Option<String>,
@@ -889,7 +892,7 @@ fn render_photo_info_body(
     outcome: &mut RightPanelOutcome,
 ) {
     if let Some(info) = single_info {
-        let location = match &info.photo.source {
+        let location = match &info.file.source {
             PhotoSource::Disk(p) => p
                 .parent()
                 .map(|par| par.display().to_string())
@@ -901,12 +904,12 @@ fn render_photo_info_body(
             .spacing([8.0, 5.0])
             .show(ui, |ui| {
                 info_row(ui, "Filename", &info.name);
-                info_row(ui, "Format", &info.photo.format_label);
+                info_row(ui, "Format", &info.file.format_label);
                 info_row(ui, "Dimensions", &info.dimensions_label);
                 if let Some(tier) = &info.display_tier_label {
                     info_row(ui, "Display Tier", tier);
                 }
-                info_row(ui, "File Size", &info.photo.display_size());
+                info_row(ui, "File Size", &info.file.display_size());
                 if let Some(dt) = &info.date_taken {
                     info_row(ui, "Date Taken", dt);
                 }
@@ -933,11 +936,11 @@ fn render_photo_info_body(
                         }
                     }
                 }
-                info_row(ui, "Modified", &info.photo.display_date());
-                info_row(ui, "Folder", &info.photo.folder_name);
+                info_row(ui, "Modified", &info.file.display_date());
+                info_row(ui, "Folder", &info.file.folder_name);
                 if !info.hide_location {
                     if link_row(ui, "Location", &location, crate::platform::reveal_file_label()) {
-                        outcome.reveal_photo = Some(info.photo.key.clone());
+                        outcome.reveal_photo = Some(info.file.key.clone());
                     }
                 }
             });
@@ -1100,6 +1103,7 @@ mod tests {
                     selected_total_bytes: 1,
                     single_info: Some(SinglePhotoInfo {
                         photo: &self.photo,
+                        file: &self.photo,
                         name: self.photo.filename.clone(),
                         dimensions_label: "1600 × 1200 px".into(),
                         date_taken: None,
