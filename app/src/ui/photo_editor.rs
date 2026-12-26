@@ -1605,7 +1605,7 @@ impl PhotoEditor {
         };
         let label = if self.saving { "Saving..." } else { "Save" };
         let hint = if beside {
-            "Keeps your edits with this photo, and shows it with them in PicCraft. The file itself is never changed."
+            "Keeps your edits with this photo, and shows it with them in PicCraft. The file itself is never changed, so other programs still show it without them. For a copy they can open, tick Also save an edited JPEG, or use Export Edited Photo."
         } else {
             "Saves your edits in the photo's file. The original is kept in a hidden folder beside it, so you can change them again or go back."
         };
@@ -1614,7 +1614,9 @@ impl PhotoEditor {
         if ui.add_enabled(can, button).on_hover_text(format!("{hint}\n{}", crate::platform::keys("Ctrl+S")))
             .on_disabled_hover_text("There is nothing new to save.").clicked() { self.save_clicked = true; }
         if beside {
-            ui.checkbox(&mut self.jpeg, "Also save an edited JPEG").on_hover_text("Each save also makes or updates a JPEG beside the photo, for other programs. Its name ends in _edited.");
+            ui.add_enabled(can, egui::Checkbox::new(&mut self.jpeg, "Also save an edited JPEG"))
+                .on_hover_text("Each save also makes or updates a JPEG beside the photo, for other programs. Its name ends in _edited.")
+                .on_disabled_hover_text("There is nothing new to save. Export Edited Photo makes a copy at any time.");
         }
         let state = if self.has_changes() { UNSAVED } else if self.record.file.is_some() && !does_nothing(&self.kept) { SAVED } else { "" };
         ui.label(RichText::new(state).size(11.5).color(palette::TEXT_MUTED));
@@ -1642,6 +1644,8 @@ impl PhotoEditor {
     }
 
     fn bottom_buttons(&mut self, ui: &mut Ui, folder: &str) {
+        // Buttons and checkboxes grow a little under the pointer, which the panel's edge cut off.
+        ui.set_clip_rect(ui.clip_rect().expand2(Vec2::new(4.0, 0.0)));
         ui.horizontal(|ui| {
             if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo"))
                 .on_hover_text(crate::platform::keys("Ctrl+Z")).clicked() { self.step(true); }
@@ -1712,16 +1716,22 @@ impl PhotoEditor {
         if was.abs() > 15.0 { self.wide_angle = true; }
         let most = if self.wide_angle { 45.0 } else { 15.0 };
         let slider = ui.add(egui::Slider::new(&mut angle, -most..=most).suffix("°").fixed_decimals(1));
-        reset_on_double_click(ui, &slider, &mut angle, 0.0);
+        let reset = reset_on_double_click(ui, &slider, &mut angle, 0.0);
+        if reset {
+            // All straightening goes, also what two lines did, which has no angle to show.
+            self.edits.lines.clear();
+            self.edits.straighten = 0.0;
+            self.bad_line = false;
+        }
         self.straightening = slider.dragged() || slider.has_focus();
         if !slider.dragged() && angle.abs() <= 15.0 { self.wide_angle = false; }
         // The slider rounds to a tenth, which alone is not a move.
-        if (angle - was).abs() > 0.051 {
+        if !reset && (angle - was).abs() > 0.051 {
             if self.edits.lines.len() == 1 { self.edits.lines.clear(); }
             self.edits.straighten = angle;
         }
         self.tool_button(ui, Tool::Lines, "Straighten with Lines", "Draw along things in the photo that should be level or upright.");
-        if self.tool == Tool::Lines || !self.edits.lines.is_empty() {
+        if self.tool == Tool::Lines {
             ui.indent("line_options", |ui| {
                 note(ui, match self.edits.lines.len() {
                     _ if self.bad_line => "Those two lines can't both be put right. Try one along something else.",
@@ -1729,10 +1739,7 @@ impl PhotoEditor {
                     1 => "Draw a second line to take out the skew too, such as another wall that leans the other way. Drag the end of a line to adjust it.",
                     _ => "Both lines are straight now. Drag the end of a line to adjust it, or draw another to start again.",
                 });
-                if ui.add_enabled(!self.edits.lines.is_empty(), egui::Button::new("Remove Lines")).clicked() {
-                    self.edits.lines.clear();
-                    self.bad_line = false;
-                }
+                if !self.edits.lines.is_empty() { note(ui, "To undo the straightening, double-click the Straighten slider."); }
             });
         }
 
@@ -2293,10 +2300,13 @@ fn name_list(ui: &mut Ui, list: &[(String, String)], state: &mut NameList, hint:
 
 /// Double-clicking a slider puts it back where it starts. The number box beside it is left out, as
 /// a double-click there selects the number.
-fn reset_on_double_click(ui: &Ui, slider: &egui::Response, value: &mut f32, start: f32) {
+/// Returns whether it did.
+fn reset_on_double_click(ui: &Ui, slider: &egui::Response, value: &mut f32, start: f32) -> bool {
     let track = Rect::from_min_size(slider.rect.min, Vec2::new(ui.spacing().slider_width, slider.rect.height()));
     let on = slider.enabled() && ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary) && i.pointer.interact_pos().is_some_and(|p| track.contains(p)));
-    if on && ui.clip_rect().intersects(track) && slider.contains_pointer() { *value = start; }
+    let on = on && ui.clip_rect().intersects(track) && slider.contains_pointer();
+    if on { *value = start; }
+    on
 }
 
 fn note(ui: &mut Ui, text: &str) {

@@ -146,6 +146,12 @@ impl PicCraftApp {
                 self.viewer.reset_view();
                 self.toggle_editor();
             }
+            "smart-album" => {
+                self.selected_album_id = self.album_store.create_smart("Four Stars and Up", "rating:4+", None).ok();
+            }
+            "smart-album-tag" => {
+                self.selected_album_id = self.album_store.create_smart("Mountain JPEGs", "tag:mountains type:jpg", None).ok();
+            }
             "photo-tray" => {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);

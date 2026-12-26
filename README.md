@@ -16,7 +16,9 @@ Everything you do to organize photos is saved beside them in a small, readable t
 
 The only time PicCraft touches files on disk is when you ask it to: moving photos to another folder, creating or renaming a folder, or **Move to Trash / Recycle Bin**, which asks first and can be undone from the bin. Those change where a file is, never what's in it.
 
-**From Beta 12, PicCraft can also edit photos**, and saving an edit does change a JPEG or PNG. Before it does, PicCraft puts the original in a hidden `.PicCraft` folder beside the photo and checks that copy, as Picasa did, so you can always go back. RAW files are never written to. Nothing is changed until you choose **Save**.
+**From Beta 12, PicCraft can also edit photos**, and saving an edit does change a JPEG or PNG. Before it does, PicCraft puts the original in a hidden `.PicCraft` folder beside the photo and checks that copy, as Picasa did, so you can always go back. Nothing is changed until you choose **Save**.
+
+**Editing a RAW does not change the RAW file.** PicCraft shows a RAW with your edits in its thumbnails and at full size. That is a separate picture PicCraft keeps, and other programs still show the RAW as it was. If you want a copy with the edits, tick **Also save an edited JPEG** before you save, or use **Export Edited Photo**.
 
 **What's planned.** Once PicCraft has proven itself in use, it will save details such as captions, tags, keywords and ratings into the photos themselves, so other programs can see them. That changes the file, and no separate copy of the original is kept just for that.
 

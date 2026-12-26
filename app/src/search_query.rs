@@ -78,6 +78,26 @@ fn split_words(raw: &str) -> Vec<String> {
     words
 }
 
+/// A saved rule in short pieces to show one by one, such as `Tag: family`, as typed. A rule with no
+/// recognised `field:` is matched as a whole, so it is one piece.
+pub fn describe(raw: &str) -> Vec<String> {
+    let raw = raw.trim();
+    let quoted = |text: &str| format!("\u{201C}{text}\u{201D}");
+    let mut any = false;
+    let pieces = split_words(raw).into_iter().filter_map(|word| {
+        if let Some((prefix, value)) = word.split_once(':') {
+            let prefix = prefix.to_ascii_lowercase();
+            if let Some(field) = SearchField::from_prefix(&prefix) {
+                any = true;
+                let value = value.trim();
+                return (!value.is_empty()).then(|| format!("{field:?}: {value}"));
+            }
+        }
+        Some(quoted(&word))
+    }).collect();
+    if any { pieces } else if raw.is_empty() { Vec::new() } else { vec![quoted(raw)] }
+}
+
 /// Parses an already trimmed, lower-cased query. Returns `None` when the query is an ordinary
 /// search (no recognised `field:` prefix with text after it, or just a single `tag:` term, which
 /// keeps its existing behaviour), so callers fall back to the normal matching.
@@ -128,6 +148,14 @@ mod tests {
 
     fn t(field: Option<SearchField>, text: &str) -> QueryTerm {
         QueryTerm { field, text: text.into() }
+    }
+
+    #[test]
+    fn rules_are_described_in_pieces() {
+        assert_eq!(describe(" tag:Family "), ["Tag: Family"]);
+        assert_eq!(describe("tag:\"Golden Gate\" type:jpg fog"), ["Tag: Golden Gate", "Type: jpg", "\u{201C}fog\u{201D}"]);
+        assert_eq!(describe("golden gate"), ["\u{201C}golden gate\u{201D}"]);
+        assert!(describe("  ").is_empty());
     }
 
     #[test]

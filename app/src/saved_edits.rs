@@ -225,7 +225,7 @@ pub fn step_name(a: &Edits, b: &Edits) -> String {
             Some(FixKind::RedEye) => "Red-Eye", Some(FixKind::Retouch) => "Retouch", None => "Fix removed",
         }.into());
     }
-    if b.lines != a.lines { parts.push(if b.lines.is_empty() { "Lines removed" } else { "Straighten by lines" }.into()); }
+    if b.lines != a.lines { parts.push(if b.lines.is_empty() { "Straightening removed" } else { "Straighten by lines" }.into()); }
     else if b.straighten != a.straighten { parts.push(format!("Straighten {:+.1}\u{b0}", b.straighten)); }
     if b.crop != a.crop { parts.push(if b.crop.is_some() { "Crop" } else { "Crop removed" }.into()); }
     for (was, now, name) in [(a.auto_contrast, b.auto_contrast, "Auto Contrast"), (a.auto_color, b.auto_color, "Auto Color")] {

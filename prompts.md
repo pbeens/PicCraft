@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-26T08:04:01-05:00 - Feedback on saving edits, and smart album rules
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix the partly hidden "Also save an edited JPEG" checkbox, and grey it out when there is nothing to save. Drop Remove Lines, and let a double-click on the Straighten slider undo the straightening. Stress in the documentation that editing a RAW doesn't change the RAW file, and that an edited copy has to be exported or saved as a JPEG. Show an open smart album's conditions as chips, and highlight Ratings & Flags when it depends on them.
+
 ## 2026-12-26T00:42:32-05:00 - RAW saving approved, and a task to rethink RAW
 
 Environment: XPS-8950 | Agent: Claude Code

@@ -97,6 +97,9 @@ pub enum FilterChipKind {
     Marks,
     Tag(String),
     Dates,
+    /// Part of the open smart album's rule. It belongs to the album, so a click edits the rule
+    /// and doesn't remove it.
+    AlbumRule,
 }
 
 pub struct FilterChip {
@@ -578,19 +581,22 @@ pub fn show_library_view(
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for chip in params.filter_chips {
-                            let pill = egui::Button::new(
-                                egui::RichText::new(format!("\u{00D7} {}", chip.label))
-                                    .size(11.5)
-                                    .strong()
-                                    .color(Color32::from_rgb(0x2D, 0x21, 0x00)),
-                            )
-                            .fill(Color32::from_rgb(0xFF, 0xC1, 0x07))
-                            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xC4, 0x8C, 0x00)))
+                            let rule = chip.kind == FilterChipKind::AlbumRule;
+                            let (label, hint, words, fill, edge) = if rule {
+                                (chip.label.clone(), "This smart album's rule. Click to change it.".to_string(),
+                                    Color32::from_rgb(0x12, 0x3A, 0x55), Color32::from_rgb(0xD3, 0xE8, 0xF6), Color32::from_rgb(0x5B, 0x9A, 0xC4))
+                            } else {
+                                (format!("\u{00D7} {}", chip.label), format!("Remove {} filter", chip.label),
+                                    Color32::from_rgb(0x2D, 0x21, 0x00), Color32::from_rgb(0xFF, 0xC1, 0x07), Color32::from_rgb(0xC4, 0x8C, 0x00))
+                            };
+                            let pill = egui::Button::new(egui::RichText::new(label).size(11.5).strong().color(words))
+                            .fill(fill)
+                            .stroke(Stroke::new(1.0_f32, edge))
                             .rounding(Rounding::same(11.0))
                             .wrap_mode(egui::TextWrapMode::Truncate);
                             if ui
                                 .add(pill)
-                                .on_hover_text(format!("Remove {} filter", chip.label))
+                                .on_hover_text(hint)
                                 .clicked()
                             {
                                 action = Some(LibraryAction::ClearFilter(chip.kind.clone()));

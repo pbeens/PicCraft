@@ -16,6 +16,8 @@ struct Window {
     app: PicCraftApp,
     time: f64,
     texts: Vec<(String, Rect)>,
+    /// Every filled box drawn, and the area it may show in.
+    boxes: Vec<(Rect, Rect)>,
     /// Alt is held down.
     alt: bool,
     _turn: std::sync::MutexGuard<'static, ()>,
@@ -68,7 +70,7 @@ impl Window {
         app.photos_generation += 1;
         app.rebuild_tree_structures();
         app.update_selected_folder(Some(FOLDER.into()));
-        let mut window = Self { ctx, app, time: 0.0, texts: Vec::new(), alt: false, _turn: turn };
+        let mut window = Self { ctx, app, time: 0.0, texts: Vec::new(), boxes: Vec::new(), alt: false, _turn: turn };
         for _ in 0..4 { window.frame(vec![]); }
         window
     }
@@ -91,6 +93,7 @@ impl Window {
         let out = self.ctx.run(input, |ctx| app.update_window(ctx, Instant::now()));
         self.texts.clear();
         for s in &out.shapes { collect(&s.shape, &mut self.texts); }
+        self.boxes = out.shapes.iter().filter_map(|s| match &s.shape { Shape::Rect(r) => Some((r.rect, s.clip_rect)), _ => None }).collect();
     }
 
     /// Asks the window to close, and returns what it answered.
@@ -1107,6 +1110,17 @@ fn two_drawn_lines_deskew_and_export_saves_the_edited_copy() {
         let [a, b] = line.map(|p| now.from_original(p, (1200, 800)));
         assert!((a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() > 0.2, "{a:?} {b:?}");
     }
+    // Double-clicking the slider takes the lines out too, and Undo brings them back.
+    let track = w.texts.iter().find(|(t, _)| t == "Straighten").unwrap().1.left_bottom() + egui::vec2(50.0, 10.0);
+    w.click_at(track, 2);
+    ready(&mut w);
+    assert!(edits(&w).is_none(), "{:?}", edits(&w));
+    for _ in 0..3 {
+        if edits(&w) == now { break; }
+        w.click_and_wait("Undo");
+        ready(&mut w);
+    }
+    assert_eq!(edits(&w), now);
 
     // The window is closed before it would open the folder.
     w.click_and_wait("Export Edited Photo");
@@ -1143,6 +1157,29 @@ fn two_drawn_lines_deskew_and_export_saves_the_edited_copy() {
     assert_eq!(std::fs::read(&file).unwrap(), before);
     drop(w);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A smart album shows its rule beside its title, and a rule about stars lights Ratings & Flags.
+#[test]
+fn a_smart_album_shows_its_rule() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    let stars = w.app.album_store.create_smart("Best", "rating:4+", None).unwrap();
+    let tags = w.app.album_store.create_smart("Trip", "tag:Lake type:jpg", None).unwrap();
+    let count = |w: &Window, text: &str| w.texts.iter().filter(|(t, _)| t == text).count();
+    assert!(w.shows("Ratings & Flags"));
+    w.app.selected_album_id = Some(stars);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!((count(&w, "4+ stars"), w.shows("Ratings & Flags")), (2, false), "{:?}", w.texts);
+    assert!(!w.app.marks_filter.is_active());
+    w.app.selected_album_id = Some(tags.clone());
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("Tag: Lake") && w.shows("Type: jpg") && w.shows("Ratings & Flags"), "{:?}", w.texts);
+    w.click_and_wait("Tag: Lake");
+    assert_eq!(w.app.album_dialog.as_ref().map(|d| (d.rename_id.clone(), d.rule_buf.clone())), Some((Some(tags), "tag:Lake type:jpg".into())));
+    w.app.album_dialog = None;
+    w.app.selected_album_id = None;
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(!w.shows("Tag: Lake"));
 }
 
 /// A collage and a web page start from the tray, an album and the selected photos.
@@ -2136,13 +2173,21 @@ fn a_raw_is_saved_beside_and_shown_with_its_edits() {
     w.click_and_wait("Edit");
     w.edit_ready();
     w.click_and_wait("Also save an edited JPEG");
-    assert!(w.app.config.save_edited_jpeg);
+    assert!(!w.app.config.save_edited_jpeg, "greyed out with nothing to save");
     w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.0, 0.0, 0.5, 1.0]));
     w.edit_ready();
+    w.click_and_wait("Also save an edited JPEG");
+    assert!(w.app.config.save_edited_jpeg);
+    // The pointer is still over it, which makes the box larger. All of it is drawn.
+    let label = w.texts.iter().find(|(t, _)| t == "Also save an edited JPEG").unwrap().1;
+    let (tick, clip) = *w.boxes.iter().find(|(r, _)| r.width() < 24.0 && r.right() <= label.left() && r.right() > label.left() - 12.0 && r.y_range().contains(label.center().y)).expect("the box");
+    assert!(clip.contains_rect(tick), "{tick:?} is cut off by {clip:?}");
     w.click("Save");
     w.saved();
     assert_eq!(std::fs::read(&file).unwrap(), original);
     assert_eq!(image::image_dimensions(dir.join("a_edited.jpg")).unwrap(), (400, 1200), "the RAW stands: 800 x 1200");
+    w.click_and_wait("Also save an edited JPEG");
+    assert!(w.app.config.save_edited_jpeg, "greyed out again once saved");
     // The viewer and thumbnails, which read it as they do any photo.
     let disk = w.app.image_cache.disk_cache_handle();
     let item = crate::disk_cache::PhotoDescriptor::from_item(&w.app.photos[0]);
