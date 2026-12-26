@@ -48,9 +48,12 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Fixed (Beta 12)
 
+<<<<<<< HEAD
 - **Camera details, date taken and location are read from DNGs that keep them at the end of the file,** as Pixel phones do. Before, the Showcase frame said the photo didn't say how it was taken. Keywords, stars and captions stored that way are read too, and with RAW Settings on **Camera**, photos taken upright no longer lie on their side.
 - A frame on the RAW of a pair uses the camera settings of its JPEG, as the Inspector shows, if the RAW has none.
 - Fast shutter speeds always show as a fraction, such as 1/192 instead of 0.005198.
+=======
+>>>>>>> 24a7d5312118ee8ccecab4a2faa539b506e62176
 - An open smart album about stars updates as soon as a rating changes in the library.
 - A tag in quotes, such as `tag:"golden gate"`, now finds photos when it is the whole search or album rule.
 

@@ -2,6 +2,7 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+<<<<<<< HEAD
 ## 2026-12-26T12:28:10-05:00 - Camera settings missing for a Pixel DNG
 
 Environment: XPS-8950 | Agent: Claude Code
@@ -14,6 +15,8 @@ Environment: XPS-8950 | Agent: Claude Code
 
 Goal: Review and update the task list, and consolidate it into finished and outstanding sections.
 
+=======
+>>>>>>> 24a7d5312118ee8ccecab4a2faa539b506e62176
 ## 2026-12-26T08:48:04-05:00 - Panels open at the size of their contents
 
 Environment: XPS-8950 | Agent: Claude Code
