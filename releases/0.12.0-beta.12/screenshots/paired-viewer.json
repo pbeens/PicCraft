@@ -1,0 +1,71 @@
+{
+  "source": "raw-pair-viewer-raw.webp",
+  "output": "paired-viewer.webp",
+  "crop": [
+    446,
+    120,
+    1786,
+    560
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1036,
+        126,
+        136,
+        44
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Switch between the\nJPEG and the RAW",
+      "at": [
+        800,
+        330
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        940,
+        322
+      ],
+      "to": [
+        1090,
+        182
+      ],
+      "bend": 0.12
+    },
+    {
+      "type": "box",
+      "rect": [
+        1728,
+        406,
+        340,
+        40
+      ]
+    },
+    {
+      "type": "label",
+      "text": "The details follow\nthe file on screen",
+      "at": [
+        1240,
+        470
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1590,
+        490
+      ],
+      "to": [
+        1718,
+        428
+      ],
+      "bend": 0.15
+    }
+  ]
+}

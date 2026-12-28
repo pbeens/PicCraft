@@ -1,0 +1,161 @@
+---
+pagetitle: "What's new in PicCraft beta 12"
+description: "Edit your photos and change your mind later, keep several versions of one photo, and make collages and web pages."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 12
+
+[Edit your photos and keep the originals, try several versions of one photo, and make collages and web pages.]{.lead-line}
+
+[0.12.0 · {{< var released >}} · Click a picture to enlarge it.]{.revision-date}
+
+::: {.jump}
+[Edit](#edit) [Save](#save) [RAW files](#raw) [Effects and frames](#effects) [Versions](#versions) [Photo Tray](#tray) [Collage and web page](#create) [Map](#map) [Search and albums](#search) [Photo Viewer](#viewer) [Large libraries](#speed) [Fixes](#fixes)
+:::
+:::
+
+## Edit your photos {#edit}
+
+Open a photo and click **Edit**, or press `E`. Everything is in sections that open and close, and an orange dot marks the ones you've used.
+
+![The Edit panel.](../assets/images/revisions/beta-12/edit-panel.webp){fig-alt="The Photo Viewer with the Edit panel on the left. Callouts read: The histogram follows your edits; An orange dot marks a section in use; and Nothing changes until you save."}
+
+- **Basic Fixes:** crop, straighten, red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color.
+- **Light:** Exposure, Contrast, Highlights, Shadows, Whites and Blacks.
+- **Color:** Temperature, Tint, Vibrance and Saturation. You can also click something that should be gray or white.
+- **Detail:** noise reduction, Texture, Clarity and Dehaze.
+
+To straighten a photo, draw a line along something that should be level or upright. Draw two to correct leaning walls.
+
+![Straighten with Lines.](../assets/images/revisions/beta-12/edit-lines.webp){fig-alt="Two blue lines drawn from top to bottom on a photo in the Edit panel, with Straighten with Lines chosen. A callout reads: Drag the end of a line to adjust it."}
+
+To see what you've changed, turn on **Compare** and drag the line across the photo.
+
+![Before and after.](../assets/images/revisions/beta-12/edit-compare.webp){fig-alt="A photo split by a vertical line, in color on the left, labelled Before, and in black and white on the right, labelled After. A callout points to two small icons above the photo and reads: Compare side by side, or top and bottom."}
+
+[Everything about editing](../features/edit.qmd)
+
+## Save, and change your mind later {#save}
+
+Click **Save**, or press `Ctrl+S` (`Cmd+S` on a Mac). PicCraft first puts the original in a hidden `.PicCraft` folder beside the photo, and never changes that copy.
+
+Open the photo in the Edit panel again and every setting is where you left it. **History** lists your steps. Click one to go back to it, or choose **Revert to Original**.
+
+![The history of a photo's edits.](../assets/images/revisions/beta-12/edit-history.webp){fig-alt="The History section of the Edit panel, listing Original, Auto Contrast, Exposure +0.25, Shadows +30, Vibrance +35, Crop (saved) and Vignette, with Replay and Revert to Original below. Callouts read: Click a step to go back to it; and: Bring back the original."}
+
+**This is the first beta that can change your photo files.** It does so only when you save an edit. [How your originals are kept](../features/edit.qmd#save).
+
+## Editing a RAW doesn't change the RAW file {#raw}
+
+PicCraft shows a RAW with your edits, in its thumbnails and at full size. That is a separate picture PicCraft keeps. **The RAW file itself is not edited**, so other programs still show it as it was.
+
+For an edited copy to share or print, tick **Also save an edited JPEG** before you save, or click **Export Edited Photo**.
+
+![Editing a RAW.](../assets/images/revisions/beta-12/edit-raw.webp){fig-alt="The Edit panel with a DNG open. Callouts read: Start from the camera's picture or the sensor data; and: Tick this for a copy that other programs can open."}
+
+- **Start from** chooses between **Camera Look**, the picture your camera made, and **Plain RAW**, made from the sensor data.
+- **Denoise RAW** cleans up the sensor data before the colors are made.
+
+[More about editing RAW files](../features/edit.qmd#raw)
+
+## Effects and frames {#effects}
+
+There are 20 effects, from Sepia and B&W to Pencil Sketch and Toy Camera. Each has its own controls, and you can save a set under a name to use on other photos.
+
+![The Toy Camera effect.](../assets/images/revisions/beta-12/edit-toy.webp){fig-alt="The Edit panel with the Toy Camera effect open. The photo is black and white, with dark corners, blurry edges and grain."}
+
+The frames are Border, Mat, Instant and Showcase. **Showcase** puts the camera settings below the photo. **Print Size** makes a framed photo fit common paper sizes, without cropping it.
+
+![The Showcase frame.](../assets/images/revisions/beta-12/edit-showcase.webp){fig-alt="A photo with a thin white line around it on a dark gray background, with its aperture, focal length, shutter speed and ISO below. Callouts read: Fits the paper you choose; and: Read from the photo."}
+
+## Several versions of one photo {#versions}
+
+Want a black and white one and a square one too? Right-click a photo and choose **New Version**. A version has its own edits, stars, tags and captions, but there's no second picture file.
+
+![A photo and two versions of it.](../assets/images/revisions/beta-12/versions.webp){fig-alt="Thumbnails of a mountain sunrise and, beside it, a black and white version and a square one, each marked with a purple VERSION label. A callout reads: Two looks, no extra picture files."}
+
+[More about versions](../features/versions.qmd)
+
+## Photo Tray {#tray}
+
+Collect photos from any folders in the tray at the bottom left. Select them and press `H`, or drag them onto it. Then export them together or add them to an album. Holding a photo never moves or changes it.
+
+![The Photo Tray.](../assets/images/revisions/beta-12/photo-tray.webp){fig-alt="The Photo Tray at the bottom left with seven photos in it, and the buttons Hold, Clear, Add to Album, Export and Create. A callout reads: Photos from any folder, ready to use together."}
+
+[More about the Photo Tray](../features/photo-tray.qmd)
+
+## Make a collage or a web page {#create}
+
+Select photos, right-click and choose **Create**. It's also in the Photo Tray and the **File** menu, and in an album's right-click menu.
+
+**Collage** puts up to 100 photos in one picture: in rows, in a grid, around one large photo, or scattered like prints on a table.
+
+![A scattered collage.](../assets/images/revisions/beta-12/collage.webp){fig-alt="The collage window with ten photos scattered like prints on a dark blue background, and choices for layout, shape, spacing, background and size."}
+
+**Web Page** makes a folder with a page of your photos. Open it in any browser, or put it on any web host.
+
+![The settings for a web page.](../assets/images/revisions/beta-12/web-page.webp){fig-alt="The Export as Web Page window, with a title, sizes from 1200 to 2560 px, a light or dark background, and boxes to show captions and file names. A callout reads: Location, tags and camera details are left out."}
+
+[More about collages and web pages](../features/create.qmd)
+
+## See where a photo was taken {#map}
+
+The Inspector has a **Map** section. Drag it, zoom in, or click **Enlarge**.
+
+![The map in the Inspector.](../assets/images/revisions/beta-12/map.webp){fig-alt="The Map section of the Inspector, with a green tick beside its title and a red pin on a street map."}
+
+It's off until you click **Show the Map**, because the map comes from OpenStreetMap, which then learns roughly which area you're looking at. The photo itself is never sent. [More about the map](../features/viewer.qmd#map).
+
+## Search and smart albums {#search}
+
+- **Search by stars and flags:** `rating:4` finds 4 stars and up, `rating:=3` exactly 3, and `flag:picked` your picks. `is:virtual` finds versions.
+- **Smart album rules can use all of these together,** such as `tag:family rating:4 flag:picked`. The window says in words what a rule will find.
+
+![A smart album rule.](../assets/images/revisions/beta-12/smart-album-rule.webp){fig-alt="The Edit Smart Album window with the rule tag:night rating:4 flag:picked. A callout points to the line below it and reads: What the rule means, in words."}
+
+An open smart album shows its rule beside its title. Click it to change the rule.
+
+## More room in the Photo Viewer {#viewer}
+
+Press `Tab`, or click **Maximize**, to hide the sidebars and the filmstrip. Press it again to bring them back.
+
+![A photo with the panels hidden.](../assets/images/revisions/beta-12/viewer-maximized.webp){fig-alt="The Photo Viewer with a photo filling the space where the sidebars and filmstrip were. The Maximize button is outlined, and a callout reads: Or press Tab."}
+
+- The left sidebar can be collapsed too, with the arrows at its top right.
+- Zooming keeps the part of the photo you're looking at.
+- **Fit** and **1:1** are separate buttons, and the one in use is lit.
+- For a RAW/JPEG pair, the name and the details now belong to the file on screen.
+- **Caption & Alt Text** has its own section at the top of the Inspector.
+
+## Smoother with large libraries {#speed}
+
+- PicCraft no longer freezes for seconds after you change folders or delete a photo. On Windows, some freezes happened because another program was listening to PicCraft's window.
+- When PicCraft starts, a bar at the bottom shows that it's checking your folders, and then what it found. You can keep working.
+
+![Checking the folders at startup.](../assets/images/revisions/beta-12/startup-check.webp){fig-alt="The status bar with the words Checking your folders for changes and a progress bar."}
+
+## Smaller improvements {#small}
+
+- **Review RAW/JPEG Pairs** can go through only the photos you've selected.
+- Sections of the Inspector and the left sidebar open at the height of what's in them.
+
+## Fixes {#fixes}
+
+- Rotating a photo in the Photo Viewer no longer squishes it.
+- Double-clicking the thumbnail slider fits every photo again.
+- Camera details, the date taken and the location are now read from DNGs that keep them at the end of the file, as Pixel phones do. DNGs you added in Beta 11 are read once more by themselves.
+- On Linux, file and folder windows open in front of PicCraft instead of behind it.
+- A search for a tag in quotes, such as `tag:"golden gate"`, works by itself.
+- An open smart album about stars updates as soon as a rating changes.
+
+## Good to know {#limits}
+
+- **Keep the `.PicCraft` folder and the `.piccraft.json` file with your photos.** They hold your originals and edits. PicCraft moves them for you. If you move photos in another program, move these too.
+- Other programs don't see versions, or your edits to a RAW.
+- **Don't use Clean Up .piccraft.json Files in Beta 11 on folders with versions.** It takes them for leftovers.
+- Saving gives a photo a new file date, so it can move when you sort by date.
+- Red-eye and retouch are still basic.
+- Denoise RAW doesn't work with Fujifilm X-Trans files or with RAWs already converted to color.

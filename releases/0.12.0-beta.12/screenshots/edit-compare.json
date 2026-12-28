@@ -1,0 +1,42 @@
+{
+  "source": "edit-split-raw.webp",
+  "output": "edit-compare.webp",
+  "crop": [
+    480,
+    122,
+    1560,
+    958
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        788,
+        166,
+        112,
+        50
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Compare side by side,\nor top and bottom",
+      "at": [
+        860,
+        340
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1000,
+        330
+      ],
+      "to": [
+        850,
+        228
+      ],
+      "bend": 0.15
+    }
+  ]
+}

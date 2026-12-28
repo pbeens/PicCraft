@@ -70,6 +70,7 @@ pub enum TreeAction {
     RequestRemoveFromWatchList(String),
     ExcludeFolderFromWatchList(String),
     SidebarLayoutChanged,
+    CollapseSidebar,
 }
 
 /// The scroll requests below are shared, so tests that draw the folder list take turns.
@@ -470,15 +471,22 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 palette::ALIST_CATEGORY_BG
             })
             .rounding(Rounding::same(3.0))
-            .min_size(Vec2::new(50.0, 21.0));
+            .min_size(Vec2::new(44.0, 21.0));
             if ui.add(btn).on_hover_text(tip).clicked() {
                 action = Some(TreeAction::SetTreeMode(mode));
             }
         }
 
-        if state.tree_mode != TreeViewMode::FlatFolderView && !state.roots.is_empty() {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(6.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(6.0);
+            let (rect, resp) = ui.allocate_exact_size(Vec2::new(20.0, 20.0), Sense::click());
+            let color = if resp.hovered() { palette::ALIST_SELECTED } else { palette::ALAYOUT_TITLE_TEXT };
+            if resp.hovered() { ui.painter().rect_filled(rect, Rounding::same(3.0), palette::ALIST_HOVER_SOFT); }
+            crate::ui::right_panel::chevrons(ui.painter(), rect.center(), crate::ui::right_panel::Side::Left, 3.5, color);
+            if resp.on_hover_text("Collapse the sidebar to the left edge").clicked() {
+                action = Some(TreeAction::CollapseSidebar);
+            }
+            if state.tree_mode != TreeViewMode::FlatFolderView && !state.roots.is_empty() {
                 // Expand all subfolders button (compact double-down chevron)
                 let (exp_rect, exp_resp) =
                     ui.allocate_exact_size(Vec2::new(20.0, 20.0), Sense::click());
@@ -542,8 +550,8 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 {
                     action = Some(TreeAction::CollapseAllSubfolders);
                 }
-            });
-        }
+            }
+        });
     });
     ui.add_space(6.0);
 

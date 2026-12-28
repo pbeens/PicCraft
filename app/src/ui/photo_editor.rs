@@ -30,7 +30,6 @@ pub enum Section {
     Basic,
     Light,
     Color,
-    NoiseTexture,
     Detail,
     Effects,
     Frame,
@@ -38,15 +37,14 @@ pub enum Section {
     History,
 }
 
-const COUNT: usize = 9;
+const COUNT: usize = 8;
 const SECTIONS: [(Section, &str); COUNT] = [
     (Section::Basic, "BASIC FIXES"), (Section::Light, "LIGHT"), (Section::Color, "COLOR"),
-    (Section::NoiseTexture, "NOISE & TEXTURE"), (Section::Detail, "DETAIL"),
-    (Section::Effects, "EFFECTS"), (Section::Frame, "FRAME"), (Section::Saved, "SAVED EFFECTS"),
-    (Section::History, "HISTORY"),
+    (Section::Detail, "DETAIL"), (Section::Effects, "EFFECTS"), (Section::Frame, "FRAME"),
+    (Section::Saved, "SAVED EFFECTS"), (Section::History, "HISTORY"),
 ];
 /// Which are open the first time.
-const OPEN: [bool; COUNT] = [true, true, false, false, false, false, false, false, false];
+const OPEN: [bool; COUNT] = [true, true, false, false, false, false, false, false];
 
 /// Remembers what RAWs start from, until PicCraft closes.
 fn start_id() -> egui::Id {
@@ -264,8 +262,6 @@ pub struct PhotoEditor {
     redo: Vec<Edits>,
     /// Which sections are open, in the order of `SECTIONS`.
     open: [bool; COUNT],
-    /// Noise & Texture: the share that goes to Texture, from 0 to 1.
-    texture_share: f32,
     /// The one just opened, to bring into view.
     opened: Option<Section>,
     tool: Tool,
@@ -375,7 +371,6 @@ impl PhotoEditor {
             undo: Vec::new(),
             redo: Vec::new(),
             open: ctx.data(|d| d.get_temp(open_id())).unwrap_or(OPEN),
-            texture_share: 0.5,
             opened: None,
             tool: Tool::None,
             popup_open: false,
@@ -1418,7 +1413,7 @@ impl PhotoEditor {
     pub fn show_panel(&mut self, ui: &mut Ui, folder: &str) -> Option<PanelAction> {
         self.popup_open = ui.memory(|m| m.any_popup_open());
         let done = self.panel(ui, folder);
-        if !self.noise_on || !(self.is_open(Section::Detail) || self.is_open(Section::NoiseTexture)) { (self.noise_view, self.noise_seen) = (None, None); }
+        if !self.noise_on || !self.is_open(Section::Detail) { (self.noise_view, self.noise_seen) = (None, None); }
         match self.exporting.take() {
             _ if done => Some(PanelAction::Close),
             _ if std::mem::take(&mut self.save_clicked) => Some(PanelAction::Save),
@@ -1472,7 +1467,6 @@ impl PhotoEditor {
                 Section::Basic => self.basic_section(ui),
                 Section::Light => self.light_section(ui),
                 Section::Color => self.color_section(ui),
-                Section::NoiseTexture => self.noise_texture_section(ui),
                 Section::Detail => self.detail_section(ui),
                 Section::Effects => self.effects_section(ui),
                 Section::Frame => self.frame_section(ui),
@@ -1513,7 +1507,6 @@ impl PhotoEditor {
             }
             Section::Light => [t.exposure, t.contrast, t.highlights, t.shadows, t.whites, t.blacks].iter().any(|v| *v != 0.0),
             Section::Color => [t.temperature, t.tint, t.vibrance, t.saturation].iter().any(|v| *v != 0.0),
-            Section::NoiseTexture => t.noise > 0.0 && t.texture > 0.0,
             Section::Detail => [t.texture, t.clarity, t.dehaze, t.noise, t.color_noise, e.raw_denoise].iter().any(|v| *v != 0.0),
             Section::Effects => e.effects.iter().any(|e| e.is_some()),
             Section::Frame => e.frame.is_some(),
@@ -1816,7 +1809,7 @@ impl PhotoEditor {
             (stops(ui, "Exposure", "Darkens or brightens the whole photo, in camera stops. Each stop halves or doubles the light", &mut t.exposure), Some(Clipping::Highlights)),
             (both(ui, "Contrast", "Flatter to the left, stronger to the right", &mut t.contrast), None),
             (both(ui, "Highlights", "Darkens the lighter tones to the left, brightens them to the right", &mut t.highlights), Some(Clipping::Highlights)),
-            (both(ui, "Shadows", "Darkens the darker tones to the left, brightens them to the right", &mut t.shadows), Some(Clipping::Shadows)),
+            (both(ui, "Shadows", "Darkens the darker tones to the left, brightens them to the right. Tones lighter than middle gray stay as they are", &mut t.shadows), Some(Clipping::Shadows)),
             (both(ui, "Whites", "Sets how bright the very lightest parts are", &mut t.whites), Some(Clipping::Highlights)),
             (both(ui, "Blacks", "Sets how dark the very darkest parts are", &mut t.blacks), Some(Clipping::Shadows)),
         ];
@@ -1880,36 +1873,12 @@ impl PhotoEditor {
         self.edits.raw_denoise > 0.0 || crate::noise_reduction::in_use(&self.edits.tune)
     }
 
-    /// Noise Reduction and Texture set together, so that they add up to one amount. It moves the
-    /// two sliders under Detail, and has no settings of its own.
-    fn noise_texture_section(&mut self, ui: &mut Ui) {
-        let t = &mut self.edits.tune;
-        let (noise, texture) = (t.noise, t.texture.max(0.0));
-        let was = noise + texture;
-        if was > 0.0 { self.texture_share = texture / was; }
-        let (mut total, mut share) = (was.min(1.0), self.texture_share);
-        amount(ui, "Amount", "Noise Reduction and Texture add up to this. Smoothing noise takes some fine detail with it, and Texture brings it back out", &mut total, 0.0..=1.0, 0.0);
-        amount(ui, "Balance", "How much of the amount goes to Texture. To the left for a noisy photo, to the right for a clean one", &mut share, 0.0..=1.0, 0.5);
-        // A slider rounds what it shows, which alone is not a move.
-        let moved = |a: f32, b: f32| (a - b).abs() > 0.0051;
-        if moved(total, was.min(1.0)) || moved(share, self.texture_share) {
-            self.texture_share = share;
-            (t.noise, t.texture) = (total * (1.0 - share), total * share);
-        }
-        let [n, x] = [t.noise, t.texture].map(|v| (v * 100.0).round());
-        note(ui, &format!("Noise Reduction {n} + Texture {x}{}", if n + x > 101.0 { ". Together they are over 100, which can look rough" } else { "" }));
-        self.actual_size(ui);
-        let t = &mut self.edits.tune;
-        reset(ui, "Reset Noise & Texture", &mut [&mut t.noise, &mut t.texture]);
-    }
-
     fn detail_section(&mut self, ui: &mut Ui) {
         self.raw_denoise(ui);
         let t = &mut self.edits.tune;
         amount(ui, "Noise Reduction", "Smooths the grain of dim or high-ISO photos. High amounts also soften fine detail", &mut t.noise, 0.0..=1.0, 0.0);
-        amount(ui, "Color Noise Reduction", "Takes out random specks and blotches of color, and leaves the detail. About 25 is enough for most photos.\nIt shows most in the dark parts of high-ISO RAW files. In a JPEG the camera has usually done it already", &mut t.color_noise, 0.0..=1.0, 0.0);
-        // Only one of the two sections shows it.
-        if !self.is_open(Section::NoiseTexture) { self.actual_size(ui); }
+        amount(ui, "Color Noise Reduction", "Takes out random specks and blotches of color, and leaves the detail. About 25 is enough for most photos. Go higher for the blotches in JPEGs from phones and small cameras.\nIt shows most in dark parts. Very high amounts can take the color out of tiny things", &mut t.color_noise, 0.0..=1.0, 0.0);
+        self.actual_size(ui);
         let denoise = &mut self.edits.raw_denoise;
         let t = &mut self.edits.tune;
         both(ui, "Texture", "Smooths fine detail such as skin to the left, brings it out to the right", &mut t.texture);
@@ -2232,7 +2201,7 @@ impl PhotoEditor {
                 self.split = Split::Vertical;
             }
             "edit-tuning" => {
-                self.open = [false, true, true, false, false, false, false, false, false];
+                self.open = [false, true, true, false, false, false, false, false];
                 self.edits.tune = Tuning { exposure: 0.35, contrast: 0.3, highlights: -0.3, shadows: 0.25, vibrance: 0.45, clarity: 0.4, ..Default::default() };
             }
             "edit-raw" => self.show_only(Section::Light),
@@ -2256,11 +2225,6 @@ impl PhotoEditor {
                 self.noise_at = [0.4, 0.55];
                 self.split = Split::Vertical;
                 self.edits.raw_denoise = 1.0;
-            }
-            "edit-balance" => {
-                self.show_only(Section::NoiseTexture);
-                self.edits.tune = Tuning { noise: 0.6, texture: 0.4, ..Default::default() };
-                self.noise_at = [0.3, 0.52];
             }
             "edit-noise" => {
                 self.show_only(Section::Detail);

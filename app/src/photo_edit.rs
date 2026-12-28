@@ -869,20 +869,27 @@ fn contrast_range(img: &Pixels, gain: Rgb) -> (f32, f32) {
     (level(0.004).min(0.3), level(0.996).max(0.55))
 }
 
-/// Darkens the darker tones and keeps black and white.
+/// Where Shadows stops: just past middle gray. Lighter tones are not touched at all.
+const SHADOWS_END: f32 = 0.55;
+
+/// Darkens only the darker tones, and keeps black.
 fn shade(l: f32, amount: f32) -> f32 {
-    if !(0.0..1.0).contains(&l) { return l; }
-    l.powf(1.0 + 1.2 * amount * (1.0 - l))
+    let u = (l / SHADOWS_END).clamp(0.0, 1.0);
+    l * (1.0 - 0.85 * amount * (1.0 - u * u).powi(2))
+}
+
+/// Brightens only the darker tones, and keeps black. The most is at about a third of the way up
+/// to `SHADOWS_END`.
+fn lift(l: f32, amount: f32) -> f32 {
+    let u = (l / SHADOWS_END).clamp(0.0, 1.0);
+    // Past 3 the tones above the brightened ones would change places with them.
+    l * (1.0 + 2.1 * amount * (1.0 - u).powi(2))
 }
 
 /// Brightens the lighter tones and keeps black and white.
 fn raise(l: f32, amount: f32) -> f32 {
-    1.0 - shade(1.0 - l, amount)
-}
-
-/// Brightens (above 0) only the darker tones. The lighter half hardly moves.
-fn lift(l: f32, amount: f32) -> f32 {
-    l + 2.4 * amount * l * (1.0 - l).max(0.0).powi(3)
+    if l <= 0.0 || l > 1.0 { return l; }
+    1.0 - (1.0 - l).powf(1.0 + 1.2 * amount * l)
 }
 
 /// Darkens only the lighter tones, down to a light grey for white. What was past white, as far as it
@@ -1794,12 +1801,18 @@ mod tests {
             assert!(l(&edited(&src, |e| up(e, all))) > l(&src) + least, "{name}");
             assert!(l(&edited(&src, |e| up(e, -all))) < l(&src) - least, "{name}");
         }
-        assert!(l(&edited(&src, |e| e.tune.shadows = -0.8)) < l(&src) - 0.03);
-        assert!(l(&edited(&src, |e| e.tune.shadows = 0.8)) > l(&src) + 0.03);
-        // Shadows changes dark tones most, and hardly touches light ones.
+        // Only part of this scene is dark.
+        println!("shadows: {} {} {}", l(&edited(&src, |e| e.tune.shadows = -0.8)), l(&src), l(&edited(&src, |e| e.tune.shadows = 0.8)));
+        assert!(l(&edited(&src, |e| e.tune.shadows = -0.8)) < l(&src) - 0.01);
+        assert!(l(&edited(&src, |e| e.tune.shadows = 0.8)) > l(&src) + 0.01);
+        // Shadows changes dark tones, hardly a middle gray, and nothing lighter, even at its ends.
         let tone = |v: f32, s: f32| edited(&picture(4, 4, |_, _| [v; 3]), |e| e.tune.shadows = s).px[0][0];
-        assert!(tone(0.15, 0.5) > 0.24 && tone(0.85, 0.5) < 0.86);
-        assert!(tone(0.15, -0.5) < 0.07 && tone(0.9, -0.5) > 0.85);
+        assert!(tone(0.15, 0.5) > 0.23 && tone(0.15, 1.0) > 0.3);
+        assert!(tone(0.15, -0.5) < 0.1 && tone(0.15, -1.0) < 0.05);
+        for s in [-1.0, 1.0] {
+            assert!((tone(0.5, s) - 0.5).abs() < 0.02, "{s}: {}", tone(0.5, s));
+            for v in [0.6, 0.75, 0.9] { assert!((tone(v, s) - v).abs() < 1e-3, "{v} at {s}: {}", tone(v, s)); }
+        }
         // Highlights down darkens light tones and leaves dark ones.
         let tone = |v: f32| edited(&picture(4, 4, |_, _| [v; 3]), |e| e.tune.highlights = -1.0).px[0][0];
         assert!(tone(0.9) < 0.75 && (tone(0.3) - 0.3).abs() < 1e-3);

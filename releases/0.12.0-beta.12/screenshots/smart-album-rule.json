@@ -1,0 +1,42 @@
+{
+  "source": "smart-album-rule-raw.webp",
+  "output": "smart-album-rule.webp",
+  "crop": [
+    760,
+    420,
+    1100,
+    540
+  ],
+  "size": 0.8,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        800,
+        668,
+        512,
+        42
+      ]
+    },
+    {
+      "type": "label",
+      "text": "What the rule\nmeans, in words",
+      "at": [
+        1470,
+        560
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1540,
+        664
+      ],
+      "to": [
+        1322,
+        690
+      ],
+      "bend": -0.2
+    }
+  ]
+}

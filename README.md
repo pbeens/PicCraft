@@ -4,21 +4,19 @@ PicCraft is a cross-platform Rust photo organizer and viewer for Windows and mac
 
 **Website: [piccraft.dev](https://piccraft.dev/)**, with [screenshots](https://piccraft.dev/#screenshots), [features](https://piccraft.dev/features/), [install help](https://piccraft.dev/install.html) and [what's new in each version](https://piccraft.dev/revisions/).
 
-## Your photos are not changed
+## Your originals are kept
 
-For now, at this stage of the beta, PicCraft is completely non-destructive: it doesn't change your photo files. Not the picture, not the date or camera details, and not the tags stored inside the file.
+**PicCraft changes a photo only when you save an edit to it, and it always keeps the original.** Before it saves, PicCraft puts the original in a hidden `.PicCraft` folder beside the photo and checks that copy, as Picasa did, so you can always go back. Keep that folder with your photos.
 
-Everything you do to organize photos is saved beside them in a small, readable text file instead:
+**Editing a RAW does not change the RAW file.** PicCraft shows a RAW with your edits in its thumbnails and at full size. That is a separate picture PicCraft keeps, and other programs still show the RAW as it was. If you want a copy with the edits, tick **Also save an edited JPEG** before you save, or use **Export Edited Photo**.
 
-- **Tags, star ratings, Picked/Rejected flags, captions, alt text and rotation** go in one file per folder, named `.piccraft.json`, which holds PicCraft's notes for every photo in that folder (much like Picasa's `.picasa.ini`). It's plain JSON, it stays with the folder when you copy or back it up, and deleting it simply removes PicCraft's notes; the photos are exactly as they were. (On a Mac, Finder hides files whose names start with a dot.)
+Organizing photos never changes them. What you do is saved beside them in a small, readable text file instead:
+
+- **Tags, star ratings, Picked/Rejected flags, captions, alt text and rotation** go in one file per folder, named `.piccraft.json`, which holds PicCraft's notes for every photo in that folder (much like Picasa's `.picasa.ini`). It's plain JSON, it stays with the folder when you copy or back it up, and deleting it removes PicCraft's notes, the settings of your edits and any virtual versions, but not the photos. (On a Mac, Finder hides files whose names start with a dot.)
 - **Albums, your watched-folder list and settings** are kept in PicCraft's own settings folder.
 - **Thumbnails and previews** are copies in a separate cache, which PicCraft can rebuild at any time.
 
-The only time PicCraft touches files on disk is when you ask it to: moving photos to another folder, creating or renaming a folder, or **Move to Trash / Recycle Bin**, which asks first and can be undone from the bin. Those change where a file is, never what's in it.
-
-**From Beta 12, PicCraft can also edit photos**, and saving an edit does change a JPEG or PNG. Before it does, PicCraft puts the original in a hidden `.PicCraft` folder beside the photo and checks that copy, as Picasa did, so you can always go back. Nothing is changed until you choose **Save**.
-
-**Editing a RAW does not change the RAW file.** PicCraft shows a RAW with your edits in its thumbnails and at full size. That is a separate picture PicCraft keeps, and other programs still show the RAW as it was. If you want a copy with the edits, tick **Also save an edited JPEG** before you save, or use **Export Edited Photo**.
+Otherwise, PicCraft touches files on disk only when you ask it to: moving photos to another folder, creating or renaming a folder, or **Move to Trash / Recycle Bin**, which asks first and can be undone from the bin. Those change where a file is, never what's in it.
 
 **What's planned.** Once PicCraft has proven itself in use, it will save details such as captions, tags, keywords and ratings into the photos themselves, so other programs can see them. That changes the file, and no separate copy of the original is kept just for that.
 
@@ -30,13 +28,13 @@ Right-click a folder and choose **Scan for RAW**. Start with one shoot rather th
 
 ## Download PicCraft (free)
 
-PicCraft is a free beta for Windows and Mac. Current version: **0.11.0**.
+PicCraft is a free beta for Windows and Mac. Current version: **0.12.0**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.11.0-setup.exe)](https://github.com/pbeens/PicCraft/releases/download/v0.11.0/PicCraft-0.11.0-setup.exe)
-- **Mac:** [Download the disk image (PicCraft-0.11.0-macos.dmg)](https://github.com/pbeens/PicCraft/releases/download/v0.11.0/PicCraft-0.11.0-macos.dmg)
+- **Windows:** [Download the installer (PicCraft-0.12.0-setup.exe)](https://github.com/pbeens/PicCraft/releases/download/v0.12.0/PicCraft-0.12.0-setup.exe)
+- **Mac:** [Download the disk image (PicCraft-0.12.0-macos.dmg)](https://github.com/pbeens/PicCraft/releases/download/v0.12.0/PicCraft-0.12.0-macos.dmg)
 
-Found a problem, or have an idea? [Open an issue on GitHub](https://github.com/pbeens/PicCraft/issues). Testing Beta 11? Please include the version and platform in your report.
+Found a problem, or have an idea? [Open an issue on GitHub](https://github.com/pbeens/PicCraft/issues). Testing Beta 12? Please include the version and platform in your report.
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
@@ -48,7 +46,7 @@ If macOS instead says **"PicCraft.app" Not Opened**, you have an older or unsign
 xattr -dr com.apple.quarantine /Applications/PicCraft.app
 ```
 
-For now, PicCraft doesn't change your original photos ([how](#your-photos-are-not-changed)). Older versions and release notes are on the [Releases page](https://github.com/pbeens/PicCraft/releases).
+PicCraft always keeps your original photos ([how](#your-originals-are-kept)). Older versions and release notes are on the [Releases page](https://github.com/pbeens/PicCraft/releases).
 
 It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
 
@@ -58,13 +56,13 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 ## Project status and scope
 
-PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.11.0) is intended for evaluation of the browsing, caching, search, folder-management, external-application launch, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.12.0) is intended for evaluation of the editing, browsing, caching, search, folder-management, external-application launch, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
-How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://piccraft.dev/picasa.html): about 54% of Picasa's desktop features, about 83% of everyday organizing, and about 45% ready to replace Picasa for a typical user.
+How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://piccraft.dev/picasa.html): about 69% of Picasa's desktop features, about 94% of everyday jobs, and about 59% ready to replace Picasa for a typical user.
 
 ### What makes PicCraft distinctive
 
-- **Tag many photos in seconds with "+All":** Ctrl-click (Cmd-click on macOS) or Shift-click several photos, and the Inspector shows every tag in the selection. Tags that only some of the photos have appear with a count such as `Family (2/5)` and a **+All** button; one click applies that tag to every selected photo. Combined with the Recommended Tags beside it, similar photos can be tagged in a few clicks instead of one by one. Tags are stored beside your photos, so original files are not modified yet ([what's planned](#your-photos-are-not-changed)).
+- **Tag many photos in seconds with "+All":** Ctrl-click (Cmd-click on macOS) or Shift-click several photos, and the Inspector shows every tag in the selection. Tags that only some of the photos have appear with a count such as `Family (2/5)` and a **+All** button; one click applies that tag to every selected photo. Combined with the Recommended Tags beside it, similar photos can be tagged in a few clicks instead of one by one. Tags are stored beside your photos, so tagging doesn't change the original files ([what's planned](#your-originals-are-kept)).
 - **Transparent library preparation:** a prominent preparation banner reports scanning, thumbnail caching, metadata backfill, queued and in-flight work, rate, ETA, and pause/resume state instead of hiding background work.
 - **Search-aware folder navigation:** the folder tree can show only folders containing matches, the complete folder tree, or the selected folder and its descendants. Empty folders and valid drag targets remain available during search.
 - **Large-library, browsing-first design:** thumbnails and viewer previews are generated through a persistent, prioritized cache so visible photos receive priority while background preparation yields to interaction.
@@ -78,14 +76,15 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 - **Adding RAW files is slow**, like a Lightroom import, and the window can't be used until the scan ends. Only NEF, NRW and DNG have been tested with real photos so far. Nikon High Efficiency NEFs show the camera's own picture, because PicCraft can't develop them.
 - Smart album export folders are updated only when you save the album or choose **Sync Export Folder Now**, and copies aren't removed when a photo stops matching.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
-- Photo editing, timeline/GPS views, video support, and advanced face analysis are incomplete or planned.
+- Red-eye and retouch are basic, and only one photo can be edited at a time.
+- A timeline, a map of all photos, video support, and face detection are planned.
 - There is no Linux installer yet. Linux users need to build PicCraft from the source code; see [Install PicCraft on Linux](https://piccraft.dev/install-linux.html).
 
 ### Windows SmartScreen warning
 
 Because early beta executables are not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **“Windows protected your PC”** when the PicCraft setup installer is run. This warning means Windows cannot yet verify the publisher; it does not by itself indicate that PicCraft contains malware.
 
-Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.11.0-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
+Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.12.0-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
 
 The project plans to revisit code signing as distribution matures. Until then, download installers only from the official GitHub Releases page, which also lists a SHA-256 checksum for each file.
 
@@ -156,10 +155,25 @@ The following is the current feature inventory. Items described as planned or in
 - Choose, for each RAW type, whether PicCraft develops the picture or shows the one the camera saved (**Tools → RAW Settings...**).
 - Export RAW files as JPEGs at any size, with their date and camera details. RAW files are never changed.
 
+### Editing
+
+- Crop, straighten (with a slider, or by drawing lines on the photo), red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color.
+- Light, Color and Detail sliders, with a histogram, a clipping view, noise reduction, and **Denoise RAW** for sensor data.
+- 20 effects, four kinds of frame with print sizes, and saved effects to use on other photos.
+- Compare before and after with a line you drag across the photo.
+- **Save** keeps the original in a hidden `.PicCraft` folder. Every setting can be changed later, **History** goes back to any step, and **Revert to Original** undoes everything.
+- **RAW files are never edited.** PicCraft keeps the edits and a separate picture that shows them.
+- **Virtual versions:** several looks of one photo, each with its own edits, stars, flag, tags and captions, without another picture file.
+
+### Photo Tray, collages and web pages
+
+- **Photo Tray:** hold photos from any folders (`H`), then export them or add them to an album.
+- **Create → Collage** puts up to 100 photos in one picture. **Create → Web Page** makes a folder with a page of photos for any browser or web host.
+
 ### Albums
 
 - Group photos from any folder into named albums without moving or copying files. Add photos by right-clicking and choosing **Add to Album**, or drag them onto an album in the sidebar. Albums are saved in `albums.json` in PicCraft's settings folder.
-- **Smart albums** fill themselves from a rule, such as `rating:5` or `tag:family`. From Beta 12, rules can use flags and combine conditions, such as `tag:family rating:4 flag:picked`. They can also save full-size copies of their photos in a folder you choose.
+- **Smart albums** fill themselves from a rule, such as `rating:5` or `tag:family`. Rules can use flags and combine conditions, such as `tag:family rating:4 flag:picked`. They can also save full-size copies of their photos in a folder you choose.
 
 ### Search and filtering
 
@@ -167,7 +181,7 @@ The following is the current feature inventory. Items described as planned or in
 
 *The Search Options pop-up: choose which fields plain words search, or type a prefix such as `tag:` or `caption:` to search one field.*
 
-- Power users can limit a term to one field with `file:`, `folder:`, `path:`, `tag:`, `people:`, `caption:`, `alt:`, `has:alt`, `missing:alt`, `type:` or `date:` (for example `tag:waterfall type:jpg caption:"golden gate"`). Terms combine with AND.
+- Power users can limit a term to one field with `file:`, `folder:`, `path:`, `tag:`, `people:`, `caption:`, `alt:`, `has:alt`, `missing:alt`, `rating:`, `flag:`, `is:virtual`, `type:` or `date:` (for example `tag:waterfall type:jpg caption:"golden gate"`). Terms combine with AND.
 - Search by file name, folder name, full folder path, tags and keywords, people/person tags, captions, alt text, file type or extension, and date metadata.
 - Use case-insensitive token-aware matching for people, tags, and keywords, so `Andy` does not match `Randy`.
 - Use normal filename and folder-name substring matching or opt into exact matching.
@@ -216,14 +230,16 @@ The following is the current feature inventory. Items described as planned or in
 - Use Fit, 100%, zoom in, zoom out, mouse-wheel zoom, and click-drag panning.
 - View Snagit `.snagx` captures, with their annotations (view only). Snagit is a trademark of TechSmith Corporation; PicCraft isn't affiliated with TechSmith.
 - Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
-- Rate photos 1–5 stars and flag them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each rating or flag. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails; original files are not modified yet.
+- Rate photos 1–5 stars and flag them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each rating or flag. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails, not in the photo files.
 - Photo Info shows the camera make and model when the photo has EXIF camera data.
+- See where a photo was taken on a map in the Inspector. It is off until you turn it on, because the map comes from OpenStreetMap.
+- Press `Tab` to hide the sidebars and filmstrip and give the photo the whole window.
 - Use Fit (F) and 1:1 (Z) keys in the viewer, in addition to the toolbar buttons.
 - Use a virtualized bottom filmstrip with resizable thumbnail height, left/right navigation controls, and each photo's stars and flag.
 - Show a progressive cached preview and explicitly inspect the original-resolution file when needed.
 - Choose the viewer-preview long-edge resolution from the available presets: 1600, 2048, or 3072 pixels.
 - Open files with the default operating-system application, reveal them in the file manager, copy their paths, or view native file properties.
-- Rot L / Rot R rotations are remembered per photo in the folder's `.piccraft.json` and shown in the grid, viewer, and filmstrip; originals are never changed.
+- Rot L / Rot R rotations are remembered per photo in the folder's `.piccraft.json` and shown in the grid, viewer, and filmstrip. The file is turned only when you save an edit, and the original is kept.
 
 ### Tags, metadata, and people
 

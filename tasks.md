@@ -4,7 +4,7 @@ This is PicCraft's main task list: releases, decisions, planned features, docume
 
 Both lists have two parts, **Outstanding** and **Finished**. Move a task to **Finished** when it is built. If the owner still has to try it, also list it under **To test**.
 
-Last reviewed: 2026-12-27.
+Last reviewed: 2026-12-28.
 
 ---
 
@@ -23,11 +23,12 @@ Nothing is planned for Beta 11 itself. The fix for Pixel DNG details comes with 
   - A list of installed programs to choose from is a separate, later task in section 10.
 - [ ] **Replace the withdrawn font library `owned_ttf_parser` 0.25.1 (found 2026-12-26).** Its author withdrew ("yanked") that version, so building from source shows a warning. The build still works. Find out why it was withdrawn, move to 0.25.2 or later in `Cargo.lock`, and run the tests.
 - [ ] **Memory while editing.** PicCraft was seen using about 2 GB with the Edit panel in use (2026-12-25). Find out how much of it is the full-size view and Denoise RAW, and free what can be freed.
-- [ ] **Publish Beta 12**, after the tests below:
-  - Annotate the pictures in `releases/0.12.0-beta.12/screenshots/`, write the release notes, and update the website. Leave the website alone until Beta 11 is out.
-  - Website pages to cover: the Edit panel and saving, virtual versions, frames, Photo Tray, collage, web page, map, flags in smart album rules (`features/albums.qmd`), and new pictures where the caption boxes still show under Photo Info.
-  - Update `PICASA_PARITY.md` and `website/picasa.qmd`, and recalculate the percentages. The Photo Tray, collage, web page, map and editing are still listed as missing. Edits can now be saved, so count them fully where they match.
-  - **Stress that editing a RAW doesn't edit the RAW file (owner, 2026-12-26).** Only PicCraft's thumbnail and its own full-size picture show the edits. For a copy, people need **Also save an edited JPEG** or **Export Edited Photo**. Say so in the release notes, on the website's RAW and editing pages, and in any editing tutorial. The README, changelog and the Save button's hint already do.
+- [ ] **Publish Beta 12**, after the tests below. The website, release notes, README and installer definition are ready (2026-12-28). Still to do:
+  - Set the release date in `website/_variables.yml`, `releases/0.12.0-beta.12/RELEASE_NOTES.md` and `CHANGELOG.md`.
+  - Bring in `main` (above), then run `quarto render` again, because `docs/` will conflict.
+  - Build the installer and the Mac disk image, and check the file sizes on the website's home page.
+  - Push `main` only when both downloads are ready: the website's download buttons already point to 0.12.0.
+  - The estimated scores in `PICASA_PARITY.md` (typical user 59%, organizer 70%) are the agent's judgment. Check that you agree.
 
 
 ### To test: Beta 12 (owner)
@@ -35,10 +36,19 @@ Nothing is planned for Beta 11 itself. The fix for Pixel DNG details comes with 
 Everything here is built and passes the automated tests.
 
 - [ ] **Deleting from Compare in your own library.** The thumbnail should go within a second or two and the window should not freeze. If a thumbnail ever stays, note the view it was in: folder, grouped, search, album or tray.
+- [ ] **No more freezes when changing folders.** Use the new build as usual for a while. Any freeze of a second or more is still written to `freeze.log`; there should be no more "while painting the window" lines.
+- [ ] **Starting PicCraft.** The status bar shows the check of your folders and then what it found, and the window doesn't stop for long. Add, change and delete a few photos while PicCraft is closed, and check that it finds them.
+- [ ] **Rotate a photo in the Photo Viewer,** such as `DSCN0462.JPG`. It keeps its shape, also zoomed in and with the Edit panel open.
+- [ ] **The buttons above the photo,** in a small window with the Inspector open. **Fit** stays beside **1:1**.
+- [ ] **Double-click the thumbnail slider,** with the panels open and hidden. Every photo should be on screen.
 - [ ] **Virtual versions:** make, edit, name, rate, export and delete some, and move or rename their photo.
 - [ ] **Saving edits:** delete an edited photo to the real Recycle Bin, time a full-size save, and try copies of your own photos.
-- [ ] **Edit panel:** the latest changes to Exposure, Highlights, Noise & Texture, frames and print sizes, and starting a RAW from Camera Look or Plain RAW.
+- [ ] **Edit panel:** the latest changes to Exposure, Highlights, frames and print sizes, and starting a RAW from Camera Look or Plain RAW.
 - [ ] **Toy Camera effect,** on the Art tab.
+- [ ] **Shadows slider,** on your own photos, both ways. Lighter tones should stay put. Say if it is now too weak.
+- [ ] **Color Noise Reduction** on `HPIM0619.JPG` and other noisy JPEGs. Look for real color that fades at high amounts.
+- [ ] **Maximize in the Photo Viewer** (Tab), with and without the Edit panel, and collapsing the left sidebar.
+- [ ] **`rating:`, `flag:` and `is:virtual` in the search box,** in your own library.
 - [ ] **Denoise RAW** on real noisy photos. It has been tested only on made-up noise.
 - [ ] **Photo Tray, collage, web page and map.**
 - [ ] **Review RAW/JPEG Pairs** with only some pairs selected.
@@ -51,6 +61,7 @@ Everything here is built and passes the automated tests.
 
 ## 3. Decisions for the owner
 
+- [ ] **Messages that are never shown (found 2026-12-28).** The code sets `status_message` in many places, such as "Destination folder not found" and "rotated (saved)", but nothing draws it. Decide which ones should appear in the status bar, now that it can show a short note (`status_note`).
 - [ ] **What Rescan Folder and Refresh Thumbnails should do (raised by the owner, 2026-12-26; under discussion).**
   - **Today, Rescan Folder** looks for files added, removed or changed, and tries unreadable files again. It skips files whose size and date are the same.
   - **Today, Refresh Thumbnails** makes the thumbnails again, and also rereads keywords, captions and camera details from every photo in the folder and its subfolders. Neither rereads stars or flags from an unchanged file.
@@ -87,7 +98,6 @@ Everything here is built and passes the automated tests.
 ## 4. Editing
 
 - [ ] **RAW starting profiles (owner, 2026-12-25).** Like Lightroom's Adobe Color: a starting contrast curve and color for RAWs made from sensor data, with a few to choose from, such as Standard, Vivid, Portrait, Neutral and Black & White. Look first at the profiles in `craft-develop`. Then improve Auto Enhance, so that it also sets brightness and midtones. Unlike Camera Look, a profile works at the RAW's full size.
-- [ ] **Noise & Texture: an Auto button (idea).** Set the balance from the noise measured in the photo.
 - [ ] **Better red-eye and retouch.** Both are still basic.
 - [ ] **Edit RAW files from their sensor data (later).** Exposure and Temperature work on the finished 8-bit picture now, so they can't bring back highlights the RAW still holds, and Temperature is relative rather than in Kelvin.
 - [ ] **Denoise RAW with a trained model (later).** LightCraft can also run a neural network (RawNIND, CC BY 4.0) that is downloaded separately. It needs much larger libraries, so it needs the owner's approval. Denoise RAW could also be faster on a graphics card.
@@ -148,7 +158,6 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
   - **Searches must find the same photos as now.** Several ticked fields match with OR, but `field:` words match with AND, so `tag:x caption:x` would find fewer photos. The syntax has no OR yet.
   - **Suggestion, not decided:** add a form for any of several fields, such as `tag,caption:"golden gate"`. With the default fields ticked, leave plain words as they are.
   - `tag:` also finds people, but ticking only **Tags** doesn't, so that case needs an exact equivalent too.
-- [ ] **`rating:` and `flag:` in the search box (idea).** They work only in smart album rules.
 - [ ] **Search by camera details:** prefixes such as `camera:`, `lens:`, `iso:` and `has:gps`, and possibly sidebar filters. The details are already saved. Agree on the prefixes with the owner.
 - [ ] **Delete Tag from Library** has no confirmation or undo (found 2026-12-14).
 - [ ] **Paste photos (owner, 2026-12-21):** there is Copy Photo but no Paste. To decide: pasting a copied file into a folder, with its tags and `.xmp`, and whether to also paste a picture from the clipboard as a new file.
@@ -171,6 +180,7 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
   - **Zero-byte (empty) files:** the name is still there but the file holds no picture data, for example after disk corruption or an interrupted copy. PicCraft lists these as "Empty file (0 bytes)" (from 0.1.0-beta.5), and Retry won't help; the fix is to restore the file from a backup. Suggest checking for a size of 0 bytes in File Explorer or Finder.
   - **Images too large to process:** the usual case is big TIFF scans. PicCraft skips images that unpack to more than an eighth of the computer's memory (512 MB to 4 GB), or over 1,000 megapixels. Make clear that this is not the file size: a compressed TIFF can unpack to far more than it takes on disk, and 16-bit images reach the limit at fewer megapixels. Mention the **Ignore images that are too large to process** checkbox.
   - Say that PicCraft never changes or deletes the files in this list.
+- [ ] **For the Beta 12 website: retake the Edit panel pictures** that show the Noise & Texture heading, which is gone.
 - [ ] **For the Beta 12 website: the Photo Viewer names one file of a pair.** Correct `features/raw.qmd`, `features/viewer.qmd` and `tutorials/add-raw-files.qmd`, which say that it shows both, and retake pictures that show it.
 - [ ] **Add peter@piccraft.dev as the support email contact (owner, 2026-12-27).** Suggested places: the website's footer and install pages, the README, and PicCraft's Help menu. First send a test message to check that the address receives mail.
 - [ ] **Linux install page (`website/install-linux.qmd`), from an Ubuntu Studio user's feedback (2026-12-26):**
@@ -213,6 +223,16 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 12 (in progress)
 
+- [x] **Startup progress and shorter pauses (owner, 2026-12-28; awaiting the owner's test).** `show_background_check` draws the status bar part. `few_differences` compares the finished scan with the list on screen, and up to 200 differences go through `apply_watch_changes`; more than that, or tags still loading, takes the old way. Folders without photos are now looked for on the scan's own thread. After the tags load, the search index, tag counts and smart album counts are worked out in separate frames.
+- [x] **Rotated photos looked squished in the Photo Viewer (reported by the owner, 2026-12-28; fixed the same day, awaiting the owner's test).** The viewer swapped width and height only for its own `rotation_steps`, which is always 0, and not for the rotation saved with the photo.
+- [x] **Double-clicking the thumbnail slider could leave photos off screen (reported by the owner, 2026-12-28; fixed the same day, awaiting the owner's test).** The size sat exactly where a column just fits, and the slider's rounding pushed it over. `thumb_size_to_fit_all` now stays 0.05 px under.
+- [x] **Freezes when changing folders (reported by the owner, 2026-12-28; fixed the same day, awaiting the owner's test).** `freeze.log` showed up to 13.5 seconds "while painting the window". Sampling the main thread showed nearly all of it in `UiaRaiseStructureChangedEvent`: another program was listening for accessibility events, and AccessKit raises one per changed item. `describe_window_to_screen_readers_only` in `app.rs` turns AccessKit's updates off on Windows unless `platform::screen_reader_running`. Other tools that read the window this way, such as Voice Access, no longer see its buttons. Smart album rules are now parsed once, not once per photo, and `canonical_folder_key` remembers its last answer.
+- [x] **Noise & Texture section removed (owner, 2026-12-28).** Noise Reduction and Texture are both under Detail.
+- [x] **Community links on the website (owner, 2026-12-28).** r/PicCraft and the YouTube playlist are in every page's footer and in a Community section on the home page. Published from `main` the same day (`cb539bc`).
+- [x] **Color Noise Reduction works on blotchy JPEGs (reported by the owner, 2026-12-28; fixed the same day, awaiting the owner's test).** The library measures noise only up to 4 pixels apart, so it took wider blotches for real color, and 100 did hardly more than 25. `blotches_too` in `noise_reduction.rs` raises the color noise estimate with the slider. To try it on a photo, run the ignored test `on_a_real_photo`.
+- [x] **Shadows affects only shadows (reported by the owner, 2026-12-28; built the same day, awaiting the owner's test).** It also moved middle grays, and darkening reached light tones. It now ends just past middle gray (`SHADOWS_END` in `photo_edit.rs`). Photos saved with Shadows in an earlier test build change a little the next time they are saved.
+- [x] **Maximize the photo, and collapse the left sidebar (owner, 2026-12-28; built the same day, awaiting the owner's test).** For the Beta 12 website: `features/viewer.qmd`, and a picture of a maximized photo.
+- [x] **`rating:`, `flag:` and `is:virtual` in the search box (owner, 2026-12-28; built the same day, awaiting the owner's test).** The search box and smart albums read them with the same code (`AlbumRule` in `search_query.rs`). For the Beta 12 website: add them to the table in `features/search.qmd`.
 - [x] **Photos deleted from Compare leave the thumbnails (reported by the owner, 2026-12-27; fixed the same day, awaiting the owner's test).** Each delete blocked the window for about 3 seconds in the owner's library: rebuilding the simplified folder tree compared every folder with every watched folder, and the thumbnail index was saved before anything was drawn. A lasting thumbnail could not be reproduced. The freeze log now names this step.
 - [x] **Virtual versions (owner, 2026-12-27; built the same day, awaiting the owner's test).** `app/src/versions.rs`; the format is in `app/STORAGE_DESIGN.md`, section 5.4.
 - [x] **File and folder windows open in front of PicCraft (reported by an Ubuntu Studio user, 2026-12-27; built the same day, not yet tried on Linux).** `app/src/file_dialog.rs` makes PicCraft's window the owner of every file window on Linux and Windows. Macs are left as they were, because an owner there turns the window into an attached sheet. If Linux has no desktop portal, the fallback, zenity, can't be given an owner.
@@ -230,7 +250,7 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 - [x] **Non-destructive frames and framed export (2026-12-24 to 2026-12-26):** built as part of the Edit panel, saved with the other edits, shown in thumbnails and included in exports.
 - [x] **A little more margin on a Showcase frame with two lines of text (owner, 2026-12-27; built the same day, awaiting the owner's test).** One letter height more, above and below. Frames with one line are unchanged.
 - [x] **Showcase frame and print sizes (owner, 2026-12-25; awaiting the owner's test).**
-- [x] **Edit panel, eleventh round (owner, 2026-12-25; awaiting the owner's test).** Exposure and Highlights much gentler near the middle, with Exposure now 3 stops each way. Highlights is worked out before tones are cut off at white, so it recovers detail and Alt shows what Whites still blows out. A Noise & Texture section keeps Noise Reduction and Texture adding up to one amount, after the owner's Lightroom technique.
+- [x] **Edit panel, eleventh round (owner, 2026-12-25; awaiting the owner's test).** Exposure and Highlights much gentler near the middle, with Exposure now 3 stops each way. Highlights is worked out before tones are cut off at white, so it recovers detail and Alt shows what Whites still blows out. A Noise & Texture section keeps Noise Reduction and Texture adding up to one amount, after the owner's Lightroom technique. (The owner had that section removed on 2026-12-28: both sliders are under Detail.)
 - [x] **Edit panel, tenth round: Denoise RAW and a gentler Exposure (owner, 2026-12-25; awaiting the owner's test).** LightCraft's AI Denoise, with its built-in method, from its `lightcraft-denoise-core` crate (approved by the owner; pinned to LightCraft commit `cc975114`). Tested only on made-up noise so far. The crate brings a second, newer copy of three small `craft-libs` crates; that ends if PicCraft and LightCraft are on the same `craft-libs` commit. The weekly library check doesn't watch LightCraft yet.
 - [x] **Edit panel, ninth round (owner, 2026-12-25; awaiting the owner's test).** A RAW can start from the camera's look or the plain sensor data, without changing RAW Settings. The Straighten slider shows the angle of a drawn line. Warm moves the Temperature slider. Color Noise is now called Color Noise Reduction.
 - [x] **Edit panel, eighth round: noise reduction (owner, 2026-12-25; awaiting the owner's test).** Noise Reduction and Color Noise under Detail, from the shared `craft-develop` library that PicCraft already used, with a view at actual size. Two Compare icons instead of three; clicking the one in use turns it off.

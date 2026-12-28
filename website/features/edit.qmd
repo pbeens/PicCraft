@@ -1,0 +1,146 @@
+---
+pagetitle: "Edit photos in PicCraft"
+description: "Crop, straighten, and adjust light and color, add effects and frames, and change or undo your edits later. PicCraft keeps your original."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Edit photos
+
+[Fix a photo or give it a new look. PicCraft keeps the original, so you can always go back.]{.lead-line}
+
+[New in [Beta 12](../revisions/beta-12.qmd). Click a picture to enlarge it.]{.revision-date}
+
+::: {.jump}
+[Start](#start) [Crop and straighten](#fixes) [Light and color](#light) [Noise and detail](#detail) [Effects](#effects) [Frames](#frames) [Save](#save) [RAW files](#raw) [Copies](#export)
+:::
+:::
+
+## Start editing {#start}
+
+Select a photo and press `E`, or click **Edit** in the Photo Viewer. The Edit panel opens on the left.
+
+![The Edit panel.](../assets/images/revisions/beta-12/edit-panel.webp){fig-alt="The Photo Viewer with the Edit panel on the left. Callouts read: The histogram follows your edits; An orange dot marks a section in use; and Nothing changes until you save."}
+
+- Click a heading to open or close a section. An orange dot marks the sections you've used.
+- Double-click a slider to put it back where it started.
+- **Undo**, **Redo** and **Reset All** are at the bottom.
+
+**To see what you've changed,** click one of the two small icons above the photo and drag the line. For a quick look at the original, hold **Show Original** or press `\`.
+
+![Before and after.](../assets/images/revisions/beta-12/edit-compare.webp){fig-alt="A photo split by a vertical line, in color on the left, labelled Before, and in black and white on the right, labelled After. A callout points to two small icons above the photo and reads: Compare side by side, or top and bottom."}
+
+## Crop, straighten and fix {#fixes}
+
+These are under **Basic Fixes**.
+
+**Crop:** choose a shape, then drag the crop or its corners. You can also move the photo under the crop. Click **Apply Crop** when it looks right.
+
+![Cropping to a square.](../assets/images/features/edit-crop.webp){fig-alt="The Crop tool with the Square shape chosen. A bright square with a grid covers the middle of the photo, and the parts to be cut off are darker."}
+
+**Straighten:** use the slider, or click **Straighten with Lines** and draw a line along something that should be level or upright, such as the horizon. Draw two lines to correct leaning walls.
+
+![Straighten with Lines.](../assets/images/revisions/beta-12/edit-lines.webp){fig-alt="Two blue lines drawn from top to bottom on a photo in the Edit panel, with Straighten with Lines chosen. A callout reads: Drag the end of a line to adjust it."}
+
+**Red-eye** and **Retouch** fix small spots. Both are still basic.
+
+**Auto Enhance** corrects contrast and color together. **Auto Contrast** and **Auto Color** do one each.
+
+## Light and color {#light}
+
+| Section | Sliders |
+| --- | ------ |
+| **Light** | Exposure, Contrast, Highlights, Shadows, Whites, Blacks |
+| **Color** | Temperature, Tint, Vibrance, Saturation |
+
+- **If the colors look wrong,** click **Pick a Neutral Gray or White**, then click something in the photo that should be gray or white.
+- **To check for lost detail,** hold `Alt` (`Option` on a Mac) while you move a Light slider. This works for all of them except Contrast.
+
+![Checking the highlights with Alt.](../assets/images/features/edit-clipping.webp){fig-alt="The photo is black except for red, yellow and white areas around the sun. A callout reads: Red and yellow spots have lost detail."}
+
+## Noise and detail {#detail}
+
+Under **Detail** you'll find Noise Reduction, Color Noise Reduction, Texture, Clarity and Dehaze.
+
+Noise is hard to see when the whole photo is on screen, so a small view shows part of it at full size. Drag in that view, or use **Choose a Spot**, to look at another part.
+
+For RAW files, there's also [**Denoise RAW**](#raw).
+
+## Effects {#effects}
+
+There are 20 effects on three tabs: **Light**, **Color** and **Art**. They include Sharpen, Soft Focus, Vignette, B&W, Sepia, Pencil Sketch and Toy Camera. Click one to use it and see its controls.
+
+![Some of the Art effects.](../assets/images/features/edit-effects.webp){fig-alt="The Effects section open at the Art tab, with small previews of Posterize, Pixelate, Toy Camera and Pencil Sketch. The photo has a sepia tone, dark corners and a white mat."}
+
+**To use a look on other photos,** open **Saved Effects**, type a name and click **Save Effects**. You can include the sliders and the frame.
+
+## Frames {#frames}
+
+| Frame | What it looks like |
+| --- | ------ |
+| **Border** | An inner and an outer border |
+| **Mat** | Like a mat in a picture frame |
+| **Instant** | An instant print, with two lines of text in a font you choose |
+| **Showcase** | A thin line on a dark background, with the camera settings below |
+
+![The Showcase frame.](../assets/images/revisions/beta-12/edit-showcase.webp){fig-alt="A photo with a thin white line around it on a dark gray background, with its aperture, focal length, shutter speed and ISO below. Callouts read: Fits the paper you choose; and: Read from the photo."}
+
+- **Print Size** makes the framed photo the right shape for common paper sizes, such as 4 x 6 or 8 x 10, or for a 16 x 9 screen. The photo itself isn't cropped.
+- **Pick from the Photo**, in the color picker, uses a color from the photo for the frame.
+
+![The Instant frame.](../assets/images/features/edit-frame.webp){fig-alt="A photo in a white frame like an instant print, with the words Sunrise over the hills, First morning, July 2024 below it in handwriting."}
+
+## Save, and change your mind later {#save}
+
+Click **Save**, or press `Ctrl+S` (`Cmd+S` on a Mac).
+
+**What happens to the file:** PicCraft first copies the original to a hidden `.PicCraft` folder beside the photo, and checks the copy. Then it saves the photo with your edits. The original is never changed or replaced, and every later save starts from it, so quality isn't lost.
+
+**To change an edit,** open the photo in the Edit panel again. Every setting is where you left it. Under **History**:
+
+- Click a step to go back to it.
+- Click **Replay** to watch the edits being made.
+- Click **Revert to Original** to put the photo back as it was.
+
+![The history of a photo's edits.](../assets/images/revisions/beta-12/edit-history.webp){fig-alt="The History section of the Edit panel, listing Original, Auto Contrast, Exposure +0.25, Shadows +30, Vibrance +35, Crop (saved) and Vignette, with Replay and Revert to Original below. Callouts read: Click a step to go back to it; and: Bring back the original."}
+
+If you leave a photo without saving, PicCraft asks whether to save your edits.
+
+To keep the photo as it is and try something else too, click **Save as New Version**. [More about versions](versions.qmd).
+
+::: {.panel}
+**Keep the `.PicCraft` folder and `.piccraft.json` with your photos.** They hold your originals and your edits. When you move, rename or delete a photo in PicCraft, they're looked after for you. If you move photos in another program, move these too.
+:::
+
+## Edit RAW files {#raw}
+
+**PicCraft never edits a RAW file.** It shows the RAW with your edits, in its thumbnails and at full size, but that is a separate picture PicCraft keeps. Other programs still show the RAW as it was.
+
+For an edited copy to share, print or open elsewhere, do one of these:
+
+- Tick **Also save an edited JPEG** before you save. The copy goes beside the RAW, with a name such as `IMG_1234_edited.jpg`.
+- Click **Export Edited Photo** at any time.
+
+![Editing a RAW.](../assets/images/revisions/beta-12/edit-raw.webp){fig-alt="The Edit panel with a DNG open. Callouts read: Start from the camera's picture or the sensor data; and: Tick this for a copy that other programs can open."}
+
+**Start from** sets what you begin with. **Camera Look** is the picture your camera made and stored in the file. **Plain RAW** is made from the sensor data, and often looks flatter. An edited copy that starts from Camera Look can't be larger than the camera's picture.
+
+**Denoise RAW**, under **Detail**, cleans up the sensor data before the colors are made. It needs Plain RAW, takes a little while, and shows its progress. It doesn't work with Fujifilm X-Trans files or with RAWs already converted to color.
+
+**If a photo is a RAW/JPEG pair,** PicCraft asks which one to edit.
+
+## Make an edited copy {#export}
+
+**Export Edited Photo** saves a copy with your edits at full size or smaller, in the photo's usual [export folder](export.qmd#where). It works whether or not you've saved. Once a photo's edits are saved, every export includes them.
+
+## Good to know {#notes}
+
+- Saving gives a photo a new file date, so it can move when you sort by date.
+- A PNG with see-through areas is saved without them. The original keeps them.
+- PicCraft can't save edits into GIF, WebP and a few other types. It treats them like RAW files: it shows your edits, but the file stays the same.
+- If another program has changed the photo since you opened it, PicCraft asks before replacing it, and keeps that version too.
+- You can edit only one photo at a time.
+- This is beta software. Keep your normal backups.
+
+See also: [Versions of a photo](versions.qmd), [RAW files](raw.qmd) and [Your photos and files](your-photos.qmd).

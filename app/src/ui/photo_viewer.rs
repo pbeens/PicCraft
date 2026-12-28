@@ -47,6 +47,8 @@ pub struct ViewerState {
     pub pan_offset: Vec2,
     pub rotation_steps: u8,
     pub show_filmstrip: bool,
+    /// The sidebars and the filmstrip are hidden for now, to give the photo their room.
+    pub maximized: bool,
     pub filmstrip_height: f32,
     /// When false (default browsing mode), Photo Viewer strictly renders the medium-resolution
     /// cached `Preview` tier and never loads the full-resolution original.
@@ -78,6 +80,7 @@ impl Default for ViewerState {
             pan_offset: Vec2::ZERO,
             rotation_steps: 0,
             show_filmstrip: true,
+            maximized: false,
             filmstrip_height: DEFAULT_FILMSTRIP_HEIGHT,
             inspect_original: false,
             full_size_shown: false,
@@ -92,6 +95,10 @@ impl Default for ViewerState {
 }
 
 impl ViewerState {
+    pub fn filmstrip_shown(&self) -> bool {
+        self.show_filmstrip && !self.maximized
+    }
+
     pub fn reset_view(&mut self) {
         self.zoom_slider = 0.0;
         self.pan_offset = Vec2::ZERO;
@@ -454,10 +461,12 @@ fn raw_switch(ui: &mut Ui, raw_shown: bool) -> bool {
     resp.clicked()
 }
 
+pub const MAXIMIZE_HINT: &str = "Hide the sidebars and the filmstrip, to give the photo more room (Tab). Do it again to bring them back.";
+
 #[allow(clippy::too_many_arguments)]
 /// Room the top bar's left and right groups need, not counting the filename.
 const NAVIGATION_WIDTH: f32 = 390.0;
-const VIEW_CONTROLS_WIDTH: f32 = 730.0;
+const VIEW_CONTROLS_WIDTH: f32 = 805.0;
 const RAW_SWITCH_WIDTH: f32 = 70.0;
 
 pub fn show_photo_viewer(
@@ -644,13 +653,21 @@ pub fn show_photo_viewer(
                             .color(Color32::WHITE)
                             .size(12.0),
                     )
-                    .fill(if viewer.show_filmstrip {
+                    .fill(if viewer.filmstrip_shown() {
                         palette::ALIST_SELECTED
                     } else {
                         Color32::from_rgb(0x3B, 0x3F, 0x46)
                     });
                     if ui.add(strip_btn).clicked() {
-                        viewer.show_filmstrip = !viewer.show_filmstrip;
+                        viewer.show_filmstrip = !viewer.filmstrip_shown();
+                        viewer.maximized = false;
+                    }
+
+                    let max_btn = egui::Button::new(egui::RichText::new("Maximize").color(Color32::WHITE).size(12.0))
+                        .fill(if viewer.maximized { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
+                    if ui.add(max_btn).on_hover_text(MAXIMIZE_HINT).clicked() {
+                        viewer.maximized = !viewer.maximized;
+                        ui.ctx().request_repaint();
                     }
 
                     ui.add_space(8.0);
@@ -695,6 +712,9 @@ pub fn show_photo_viewer(
                         viewer.step_zoom(0.125);
                     }
 
+                    // Shorter when the row is tight, so that Fit doesn't end up on a line by itself.
+                    let after_slider = if editor.is_some() { 245.0 } else { 165.0 };
+                    ui.spacing_mut().slider_width = (ui.available_size_before_wrap().x - after_slider).clamp(50.0, 100.0);
                     if ui
                         .add(
                             egui::Slider::new(&mut viewer.zoom_slider, 0.0..=1.0)
@@ -771,8 +791,8 @@ pub fn show_photo_viewer(
     let pair_photo = photo;
     let photo = raw.filter(|_| viewer.shows_raw_of(&pair_photo.key)).unwrap_or(pair_photo);
 
+    let turned = (cache.user_rotation(&photo.key) + viewer.rotation_steps) % 4;
     if let Some(editor) = editor.as_deref_mut() {
-        let turned = (cache.user_rotation(&photo.key) + viewer.rotation_steps) % 4;
         editor.follow(photo, turned, tag_store, ui.ctx());
     }
     // A tool of the Edit panel uses clicks and drags on the photo itself.
@@ -788,7 +808,7 @@ pub fn show_photo_viewer(
         full_rect.min,
         Pos2::new(full_rect.right(), mark_bar_top),
     );
-    let filmstrip_h = if viewer.show_filmstrip {
+    let filmstrip_h = if viewer.filmstrip_shown() {
         clamp_filmstrip_height(viewer.filmstrip_height, total_rect.height())
     } else {
         0.0
@@ -982,13 +1002,14 @@ pub fn show_photo_viewer(
         // Keep zoom geometry tied to the source image's dimensions, not the current texture
         // tier. Preview textures are much smaller than Originals; using each texture's size
         // makes the image jump in size when the Original becomes ready at 1:1.
+        // The file's dimensions don't include a turn made in PicCraft.
         let source_size = cache
             .discovered_dims
             .get(&photo.key)
             .copied()
             .or(photo.dimensions)
             .map(|(w, h)| {
-                if viewer.rotation_steps % 2 == 1 {
+                if turned % 2 == 1 {
                     Vec2::new(h as f32, w as f32)
                 } else {
                     Vec2::new(w as f32, h as f32)
@@ -1176,7 +1197,7 @@ pub fn show_photo_viewer(
     // Bottom Resizable, Horizontally Virtualized Filmstrip:
     // Dragging its top boundary resizes height and scales thumbnails proportionally while
     // rendering only thumbnails overlapping the horizontal viewport.
-    if viewer.show_filmstrip {
+    if viewer.filmstrip_shown() {
         const HANDLE_H: f32 = 8.0;
         const GAP_X: f32 = 8.0;
         let (thumb_w, thumb_h) = filmstrip_thumb_dimensions(filmstrip_h);

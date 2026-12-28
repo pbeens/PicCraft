@@ -1,0 +1,12 @@
+{
+  "source": "edit-toy-raw.webp",
+  "output": "edit-toy.webp",
+  "crop": [
+    0,
+    122,
+    1920,
+    1158
+  ],
+  "size": 1,
+  "marks": []
+}

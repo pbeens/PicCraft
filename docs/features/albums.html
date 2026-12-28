@@ -382,6 +382,7 @@ ul.task-list li input[type="checkbox"] {
 <h2 data-anchor-id="other">Other ways to add photos</h2>
 <ul>
 <li>Drag photos onto an album in the sidebar.</li>
+<li>Collect photos from several folders in the <a href="../features/photo-tray.html">Photo Tray</a>, then click <strong>Add to Album</strong>.</li>
 <li>Right-click a photo and choose <strong>Add to Album</strong>. The albums you used last are at the top.</li>
 </ul>
 </section>
@@ -392,13 +393,17 @@ ul.task-list li input[type="checkbox"] {
 </section>
 <section id="smart" class="level2">
 <h2 data-anchor-id="smart">Let an album fill itself</h2>
-<p>A <strong>smart album</strong> (new in Beta 11) has a rule instead of a list. Photos that match the rule are in it, and they leave when they stop matching.</p>
+<p>A <strong>smart album</strong> has a rule instead of a list. Photos that match the rule are in it, and they leave when they stop matching.</p>
 <ol type="1">
 <li>Click <strong>New Smart…</strong> under <strong>Albums</strong> in the sidebar.</li>
 <li>Type a name and a rule.</li>
 <li>Click <strong>Create</strong>. Smart albums have a star beside their name.</li>
 </ol>
 <table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 66%">
+</colgroup>
 <thead>
 <tr class="header">
 <th>Rule</th>
@@ -411,18 +416,32 @@ ul.task-list li input[type="checkbox"] {
 <td>Photos with 4 stars or more</td>
 </tr>
 <tr class="even">
+<td><code>rating:=3</code></td>
+<td>Photos with exactly 3 stars</td>
+</tr>
+<tr class="odd">
+<td><code>flag:picked</code></td>
+<td>Your picks. <code>flag:rejected</code>, <code>flag:none</code> and <code>flag:not-rejected</code> work too</td>
+</tr>
+<tr class="even">
 <td><code>tag:family</code></td>
 <td>Photos with that tag</td>
 </tr>
 <tr class="odd">
-<td><code>tag:family type:jpg</code></td>
-<td>JPEGs with that tag</td>
+<td><code>tag:family rating:4 flag:picked</code></td>
+<td>Your picks with that tag and 4 stars or more</td>
 </tr>
 </tbody>
 </table>
-<p>Apart from <code>rating:</code>, a rule is written like a <a href="../features/search.html#prefixes">search</a>. Use <code>rating:</code> by itself.</p>
+<p>A rule is written like a <a href="../features/search.html#prefixes">search</a>, and a photo has to match all of it. The window says in words what the rule will find.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="../assets/images/revisions/beta-12/smart-album-rule.webp" class="img-fluid figure-img" alt="The Edit Smart Album window with the rule tag:night rating:4 flag:picked. A callout points to the line below it and reads: What the rule means, in words."></p>
+<figcaption>A smart album rule.</figcaption>
+</figure>
+</div>
 <p><strong>To save copies in a folder too,</strong> choose an <strong>Export folder</strong> in the same window, for example one that your other computer can see. Full-size copies are saved when you create or save the album. Later, right-click the album and choose <strong>Sync Export Folder Now</strong> to add new matches. PicCraft doesn’t do this by itself, and it doesn’t remove copies of photos that no longer match.</p>
-<p>To change the rule, right-click the album and choose <strong>Edit Smart Album…</strong>.</p>
+<p>To change the rule, open the album and click the rule beside its title, or right-click the album and choose <strong>Edit Smart Album…</strong>.</p>
 </section>
 <section id="notes" class="level2">
 <h2 data-anchor-id="notes">Good to know</h2>
@@ -850,7 +869,18 @@ ul.task-list li input[type="checkbox"] {
 <p>PicCraft is free and open source under the <a href="https://github.com/pbeens/PicCraft/blob/main/LICENSE">MIT License</a>.</p>
 </div>   
     <div class="nav-footer-center">
-      &nbsp;
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+    <a class="nav-link" href="https://www.reddit.com/r/PicCraft/">
+<p>Reddit</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="https://www.youtube.com/playlist?list=PLIVzwWiqHQxs">
+<p>YouTube</p>
+</a>
+  </li>  
+</ul>
     </div>
     <div class="nav-footer-right">
 <p>An independent project, not affiliated with Google, Picasa, ArtCraft or Craft Anything.</p>

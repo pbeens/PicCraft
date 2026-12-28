@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them.">
+<meta name="description" content="Search by name, folder, tag, person, caption, alt text, stars, flag, file type or date, or just one of them.">
 
 <title>Search your photos in PicCraft – PicCraft</title>
 <style>
@@ -82,12 +82,12 @@ ul.task-list li input[type="checkbox"] {
 
 <link rel="stylesheet" href="../styles.css">
 <meta property="og:title" content="Search your photos in PicCraft">
-<meta property="og:description" content="Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them.">
+<meta property="og:description" content="Search by name, folder, tag, person, caption, alt text, stars, flag, file type or date, or just one of them.">
 <meta property="og:image" content="https://piccraft.dev/features/assets/images/social-card.png">
 <meta property="og:site_name" content="PicCraft">
 <meta property="og:image:alt" content="The PicCraft library view with folders, tags and photo thumbnails">
 <meta name="twitter:title" content="Search your photos in PicCraft">
-<meta name="twitter:description" content="Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them.">
+<meta name="twitter:description" content="Search by name, folder, tag, person, caption, alt text, stars, flag, file type or date, or just one of them.">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 
@@ -406,16 +406,28 @@ ul.task-list li input[type="checkbox"] {
 <td>Photos without alt text</td>
 </tr>
 <tr class="even">
+<td><code>rating:</code></td>
+<td>Stars. <code>rating:4</code> is 4 or more, <code>rating:=3</code> exactly 3, and <code>rating:none</code> no stars</td>
+</tr>
+<tr class="odd">
+<td><code>flag:</code></td>
+<td><code>flag:picked</code>, <code>flag:rejected</code>, <code>flag:none</code> or <code>flag:not-rejected</code></td>
+</tr>
+<tr class="even">
+<td><code>is:virtual</code></td>
+<td><a href="../features/versions.html">Versions</a> of photos</td>
+</tr>
+<tr class="odd">
 <td><code>type:</code></td>
 <td>The kind of file, such as <code>jpg</code> or <code>png</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>date:</code></td>
 <td>Dates, written as year, month and day</td>
 </tr>
 </tbody>
 </table>
-<p>You can combine them, and a photo has to match them all. For example, <code>tag:waterfall type:jpg</code> finds only JPEG photos tagged <em>waterfall</em>. Use quotation marks when there’s a space: <code>caption:"golden gate"</code> or <code>alt:"red bridge"</code>.</p>
+<p>You can combine them, and a photo has to match them all. For example, <code>tag:waterfall type:jpg</code> finds only JPEG photos tagged <em>waterfall</em>, and <code>tag:trip rating:4</code> finds your best photos of a trip. Use quotation marks when there’s a space: <code>caption:"golden gate"</code> or <code>alt:"red bridge"</code>.</p>
 <p><code>date:2024</code> finds a year, <code>date:2024-07</code> a month and <code>date:2024-07-01</code> a day.</p>
 </section>
 <section id="options" class="level2">
@@ -854,7 +866,18 @@ ul.task-list li input[type="checkbox"] {
 <p>PicCraft is free and open source under the <a href="https://github.com/pbeens/PicCraft/blob/main/LICENSE">MIT License</a>.</p>
 </div>   
     <div class="nav-footer-center">
-      &nbsp;
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+    <a class="nav-link" href="https://www.reddit.com/r/PicCraft/">
+<p>Reddit</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="https://www.youtube.com/playlist?list=PLIVzwWiqHQxs">
+<p>YouTube</p>
+</a>
+  </li>  
+</ul>
     </div>
     <div class="nav-footer-right">
 <p>An independent project, not affiliated with Google, Picasa, ArtCraft or Craft Anything.</p>

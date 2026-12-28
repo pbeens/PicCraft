@@ -40,6 +40,7 @@ When you've finished with an album, right-click it and choose **Remove from Add 
 ## Other ways to add photos {#other}
 
 - Drag photos onto an album in the sidebar.
+- Collect photos from several folders in the [Photo Tray](photo-tray.qmd), then click **Add to Album**.
 - Right-click a photo and choose **Add to Album**. The albums you used last are at the top.
 
 ## Take photos out {#remove}
@@ -50,7 +51,7 @@ To rename or delete an album, right-click it in the sidebar. Deleting an album n
 
 ## Let an album fill itself {#smart}
 
-A **smart album** (new in Beta 11) has a rule instead of a list. Photos that match the rule are in it, and they leave when they stop matching.
+A **smart album** has a rule instead of a list. Photos that match the rule are in it, and they leave when they stop matching.
 
 1. Click **New Smart...** under **Albums** in the sidebar.
 2. Type a name and a rule.
@@ -59,14 +60,18 @@ A **smart album** (new in Beta 11) has a rule instead of a list. Photos that mat
 | Rule | What it finds |
 | --- | ------ |
 | `rating:4` | Photos with 4 stars or more |
+| `rating:=3` | Photos with exactly 3 stars |
+| `flag:picked` | Your picks. `flag:rejected`, `flag:none` and `flag:not-rejected` work too |
 | `tag:family` | Photos with that tag |
-| `tag:family type:jpg` | JPEGs with that tag |
+| `tag:family rating:4 flag:picked` | Your picks with that tag and 4 stars or more |
 
-Apart from `rating:`, a rule is written like a [search](search.qmd#prefixes). Use `rating:` by itself.
+A rule is written like a [search](search.qmd#prefixes), and a photo has to match all of it. The window says in words what the rule will find.
+
+![A smart album rule.](../assets/images/revisions/beta-12/smart-album-rule.webp){fig-alt="The Edit Smart Album window with the rule tag:night rating:4 flag:picked. A callout points to the line below it and reads: What the rule means, in words."}
 
 **To save copies in a folder too,** choose an **Export folder** in the same window, for example one that your other computer can see. Full-size copies are saved when you create or save the album. Later, right-click the album and choose **Sync Export Folder Now** to add new matches. PicCraft doesn't do this by itself, and it doesn't remove copies of photos that no longer match.
 
-To change the rule, right-click the album and choose **Edit Smart Album...**.
+To change the rule, open the album and click the rule beside its title, or right-click the album and choose **Edit Smart Album...**.
 
 ## Good to know {#notes}
 

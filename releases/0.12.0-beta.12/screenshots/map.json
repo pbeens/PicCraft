@@ -1,0 +1,12 @@
+{
+  "source": "map-raw.webp",
+  "output": "map.webp",
+  "crop": [
+    1730,
+    894,
+    502,
+    226
+  ],
+  "size": 1,
+  "marks": []
+}

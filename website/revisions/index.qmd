@@ -10,9 +10,35 @@ description: "Every version of PicCraft, newest first, with the main changes and
 :::
 
 :::: {.revision}
+## [Beta 12](beta-12.qmd) {#beta-12}
+
+[0.12.0 · {{< var released >}}]{.revision-date}
+
+**New**
+
+- **Edit your photos:** crop, straighten, light, color, noise, 20 effects and frames. PicCraft keeps the original, and you can change or undo your edits later. [How it works](../features/edit.qmd).
+- **RAW files are never edited.** PicCraft shows your edits, and can save an edited JPEG beside the RAW.
+- **Virtual versions:** several looks of one photo, without another picture file.
+- **Photo Tray:** hold photos from any folders, then export them or add them to an album.
+- **Create** a picture collage or a web page of your photos.
+- A **map** of where a photo was taken.
+- Search by stars and flags, and use both in smart album rules, such as `tag:family rating:4 flag:picked`.
+- Press `Tab` in the Photo Viewer to give the photo the whole window.
+
+**Changed and fixed**
+
+- No more freezes of several seconds after changing folders or deleting a photo in a large library.
+- PicCraft shows its progress while it checks your folders at startup.
+- Rotating a photo in the Photo Viewer no longer squishes it.
+- Double-clicking the thumbnail slider fits every photo again.
+- Camera details, dates and locations are read from Pixel phone DNGs.
+
+::::
+
+:::: {.revision}
 ## [Beta 11](beta-11.qmd) {#beta-11}
 
-[0.11.0 · {{< var released >}}]{.revision-date}
+[0.11.0 · December 25, 2026]{.revision-date}
 
 **New**
 

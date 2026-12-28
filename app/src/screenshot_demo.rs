@@ -156,6 +156,21 @@ impl PicCraftApp {
                 self.selected_album_id = self.album_store.create_smart("Best Night Picks", "tag:night rating:4 flag:picked", None).ok();
                 if shot.ends_with("rule") { if let Some(id) = self.selected_album_id.clone() { self.edit_smart_album(&id); } }
             }
+            "search-stars" => self.search_query = "tag:night rating:4 flag:picked".into(),
+            "startup-check" => {
+                self.is_scanning = true;
+                self.scan_progress = Some(ScanProgressState {
+                    stage: String::new(), processed: 2900, total: 4600, sampled_at: Instant::now(), remaining: None,
+                });
+            }
+            "sidebar-collapsed" => self.config.left_panel_open = false,
+            "viewer-maximized" => {
+                self.selected_photo_key = keys(&["Alpine_Sunrise"], &self.photos).pop();
+                self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
+                self.viewer.maximized = true;
+            }
             "diagnostics" => self.diagnostics.enabled = true,
             "versions" | "version-viewer" => {
                 self.update_selected_folder(Some(normalize_folder_key(&gallery.join("Landscapes"))));
@@ -187,10 +202,10 @@ impl PicCraftApp {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);
             }
-            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-showcase" | "edit-showcase-two" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-toy" | "edit-lines" | "edit-clipping" | "edit-noise" | "edit-balance" | "edit-history" | "edit-unsaved" => {
+            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-showcase" | "edit-showcase-two" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-toy" | "edit-lines" | "edit-clipping" | "edit-noise" | "edit-history" | "edit-unsaved" => {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
-                self.selected_photo_key = keys(&[if matches!(shot.as_str(), "edit-noise" | "edit-balance") { "Autumn_Hills" } else { "Alpine_Sunrise" }], &self.photos).first().cloned();
+                self.selected_photo_key = keys(&[if shot == "edit-noise" { "Autumn_Hills" } else { "Alpine_Sunrise" }], &self.photos).first().cloned();
                 self.view_mode = ViewMode::Viewer;
                 self.viewer.reset_view();
                 self.toggle_editor();

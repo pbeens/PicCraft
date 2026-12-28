@@ -1,0 +1,12 @@
+{
+  "source": "collage-raw.webp",
+  "output": "collage-rows.webp",
+  "crop": [
+    88,
+    60,
+    2058,
+    1230
+  ],
+  "size": 1,
+  "marks": []
+}

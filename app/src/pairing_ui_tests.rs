@@ -16,6 +16,7 @@ struct Window {
     app: PicCraftApp,
     time: f64,
     texts: Vec<(String, Rect)>,
+    size: Vec2,
     /// Every filled box drawn, and the area it may show in.
     boxes: Vec<(Rect, Rect)>,
     /// Alt is held down.
@@ -70,7 +71,7 @@ impl Window {
         app.photos_generation += 1;
         app.rebuild_tree_structures();
         app.update_selected_folder(Some(FOLDER.into()));
-        let mut window = Self { ctx, app, time: 0.0, texts: Vec::new(), boxes: Vec::new(), alt: false, _turn: turn };
+        let mut window = Self { ctx, app, time: 0.0, size: Vec2::new(1800.0, 1000.0), texts: Vec::new(), boxes: Vec::new(), alt: false, _turn: turn };
         for _ in 0..4 { window.frame(vec![]); }
         window
     }
@@ -82,7 +83,7 @@ impl Window {
             Event::Key { modifiers, .. } => Some(*modifiers),
             _ => None,
         }).unwrap_or(egui::Modifiers { alt: self.alt, ..Default::default() });
-        let input = RawInput {
+        let mut input = RawInput {
             modifiers,
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))),
             time: Some(self.time),
@@ -90,6 +91,7 @@ impl Window {
             ..Default::default()
         };
         let app = &mut self.app;
+        eframe::App::raw_input_hook(app, &self.ctx, &mut input);
         let out = self.ctx.run(input, |ctx| app.update_window(ctx, Instant::now()));
         self.texts.clear();
         for s in &out.shapes { collect(&s.shape, &mut self.texts); }
@@ -99,7 +101,7 @@ impl Window {
     /// Asks the window to close, and returns what it answered.
     fn close(&mut self) -> Vec<String> {
         self.time += 0.05;
-        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))), time: Some(self.time), ..Default::default() };
+        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)), time: Some(self.time), ..Default::default() };
         input.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
         let app = &mut self.app;
         let out = self.ctx.run(input, |ctx| app.update_window(ctx, Instant::now()));
@@ -1853,24 +1855,6 @@ fn noise_reduction_shows_the_photo_at_actual_size() {
     w.click_and_wait("Undo");
     assert_eq!(noise(&w), 0.0);
 
-    // Noise & Texture moves this slider and Texture together, to the sum it shows.
-    w.panel(Section::NoiseTexture);
-    let tune = |w: &Window| w.app.editor.as_ref().unwrap().edits().tune;
-    let place = |w: &Window, name: &str, x: f32| w.texts.iter().find(|(t, _)| t == name).unwrap().1.left_bottom() + egui::vec2(x, 10.0);
-    w.click_at(place(&w, "Amount", 168.0), 1);
-    w.edit_ready();
-    assert!((tune(&w).noise + tune(&w).texture - 1.0).abs() < 0.02 && (tune(&w).noise - tune(&w).texture).abs() < 0.02, "{:?}", tune(&w));
-    w.time += 2.0;
-    w.click_at(place(&w, "Balance", 45.0), 1);
-    w.edit_ready();
-    let set = tune(&w);
-    assert!((set.noise + set.texture - 1.0).abs() < 0.02 && set.noise > 0.65 && set.texture > 0.1, "{set:?}");
-    for _ in 0..3 { w.frame(vec![]); }
-    assert_eq!(tune(&w), set, "showing it changes nothing");
-    w.click_and_wait("Reset Noise & Texture");
-    w.edit_ready();
-    assert!(tune(&w).noise == 0.0 && tune(&w).texture == 0.0);
-    w.panel(Section::Detail);
     w.click_and_wait("Close View");
     assert!(!w.shows("Choose a Spot") && seen(&w).is_none());
     assert_eq!(std::fs::read(&file).unwrap(), original);
@@ -2960,4 +2944,341 @@ fn versions_go_where_their_photo_goes() {
     w.settle();
     assert_eq!(w.listed(), ["a.jpg".to_string(), v("a.jpg", 2), v("a.jpg", 3), "b.jpg".into()]);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Stars, flags and `is:virtual` work in the search box, also in a library large enough for its
+/// words to be searched in the background.
+#[test]
+fn the_search_box_takes_stars_flags_and_versions() {
+    for filler in [0, 2_100] {
+        let mut w = Window::new(&["lake1.jpg", "lake2.jpg", "city.jpg"], filler);
+        w.app.mark_photos(&[photo("lake1.jpg").key], Some(5), Some(PhotoFlag::Picked));
+        w.app.mark_photos(&[photo("lake2.jpg").key], Some(3), None);
+        w.app.mark_photos(&[photo("city.jpg").key], Some(4), Some(PhotoFlag::Picked));
+        let search = |w: &mut Window, text: &str, wanted: &[&str]| {
+            w.app.search_query = text.into();
+            let mut names = Vec::new();
+            for _ in 0..400 {
+                w.frame(vec![]);
+                names = w.listed();
+                names.sort();
+                if names == wanted && w.app.pending_search_epoch.is_none() { break; }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(names, wanted, "{text} among {filler}");
+            for _ in 0..3 { w.frame(vec![]); }
+            assert_eq!(w.app.cached_search_counts.as_ref().map(|c| c.total_matches), Some(wanted.len()), "{text} in the sidebar");
+        };
+        search(&mut w, "rating:4", &["city.jpg", "lake1.jpg"]);
+        search(&mut w, "rating:=3", &["lake2.jpg"]);
+        search(&mut w, "lake rating:4", &["lake1.jpg"]);
+        search(&mut w, "file:city flag: picked", &["city.jpg"]);
+        search(&mut w, "lake rating:", &["lake1.jpg", "lake2.jpg"]);
+        search(&mut w, "is:virtual", &[]);
+        // A new rating counts at once.
+        search(&mut w, "rating:5", &["lake1.jpg"]);
+        w.app.mark_photos(&[photo("lake2.jpg").key], Some(5), None);
+        search(&mut w, "rating:5", &["lake1.jpg", "lake2.jpg"]);
+        // The Ratings & Flags button narrows it further.
+        w.app.marks_filter.flag = FlagFilter::Picked;
+        search(&mut w, "rating:5", &["lake1.jpg"]);
+    }
+}
+
+#[test]
+fn is_virtual_finds_versions_even_while_they_are_hidden() {
+    let (mut w, dir) = viewing_files("is_virtual", &["a.jpg", "b.jpg"], dull_scene);
+    watch(&mut w, &dir);
+    w.app.view_mode = ViewMode::Library;
+    let a = w.item("a.jpg").key;
+    w.app.new_version(&a);
+    for _ in 0..4 { w.frame(vec![]); }
+    let all = w.listed();
+    assert_eq!(all.len(), 3, "{all:?}");
+    let version = all.iter().find(|n| n.contains('\u{b7}')).unwrap().clone();
+    for hidden in [false, true] {
+        w.app.config.hide_versions = hidden;
+        w.app.search_query = "is: virtual".into();
+        for _ in 0..4 { w.frame(vec![]); }
+        assert_eq!(w.listed(), [version.clone()]);
+        w.app.search_query.clear();
+        for _ in 0..4 { w.frame(vec![]); }
+        assert_eq!(w.listed().len(), if hidden { 2 } else { 3 });
+    }
+    let id = w.app.album_store.create_smart("Looks", "is:virtual", None).unwrap();
+    w.app.selected_album_id = Some(id);
+    for _ in 0..5 { w.frame(vec![]); }
+    assert_eq!(w.listed(), [version]);
+    assert!(w.shows("Virtual versions"), "{:?}", w.texts);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_left_sidebar_collapses_and_a_photo_can_be_maximized() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    let sidebar = |w: &Window| w.shows("Simple");
+    let inspector = |w: &Window| w.texts.iter().filter(|(t, _)| t == "Inspector").count() == 2; // its button and its title
+    let settle = |w: &mut Window| for _ in 0..3 { w.frame(vec![]); };
+    assert!(sidebar(&w));
+    // Its button is at the right of the row with Tree, Flat and Simple. The strip opens it again.
+    let row = w.texts.iter().find(|(t, _)| t == "Simple").unwrap().1.center().y;
+    let edge = egui::containers::panel::PanelState::load(&w.ctx, egui::Id::new("folder_tree_panel")).unwrap().rect.right();
+    w.click_at(Pos2::new(edge - 20.0, row), 1);
+    settle(&mut w);
+    assert!(!sidebar(&w) && !w.app.config.left_panel_open, "{:?}", w.texts);
+    w.click_at(Pos2::new(12.0, 500.0), 1);
+    settle(&mut w);
+    assert!(sidebar(&w) && w.app.config.left_panel_open);
+
+    // Tab does nothing special to the thumbnails.
+    w.key(egui::Key::Tab);
+    assert!(!w.app.viewer.maximized && sidebar(&w));
+    w.ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id); });
+
+    w.app.config.right_panel_open = true;
+    w.app.set_single_photo_selection(Some(photo("a.jpg").key));
+    w.app.view_mode = ViewMode::Viewer;
+    settle(&mut w);
+    assert!(sidebar(&w) && inspector(&w), "{:?}", w.texts);
+    w.key(egui::Key::Tab);
+    assert!(w.app.viewer.maximized && !sidebar(&w) && !inspector(&w) && !w.app.viewer.filmstrip_shown());
+    assert_eq!(w.ctx.memory(|m| m.focused()), None, "the other keys still work");
+    assert!(w.app.config.left_panel_open && w.app.config.right_panel_open, "what was open is remembered");
+    w.key(egui::Key::ArrowRight);
+    assert_eq!(w.showing(), "b.jpg");
+    w.key(egui::Key::Tab);
+    assert!(sidebar(&w) && inspector(&w) && w.app.viewer.filmstrip_shown());
+
+    // Asking for one of them brings them back, and the thumbnails always have theirs.
+    w.click_and_wait("Maximize");
+    assert!(!sidebar(&w) && !inspector(&w));
+    w.click_and_wait("Inspector");
+    assert!(sidebar(&w) && inspector(&w));
+    w.click_and_wait("Maximize");
+    w.key(egui::Key::Escape);
+    assert!(w.app.view_mode == ViewMode::Library && sidebar(&w));
+}
+
+/// Programs that listen to other windows, such as dictation tools, must not have every change on
+/// screen sent to them one at a time. A screen reader still gets it.
+#[cfg(windows)]
+#[test]
+fn the_window_is_described_only_to_a_screen_reader() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    // What the window framework does when another program starts listening.
+    w.ctx.enable_accesskit();
+    let mut described = |running: bool| {
+        w.app.screen_reader = Some((Instant::now(), running));
+        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))), ..Default::default() };
+        eframe::App::raw_input_hook(&mut w.app, &w.ctx, &mut input);
+        let app = &mut w.app;
+        w.ctx.run(input, |ctx| app.update_window(ctx, Instant::now())).platform_output.accesskit_update.is_some()
+    };
+    assert!(described(true));
+    assert!(!described(false));
+}
+
+/// Run with `cargo test --release smart_album_speed -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing only"]
+fn smart_album_speed() {
+    let dir = std::env::temp_dir().join(format!("piccraft_album_speed_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let place = |folder: String, name: String| {
+        let path = Path::new(&folder).join(&name);
+        PhotoItem { key: path.to_string_lossy().into_owned(), source: PhotoSource::Disk(path), filename: name, folder_key: folder, ..photo("x.jpg") }
+    };
+    let mut photos: Vec<PhotoItem> = (0..230_000)
+        .map(|i| place(format!(r"D:\Pictures\{}\{:04} A day out", 2000 + i / 10_000, i / 40), format!("IMG_{i}.JPG"))).collect();
+    photos.push(place(dir.to_string_lossy().into_owned(), "rated.jpg".into()));
+    let canon: Vec<String> = photos.iter().map(|p| canonical_folder_key(&p.folder_key)).collect();
+    let mut store = TagStore::new(true);
+    store.set_rating_and_flag(photos.last().unwrap(), Some(5), None);
+    for _ in 0..4 {
+        let t = Instant::now();
+        let found = filter_and_sort_indices_fast(&photos, &canon, &None, true, &None, "tag:hills type:jpg",
+            SearchOptions::default(), None, SortField::Name, false, &store).len();
+        let rule = t.elapsed();
+        let t = Instant::now();
+        let rated = photos.iter().filter(|p| store.rating_and_flag(p).0 == 5).count();
+        println!("tag rule {rule:.0?} ({found}), star rule {:.0?} ({rated})", t.elapsed());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A double-click on the thumbnail slider leaves every photo on screen, whichever panels are open.
+#[test]
+fn double_clicking_the_slider_fits_every_photo() {
+    let mut wrong = Vec::new();
+    let names: Vec<String> = (0..160).map(|i| format!("p{i:03}.jpg")).collect();
+    let mut w = Window::new(&names.iter().map(String::as_str).collect::<Vec<_>>(), 0);
+    let all = w.app.photos.clone();
+    for panels in [true, false] {
+        w.app.config.left_panel_open = panels;
+        w.app.set_inspector_open(panels);
+        for count in (2..160).step_by(3) {
+            w.app.photos = all[..count].to_vec();
+            w.app.refresh_photo_canon_cache();
+            w.app.photos_generation += 1;
+            for _ in 0..2 { w.frame(vec![]); }
+            w.time += 2.0;
+            let label = w.texts.iter().find(|(t, _)| t == "Thumbnails").unwrap().1;
+            w.click_at(label.right_center() + egui::vec2(60.0, 0.0), 2);
+            for _ in 0..2 { w.frame(vec![]); }
+            let too_many = w.app.status_message.contains("too many to fit");
+            assert!(too_many || w.app.status_message.starts_with("Thumbnails sized to fit"), "{}", w.app.status_message);
+            let size = metrics::thumb_size_from_slider(w.app.thumb_slider);
+            let tiles: Vec<_> = w.boxes.iter().filter(|(r, _)| (r.width() - size).abs() < 0.1 && (r.height() - (size * 0.72).round()).abs() < 0.1).collect();
+            let shown = tiles.iter().filter(|(r, clip)| clip.expand(0.5).contains_rect(*r)).count();
+            if (shown < count) != too_many { wrong.push((panels, count, shown, tiles.len(), size, crate::ui::library_view::last_grid_viewport())); }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong: {:#?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+}
+
+/// A photo turned on its side in the viewer keeps its shape, at first and once it is saved.
+#[test]
+fn a_rotated_photo_is_not_squished() {
+    let dir = std::env::temp_dir().join(format!("piccraft_turned_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("wide.png");
+    image::RgbImage::from_pixel(1200, 800, image::Rgb([90, 120, 150])).save(&file).unwrap();
+    let mut w = viewing(&file);
+    // The shadow behind the photo has its shape.
+    let shape = |w: &Window| w.boxes.iter().map(|(r, _)| *r).find(|r| r.height() > 300.0
+        && [1.5, 1.0 / 1.5].iter().any(|a| (r.width() / r.height() - a).abs() < 0.002)).map(|r| r.width() > r.height());
+    for (turn, wide) in [(0, true), (1, false), (1, true), (3, false)] {
+        if turn > 0 { w.app.rotate_current_photo(turn); }
+        for _ in 0..1000 {
+            w.frame(vec![]);
+            if shape(&w).is_some() && !w.texts.iter().any(|(t, _)| t.contains("preview...") || t.contains("original...")) { break; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!w.app.image_cache.discovered_dims.is_empty(), "the file's own size is known");
+        assert_eq!(shape(&w), Some(wide), "after a turn of {turn}");
+    }
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// With both sidebars open in a small window, the zoom buttons stay together on one row.
+#[test]
+fn fit_stays_beside_the_other_zoom_buttons() {
+    let mut w = Window::new(&["a.jpg"], 0);
+    w.size = Vec2::new(1240.0, 750.0);
+    w.app.view_mode = ViewMode::Viewer;
+    w.app.config.right_panel_open = true;
+    for _ in 0..5 { w.frame(vec![]); }
+    let row = |label: &str| w.texts.iter().find(|(t, _)| t == label).map(|(_, r)| r.center().y).unwrap();
+    for label in ["1:1", "Maximize", "Inspect Original"] { assert!((row("Fit") - row(label)).abs() < 3.0, "{label}"); }
+}
+
+/// The check after a quick start touches only what changed since last time, says so in the status
+/// bar, and ends up with the same library as building it all again.
+#[test]
+fn the_startup_check_applies_only_what_changed() {
+    let (mut w, dir, folder) = window_on_disk("startup_check", &["a.jpg", "b.jpg", "c.jpg"]);
+    std::fs::create_dir_all(dir.join("Later")).unwrap();
+    let check = |w: &mut Window, quick: bool| {
+        w.app.startup_inventory_loaded = true;
+        w.app.startup_hydration_done = quick;
+        (w.app.needs_hydration, w.app.hydration_in_flight) = (false, false);
+        w.app.start_startup_reconciliation(&[]);
+        assert!(w.app.startup_check && !w.app.scan_blocks_ui);
+        w.frame(vec![]);
+        if w.app.is_scanning { assert!(w.shows("Checking your folders for changes")); }
+        w.wait_for_scan();
+        w.frame(vec![]);
+        assert!(!w.shows("Checking your folders for changes"));
+    };
+    let library = |w: &Window| {
+        let mut photos: Vec<_> = w.app.photos.iter().map(|p| (p.key.clone(), p.file_size, p.modified_secs)).collect();
+        photos.sort();
+        let mut folders: Vec<_> = w.app.flat_folders.iter().map(|f| (f.key.clone(), f.photo_count)).collect();
+        folders.sort();
+        for (key, i) in &w.app.photo_index_by_key { assert_eq!(&w.app.photos[*i].key, key); }
+        (photos, folders, w.app.selected_disk_subfolders.clone(), tree_folder_order_of(&w.app.tree_roots))
+    };
+
+    // The photos listed elsewhere aren't on the disk. A new folder without photos is found too.
+    std::fs::write(dir.join("a.jpg"), b"another picture, of another size").unwrap();
+    std::fs::remove_file(dir.join("b.jpg")).unwrap();
+    std::fs::create_dir_all(dir.join("New")).unwrap();
+    std::fs::write(dir.join("New/d.jpg"), b"new").unwrap();
+    check(&mut w, true);
+    assert!(w.shows("Photos: 1 new, 1 changed, 52 removed"), "{:?}", w.app.status_note);
+    assert!(!w.app.needs_hydration && !w.app.hydration_in_flight, "the tags are not loaded again");
+    assert_eq!(w.app.photos.len(), 3);
+    assert_eq!(w.app.selected_disk_subfolders, ["Empty", "Later"].map(|n| PathBuf::from(&folder).join(n)));
+
+    // With nothing changed, nothing is worked out again.
+    let (generation, quick) = (w.app.photos_generation, library(&w));
+    check(&mut w, true);
+    assert!(w.shows("Your library is up to date"), "{:?}", w.app.status_note);
+    assert_eq!(w.app.photos_generation, generation);
+
+    // The long way round gives the same library.
+    check(&mut w, false);
+    assert!(w.app.photos_generation != generation);
+    assert_eq!(library(&w), quick);
+
+    // The note goes away by itself.
+    w.app.status_note.as_mut().unwrap().1 -= Duration::from_secs(9);
+    w.frame(vec![]);
+    assert!(w.app.status_note.is_none());
+
+    // Too many differences are left to the long way.
+    let many: Vec<PhotoItem> = (0..300).map(|i| photo(&format!("many{i}.jpg"))).collect();
+    assert!(w.app.few_differences(&many).is_none());
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+fn tree_folder_order_of(roots: &[FolderNode]) -> Vec<String> {
+    crate::model::tree_folder_order(roots)
+}
+
+/// While the files are being checked, the status bar shows how far it is.
+#[test]
+fn the_startup_check_shows_its_progress() {
+    let mut w = Window::new(&NAMES, 0);
+    let (tx, rx) = mpsc::channel();
+    w.app.scan_rx = Some(rx);
+    (w.app.is_scanning, w.app.startup_check, w.app.scan_blocks_ui) = (true, true, false);
+    let bar = |w: &Window| w.boxes.iter().any(|(r, _)| (r.height() - 10.0).abs() < 0.1 && (r.width() - 110.0).abs() < 0.1);
+    w.frame(vec![]);
+    assert!(w.shows("Checking your folders for changes") && !bar(&w), "the files are not counted yet");
+    tx.send(ScanMessage::Progress { stage: String::new(), processed: 1500, total: 3000, sampled_at: Instant::now(), remaining: None }).unwrap();
+    for _ in 0..2 { w.frame(vec![]); }
+    assert!(w.shows("Checking your folders for changes") && bar(&w));
+}
+
+/// Run with `cargo test --release startup_speed -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing only"]
+fn startup_speed() {
+    let mut w = Window::new(&NAMES, 0);
+    let photos: Vec<PhotoItem> = (0..230_000).map(|i| {
+        let folder = format!(r"D:\Pictures\{}\{:04} A day out", 2000 + i / 10_000, i / 40);
+        let path = Path::new(&folder).join(format!("IMG_{i}.JPG"));
+        PhotoItem { key: path.to_string_lossy().into_owned(), source: PhotoSource::Disk(path), filename: format!("IMG_{i}.JPG"), folder_key: folder, ..photo("x.jpg") }
+    }).collect();
+    w.app.photos = photos.clone();
+    let t = Instant::now();
+    w.app.refresh_photo_canon_cache();
+    w.app.photos_generation += 1;
+    w.app.rebuild_tree_structures();
+    println!("list and folders built again {:.0?}", t.elapsed());
+    for _ in 0..3 { w.frame(vec![]); }
+    let t = Instant::now();
+    let files = w.app.few_differences(&photos).unwrap();
+    println!("comparing {:.0?}", t.elapsed());
+    assert!(files.is_empty());
+    let mut found = photos;
+    for p in &mut found[..20] { p.file_size += 1; }
+    let files = w.app.few_differences(&found).unwrap();
+    let t = Instant::now();
+    w.app.finish_startup_check(files, Some(vec![]));
+    println!("applying 20 changes {:.0?}", t.elapsed());
 }

@@ -1,0 +1,42 @@
+{
+  "source": "photo-tray-raw.webp",
+  "output": "photo-tray.webp",
+  "crop": [
+    0,
+    860,
+    1300,
+    470
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        8,
+        1058,
+        424,
+        252
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Photos from any folder,\nready to use together",
+      "at": [
+        620,
+        1080
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        610,
+        1130
+      ],
+      "to": [
+        446,
+        1180
+      ],
+      "bend": 0.12
+    }
+  ]
+}

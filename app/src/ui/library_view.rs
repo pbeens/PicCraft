@@ -2610,7 +2610,8 @@ pub fn thumb_size_to_fit_all(
             hi = mid;
         }
     }
-    lo
+    // The slider's position rounds the size a little, and a hair more would lose a whole column.
+    (lo - 0.05).max(min_px)
 }
 
 pub fn fit_rect_inside(bounds: Rect, content_size: Vec2) -> Rect {

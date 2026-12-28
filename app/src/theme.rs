@@ -51,7 +51,7 @@ pub mod metrics {
     pub const ALAYOUT_THUMB_GUTTER_Y: f32 = 22.0; // constants.ui: alayout_thumbGutterY=22
     pub const ALAYOUT_TITLE_SIZE: f32 = 19.0; // constants.ui: alayout_titleSize=20
     pub const SIDEBAR_DEFAULT_WIDTH: f32 = 250.0;
-    pub const SIDEBAR_MIN_WIDTH: f32 = 190.0;
+    pub const SIDEBAR_MIN_WIDTH: f32 = 222.0;
     pub const SIDEBAR_MAX_WIDTH: f32 = 420.0;
     pub const THUMB_BASE_PX: f32 = 72.0; // Base width at s=0.0; 4:1 range (72..288 px) via 2^(2*s) from 0x005D1E20
     pub const THUMB_SLIDER_DEFAULT: f32 = 0.57; // ~158 px default

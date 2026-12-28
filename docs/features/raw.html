@@ -88,7 +88,9 @@ ul.task-list li input[type="checkbox"] {
 <meta property="og:image:alt" content="The PicCraft library view with folders, tags and photo thumbnails">
 <meta name="twitter:title" content="RAW files in PicCraft">
 <meta name="twitter:description" content="Add your camera’s RAW files one folder at a time, show each RAW and its JPEG as one photo, and delete the RAWs you don’t need. With a list of the cameras’ file types that work.">
+<meta name="twitter:image" content="https://piccraft.dev/assets/images/features/paired-viewer.webp">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="The Photo Viewer with a J and RAW switch beside the name Alpine_Sunrise.jpg, and the same name in the Inspector. Callouts read: Switch between the JPEG and the RAW; and: The details follow the file on screen.">
 </head>
 
 <body class="nav-fixed fullcontent quarto-light"><script id="quarto-html-before-body" type="application/javascript">
@@ -346,7 +348,7 @@ ul.task-list li input[type="checkbox"] {
 <p><span class="lead-line">Add RAW files one folder at a time, keep each RAW with its JPEG, and clear out the ones you don’t need.</span></p>
 <p><span class="revision-date">New in <a href="../revisions/beta-11.html">Beta 11</a>. Click a picture to enlarge it.</span></p>
 <div class="jump">
-<p><a href="#time">Time</a> <a href="#add">Add</a> <a href="#pair">Pair</a> <a href="#review">Clear out</a> <a href="#settings">Settings</a> <a href="#export">Export</a> <a href="#compatibility">Which files work</a></p>
+<p><a href="#time">Time</a> <a href="#add">Add</a> <a href="#pair">Pair</a> <a href="#review">Clear out</a> <a href="#settings">Settings</a> <a href="#edit">Edit</a> <a href="#export">Export</a> <a href="#compatibility">Which files work</a></p>
 </div>
 </section>
 </div>
@@ -405,10 +407,10 @@ ul.task-list li input[type="checkbox"] {
 </figure>
 </div>
 <p>While they’re paired, <strong>what you do applies to both files</strong>: tags, stars, flags, renaming, moving and deleting. PicCraft always asks before it deletes a pair. Captions, albums and rotation use the JPEG only. So do exports, unless you’re looking at the RAW in the Photo Viewer.</p>
-<p>The Photo Viewer, the Inspector and Compare show both types beside the name, such as <code>Alpine_Sunrise.jpg / DNG</code>. The picture you see first is the JPEG. To see the RAW in the Photo Viewer, click the small <strong>J / RAW</strong> switch beside the name, or press <code>J</code>. The zoom stays where it is, so you can compare detail. Switch back the same way.</p>
+<p>In the thumbnails and in Compare, the name shows both types, such as <code>Alpine_Sunrise.jpg / DNG</code>. In the Photo Viewer you see the JPEG first, and the name and details are those of the file on screen. To see the RAW, click the small <strong>J / RAW</strong> switch beside the name, or press <code>J</code>. The zoom stays where it is, so you can compare detail. Switch back the same way.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><img src="../assets/images/revisions/beta-11/paired-name.webp" class="img-fluid figure-img" alt="The Photo Viewer with a J and RAW switch beside the name Alpine_Sunrise.jpg / DNG, and the same name in the Inspector. Callouts read: Switch between the JPEG and the RAW; and: The name shows both files."></p>
+<p><img src="../assets/images/features/paired-viewer.webp" class="img-fluid figure-img" alt="The Photo Viewer with a J and RAW switch beside the name Alpine_Sunrise.jpg, and the same name in the Inspector. Callouts read: Switch between the JPEG and the RAW; and: The details follow the file on screen."></p>
 <figcaption>A pair in the Photo Viewer.</figcaption>
 </figure>
 </div>
@@ -425,7 +427,7 @@ ul.task-list li input[type="checkbox"] {
 <h2 data-anchor-id="review">Delete the RAWs you don’t need</h2>
 <p>RAW files take up a lot of space. <strong>Review RAW/JPEG Pairs</strong> shows each JPEG beside its RAW, so you can decide which RAWs to keep.</p>
 <ol type="1">
-<li>Right-click a folder and choose <strong>Review RAW/JPEG Pairs…</strong>. It’s also in the <strong>Folder</strong> menu. Subfolders are included.</li>
+<li>Right-click a folder and choose <strong>Review RAW/JPEG Pairs…</strong>. It’s also in the <strong>Folder</strong> menu. Subfolders are included. To go through only some pairs, select two or more photos and right-click them instead.</li>
 <li>Press <code>X</code> to mark a RAW and go to the next pair, or <code>Right</code> to leave it.</li>
 <li>Click <strong>Delete Marked RAWs</strong>. PicCraft shows how many there are and their size, then asks you to confirm.</li>
 </ol>
@@ -459,6 +461,11 @@ ul.task-list li input[type="checkbox"] {
 </figure>
 </div>
 <p>Changing this makes new previews for that type, which also takes time.</p>
+</section>
+<section id="edit" class="level2">
+<h2 data-anchor-id="edit">Edit RAW files</h2>
+<p>You can <a href="../features/edit.html#raw">edit a RAW</a> like any other photo, but <strong>PicCraft never changes the RAW file</strong>. It keeps your edits, and a separate picture that shows them. Other programs still show the RAW as it was.</p>
+<p>For an edited copy to share, tick <strong>Also save an edited JPEG</strong> before you save, or click <strong>Export Edited Photo</strong>.</p>
 </section>
 <section id="export" class="level2">
 <h2 data-anchor-id="export">Export RAW files</h2>
@@ -970,7 +977,18 @@ ul.task-list li input[type="checkbox"] {
 <p>PicCraft is free and open source under the <a href="https://github.com/pbeens/PicCraft/blob/main/LICENSE">MIT License</a>.</p>
 </div>   
     <div class="nav-footer-center">
-      &nbsp;
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+    <a class="nav-link" href="https://www.reddit.com/r/PicCraft/">
+<p>Reddit</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="https://www.youtube.com/playlist?list=PLIVzwWiqHQxs">
+<p>YouTube</p>
+</a>
+  </li>  
+</ul>
     </div>
     <div class="nav-footer-right">
 <p>An independent project, not affiliated with Google, Picasa, ArtCraft or Craft Anything.</p>

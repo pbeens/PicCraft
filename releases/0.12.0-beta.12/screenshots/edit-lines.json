@@ -1,0 +1,42 @@
+{
+  "source": "edit-lines-raw.webp",
+  "output": "edit-lines.webp",
+  "crop": [
+    0,
+    122,
+    1920,
+    1028
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "label",
+      "text": "Drag the end of a\nline to adjust it",
+      "at": [
+        1130,
+        520
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1180,
+        510
+      ],
+      "to": [
+        1036,
+        262
+      ],
+      "bend": 0.12
+    },
+    {
+      "type": "box",
+      "rect": [
+        12,
+        518,
+        444,
+        52
+      ]
+    }
+  ]
+}

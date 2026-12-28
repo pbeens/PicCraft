@@ -22,7 +22,7 @@ description: "Show only your best photos, or one tag, and see how many are in ea
 | Photos from a range of dates | Click **Dates** at the top, see [Date range](dates.qmd) |
 | Photos that match some words | [Search](search.qmd) |
 
-You can use them together. Search for `tag:night` with **4+ stars** on, and you get your best night photos.
+You can use them together. Search for `tag:night` with **4+ stars** on, and you get your best night photos. You can also type it all in the search box: `tag:night rating:4`.
 
 ![The Ratings & Flags menu.](../assets/images/features/ratings-menu.webp){fig-alt="The Ratings & Flags menu, with a minimum rating from any to 5 stars, Unrated (no stars), an Only this rating, not higher box, and flags for Picked, Rejected, Unflagged and Hide rejected. Callouts read: This many stars or more, or Unrated; New: tick for just that rating, such as 1 star only; and Only your picks."}
 
@@ -36,7 +36,7 @@ While the Ratings & Flags filter is on, each folder and album shows how many of 
 
 An amber **FILTERED** label above the thumbnails tells you that something is narrowing the view. Click it to see everything again.
 
-From Beta 11, each filter also has its own button there: search, ratings and flags, tags, and dates. Click one to remove just that filter. A tag filter stays on when you switch folders.
+Each filter also has its own button there: search, ratings and flags, tags, and dates. Click one to remove just that filter. A tag filter stays on when you switch folders.
 
 The label is the first thing to check if photos seem to be missing.
 

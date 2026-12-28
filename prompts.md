@@ -2,6 +2,48 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-28T14:11:58-05:00 - Wrap up Beta 12 and the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Finish this version. Bring the whole website up to date, including the list of revisions, the Beta 12 page and the feature pages.
+
+## 2026-12-28T13:02:27-05:00 - Progress at startup
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show progress in the status bar while PicCraft checks the folders after starting, and shorten the pauses during that time.
+
+## 2026-12-28T11:52:25-05:00 - Rotated photo looks squished
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Rotating a photo in the Photo Viewer squishes it, because its width and height are not swapped. Fix it.
+
+## 2026-12-28T11:49:52-05:00 - Fit-all thumbnail size
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why double-clicking the thumbnail size slider, with the panels hidden, leaves some thumbnails off the screen.
+
+## 2026-12-28T11:02:51-05:00 - Community links, one control fewer, and window freezes
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Link the PicCraft subreddit and YouTube playlist from the website. Remove the Noise & Texture section from the Edit panel, since Detail already has both sliders. Find out why the program keeps locking up briefly, most noticeably when changing folders.
+
+## 2026-12-28T10:51:38-05:00 - Color Noise Reduction does nothing visible
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why Color Noise Reduction makes no visible difference on a photo with a lot of color noise, and fix it.
+
+## 2026-12-28T09:50:15-05:00 - Shadows, a maximized photo and more search terms
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the Shadows slider affect only shadows. Let the sidebars and thumbnails be hidden to give the photo viewer the most room, as in Lightroom, and let the left sidebar collapse on its own like the right one. Add `rating:` and `is:virtual` to the search.
+
 ## 2026-12-27T10:36:09-05:00 - Deleted photos keep their thumbnails
 
 Environment: XPS-8950 | Agent: Claude Code

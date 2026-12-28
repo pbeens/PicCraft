@@ -1,0 +1,12 @@
+{
+  "source": "edit-frame-raw.webp",
+  "output": "edit-frame.webp",
+  "crop": [
+    0,
+    122,
+    1920,
+    1158
+  ],
+  "size": 1,
+  "marks": []
+}

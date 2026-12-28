@@ -1,0 +1,100 @@
+{
+  "source": "edit-tuning-raw.webp",
+  "output": "edit-panel.webp",
+  "crop": [
+    0,
+    122,
+    1920,
+    1208
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        12,
+        200,
+        456,
+        124
+      ]
+    },
+    {
+      "type": "label",
+      "text": "The histogram\nfollows your edits",
+      "at": [
+        800,
+        330
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        790,
+        385
+      ],
+      "to": [
+        480,
+        270
+      ],
+      "bend": 0.15
+    },
+    {
+      "type": "box",
+      "rect": [
+        105,
+        387,
+        34,
+        34
+      ]
+    },
+    {
+      "type": "label",
+      "text": "An orange dot marks\na section in use",
+      "at": [
+        800,
+        520
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        790,
+        570
+      ],
+      "to": [
+        150,
+        408
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "box",
+      "rect": [
+        12,
+        1128,
+        456,
+        54
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Nothing changes\nuntil you save",
+      "at": [
+        800,
+        960
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        790,
+        1015
+      ],
+      "to": [
+        480,
+        1160
+      ],
+      "bend": 0.12
+    }
+  ]
+}

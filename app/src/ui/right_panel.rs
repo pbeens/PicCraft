@@ -144,6 +144,57 @@ pub struct RightPanelOutcome {
     pub add_to_album: Option<String>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// Two arrowheads pointing to one side, as on the buttons that collapse and expand a sidebar.
+pub fn chevrons(p: &egui::Painter, center: Pos2, to: Side, half_height: f32, color: Color32) {
+    let tip = if to == Side::Right { 2.0 } else { -2.0 };
+    for dx in [-2.75_f32, 2.75] {
+        let at = |x: f32, y: f32| Pos2::new(center.x + dx + x, center.y + y);
+        for y in [-half_height, half_height] {
+            p.line_segment([at(-tip, y), at(tip, 0.0)], Stroke::new(1.5_f32, color));
+        }
+    }
+}
+
+/// The slim strip left at the edge of the window by a collapsed sidebar. True when it is clicked.
+pub fn docked_rail(ctx: &egui::Context, side: Side, hint: &str) -> bool {
+    let (panel, into_window) = match side {
+        Side::Left => (egui::SidePanel::left("left_sidebar_rail"), Side::Right),
+        Side::Right => (egui::SidePanel::right("right_inspector_rail"), Side::Left),
+    };
+    panel
+        .resizable(false)
+        .exact_width(DOCKED_RAIL_WIDTH)
+        .frame(
+            egui::Frame::none()
+                .fill(palette::ALIST_BG)
+                .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT)),
+        )
+        .show(ctx, |ui| {
+            let rail_rect = ui.available_rect_before_wrap();
+            let resp = ui.allocate_rect(rail_rect, Sense::click());
+            let hovered = resp.hovered();
+            let painter = ui.painter();
+            if hovered {
+                painter.rect_filled(rail_rect, Rounding::ZERO, palette::ALIST_HOVER_SOFT);
+            }
+            let icon_col = if hovered { palette::ALIST_SELECTED } else { palette::ALAYOUT_TITLE_TEXT };
+            chevrons(painter, Pos2::new(rail_rect.center().x, rail_rect.top() + 18.0), into_window, 4.0, icon_col);
+            // Dots in the middle, like a grip.
+            for dy in [-8.0_f32, 0.0, 8.0] {
+                let dot = if hovered { palette::ALIST_SELECTED } else { Color32::from_rgb(0xB4, 0xB0, 0xA8) };
+                painter.circle_filled(rail_rect.center() + Vec2::new(0.0, dy), 1.5, dot);
+            }
+            resp.on_hover_text(hint).clicked()
+        })
+        .inner
+}
+
 /// Renders the collapsible, dockable right inspector panel shared across Library View and Photo
 /// Viewer. When collapsed, docks cleanly as a slim 24px edge rail flush against the right edge.
 /// When open, displays individually minimizable & resizable `PHOTO INFO`, `TAGS`, and
@@ -156,64 +207,10 @@ pub fn show_right_panel(
 
     if !*state.panel_open {
         // Slim docked rail pinned all the way to the right edge so the user can reopen in one click.
-        egui::SidePanel::right("right_inspector_rail")
-            .resizable(false)
-            .exact_width(DOCKED_RAIL_WIDTH)
-            .frame(
-                egui::Frame::none()
-                    .fill(palette::ALIST_BG)
-                    .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT)),
-            )
-            .show(ctx, |ui| {
-                let rail_rect = ui.available_rect_before_wrap();
-                let resp = ui.allocate_rect(rail_rect, Sense::click());
-                let hovered = resp.hovered();
-                let painter = ui.painter();
-                if hovered {
-                    painter.rect_filled(rail_rect, Rounding::ZERO, palette::ALIST_HOVER_SOFT);
-                }
-
-                // Draw crisp vector `<<` restore chevron icon near the top of the docked rail
-                let icon_col = if hovered {
-                    palette::ALIST_SELECTED
-                } else {
-                    palette::ALAYOUT_TITLE_TEXT
-                };
-                let cx = rail_rect.center().x;
-                let cy = rail_rect.top() + 18.0;
-                for dx in [-3.0_f32, 2.5_f32] {
-                    painter.line_segment(
-                        [Pos2::new(cx + dx + 3.0, cy - 4.0), Pos2::new(cx + dx - 1.5, cy)],
-                        Stroke::new(1.6_f32, icon_col),
-                    );
-                    painter.line_segment(
-                        [Pos2::new(cx + dx - 1.5, cy), Pos2::new(cx + dx + 3.0, cy + 4.0)],
-                        Stroke::new(1.6_f32, icon_col),
-                    );
-                }
-
-                // Subtle vertical dots grip indicator in the middle of the rail
-                let mid_y = rail_rect.center().y;
-                for dy in [-8.0_f32, 0.0, 8.0] {
-                    painter.circle_filled(
-                        Pos2::new(cx, mid_y + dy),
-                        1.5,
-                        if hovered {
-                            palette::ALIST_SELECTED
-                        } else {
-                            Color32::from_rgb(0xB4, 0xB0, 0xA8)
-                        },
-                    );
-                }
-
-                if resp
-                    .on_hover_text("Expand Right Panel (Photo Info & Tags)")
-                    .clicked()
-                {
-                    *state.panel_open = true;
-                    outcome.layout_changed = true;
-                }
-            });
+        if docked_rail(ctx, Side::Right, "Expand Right Panel (Photo Info & Tags)") {
+            *state.panel_open = true;
+            outcome.layout_changed = true;
+        }
         return outcome;
     }
 
@@ -260,23 +257,7 @@ pub fn show_right_panel(
                                 } else {
                                     palette::ALAYOUT_TITLE_TEXT
                                 };
-                                let c = collapse_rect.center();
-                                for dx in [-3.0_f32, 2.5_f32] {
-                                    p.line_segment(
-                                        [
-                                            Pos2::new(c.x + dx - 1.5, c.y - 3.5),
-                                            Pos2::new(c.x + dx + 2.5, c.y),
-                                        ],
-                                        Stroke::new(1.5_f32, col),
-                                    );
-                                    p.line_segment(
-                                        [
-                                            Pos2::new(c.x + dx + 2.5, c.y),
-                                            Pos2::new(c.x + dx - 1.5, c.y + 3.5),
-                                        ],
-                                        Stroke::new(1.5_f32, col),
-                                    );
-                                }
+                                chevrons(p, collapse_rect.center(), Side::Right, 3.5, col);
                             }
                             if collapse_resp
                                 .on_hover_text("Collapse panel and dock to right edge")

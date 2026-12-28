@@ -772,6 +772,8 @@ pub struct AppConfig {
     pub sidebar_tags_expanded: bool,
     #[serde(default = "default_true")]
     pub sidebar_watch_list_expanded: bool,
+    #[serde(default = "default_true")]
+    pub left_panel_open: bool,
     // Remembered collapsible right inspector panel state & individual section states
     #[serde(default = "default_true")]
     pub right_panel_open: bool,
@@ -968,6 +970,7 @@ impl Default for AppConfig {
             sidebar_folders_expanded: true,
             sidebar_tags_expanded: true,
             sidebar_watch_list_expanded: true,
+            left_panel_open: true,
             right_panel_open: true,
             right_panel_width: default_right_panel_width(),
             right_info_expanded: true,
@@ -1255,7 +1258,18 @@ pub fn normalize_folder_key_str(raw: &str) -> String {
 /// Returns a canonical comparison key for lookups, selection matching, and expand/collapse state.
 /// On Windows (and for Windows drive/UNC paths), comparison is case-insensitive.
 pub fn canonical_folder_key(raw: &str) -> String {
-    ParsedPath::parse(raw).canonical_key()
+    thread_local! {
+        /// The last folder asked about and its answer. Going through a library asks about the same
+        /// folder for one photo after another.
+        static LAST: std::cell::RefCell<(String, String)> = const { std::cell::RefCell::new((String::new(), String::new())) };
+    }
+    LAST.with_borrow_mut(|(asked, answer)| {
+        if asked != raw || raw.is_empty() {
+            *answer = ParsedPath::parse(raw).canonical_key();
+            raw.clone_into(asked);
+        }
+        answer.clone()
+    })
 }
 
 /// Checks whether two folder keys represent the same folder after path/case normalization.

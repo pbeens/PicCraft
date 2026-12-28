@@ -1,0 +1,22 @@
+{
+  "source": "startup-check-raw.webp",
+  "output": "startup-check.webp",
+  "crop": [
+    1150,
+    1130,
+    1082,
+    220
+  ],
+  "size": 0.8,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1312,
+        1296,
+        560,
+        48
+      ]
+    }
+  ]
+}

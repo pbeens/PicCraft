@@ -1,6 +1,6 @@
 ---
 pagetitle: "PicCraft features"
-description: "What PicCraft can do: organize, tag, rate, find, view and export your photos."
+description: "What PicCraft can do: organize, tag, rate, find, edit, view and share your photos."
 ---
 
 ::: {.page-head}
@@ -9,7 +9,7 @@ description: "What PicCraft can do: organize, tag, rate, find, view and export y
 [What PicCraft can do, and how to do it. Follow a link for the details, [watch the tutorials](../tutorials/index.qmd), or see [how this compares with Picasa](../picasa.qmd).]{.lead-line}
 
 ::: {.jump}
-[Organize](#organize) [Describe](#describe) [Find](#find) [View and share](#view) [Behind the scenes](#behind)
+[Organize](#organize) [Describe](#describe) [Find](#find) [Edit](#edit) [View and share](#view) [Behind the scenes](#behind)
 :::
 :::
 
@@ -101,7 +101,7 @@ Find photos by the names you gave people in Picasa.
 
 ### [Search](search.qmd)
 
-Look through names, folders, tags, people, captions, alt text and dates, or just one of them.
+Look through names, folders, tags, people, captions, alt text, stars, flags and dates, or just one of them.
 :::
 
 ::: {.card}
@@ -121,6 +121,26 @@ Show only your best photos, and see how many are in each folder and album.
 :::
 :::::
 
+## Edit {#edit}
+
+::::: {.cards}
+::: {.card}
+![](../assets/images/features/cards/edit.webp)\
+
+### [Edit photos](edit.qmd)
+
+Crop, straighten, and adjust light and color, or add effects and a frame. PicCraft keeps the original, so you can always go back.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/versions.webp)\
+
+### [Versions of a photo](versions.qmd)
+
+Keep a color, a black and white and a square one, without extra picture files.
+:::
+:::::
+
 ## View and share {#view}
 
 ::::: {.cards}
@@ -129,7 +149,23 @@ Show only your best photos, and see how many are in each folder and album.
 
 ### [Thumbnails and Photo Viewer](viewer.qmd)
 
-Open a photo straight from your files, zoom and rotate, and compare similar photos side by side, rating them as you go.
+Open a photo straight from your files, zoom and rotate, see where it was taken, and compare similar photos side by side.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/photo-tray.webp)\
+
+### [Photo Tray](photo-tray.qmd)
+
+Hold photos from any folders, then export them or add them to an album together.
+:::
+
+::: {.card}
+![](../assets/images/features/cards/create.webp)\
+
+### [Collages and web pages](create.qmd)
+
+Put up to 100 photos in one picture, or make a page of them for any browser.
 :::
 
 ::: {.card}
@@ -155,9 +191,9 @@ Make copies at any size that are easy to share. Your originals stay as they are.
 ::: {.card}
 ![](../assets/images/features/cards/your-photos.webp)\
 
-### [Your photos stay as they are](your-photos.qmd)
+### [Your photos and files](your-photos.qmd)
 
-For now, PicCraft doesn't change your pictures. Your tags and ratings go in one small file in each folder.
+PicCraft changes a picture only when you save an edit, and keeps the original. Tags and ratings go in one small file in each folder.
 :::
 
 ::: {.card}

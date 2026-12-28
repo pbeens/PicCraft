@@ -1307,6 +1307,7 @@ impl ImageCache {
     }
 
     /// Replaces the hidden-folder photo table (built off the UI thread) and refreshes totals.
+    #[cfg(test)]
     pub fn set_hidden_photo_index(
         &mut self,
         indexed: Vec<IndexedPhotoFast>,
@@ -1314,6 +1315,17 @@ impl ImageCache {
     ) {
         self.hidden_indexed_photos = indexed;
         self.recalculate_remaining_for_folder(selected_folder);
+    }
+
+    /// Replaces both tables, and counts once.
+    pub fn set_photo_indexes(
+        &mut self,
+        shown: Vec<IndexedPhotoFast>,
+        hidden: Vec<IndexedPhotoFast>,
+        selected_folder: Option<&str>,
+    ) {
+        self.hidden_indexed_photos = hidden;
+        self.apply_hydrated_photo_index(shown, selected_folder);
     }
 
     /// Cancels all startup/background work and shuts down worker pools cleanly without hanging

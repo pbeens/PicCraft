@@ -1,0 +1,53 @@
+{
+  "source": "caption-shown-raw.webp",
+  "output": "caption-shown.webp",
+  "crop": [
+    446,
+    130,
+    1786,
+    1000
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "label",
+      "text": "Write a caption",
+      "at": [
+        1220,
+        215
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1530,
+        245
+      ],
+      "to": [
+        1722,
+        278
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "label",
+      "text": "The caption shows\nover the photo",
+      "at": [
+        1160,
+        790
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1230,
+        905
+      ],
+      "to": [
+        1150,
+        975
+      ],
+      "bend": 0.15
+    }
+  ]
+}

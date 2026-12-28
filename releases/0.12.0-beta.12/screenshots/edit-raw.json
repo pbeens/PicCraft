@@ -1,0 +1,71 @@
+{
+  "source": "edit-raw-raw.webp",
+  "output": "edit-raw.webp",
+  "crop": [
+    0,
+    122,
+    1920,
+    1158
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        128,
+        318,
+        276,
+        44
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Start from the camera's\npicture or the sensor data",
+      "at": [
+        800,
+        340
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        790,
+        385
+      ],
+      "to": [
+        414,
+        342
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "box",
+      "rect": [
+        12,
+        1144,
+        300,
+        44
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Tick this for a copy that\nother programs can open",
+      "at": [
+        800,
+        900
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        790,
+        960
+      ],
+      "to": [
+        322,
+        1164
+      ],
+      "bend": 0.12
+    }
+  ]
+}

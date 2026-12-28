@@ -1,0 +1,12 @@
+{
+  "source": "collage-scattered-raw.webp",
+  "output": "collage.webp",
+  "crop": [
+    88,
+    60,
+    2058,
+    1230
+  ],
+  "size": 1,
+  "marks": []
+}
