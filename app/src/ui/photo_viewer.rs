@@ -251,6 +251,8 @@ pub enum ViewerAction {
     CopyImage(String),
     /// Ask for a new name for this photo.
     RenamePhoto(String),
+    /// Make a virtual version of this photo.
+    NewVersion(String),
     /// Ask to move this photo to the Trash / Recycle Bin.
     TrashPhoto(String),
     /// Save a copy of this photo with the longest side at most `edge` pixels.
@@ -870,7 +872,12 @@ pub fn show_photo_viewer(
                 ui.close_menu();
             }
             if is_disk {
-                if ui.button("Rename...").clicked() {
+                if ui.button("New Version").on_hover_text(crate::ui::library_view::VERSION_HINT).clicked() {
+                    action = Some(ViewerAction::NewVersion(cur_key.clone()));
+                    ui.close_menu();
+                }
+                let version = pair_photo.is_version();
+                if ui.button(if version { "Name Version..." } else { "Rename..." }).clicked() {
                     action = Some(ViewerAction::RenamePhoto(pair_key.clone()));
                     ui.close_menu();
                 }
@@ -1299,6 +1306,11 @@ pub fn show_photo_viewer(
                         }
                         let (rating, flag) = tag_store.rating_and_flag(item);
                         crate::ui::draw_photo_marks(p, thumb_rect, rating, flag);
+                        if item.is_version() {
+                            let badge = Rect::from_min_size(thumb_rect.right_bottom() - Vec2::new(18.0, 18.0), Vec2::splat(14.0));
+                            p.rect_filled(badge, Rounding::same(3.0), crate::ui::library_view::VERSION_COLOR);
+                            p.text(badge.center(), egui::Align2::CENTER_CENTER, "V", egui::FontId::proportional(10.0), Color32::WHITE);
+                        }
                         if is_cur {
                             p.rect_stroke(
                                 thumb_rect,

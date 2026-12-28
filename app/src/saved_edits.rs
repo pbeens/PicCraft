@@ -318,6 +318,9 @@ struct Stored {
     file: Written,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     copy: Option<EditedCopy>,
+    /// A version's words on its frame, camera settings included, as it is drawn again later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    words: Option<[String; 2]>,
 }
 
 impl Stored {
@@ -410,6 +413,90 @@ pub fn find(photo: &Path, value: Option<&Value>, shown: u8) -> Found {
     found
 }
 
+// ---------------------------------------------------------------- virtual versions
+
+const NEWER: &str = "This version was edited in a newer PicCraft, which this one can't read";
+
+/// What a photo's versions are drawn on: the photo as it was before any edits were saved in it.
+fn version_original(photo: &Path) -> PathBuf {
+    Some(kept_path(photo)).filter(|kept| kept.is_file()).unwrap_or_else(|| photo.to_path_buf())
+}
+
+/// `find` for a version of the photo.
+pub fn find_version(photo: &Path, value: Option<&Value>, shown: u8) -> Found {
+    let mut open = Opening { original: version_original(photo), turn: shown % 4, history: History::default(), record: Record::default() };
+    let read = value.map(Stored::read);
+    if let Some(Some((stored, history))) = &read {
+        let since = (shown % 4 + 4 - stored.shown % 4) % 4;
+        (open.turn, open.history) = ((stored.turned + since) % 4, history.clone().turned(since));
+        open.record.file = Some(stored.file.clone());
+    }
+    Found { open, earlier: None, unreadable: matches!(read, Some(None)), needs_saving: false }
+}
+
+/// How to draw a version.
+#[derive(Debug, Clone)]
+pub struct Look {
+    pub original: PathBuf,
+    /// Quarter turns clockwise for the original, before the edits.
+    pub turn: u8,
+    pub edits: Edits,
+    /// And for the finished picture.
+    pub after: u8,
+}
+
+/// Reads how a version looks from its saved edits. `shown` is how far PicCraft and Picasa turn it.
+pub fn version_look(photo: &Path, value: Option<&Value>, shown: u8) -> Result<Look, String> {
+    let value = value.ok_or("The edits of this version are missing")?;
+    let (stored, history) = Stored::read(value).ok_or(NEWER)?;
+    let mut edits = history.now().clone();
+    if let Some(frame) = edits.frame.as_mut().filter(|f| f.camera_line) {
+        frame.camera_line = false;
+        frame.caption.lines = stored.words.unwrap_or_else(|| {
+            // It was made from the photo's own edits, which don't write the settings down.
+            let own = std::mem::take(&mut frame.caption.lines[0]);
+            let camera = crate::photo_details::read_camera_line(photo);
+            match camera { Some(camera) => [camera, own], None => [own, String::new()] }
+        });
+    }
+    Ok(Look { original: version_original(photo), turn: stored.turned, edits, after: (shown % 4 + 4 - stored.shown % 4) % 4 })
+}
+
+/// The edits a new version of a photo starts with: the photo's own, as they were saved.
+pub fn new_version(photo: &Path, value: Option<&Value>, shown: u8) -> Result<Value, String> {
+    let found = find(photo, value, shown);
+    if found.unreadable { return Err("The photo was edited in a newer PicCraft, which this one can't read".into()); }
+    if found.earlier.is_some() { return Err("Another program changed the photo after it was edited here. Open it in the Edit panel and save it first".into()); }
+    version_value(photo, found.open.turn, shown, found.open.history, None)
+}
+
+pub fn version_value(photo: &Path, turned: u8, shown: u8, mut history: History, words: Option<[String; 2]>) -> Result<Value, String> {
+    history.trim();
+    let meta = fs::metadata(photo).map_err(|e| format!("The photo could not be read: {e}"))?;
+    // Nothing is written to the file, so there is no need to read all of it.
+    let file = Written { size: meta.len(), modified: seconds(photo).unwrap_or_default(), hash: String::new() };
+    let (start, steps) = written_down(&history);
+    let stored = Stored { version: VERSION, in_place: false, start, steps, at: history.at, turned: turned % 4, shown: shown % 4, file, copy: None, words };
+    serde_json::to_value(&stored).map_err(|e| format!("The edits could not be written down: {e}"))
+}
+
+/// The first state, and what changed in each step after it.
+fn written_down(history: &History) -> (Map<String, Value>, Vec<Map<String, Value>>) {
+    let map = |edits: &Edits| match to_value(edits) { Value::Object(map) => map, _ => Map::new() };
+    let maps: Vec<Map<String, Value>> = history.states.iter().map(map).collect();
+    let steps = maps.windows(2).map(|w| difference(&w[0], &w[1])).collect();
+    (maps.into_iter().next().unwrap_or_default(), steps)
+}
+
+/// Saves a version. Only its entry in `.piccraft.json` changes, never a picture.
+pub fn write_version(job: &SaveJob) -> Result<Saved, Problem> {
+    let shown = (job.picasa + job.rotation) % 4;
+    let words = job.edits.frame.as_ref().map(|f| f.caption.lines.clone()).filter(|_| job.history.now().frame.as_ref().is_some_and(|f| f.camera_line));
+    let value = version_value(&job.photo, job.turn, shown, job.history.clone(), words)?;
+    let open = find_version(&job.photo, Some(&value), shown).open;
+    Ok(Saved { value, rotation: job.rotation % 4, open, in_place: false, copy: None, problem: None })
+}
+
 fn same_bytes(a: &Path, b: &Path) -> bool {
     let size = |p| fs::metadata(p).map(|m| m.len()).ok();
     size(a) == size(b) && matches!((fs::read(a), fs::read(b)), (Ok(a), Ok(b)) if a == b)
@@ -433,6 +520,8 @@ pub struct SaveJob {
     pub camera_previews: crate::raw_settings::CameraPreviews,
     /// For a photo that isn't written to: save an edited JPEG beside it.
     pub jpeg: bool,
+    /// This is a virtual version, so no picture is written at all.
+    pub version: bool,
 }
 
 pub struct Saved {
@@ -463,6 +552,7 @@ impl From<String> for Problem {
 
 /// Saves a photo's edits. Whatever goes wrong, the photo is either as it was or saved whole.
 pub fn save(job: SaveJob) -> Result<Saved, Problem> {
+    if job.version { return write_version(&job); }
     let result = write(&job);
     if result.is_err() {
         // Only goes when nothing is in it.
@@ -527,18 +617,18 @@ fn write(job: &SaveJob) -> Result<Saved, Problem> {
     }
     let file = Written::of(photo).ok_or_else(|| "The saved photo could not be read again".to_string())?;
     record.file = Some(file.clone());
-    let map = |edits: &Edits| match to_value(edits) { Value::Object(map) => map, _ => Map::new() };
-    let maps: Vec<Map<String, Value>> = history.states.iter().map(map).collect();
+    let (start, steps) = written_down(&history);
     let stored = Stored {
         version: VERSION,
         in_place,
-        steps: maps.windows(2).map(|w| difference(&w[0], &w[1])).collect(),
-        start: maps.into_iter().next().unwrap_or_default(),
+        steps,
+        start,
         at: history.at,
         turned: job.turn % 4,
         shown: (job.picasa + rotation) % 4,
         file,
         copy: record.copy.clone(),
+        words: None,
     };
     let value = serde_json::to_value(&stored).map_err(|e| format!("The edits could not be written down: {e}"))?;
     Ok(Saved { value, rotation, open: Opening { original, turn: job.turn % 4, history, record }, in_place, copy, problem })

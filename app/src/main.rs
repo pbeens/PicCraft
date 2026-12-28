@@ -13,6 +13,7 @@ mod diagnostics;
 mod disk_cache;
 mod embedded_keywords;
 mod export;
+mod file_dialog;
 mod file_meta;
 mod file_ops;
 mod freeze_log;
@@ -41,6 +42,7 @@ mod theme;
 mod tiff_head;
 mod ui;
 mod updates;
+mod versions;
 mod web_page;
 
 use app::{PicCraftApp, ScreenshotConfig};

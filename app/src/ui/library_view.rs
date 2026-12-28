@@ -77,6 +77,8 @@ pub enum LibraryAction {
     ReviewPairs(Vec<String>),
     /// Ask for a new name for these photos.
     RenamePhotos(Vec<String>),
+    /// Make a virtual version of this photo.
+    NewVersion(String),
     /// Save copies of these photos with the longest side at most `edge` pixels.
     ExportPhotos { keys: Vec<String>, edge: u32 },
     /// Ask for a size, then save copies of these photos at it.
@@ -90,6 +92,9 @@ pub enum LibraryAction {
     /// Take these photos out of the album being viewed (the files are not touched).
     RemoveFromAlbum(Vec<String>),
 }
+
+pub const VERSION_HINT: &str = "Adds another look of this photo to edit, without another picture file. A version has its own stars, flag and tags.";
+pub const VERSION_COLOR: Color32 = Color32::from_rgb(0x6B, 0x3F, 0x8F);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FilterChipKind {
@@ -1286,6 +1291,11 @@ pub fn show_library_view(
                             painter.rect_filled(badge, Rounding::same(3.0), Color32::from_rgb(28, 83, 109));
                             painter.text(badge.center(), egui::Align2::CENTER_CENTER, "J+RAW",
                                 egui::FontId::proportional(10.0), Color32::WHITE);
+                        } else if photo.is_version() {
+                            let badge = pair_badge_rect(img_area, marks_end);
+                            painter.rect_filled(badge, Rounding::same(3.0), VERSION_COLOR);
+                            painter.text(badge.center(), egui::Align2::CENTER_CENTER, "VERSION",
+                                egui::FontId::proportional(9.0), Color32::WHITE);
                         }
 
                         // Subtle unobtrusive tag count badge on tagged thumbnails
@@ -1325,10 +1335,14 @@ pub fn show_library_view(
                                 Pos2::new(cell_rect.left() + 2.0, img_area.bottom() + 2.0),
                                 Pos2::new(cell_rect.right() - 2.0, cell_rect.bottom()),
                             );
+                            // Where there isn't room for both names, a version's own says more.
+                            let font = egui::FontId::proportional(11.5);
+                            let wide = |name: &str| painter.layout_no_wrap(name.to_string(), font.clone(), Color32::WHITE).size().x > cap_rect.width();
+                            let caption = photo.version().filter(|_| wide(&photo.filename)).unwrap_or(&photo.filename);
                             painter.with_clip_rect(cap_rect).text(
                                 Pos2::new(cap_rect.center().x, cap_rect.center().y),
                                 egui::Align2::CENTER_CENTER,
-                                &photo.filename,
+                                caption,
                                 egui::FontId::proportional(11.5),
                                 if is_selected {
                                     palette::ALIST_SELECTED
@@ -1365,6 +1379,8 @@ pub fn show_library_view(
                         };
                         let hover_text = if let Some(raw) = params.pairs.get(&photo.key) {
                             format!("{hover_text}\nPaired with {raw}\nTags, ratings, flags, moving, renaming and deleting apply to both files.")
+                        } else if photo.is_version() {
+                            format!("{hover_text}\nA virtual version of {}. It has no picture file of its own.", photo.file_name())
                         } else { hover_text };
                         // Not while a window covers it: egui would keep a tip that was already up.
                         let resp = if resp.contains_pointer() { resp.on_hover_text(hover_text) } else { resp };
@@ -1536,6 +1552,11 @@ fn photo_interaction(
             ui.close_menu();
         }
 
+        if is_disk && !multi_selected && ui.button("New Version").on_hover_text(VERSION_HINT).clicked() {
+            *action = Some(LibraryAction::NewVersion(photo_key.clone()));
+            ui.close_menu();
+        }
+
         let label = if marks_keys.len() > 1 {
             format!("Hold {} Photos in the Photo Tray", marks_keys.len())
         } else {
@@ -1552,6 +1573,8 @@ fn photo_interaction(
         if is_disk {
             let label = if marks_keys.len() > 1 {
                 format!("Rename {} Photos...", marks_keys.len())
+            } else if photo.is_version() {
+                "Name Version...".to_string()
             } else {
                 "Rename...".to_string()
             };
@@ -1738,12 +1761,18 @@ fn photo_interaction(
             }
             let trash_lbl = if multi_selected {
                 format!("Delete {} Photos (Move to {})...", selected_count, platform::trash_name())
+            } else if photo.is_version() {
+                "Delete Version...".to_string()
             } else {
                 format!("Delete (Move to {})...", platform::trash_name())
             };
             if ui
                 .button(trash_lbl)
-                .on_hover_text("Asks first, then moves the file off your drive into the system bin. You can restore it from there.")
+                .on_hover_text(if photo.is_version() && !multi_selected {
+                    "Asks first, then removes this version. The photo it was made from stays."
+                } else {
+                    "Asks first, then moves the file off your drive into the system bin. You can restore it from there."
+                })
                 .clicked()
             {
                 *action = Some(LibraryAction::TrashPhotos(keys));
@@ -2078,6 +2107,8 @@ fn show_list_view(
                     let primary = if is_selected { palette::ALIST_SELECTED } else { palette::TEXT_PRIMARY };
                     if params.pairs.contains_key(&photo.key) {
                         text(cols.x[0], cols.w[0], &format!("[J+RAW] {}", photo.filename), primary);
+                    } else if photo.is_version() {
+                        text(cols.x[0], cols.w[0], &format!("[VERSION] {}", photo.filename), primary);
                     } else {
                         text(cols.x[0], cols.w[0], &photo.filename, primary);
                     }

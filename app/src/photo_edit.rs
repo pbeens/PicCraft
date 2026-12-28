@@ -49,6 +49,7 @@ pub enum Effect {
     Posterize,
     Pixelate,
     ZoomBlur,
+    ToyCamera,
     Sketch,
     Halftone,
     Vignette,
@@ -65,11 +66,11 @@ pub enum Group {
 
 impl Effect {
     /// In the order they are applied.
-    pub const ALL: [Effect; 19] = [
+    pub const ALL: [Effect; 20] = [
         Effect::Sharpen, Effect::SoftFocus, Effect::Dramatic, Effect::Glow, Effect::Warm,
         Effect::BlackWhite, Effect::Infrared, Effect::Sepia, Effect::CrossProcess, Effect::Faded,
         Effect::TwoTone, Effect::Negative, Effect::Posterize, Effect::Pixelate, Effect::ZoomBlur,
-        Effect::Sketch, Effect::Halftone, Effect::Vignette, Effect::Grain,
+        Effect::ToyCamera, Effect::Sketch, Effect::Halftone, Effect::Vignette, Effect::Grain,
     ];
 
     /// Its place in `ALL`, and so in `Edits::effects`.
@@ -82,7 +83,7 @@ impl Effect {
             Effect::Sharpen | Effect::SoftFocus | Effect::ZoomBlur | Effect::Glow | Effect::Dramatic | Effect::Vignette => Group::Light,
             Effect::Warm | Effect::BlackWhite | Effect::Infrared | Effect::Sepia | Effect::CrossProcess
             | Effect::Faded | Effect::TwoTone | Effect::Negative => Group::Color,
-            Effect::Posterize | Effect::Pixelate | Effect::Sketch | Effect::Halftone | Effect::Grain => Group::Art,
+            Effect::ToyCamera | Effect::Posterize | Effect::Pixelate | Effect::Sketch | Effect::Halftone | Effect::Grain => Group::Art,
         }
     }
 
@@ -106,6 +107,7 @@ impl Effect {
             Effect::Posterize => "Posterize",
             Effect::Pixelate => "Pixelate",
             Effect::ZoomBlur => "Zoom Blur",
+            Effect::ToyCamera => "Toy Camera",
             Effect::Sketch => "Pencil Sketch",
             Effect::Halftone => "Halftone",
             Effect::BlackWhite => "B&W",
@@ -183,6 +185,13 @@ impl Effect {
             Effect::ZoomBlur => const { &[
                 way("Strength", "How far things streak away from the spot", 0.5),
                 way("Sharp Area", "How much around the spot stays sharp", 0.3),
+            ] },
+            Effect::ToyCamera => const { &[
+                way("Blurry Edges", "How soft the photo gets away from the middle, as through a plastic lens", 0.6),
+                way("Dark Corners", "How dark the corners become", 0.65),
+                way("Contrast", "Deeper blacks and brighter whites", 0.5),
+                way("Grain", "How much film grain shows", 0.4),
+                way("Color", "Black and white at 0, the photo's own colors higher up", 0.0),
             ] },
             Effect::Sketch => const { &[
                 way("Line Width", "Fine lines, or broad soft ones", 0.3),
@@ -294,6 +303,14 @@ pub struct Frame {
     /// Showcase only: the aperture, focal length, shutter speed and ISO take the first line.
     #[serde(default)]
     pub camera_line: bool,
+}
+
+impl Frame {
+    /// Whether a line of the user's own goes below the camera settings, or below another line.
+    pub fn has_two_lines(&self) -> bool {
+        let used = |line: &String| !line.trim().is_empty();
+        used(&self.caption.lines[1]) || (self.camera_line && used(&self.caption.lines[0]))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -1318,6 +1335,20 @@ fn apply_effect(img: &mut Pixels, effect: Effect, values: &Values, focus: [f32; 
                 *p = mix(*p, toned, strength);
             });
         }
+        Effect::ToyCamera => {
+            let [edges, corners, punch, film, color] = *values;
+            let soft = blur(img, short * (0.002 + 0.014 * edges));
+            let size = (short / 900.0).max(1.0) * 1.6;
+            by_distance(img, |x, y, d, p| {
+                let far = if edges > 0.0 { smoothstep(0.2, 0.75, d) } else { 0.0 };
+                let q = mix(*p, soft.px[y * w + x], far);
+                let q = mix([luma(q); 3], q, color).map(|v| contrast(v.clamp(0.0, 1.0), 0.6 * punch));
+                let light = 1.0 - 0.95 * corners * smoothstep(0.35, 1.05, d);
+                let l = luma(q);
+                let n = grain(x, y, size, 20) * 0.3 * film * (0.35 + 2.6 * l * (1.0 - l)).min(1.0);
+                *p = q.map(|v| ((v + n) * light).clamp(0.0, 1.0));
+            });
+        }
         Effect::Vignette => {
             let [strength, size, softness, ..] = *values;
             let from = 0.1 + 0.7 * size;
@@ -1476,8 +1507,10 @@ fn layout(w: usize, h: usize, frame: &Frame) -> Layout {
         FrameStyle::Showcase => {
             band = if frame.outer_width > 0.0 { part(0.008 * frame.outer_width * long) } else { 0 };
             side = band + part((0.01 + 0.1 * frame.width) * long);
-            // Room for two lines of text below, and as much above.
-            above = side.max(band + part(3.0 * showcase_letters(frame.caption.size, long)));
+            // Two lines of text take up 3 letter heights. A second line gets one more, so it stays
+            // clear of the edge. There is as much room above, which keeps the photo in the middle.
+            let room = if frame.has_two_lines() { 4.0 } else { 3.0 };
+            above = side.max(band + part(room * showcase_letters(frame.caption.size, long)));
             below = above;
         }
     }
@@ -1699,6 +1732,16 @@ mod tests {
         assert_eq!(tones, [0, 1000]);
         let squares = with(&src, Effect::Pixelate, &[]);
         assert!(squares.px[0] == squares.px[1] && squares.px[0] == squares.px[300] && squares.px[0] != squares.px[60]);
+        // Toy Camera: black and white until Color goes up, dark in the corners, and soft only away from the middle.
+        let plain = |set: &[(usize, f32)]| with(&flat([0.7, 0.5, 0.3]), Effect::ToyCamera, set).px;
+        let toy = plain(&[(3, 0.0)]);
+        assert!(toy.iter().all(|p| (p[0] - p[1]).abs() < 1e-4 && (p[1] - p[2]).abs() < 1e-4));
+        assert!(toy[0][0] < toy[60 * 30 + 30][0] * 0.6);
+        assert!(plain(&[(4, 1.0)])[60 * 30 + 30][0] > plain(&[(4, 1.0)])[60 * 30 + 30][2] + 0.2);
+        let lines = picture(300, 300, |x, _| [if (x * 300.0) as usize % 4 < 2 { 0.4 } else { 0.6 }; 3]);
+        let bare = with(&lines, Effect::ToyCamera, &[(1, 0.0), (2, 0.0), (3, 0.0)]);
+        let step = |at: usize| (bare.px[at][0] - bare.px[at + 2][0]).abs();
+        assert!(step(150 * 300 + 150) > 0.19 && step(4 * 300 + 4) < 0.05, "{} {}", step(150 * 300 + 150), step(4 * 300 + 4));
         // Pencil: an even area is blank paper, and an edge is drawn.
         assert!(one([0.3; 3], Effect::Sketch, &[])[0] > 0.98);
         let edge = with(&picture(200, 200, |x, _| [if x < 0.5 { 0.2 } else { 0.8 }; 3]), Effect::Sketch, &[]);

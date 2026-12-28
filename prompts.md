@@ -2,6 +2,60 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-27T10:36:09-05:00 - Deleted photos keep their thumbnails
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix photos deleted while comparing keeping their thumbnails, which the owner calls entirely unacceptable. PicCraft also stopped responding for about 3 seconds after each delete.
+
+## 2026-12-27T10:24:05-05:00 - Virtual versions of a photo
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep several edited versions of one photo without saving more picture files, and mark the virtual ones among the thumbnails. Include it in Beta 12. Each version gets its own stars, flags, tags and so on.
+
+## 2026-12-27T10:22:35-05:00 - More margin for two lines on a Showcase frame
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Widen the margin of a Showcase frame a little when a second line of text is added, because the words sat almost on the bottom edge.
+
+## 2026-12-27T10:17:56-05:00 - Check a reminder about teaching advanced search
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out whether choosing fields in Search Options already fills the search box with the matching advanced syntax, while several fields keep matching with OR. It doesn't, so it was added to the task list.
+
+## 2026-12-27T10:13:22-05:00 - Add a toy camera effect
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add an effect like Picasa's Holga-ish, if it raises no copyright or trademark problem. The look is used under a plain name, Toy Camera.
+
+## 2026-12-27T10:10:26-05:00 - Linux file windows, and unreadable diagnostics buttons
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make file and folder windows open in front of PicCraft on Linux instead of behind it. Make the two white buttons in Performance Diagnostics readable.
+
+## 2026-12-27T09:54:26-05:00 - Reread DNGs once, and plan video
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have Beta 12 reread, once and in the background, the DNGs that Beta 11 read incompletely. Add video playback to the roadmap, with tags for videos kept only in PicCraft's JSON files.
+
+## 2026-12-27T09:47:07-05:00 - Add a decisions record
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep a record of the project's lasting decisions in `DECISIONS.md`, filled in from earlier conversations and project records. Leave Beta 11 as released, and deliver the outstanding fixes in Beta 12.
+
+## 2026-12-27T09:37:56-05:00 - Record Linux feedback and a support email task
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add the feedback from an Ubuntu Studio user to the task list: file windows opening behind PicCraft, choosing a program for Open With, a withdrawn font library, and Linux install page changes. Also add a task to show peter@piccraft.dev as the support contact.
+
 ## 2026-12-26T12:57:12-05:00 - Name only the file on screen, and record the rescan notes
 
 Environment: XPS-8950 | Agent: Claude Code

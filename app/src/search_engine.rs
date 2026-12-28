@@ -70,7 +70,7 @@ impl SearchIndexSnapshot {
                 .unwrap_or_else(|| canonical_folder_key(&p.folder_key));
 
             let ext_lower = p
-                .filename
+                .file_name()
                 .rsplit_once('.')
                 .map(|(_, ext)| ext.to_ascii_lowercase())
                 .unwrap_or_default();

@@ -113,6 +113,12 @@ pub struct PhotoDescriptor {
 }
 
 impl PhotoDescriptor {
+    /// The name of the virtual version this is, if it is one.
+    fn version(&self) -> Option<&str> {
+        let PhotoSource::Disk(path) = &self.source;
+        crate::versions::in_key(&self.key, path)
+    }
+
     pub fn from_item(item: &PhotoItem) -> Self {
         Self {
             key: item.key.clone(),
@@ -164,6 +170,10 @@ pub struct DiskCacheEntry {
     /// triggers the one-time scan after updating; new thumbnails leave it false for the same pass.
     #[serde(default)]
     pub details_scanned: bool,
+    /// Read by a version that missed what some DNGs keep at the end of the file, so everything is
+    /// read from the photo once more (see `reread_photo`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reread: bool,
 }
 
 /// How each photo in the details scan ended, counted for the log (diagnostics; no names kept).
@@ -193,6 +203,8 @@ pub struct BackfillOutcome {
     pub people: Option<(Vec<String>, Vec<String>)>,
     /// A caption from the file that PicCraft should now show (see `read_details_for_photo`).
     pub file_caption: Option<String>,
+    /// The photo's keywords, when a second reading found others than the first.
+    pub keywords: Option<Vec<String>>,
 }
 
 /// A source file that could not be decoded or read. The size and modified-time signature lets
@@ -279,6 +291,8 @@ pub fn failure_label(reason: &str) -> &'static str {
         "Too large to preview"
     } else if reason == HEIC_REASON {
         "HEIC photo, not supported yet"
+    } else if says("edits of this version") || says("This version was edited") {
+        "Can't read this version's edits"
     } else if says("no finished picture") {
         "No picture in this Snagit file"
     } else if says("Snagit") {
@@ -423,7 +437,8 @@ pub struct DiskCacheIndex {
     pub preview_last_used: HashMap<String, i64>,
 }
 
-pub const CURRENT_CACHE_INDEX_VERSION: u32 = 6;
+/// Version 7 marks the DNGs of older indexes to be read once more (see `DiskCacheEntry::reread`).
+pub const CURRENT_CACHE_INDEX_VERSION: u32 = 7;
 /// v3/v4 caches already have oriented thumbnails; migrate v3/v4 -> v5 in place without deleting thumbnails.
 const MIN_MIGRATABLE_CACHE_INDEX_VERSION: u32 = 3;
 
@@ -570,7 +585,7 @@ pub fn compute_cache_key(
     let version = if tier == ImageTier::Preview && crate::scanner::is_raw_extension(Path::new(&source_id)) {
         "raw-preview-v4"
     } else { "v3" };
-    let payload = format!(
+    let mut payload = format!(
         "{version}|{}|{}|{}|{}|{}",
         source_id,
         photo.file_size,
@@ -578,6 +593,8 @@ pub fn compute_cache_key(
         tier.as_tag(),
         max_edge
     );
+    // Its picture is another one, though its file is the same.
+    if let Some(name) = photo.version() { payload.push_str(&format!("|version {}", name.to_lowercase())); }
     let h1 = fnv1a_64(payload.as_bytes(), 0xcbf29ce484222325);
     let h2 = fnv1a_64(payload.as_bytes(), 0x84222325cbf29ce4 ^ 0x9e3779b97f4a7c15);
     format!("{:016x}{:016x}", h1, h2)
@@ -784,6 +801,7 @@ pub struct DiskCache {
     /// per folder so a folder with thousands of photos parses `.picasa.ini` at most once.
     picasa_folder_cache: Mutex<HashMap<PathBuf, Arc<crate::embedded_keywords::PicasaIniFolderData>>>,
     dirty_writes: AtomicUsize,
+    index_save: Mutex<()>,
     /// The one-time date scan: photos it started with, and photos still to read.
     date_scan_total: AtomicUsize,
     date_scan_left: AtomicUsize,
@@ -843,6 +861,7 @@ impl DiskCache {
             cached_preview_hashes: Mutex::new(preview_hashes),
             picasa_folder_cache: Mutex::new(HashMap::new()),
             dirty_writes: AtomicUsize::new(0),
+            index_save: Mutex::new(()),
             date_scan_total: AtomicUsize::new(0),
             date_scan_left: AtomicUsize::new(0),
             preview_touched: Mutex::new(HashMap::new()),
@@ -874,6 +893,7 @@ impl DiskCache {
             cached_preview_hashes: Mutex::new(HashSet::new()),
             picasa_folder_cache: Mutex::new(HashMap::new()),
             dirty_writes: AtomicUsize::new(0),
+            index_save: Mutex::new(()),
             date_scan_total: AtomicUsize::new(0),
             date_scan_left: AtomicUsize::new(0),
             preview_touched: Mutex::new(HashMap::new()),
@@ -934,6 +954,8 @@ impl DiskCache {
 
     /// Records a failed source read/decode without modifying the original file.
     pub fn record_unreadable_failure(&self, photo: &PhotoDescriptor, reason: &str) {
+        // The file itself may be fine.
+        if photo.version().is_some() { return; }
         let Some(path) = Self::source_path_for(photo) else {
             return;
         };
@@ -1718,7 +1740,7 @@ impl DiskCache {
         }
         let file_caption = if needs_details { self.read_details_for_photo(photo) } else { None };
         if !needs_scan {
-            return BackfillOutcome { people: None, file_caption };
+            return BackfillOutcome { file_caption, ..Default::default() };
         }
         let meta = crate::embedded_keywords::extract_embedded_metadata(source_path);
         let (ini_people, ini_sources) = self.picasa_people_for(source_path);
@@ -1760,6 +1782,63 @@ impl DiskCache {
         BackfillOutcome {
             people: (!merged_people.is_empty()).then_some((merged_people, merged_sources)),
             file_caption,
+            keywords: None,
+        }
+    }
+
+    /// The photos an earlier version read incompletely, which `reread_photo` puts right. Pure
+    /// memory, no file access.
+    pub fn photos_to_reread(&self, photos: &[PhotoItem]) -> Vec<PhotoItem> {
+        // Only DNGs are ever marked, so nothing is worked out for the rest of a large library.
+        let hashes: Vec<(&PhotoItem, String)> = photos
+            .iter()
+            .filter(|p| is_dng(&p.key))
+            .map(|p| (p, self.thumbnail_hash(p)))
+            .collect();
+        let Ok(idx) = self.index.read() else {
+            return Vec::new();
+        };
+        hashes
+            .into_iter()
+            .filter(|(_, hash)| idx.entries.get(hash).is_some_and(|e| e.reread))
+            .map(|(photo, _)| photo.clone())
+            .collect()
+    }
+
+    /// Reads a photo's keywords, people, date and camera details again. A photo that can't be
+    /// opened, such as one on a drive that isn't connected, stays marked for the next start.
+    pub fn reread_photo(&self, photo: &PhotoItem) -> BackfillOutcome {
+        let PhotoSource::Disk(path) = &photo.source;
+        if fs::File::open(path).is_err() {
+            return BackfillOutcome::default();
+        }
+        let file_caption = self.read_details_for_photo(photo);
+        let meta = crate::embedded_keywords::extract_embedded_metadata(path);
+        let (ini_people, ini_sources) = self.picasa_people_for(path);
+        let (people, sources) =
+            merge_people_and_sources(meta.people, meta.people_sources, ini_people, ini_sources);
+        let hash = self.thumbnail_hash(photo);
+        let mut keywords = None;
+        if let Ok(mut idx) = self.index.write() {
+            if let Some(entry) = idx.entries.get_mut(&hash) {
+                if entry.embedded_keywords != meta.keywords {
+                    entry.embedded_keywords = meta.keywords.clone();
+                    keywords = Some(meta.keywords);
+                }
+                entry.embedded_scanned = true;
+                entry.imported_people = people.clone();
+                entry.people_sources = sources.clone();
+                entry.people_scanned = true;
+                entry.taken = meta.date_taken;
+                entry.taken_scanned = true;
+                entry.reread = false;
+            }
+        }
+        self.note_index_write();
+        BackfillOutcome {
+            people: (!people.is_empty()).then_some((people, sources)),
+            file_caption,
+            keywords,
         }
     }
 
@@ -2273,6 +2352,36 @@ impl DiskCache {
         rotation_steps: u8,
         need_pixels: bool,
     ) -> Result<DecodedArtifact, DecodeError> {
+        let mut found = self.load_or_generate_any(photo, tier, rotation_steps, need_pixels)?;
+        if photo.version().is_some() {
+            // What the file says is known from the photo itself, and a version has its own caption.
+            (found.embedded_keywords, found.imported_people, found.file_caption) = (None, None, None);
+        }
+        Ok(found)
+    }
+
+    /// Draws a virtual version from its photo's original and the edits in `.piccraft.json`, turned as
+    /// if PicCraft had not turned it.
+    fn draw_version(&self, path: &Path, name: &str, edge: u32, tier: ImageTier, cfg: &CacheConfig, picasa_steps: u8) -> Result<(DynamicImage, (u32, u32)), DecodeError> {
+        let draw = || {
+            let edits = crate::tags::saved_version_edits(path, name)?;
+            let mut look = crate::saved_edits::version_look(path, edits.as_ref(), picasa_steps)?;
+            // It takes long, and can't be seen at this size.
+            if tier == ImageTier::Thumbnail { look.edits.raw_denoise = 0.0; }
+            let draw = |edge| crate::export::version_picture(&look, edge, &cfg.camera_previews);
+            // Some photos are too large to edit at full size, which this is still sharp enough for.
+            if tier == ImageTier::Original { draw(edge).or_else(|_| draw(8000)) } else { draw(edge) }
+        };
+        draw().map_err(DecodeError::UnsupportedOrCorrupt)
+    }
+
+    fn load_or_generate_any(
+        &self,
+        photo: &PhotoDescriptor,
+        tier: ImageTier,
+        rotation_steps: u8,
+        need_pixels: bool,
+    ) -> Result<DecodedArtifact, DecodeError> {
         let cfg = self
             .config
             .lock()
@@ -2283,7 +2392,7 @@ impl DiskCache {
 
         // Avoid repeatedly decoding an unchanged source that has already failed. Explicit
         // original inspection remains an unconditional retry path.
-        if tier != ImageTier::Original {
+        if tier != ImageTier::Original && photo.version().is_none() {
             if let Some(record) = self.unreadable_failure_for(photo) {
                 return Err(DecodeError::PreviouslyUnreadable(format!(
                     "{PREVIOUSLY_FAILED}{}",
@@ -2299,7 +2408,10 @@ impl DiskCache {
             let picasa_steps = self.picasa_rotation_steps_for(source_path);
             let mut raw_cfg = cfg.clone();
             raw_cfg.preview_max_edge = 0; // Original requires full resolution.
-            let (mut img, orig_dims) = decode_source_safely(source_path, &raw_cfg, picasa_steps)?;
+            let (mut img, orig_dims) = match photo.version() {
+                Some(name) => self.draw_version(source_path, name, crate::export::FULL_SIZE, tier, &cfg, picasa_steps)?,
+                None => decode_source_safely(source_path, &raw_cfg, picasa_steps)?,
+            };
             if need_pixels {
                 img = fit_for_screen(img, MAX_TEXTURE_SIDE.load(Ordering::Relaxed));
             }
@@ -2487,9 +2599,15 @@ impl DiskCache {
         let t_src = Instant::now();
         let mut decode_cfg = cfg.clone();
         decode_cfg.preview_max_edge = max_edge;
-        let (decoded, orig_dims, embedded_keywords, xmp_people, xmp_people_sources, taken) =
-            decode_source_with_keywords(source_path, &decode_cfg, picasa_steps)?;
-        self.clear_unreadable_failure(source_path);
+        let (decoded, orig_dims, embedded_keywords, xmp_people, xmp_people_sources, taken) = match photo.version() {
+            Some(name) => {
+                let (image, dims) = self.draw_version(source_path, name, max_edge, tier, &cfg, picasa_steps)?;
+                let meta = if crate::snagit::is_snagx(source_path) { Default::default() } else { crate::embedded_keywords::extract_embedded_metadata(source_path) };
+                (image, dims, meta.keywords, meta.people, meta.people_sources, meta.date_taken)
+            }
+            None => decode_source_with_keywords(source_path, &decode_cfg, picasa_steps)?,
+        };
+        if photo.version().is_none() { self.clear_unreadable_failure(source_path); }
         self.contention.record_source_decode(t_src.elapsed());
         let (imported_people, people_sources) =
             merge_people_and_sources(xmp_people, xmp_people_sources, ini_people, ini_sources);
@@ -2538,7 +2656,7 @@ impl DiskCache {
                         let known = self.index.read().ok().and_then(|idx| {
                             idx.entries
                                 .get(&hash)
-                                .filter(|e| e.details_scanned)
+                                .filter(|e| e.details_scanned && !e.reread)
                                 .map(|e| e.details.clone())
                         });
                         match known {
@@ -2572,6 +2690,7 @@ impl DiskCache {
                         taken_scanned: true,
                         details,
                         details_scanned,
+                        reread: false,
                     };
                     // Time-debounced compact JSON flush (at most once every 15s during bulk caching,
                     // plus first 2 writes and always on Drop) so 30,000+ photos never rewrite megabytes
@@ -2661,6 +2780,8 @@ impl DiskCache {
             // Never overwrite on-disk `library-index.json` if startup cache init has not completed.
             return;
         }
+        // One save at a time, so that an older copy never replaces a newer one.
+        let _turn = self.index_save.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(root) = self.cache_dir() {
             let t_lock = Instant::now();
             let (json, ser_dur) = match self.index.read() {
@@ -2705,15 +2826,25 @@ impl DiskCache {
     /// byte totals, the in-memory thumbnail hash set, and `library-index.json` cleanly without
     /// touching unrelated cached folders. Returns the number of cached files removed.
     pub fn invalidate_photos(&self, photos: &[&PhotoItem]) -> usize {
+        let (removed, index_changed) = self.drop_photos(photos);
+        if index_changed {
+            self.flush_index();
+        }
+        removed
+    }
+
+    /// `invalidate_photos` without saving the index, which takes half a second in a large library.
+    /// Also says whether the index needs saving.
+    pub fn drop_photos(&self, photos: &[&PhotoItem]) -> (usize, bool) {
         if photos.is_empty() {
-            return 0;
+            return (0, false);
         }
         let cfg = match self.config.lock() {
             Ok(g) => g.clone(),
-            Err(_) => return 0,
+            Err(_) => return (0, false),
         };
         let Some(root) = cfg.cache_dir.as_ref() else {
-            return 0;
+            return (0, false);
         };
 
         let mut removed_files = 0usize;
@@ -2773,10 +2904,7 @@ impl DiskCache {
                 }
             }
         }
-        if index_changed {
-            self.flush_index();
-        }
-        removed_files
+        (removed_files, index_changed)
     }
 
     /// Carries the cached pictures and index entries of moved or renamed photos, given as
@@ -3657,6 +3785,8 @@ pub(crate) struct ExportSource {
     pub embedded_tags: Vec<String>,
     /// The picture is the one a camera stored in a RAW.
     pub from_camera: bool,
+    /// Its size when it isn't made smaller.
+    pub full_size: (u32, u32),
 }
 
 /// Decodes a photo at full resolution for export, within the same safety limits as the viewer.
@@ -3687,7 +3817,7 @@ pub(crate) fn decode_original_for_export(
             camera_previews: camera_previews.clone(),
             ..cfg.clone()
         };
-        let (image, _, from_camera) = decode_source(path, &cfg, 0)?;
+        let (image, full_size, from_camera) = decode_source(path, &cfg, 0)?;
         let bytes = fs::read(path).map_err(|e| DecodeError::Io(format!("Unable to read file: {}", e)))?;
         let meta = crate::embedded_keywords::extract_embedded_metadata_from_bytes(&bytes);
         let mut embedded_tags = meta.keywords;
@@ -3704,6 +3834,7 @@ pub(crate) fn decode_original_for_export(
             iptc: None,
             embedded_tags,
             from_camera,
+            full_size,
         });
     }
     let bytes = if crate::snagit::is_snagx(path) {
@@ -3732,7 +3863,8 @@ pub(crate) fn decode_original_for_export(
     image.apply_orientation(orientation);
     let mut embedded_tags = meta.keywords;
     embedded_tags.extend(meta.people);
-    Ok(ExportSource { image, format, icc_profile, exif, xmp, iptc, embedded_tags, from_camera: false })
+    let full_size = (image.width(), image.height());
+    Ok(ExportSource { image, format, icc_profile, exif, xmp, iptc, embedded_tags, from_camera: false, full_size })
 }
 
 /// Decodes the finished (annotated) picture of a Snagit capture, within the usual limits.
@@ -3832,18 +3964,17 @@ fn load_or_reset_disk_index(cache_dir: &Path) -> DiskCacheIndex {
     };
     match serde_json::from_str::<DiskCacheIndex>(&raw) {
         Ok(mut idx) if idx.version >= CURRENT_CACHE_INDEX_VERSION => {
-            // Older builds remembered unsupported Nikon sensor compression as a
-            // permanent thumbnail failure. Retry just those entries via the preview.
-            idx.unreadable_files.retain(|_, r| {
-                !(r.reason.contains("Nikon High Efficiency NEF")
-                    && Path::new(&r.path).extension().is_some_and(|e| e.eq_ignore_ascii_case("nef")))
-            });
+            retry_high_efficiency_nefs(&mut idx);
             idx
         }
         Ok(mut idx) if idx.version >= MIN_MIGRATABLE_CACHE_INDEX_VERSION => {
             // Non-destructive backward-compatible v3 -> v4 migration:
             // preserves all existing oriented thumbnails/previews on disk while marking
             // migrated entries `people_scanned = false` for lightweight off-UI-thread backfill.
+            for entry in idx.entries.values_mut() {
+                entry.reread = is_dng(&entry.source_id) && entry.tier == ImageTier::Thumbnail.as_tag();
+            }
+            retry_high_efficiency_nefs(&mut idx);
             idx.version = CURRENT_CACHE_INDEX_VERSION;
             idx
         }
@@ -3863,6 +3994,20 @@ fn load_or_reset_disk_index(cache_dir: &Path) -> DiskCacheIndex {
             DiskCacheIndex::default()
         }
     }
+}
+
+/// Older builds remembered unsupported Nikon sensor compression as a permanent thumbnail failure.
+/// Retries just those entries via the preview.
+fn retry_high_efficiency_nefs(idx: &mut DiskCacheIndex) {
+    idx.unreadable_files.retain(|_, r| {
+        !(r.reason.contains("Nikon High Efficiency NEF")
+            && Path::new(&r.path).extension().is_some_and(|e| e.eq_ignore_ascii_case("nef")))
+    });
+}
+
+/// Whether a path or photo key names a DNG.
+pub fn is_dng(path: &str) -> bool {
+    Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("dng"))
 }
 
 fn wipe_stale_cache_dir(cache_dir: &Path, idx_path: &Path) {
@@ -5387,6 +5532,7 @@ mod tests {
                     taken_scanned: true,
                     details: None,
                     details_scanned: false,
+                    reread: false,
                 },
             );
             thumb_hashes.push(h);
@@ -5415,6 +5561,7 @@ mod tests {
                     taken_scanned: true,
                     details: None,
                     details_scanned: false,
+                    reread: false,
                 },
             );
             preview_hashes.push(h);
@@ -5464,6 +5611,7 @@ mod tests {
                 taken_scanned: true,
                 details: None,
                 details_scanned: false,
+                reread: false,
             },
         );
         fs::write(
@@ -5942,6 +6090,7 @@ mod tests {
             taken_scanned: false,
             details: None,
             details_scanned: false,
+            reread: false,
         };
         let mut idx = DiskCacheIndex::default();
         for (key, rel, tier, last) in [

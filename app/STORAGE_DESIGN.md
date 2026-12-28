@@ -41,7 +41,7 @@ PicCraft strictly separates four persistence categories using OS-native `Project
 | **3. Virtual Album & Tag Vocabulary Data** | `albums.json`, `tags.json` | `ProjectDirs::data_local_dir()` | No (user collections & tag registry) | **P1 — Item 7 (`albums.json`)**, **Item 12 (`tags.json`, Implemented)** |
 | **4. Per-Folder Metadata & Photo-Edit Sidecars** | `<photo_folder>/.piccraft.json` | Inside each photo folder | No (travels with photos) | **P0 — Item 3 (stars)**, **P1 — Items 8–10, 12 (edits, tags, captions)** |
 
-`file-metadata.json` (version 2), also in the cache folder, remembers what each checked photo and its `.xmp` sidecar said (keywords, caption, rating, flag, sizes and dates) and which file caption was last dealt with, so only changed files are read again. It is safe to delete; see `app/src/file_meta.rs`.
+`file-metadata.json` (version 3; version 2 is taken over, with its DNGs read again), also in the cache folder, remembers what each checked photo and its `.xmp` sidecar said (keywords, caption, rating, flag, sizes and dates) and which file caption was last dealt with, so only changed files are read again. It is safe to delete; see `app/src/file_meta.rs`.
 
 ---
 
@@ -92,6 +92,7 @@ Owned by **P0 (Persistent Thumbnail & Metadata Cache / EXIF & Picasa Metadata Re
 - **Hash-Sharded Disk Layout (`layout_version: 2`)**:
   - Thumbnails live at `cache_dir()/thumbs/<xx>/<full-hash>.jpg` and viewer previews live at `cache_dir()/previews/<xx>/<full-hash>.jpg`, where `<xx>` is strictly the first two lowercase hexadecimal characters (`00`..`ff`, max 256 shard directories per tier) of the unchanged cache hash (`compute_cache_key` is never altered).
   - **Non-destructive resumable migration (`layout-state.json`)**: Existing flat `v3`/`v4` caches (`thumbs/<hash>.jpg`, `previews/<hash>.jpg`) migrate in place off the UI thread after startup and grace period without wiping or regenerating valid artifacts. During transition, lookups check the sharded path first and fall back to the legacy flat path while all new writes use the sharded path. A compact atomic `cache_dir()/layout-state.json` checkpoints `not_started`, `in_progress`, `complete`, and `interrupted` so crashes or user-deferred runs resume cleanly.
+- **`v6 -> v7` (Beta 12)**: marks each DNG thumbnail entry with `reread: true`, because earlier versions missed details stored at the end of the file. `reread_photo` reads keywords, people, date and details again, then removes the mark. Thumbnails are kept.
 - **Non-destructive `v3/v4 -> v5` migration**: Upgrading from `version: 3` or `version: 4` to `version: 5` migrates `library-index.json` **in place** without deleting existing `thumbs/` or `previews/` files on disk (cache key hashes remain unchanged). Migrated v3 entries default to `people_scanned: false` and are backfilled once off the UI thread via lightweight header-only XMP + per-folder `.picasa.ini` reads (pausing immediately during user interaction) without re-decoding image pixels. Legacy `version < 3` caches (which lacked EXIF orientation support) still rebuild cleanly.
 - **Supported read-only Picasa/XMP people formats**:
   - XMP MWG-RS face regions (`mwg-rs:RegionList` / `mwg-rs:Name` with `mwg-rs:Type="Face"`, source `"xmp-mwg-rs"`)
@@ -189,6 +190,14 @@ Owned incrementally by:
 | `turned`, `shown` | Quarter turns when the photo was saved, so turning it afterwards still works |
 | `file` | Size, modified time and hash of the photo as saved, to notice changes by other programs |
 | `copy` | The same for the optional `_edited.jpg`, so a JPEG PicCraft didn't make is never replaced |
+
+**Virtual versions (implemented in Beta 12, `versions.rs`).** A version is one more entry in `photos`, with the same fields as a photo's. The sidecar's `version` stays 1.
+
+- Its key is the photo's file name, ` · ` (a space, U+00B7 and a space) and the version's own name, as in `"IMG_1.jpg · version 2"`. A real file may have such a name too, so only `"version_of": "IMG_1.jpg"` makes the entry a version.
+- Its `edits` always have `in_place: false`, no `copy`, and an empty `hash` in `file`. `words` holds the two lines on its frame when one of them is the photo's camera settings.
+- It is drawn from the original in `.PicCraft`, or from the photo itself if there is none. No picture is saved for it except its thumbnail and preview in PicCraft's cache.
+- An entry whose photo is missing is kept, so that a restored photo gets its versions back. **Clean Up JSON** offers to remove it.
+- Beta 11 and earlier keep these entries when they save, but their **Clean Up JSON** takes them for leftovers.
 
 **The hidden `.PicCraft` folder**, beside the photos, is never scanned or watched:
 

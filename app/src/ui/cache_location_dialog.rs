@@ -94,7 +94,7 @@ pub fn show(
                 ui.horizontal(|ui| {
                     if ui.button("Choose Folder…").clicked() {
                         if let Some(picked) = crate::freeze_log::while_waiting(|| {
-                            rfd::FileDialog::new()
+                            crate::file_dialog::new()
                                 .set_title("Choose where PicCraft keeps its cache")
                                 .pick_folder()
                         })

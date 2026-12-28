@@ -2594,14 +2594,19 @@ fn a_showcase_frame_shows_the_camera_settings() {
     let copy = w.app.editor.as_ref().unwrap().edits_for_copy().frame.unwrap();
     assert_eq!(copy.caption.lines, [line.to_string(), String::new()]);
 
-    // A line of your own goes below it, or takes its place.
+    // A line of your own goes below it, with a little more room, or takes its place.
+    let part_of_height = |w: &Window| { let i = w.app.editor.as_ref().unwrap().shown_inner().unwrap(); i[3] - i[1] };
+    let one_line = part_of_height(&w);
     w.click_and_wait("Your own line");
     w.frame(vec![Event::Text("Coniston".into())]);
+    w.edit_ready();
+    assert!(part_of_height(&w) < one_line - 0.005, "{one_line} {}", part_of_height(&w));
     let words = |w: &Window| w.app.editor.as_ref().unwrap().edits_for_copy().frame.unwrap().caption.lines;
     assert_eq!(words(&w), [line.to_string(), "Coniston".into()]);
     w.click_and_wait("Camera Settings");
     w.edit_ready();
     assert_eq!(words(&w), ["Coniston".to_string(), String::new()]);
+    assert!((part_of_height(&w) - one_line).abs() < 0.001);
     assert!(!w.shows(line));
 
     // The other frames can have the shape of a print too.
@@ -2699,4 +2704,260 @@ fn the_viewer_switches_between_the_jpeg_and_the_raw_of_a_pair() {
     assert!(!w.shows("RAW"));
     press(&mut w);
     assert!(!w.app.viewer.shows_raw_of(&alone));
+}
+
+/// Photos deleted from Compare must leave the thumbnails at once, however they are listed. While a
+/// large library was searched again, another photo used to stand in for the deleted one.
+#[test]
+fn a_deleted_photo_leaves_the_thumbnails_at_once() {
+    for what in ["folder", "search", "groups and pairs", "tray"] {
+        let mut w = Window::new(&["a1.jpg", "a2.jpg", "a3.jpg", "a4.jpg", "a4.dng"], 2500);
+        match what {
+            "search" => w.app.search_query = "a".into(),
+            "groups and pairs" => (w.app.config.group_by_folder, w.app.config.pair_raw_jpeg) = (true, true),
+            _ => {}
+        }
+        let list = |w: &Window| w.app.cached_filtered_indices.iter().map(|&i| w.app.photos[i].filename.clone()).collect::<Vec<_>>();
+        for _ in 0..200 {
+            w.frame(vec![]);
+            if w.app.pending_search_epoch.is_none() && list(&w).len() < 10 { break; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let keys: Vec<String> = ["a1.jpg", "a2.jpg", "a3.jpg"].map(|n| photo(n).key).into();
+        if what == "tray" { w.app.hold_photos(&keys); }
+        let ctx = w.ctx.clone();
+        w.app.open_compare(&ctx, &keys);
+        for (name, left) in [("a2.jpg", 2), ("a1.jpg", 1)] {
+            let expected: Vec<String> = list(&w).into_iter().filter(|n| n != name).collect();
+            let (tx, rx) = mpsc::channel();
+            w.app.trash_rx = Some(rx);
+            w.app.deleting_photo_keys = [photo(name).key].into();
+            w.frame(vec![]);
+            tx.send(TrashMsg::Done(vec![(photo(name).key, name.into(), Ok(()))], None)).unwrap();
+            for frame in 0..5 {
+                w.frame(vec![]);
+                assert_eq!(list(&w), expected, "{what}, frame {frame}");
+                assert!(!w.shows(name), "{what}, frame {frame}: {name} is still drawn");
+            }
+            if what == "tray" { assert_eq!(w.app.tray.keys().len(), left); }
+        }
+    }
+}
+
+impl Window {
+    fn listed(&self) -> Vec<String> {
+        self.app.cached_filtered_indices.iter().map(|&i| self.app.photos[i].filename.clone()).collect()
+    }
+
+    fn item(&self, name: &str) -> PhotoItem {
+        self.app.photos.iter().find(|p| p.filename == name).unwrap_or_else(|| panic!("{name} is not listed")).clone()
+    }
+
+    fn is_wide(&self, name: &str) -> bool {
+        let item = self.item(name);
+        let steps = self.app.tag_store.rotation_for_photo(&item);
+        let art = self.app.image_cache.disk_cache_handle()
+            .load_or_generate(&crate::disk_cache::PhotoDescriptor::from_item(&item), crate::disk_cache::ImageTier::Preview, steps, true).ok().unwrap();
+        let [width, height] = art.image.unwrap().size;
+        width > height
+    }
+
+    fn picture(&self, name: &str, tier: crate::disk_cache::ImageTier) -> (Option<(u32, u32)>, [u8; 4]) {
+        let item = self.item(name);
+        let steps = self.app.tag_store.rotation_for_photo(&item);
+        let art = self.app.image_cache.disk_cache_handle()
+            .load_or_generate(&crate::disk_cache::PhotoDescriptor::from_item(&item), tier, steps, true).unwrap_or_else(|_| panic!("{name} can't be drawn"));
+        let image = art.image.expect("pixels");
+        (art.original_dims, { let p = image.pixels[image.pixels.len() / 2]; p.to_array() })
+    }
+}
+
+fn watch(w: &mut Window, dir: &Path) {
+    w.app.config.watched_folders = vec![crate::model::WatchedFolder { path: dir.into(), mode: WatchMode::ScanAlways, excluded: vec![], hidden: false }];
+}
+
+/// Everything about a virtual version is its own except the file.
+#[test]
+fn a_version_has_its_own_edits_and_marks_and_no_file() {
+    let (mut w, dir) = viewing_files("version", &["a.jpg", "b.jpg"], dull_scene);
+    watch(&mut w, &dir);
+    let original = std::fs::read(dir.join("a.jpg")).unwrap();
+    let files = || { let mut f: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".jpg")).collect(); f.sort(); f };
+    let a = w.item("a.jpg");
+    let v2 = "a.jpg \u{b7} version 2";
+    w.app.mark_photos(&[a.key.clone()], Some(3), None);
+
+    // From the Edit panel: the photo stays as it was, and the version opens.
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.0, 0.0, 0.5, 1.0]));
+    w.edit_ready();
+    w.click_and_wait("Save as New Version");
+    w.edit_ready();
+    assert_eq!(w.listed(), ["a.jpg", v2, "b.jpg"]);
+    assert_eq!((w.showing(), w.edits().crop), (v2.into(), Some([0.0, 0.0, 0.5, 1.0])));
+    assert!(!w.shows(ASKED) && !w.shows(crate::ui::photo_editor::UNSAVED), "{:?}", w.texts);
+    assert_eq!((std::fs::read(dir.join("a.jpg")).unwrap(), files()), (original.clone(), vec!["a.jpg".to_string(), "b.jpg".into()]));
+
+    // Its picture is its own at every size, and the photo's is not touched.
+    use crate::disk_cache::ImageTier;
+    let whole = w.picture("a.jpg", ImageTier::Preview).0.unwrap();
+    for tier in [ImageTier::Thumbnail, ImageTier::Preview, ImageTier::Original] {
+        assert_eq!(w.picture(v2, tier).0, Some((whole.0 / 2, whole.1)), "{tier:?}");
+    }
+
+    // More edits are saved in the version only, and the photo is still not written to.
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.0, 0.0, 0.5, 0.5]));
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    w.edit_ready();
+    assert_eq!(w.picture(v2, ImageTier::Preview).0, Some((whole.0 / 2, whole.1 / 2)));
+    assert_eq!(w.picture("a.jpg", ImageTier::Preview).0, Some(whole));
+    assert_eq!(std::fs::read(dir.join("a.jpg")).unwrap(), original);
+    assert!(!dir.join(".PicCraft").exists());
+
+    // It starts with the photo's stars, and then they part.
+    let marks = |w: &Window, name: &str| w.app.tag_store.rating_and_flag(&w.item(name));
+    assert_eq!(marks(&w, v2).0, 3);
+    w.app.mark_photos(&[w.item(v2).key], Some(5), Some(PhotoFlag::Picked));
+    assert_eq!((marks(&w, v2), marks(&w, "a.jpg")), ((5, PhotoFlag::Picked), (3, PhotoFlag::None)));
+    // A turn is its own too.
+    w.app.rotate_current_photo(1);
+    w.edit_ready();
+    assert_eq!(w.app.tag_store.rotation_for_photo(&w.item("a.jpg")), 0);
+    assert!(!w.is_wide(v2) && w.is_wide("a.jpg"));
+
+    // A photo edited and saved later doesn't change what the version is drawn from.
+    let before = w.picture(v2, ImageTier::Preview);
+    w.key(egui::Key::ArrowLeft);
+    w.edit_ready();
+    assert_eq!(w.showing(), "a.jpg");
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.5, 0.5, 1.0, 1.0]));
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    w.settle();
+    assert_ne!(std::fs::read(dir.join("a.jpg")).unwrap(), original);
+    assert_eq!(w.picture(v2, ImageTier::Preview), before);
+    w.app.close_editor();
+
+    // In the library it is marked, and can be left out.
+    w.app.view_mode = ViewMode::Library;
+    w.settle();
+    assert!(w.shows("VERSION") && w.shows(v2), "{:?}", w.texts);
+    w.app.config.hide_versions = true;
+    w.settle();
+    assert_eq!(w.listed(), ["a.jpg", "b.jpg"]);
+    w.app.config.hide_versions = false;
+    w.settle();
+
+    // Scanning the folder again, or starting PicCraft again, finds it.
+    w.app.start_background_scan_folder(&dir);
+    w.wait_for_scan();
+    w.settle();
+    assert_eq!(w.listed(), ["a.jpg", v2, "b.jpg"]);
+    w.app.tag_store = TagStore::new(false);
+    w.settle();
+    let a = w.item("a.jpg");
+    w.app.tag_store.ensure_photo_sidecar_loaded(&a);
+    w.settle();
+    assert_eq!((w.listed(), marks(&w, v2).0), (vec!["a.jpg".into(), v2.into(), "b.jpg".into()], 5));
+
+    // An exported copy looks like it, and is named after it.
+    let job = w.app.picture_job(&w.item(v2));
+    let (copy, _) = crate::export::picture_for_page(&job, crate::export::FULL_SIZE).unwrap();
+    assert_eq!((copy.width(), copy.height()), (whole.1 / 2, whole.0 / 2));
+
+    // A name of its own.
+    let v = w.item(v2);
+    w.app.hold_photos(&[v.key.clone()]);
+    w.app.open_rename_dialog(&[v.key.clone()]);
+    assert!(w.app.rename_dialog.is_none() && w.app.name_version.is_some());
+    w.app.name_version = None;
+    w.app.rename_version(&v, "square").unwrap();
+    w.settle();
+    let square = "a.jpg \u{b7} square";
+    assert_eq!((w.listed(), marks(&w, square).0), (vec!["a.jpg".into(), square.into(), "b.jpg".into()], 5));
+    assert_eq!(w.app.tray.keys(), [w.item(square).key]);
+
+    // Moving and excluding are for files.
+    w.app.open_move_photos_dialog(vec![w.item(square).key], dir.join("Empty").to_string_lossy().into_owned());
+    w.app.exclude_photos_from_library(&[w.item(square).key]);
+    assert!(w.app.move_photos_dialog.is_none() && w.listed().len() == 3, "{}", w.app.status_message);
+
+    // Deleting it always asks, and never touches the photo.
+    let now = std::fs::read(dir.join("a.jpg")).unwrap();
+    w.app.config.confirm_delete = false;
+    let ctx = w.ctx.clone();
+    w.app.request_trash(vec![w.item(square).key], &ctx);
+    w.settle();
+    assert!(w.shows("Delete Version?") && !w.shows("Move to Recycle Bin"), "{:?}", w.texts);
+    w.click_in_front("Delete");
+    w.settle();
+    assert!(w.app.trash_rx.is_none(), "nothing may go to the bin");
+    assert_eq!((w.listed(), files()), (vec!["a.jpg".to_string(), "b.jpg".into()], vec!["a.jpg".to_string(), "b.jpg".into()]));
+    assert_eq!(std::fs::read(dir.join("a.jpg")).unwrap(), now);
+    assert_eq!(marks(&w, "a.jpg").0, 3);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Versions follow their photo when it is renamed, moved back, deleted and restored.
+#[test]
+fn versions_go_where_their_photo_goes() {
+    let (mut w, dir) = viewing_files("version_moves", &["a.jpg", "b.jpg"], dull_scene);
+    watch(&mut w, &dir);
+    w.app.view_mode = ViewMode::Library;
+    let a = w.item("a.jpg");
+    w.app.new_version(&a.key);
+    w.app.new_version(&a.key);
+    w.settle();
+    let v = |name: &str, n: u8| format!("{name} \u{b7} version {n}");
+    assert_eq!(w.listed(), ["a.jpg".to_string(), v("a.jpg", 2), v("a.jpg", 3), "b.jpg".into()]);
+    let album = w.app.album_store.create("Kept").unwrap();
+    w.app.album_store.add_photos(&album, &[w.item(&v("a.jpg", 2)).key]);
+
+    let (old, new) = (dir.join("a.jpg"), dir.join("c.jpg"));
+    let items = vec![crate::file_ops::PlannedPhotoMove {
+        source_key: old.to_string_lossy().into_owned(), source_path: old.clone(), dest_path: new.clone(),
+        source_filename: "a.jpg".into(), dest_filename: "c.jpg".into(), was_renamed: true, conflict_skipped: false,
+    }];
+    w.app.execute_photo_renames(items).unwrap();
+    w.settle();
+    assert_eq!(w.listed(), ["b.jpg".to_string(), "c.jpg".into(), v("c.jpg", 2), v("c.jpg", 3)]);
+    let moved = w.item(&v("c.jpg", 2));
+    assert!(w.app.album_store.photo_set(&album).unwrap().contains(moved.key.as_str()));
+    assert_eq!(moved.source, PhotoSource::Disk(new.clone()));
+    w.picture(&moved.filename, crate::disk_cache::ImageTier::Thumbnail);
+
+    // While they are hidden, too.
+    w.app.config.hide_versions = true;
+    w.settle();
+    w.app.undo_last_photo_move();
+    w.app.config.hide_versions = false;
+    w.settle();
+    assert_eq!(w.listed(), ["a.jpg".to_string(), v("a.jpg", 2), v("a.jpg", 3), "b.jpg".into()]);
+    assert!(w.app.album_store.photo_set(&album).unwrap().contains(w.item(&v("a.jpg", 2)).key.as_str()));
+
+    // The photo is deleted, and comes back from the bin.
+    let bytes = std::fs::read(&old).unwrap();
+    let ctx = w.ctx.clone();
+    w.app.config.confirm_delete = true;
+    w.app.request_trash(vec![w.item("a.jpg").key], &ctx);
+    w.settle();
+    assert!(w.texts.iter().any(|(t, _)| t.starts_with("2 virtual versions of it will go too")), "{:?}", w.texts);
+    w.app.pending_trash = None;
+    let key = w.item("a.jpg").key;
+    std::fs::remove_file(&old).unwrap();
+    let (tx, rx) = mpsc::channel();
+    w.app.trash_rx = Some(rx);
+    tx.send(TrashMsg::Done(vec![(key, "a.jpg".into(), Ok(()))], None)).unwrap();
+    w.settle();
+    assert_eq!(w.listed(), ["b.jpg"]);
+    std::fs::write(&old, bytes).unwrap();
+    w.app.start_background_scan_folder(&dir);
+    w.wait_for_scan();
+    w.settle();
+    assert_eq!(w.listed(), ["a.jpg".to_string(), v("a.jpg", 2), v("a.jpg", 3), "b.jpg".into()]);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

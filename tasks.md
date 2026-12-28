@@ -4,29 +4,28 @@ This is PicCraft's main task list: releases, decisions, planned features, docume
 
 Both lists have two parts, **Outstanding** and **Finished**. Move a task to **Finished** when it is built. If the owner still has to try it, also list it under **To test**.
 
-Last reviewed: 2026-12-26.
+Last reviewed: 2026-12-27.
 
 ---
 
 # Outstanding
 
-## 1. Release Beta 11
+## 1. Beta 11 (published 2026-12-26)
 
-- [ ] **Before publishing: put the DNG details fix into the `beta-11-raw` branch (owner, 2026-12-26; the owner will do this later).** Beta 11 still has this bug. It is fixed on `beta-12-save`, in commit `e80f420`, which also holds other Beta 12 work, so don't bring over the whole commit.
-  - **The bug:** a DNG can keep the index to its details anywhere. Pixel phones write it at the very end. PicCraft read only the first 256 KB for camera details and location, and the first 2 MB for date taken, camera name, orientation, keywords, stars and captions, so it found none of them. With RAW Settings on **Camera**, turned photos could also lie on their side.
-  - **Why it belongs in Beta 11:** that is the first version that shows RAW files. Without the fix, people who add such DNGs in Beta 11 would keep the missing details after updating to Beta 12.
-  - **What to bring over:** the new `app/src/tiff_head.rs`, `mod tiff_head;` in `main.rs`, and the change to use `tiff_head::read` in `photo_details.rs`, `file_meta.rs` and `embedded_keywords.rs`. `1/192` in place of `0.005198` (`shutter_speed` in `photo_details.rs`) is worth taking too.
-  - **What to leave out:** everything about frames (`camera_line`, `partner_of`), because Beta 11 has no Edit panel. The sample-printing test in `tiff_head.rs` prints `camera_line`; print `exposure` there instead.
-  - **Then:** run the tests, check a Pixel DNG in the Inspector, add the fix to the Beta 11 changelog, release notes and `website/revisions/beta-11.qmd`, and build both installers after it. An installer built earlier doesn't have the fix.
-- [ ] **Publish Beta 11 (owner):** build and notarize the Mac DMG; try the Windows installer over Beta 10; set the release date in `website/_variables.yml`, `CHANGELOG.md` and `RELEASE_NOTES.md`, then run `quarto render`; create the GitHub Release `v0.11.0`; merge to `main`. The website's download links work only once the release exists.
+Nothing is planned for Beta 11 itself. The fix for Pixel DNG details comes with Beta 12, not in a 0.11.1 (owner, 2026-12-27).
 
 ## 2. Finish and release Beta 12
 
+- [ ] **Bring the Beta 11 release commits from `main` into the Beta 12 branch,** such as the release date and the signed Mac download. The task lists will conflict: keep this version, not the older one on `main`.
 - [ ] **Library header overlap (found 2026-12-26).** In a narrow window with the Inspector open and several photos selected, **Include subfolders** and **Group by folder** cover the folder or album title.
+- [ ] **Linux: make it easier to add a program under Tools → Open With Options (same user, 2026-12-27).** They couldn't tell which of Darktable's files to choose. Linux programs have no ending such as `.exe` to filter by.
+  - Start **Browse...** in `/usr/bin` on Linux, and add a hint that typing the program's name, such as `darktable`, is enough. Test that first: the code allows it, but it hasn't been tried on Linux.
+  - A list of installed programs to choose from is a separate, later task in section 10.
+- [ ] **Replace the withdrawn font library `owned_ttf_parser` 0.25.1 (found 2026-12-26).** Its author withdrew ("yanked") that version, so building from source shows a warning. The build still works. Find out why it was withdrawn, move to 0.25.2 or later in `Cargo.lock`, and run the tests.
 - [ ] **Memory while editing.** PicCraft was seen using about 2 GB with the Edit panel in use (2026-12-25). Find out how much of it is the full-size view and Denoise RAW, and free what can be freed.
 - [ ] **Publish Beta 12**, after the tests below:
   - Annotate the pictures in `releases/0.12.0-beta.12/screenshots/`, write the release notes, and update the website. Leave the website alone until Beta 11 is out.
-  - Website pages to cover: the Edit panel and saving, frames, Photo Tray, collage, web page, map, flags in smart album rules (`features/albums.qmd`), and new pictures where the caption boxes still show under Photo Info.
+  - Website pages to cover: the Edit panel and saving, virtual versions, frames, Photo Tray, collage, web page, map, flags in smart album rules (`features/albums.qmd`), and new pictures where the caption boxes still show under Photo Info.
   - Update `PICASA_PARITY.md` and `website/picasa.qmd`, and recalculate the percentages. The Photo Tray, collage, web page, map and editing are still listed as missing. Edits can now be saved, so count them fully where they match.
   - **Stress that editing a RAW doesn't edit the RAW file (owner, 2026-12-26).** Only PicCraft's thumbnail and its own full-size picture show the edits. For a copy, people need **Also save an edited JPEG** or **Export Edited Photo**. Say so in the release notes, on the website's RAW and editing pages, and in any editing tutorial. The README, changelog and the Save button's hint already do.
 
@@ -35,14 +34,19 @@ Last reviewed: 2026-12-26.
 
 Everything here is built and passes the automated tests.
 
+- [ ] **Deleting from Compare in your own library.** The thumbnail should go within a second or two and the window should not freeze. If a thumbnail ever stays, note the view it was in: folder, grouped, search, album or tray.
+- [ ] **Virtual versions:** make, edit, name, rate, export and delete some, and move or rename their photo.
 - [ ] **Saving edits:** delete an edited photo to the real Recycle Bin, time a full-size save, and try copies of your own photos.
 - [ ] **Edit panel:** the latest changes to Exposure, Highlights, Noise & Texture, frames and print sizes, and starting a RAW from Camera Look or Plain RAW.
+- [ ] **Toy Camera effect,** on the Art tab.
 - [ ] **Denoise RAW** on real noisy photos. It has been tested only on made-up noise.
 - [ ] **Photo Tray, collage, web page and map.**
 - [ ] **Review RAW/JPEG Pairs** with only some pairs selected.
 - [ ] **Smart album rules with flags,** and the highlight in **Ratings & Flags**.
+- [ ] **DNGs read by Beta 11 are read once more.** After the first start, a Pixel DNG added in Beta 11 has its date, keywords and stars, without any rescan.
 - [ ] **RAW/JPEG pair in the Photo Viewer:** the JPEG opens first, and the name at the top and the Inspector's details follow the **J / RAW** switch.
 - [ ] **Caption & Alt Text section,** and sections that open at the height of their contents.
+- [ ] **File and folder windows open in front on Linux.** Try **Add Folders**, **Open With** and the export folder on real Linux, on both X11 and Wayland. Ask the Ubuntu Studio user to try it too.
 - [ ] **All of Beta 12 on the Mac.**
 
 ## 3. Decisions for the owner
@@ -140,6 +144,10 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
 ## 7. Library, search and albums
 
 - [ ] **Smart albums: remove copies that no longer match.** The setting was saved but did nothing, so its checkbox is hidden. When photos stop matching, remove PicCraft's own copies only after a clear confirmation, one by one or as a group. Leave other files in the folder alone.
+- [ ] **Show the advanced search for the fields ticked in Search Options (owner's reminder, 2026-12-27; release not chosen).** Ticking a field fills the search box, which stays editable, with the same search in advanced syntax, such as `caption:"golden gate"`. This teaches people to write such searches themselves.
+  - **Searches must find the same photos as now.** Several ticked fields match with OR, but `field:` words match with AND, so `tag:x caption:x` would find fewer photos. The syntax has no OR yet.
+  - **Suggestion, not decided:** add a form for any of several fields, such as `tag,caption:"golden gate"`. With the default fields ticked, leave plain words as they are.
+  - `tag:` also finds people, but ticking only **Tags** doesn't, so that case needs an exact equivalent too.
 - [ ] **`rating:` and `flag:` in the search box (idea).** They work only in smart album rules.
 - [ ] **Search by camera details:** prefixes such as `camera:`, `lens:`, `iso:` and `has:gps`, and possibly sidebar filters. The details are already saved. Agree on the prefixes with the owner.
 - [ ] **Delete Tag from Library** has no confirmation or undo (found 2026-12-14).
@@ -164,6 +172,12 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
   - **Images too large to process:** the usual case is big TIFF scans. PicCraft skips images that unpack to more than an eighth of the computer's memory (512 MB to 4 GB), or over 1,000 megapixels. Make clear that this is not the file size: a compressed TIFF can unpack to far more than it takes on disk, and 16-bit images reach the limit at fewer megapixels. Mention the **Ignore images that are too large to process** checkbox.
   - Say that PicCraft never changes or deletes the files in this list.
 - [ ] **For the Beta 12 website: the Photo Viewer names one file of a pair.** Correct `features/raw.qmd`, `features/viewer.qmd` and `tutorials/add-raw-files.qmd`, which say that it shows both, and retake pictures that show it.
+- [ ] **Add peter@piccraft.dev as the support email contact (owner, 2026-12-27).** Suggested places: the website's footer and install pages, the README, and PicCraft's Help menu. First send a test message to check that the address receives mail.
+- [ ] **Linux install page (`website/install-linux.qmd`), from an Ubuntu Studio user's feedback (2026-12-26):**
+  - Say that Beta 10 has been built and run on Ubuntu Studio too, not only Fedora 45. Ask which version of Ubuntu Studio it was.
+  - In step 3, tell people to open a new terminal before typing `piccraft`. This user had to use `~/.cargo/bin/piccraft`.
+  - Say that the first download is about 175 MB, and that the `owned_ttf_parser` warning is harmless to the build, if it is still there.
+  - Explain how to add a program such as Darktable under **Open With Options**.
 - [ ] **Beta 10 video:** add https://youtu.be/N-ubp3ZzgnU at the top of `website/revisions/beta-10.qmd`, and a **Watch the video** link to its entry in `website/revisions/index.qmd`. Consider a link from `website/install.qmd` too.
 - [ ] **Keep real paths out of `--screenshot` runs** (real albums are kept out since 2026-12-24): the folder tree shows the temporary folder's full path, including the user name.
 - [ ] **Missing pictures on older release pages:** Beta 7 (dates, compare, export folder), zoom in Compare for Beta 8, and Beta 10's export with **Remove location**.
@@ -186,6 +200,7 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
 - [ ] **Sample Gallery by hand on Mac and Windows:** delete, move, rename, reset, Sample Gallery Only, and upgrading from an old version.
 - [ ] **Windows:** real `.snagx` files, Copy Photo with a rotated photo, and that uninstalling removes PicCraft from **Open with**.
 - [ ] Test on Linux: Open With from the menu entry, and whether Copy Photo stays on the clipboard after copying (suspected problem, not reproduced).
+- [ ] **Linux: choose an Open With program from a list of installed ones (2026-12-27).** Read the list that Linux keeps for its app menus (`.desktop` files), so nobody has to find a program's file.
 - [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering). Decision: keep the in-window menu bar on macOS rather than a native menu bar, so the Buy Me a Coffee button can stay in it.
 - [ ] **Installer questions:** which processors to support, and whether a machine-wide `Program Files` option is needed.
 - [ ] **ArtCraft Launcher inclusion (raised 2026-12-19):** ask the ArtCraft team what a community app needs. Likely gaps: MSI and Linux packages. Possible next libraries: `craft-image-codecs` (export first), then HEIC.
@@ -198,6 +213,12 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 12 (in progress)
 
+- [x] **Photos deleted from Compare leave the thumbnails (reported by the owner, 2026-12-27; fixed the same day, awaiting the owner's test).** Each delete blocked the window for about 3 seconds in the owner's library: rebuilding the simplified folder tree compared every folder with every watched folder, and the thumbnail index was saved before anything was drawn. A lasting thumbnail could not be reproduced. The freeze log now names this step.
+- [x] **Virtual versions (owner, 2026-12-27; built the same day, awaiting the owner's test).** `app/src/versions.rs`; the format is in `app/STORAGE_DESIGN.md`, section 5.4.
+- [x] **File and folder windows open in front of PicCraft (reported by an Ubuntu Studio user, 2026-12-27; built the same day, not yet tried on Linux).** `app/src/file_dialog.rs` makes PicCraft's window the owner of every file window on Linux and Windows. Macs are left as they were, because an owner there turns the window into an attached sheet. If Linux has no desktop portal, the fallback, zenity, can't be given an owner.
+- [x] **Toy Camera effect (owner, 2026-12-27; built the same day, awaiting the owner's test).** The look of a cheap plastic film camera, on the Art tab. It isn't called Holga, because that is a camera brand. Edits that use it are saved by name like the others, so the file format is unchanged.
+- [x] **Readable buttons in Performance Diagnostics (reported by the owner, 2026-12-27; fixed the same day).**
+- [x] **DNGs read by Beta 11 are read once more (owner, 2026-12-27; built the same day, awaiting the owner's test).** Beta 11 missed what Pixel phones write at the end of a DNG, and noted the photos as read. The first start of Beta 12 marks DNGs only (`library-index.json` version 7, `file-metadata.json` version 3), and a quiet background pass reads them. Thumbnails are kept, so a DNG that lies on its side with RAW Settings on **Camera** still needs **Refresh Thumbnails**.
 - [x] **The Photo Viewer and Inspector describe the file on screen (owner, 2026-12-26; built the same day, awaiting the owner's test).** A pair opens as its JPEG, and the name, format and other details follow the **J / RAW** switch.
 - [x] **Camera details of Pixel DNGs (reported by the owner, 2026-12-26; fixed the same day, awaiting the owner's test).** `app/src/tiff_head.rs` finds them wherever the file keeps them, without reading the picture.
 - [x] **Sections open at the height of their contents (owner, 2026-12-26; built the same day, awaiting the owner's test).** Inspector and left sidebar, as far as there is room.
@@ -207,6 +228,7 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 - [x] **First feedback on saving (owner, 2026-12-26; built the same day, awaiting the owner's test).** The JPEG checkbox is no longer cut off, and is greyed out with Save. **Remove Lines** is gone; double-clicking the Straighten slider undoes lines too. An open smart album shows its rule.
 - [x] **Save edits (owner, 2026-12-26; built the same day, awaiting the owner's test).** JPEG and PNG photos are saved in place, with the original in a hidden `.PicCraft` folder. RAWs are never written to: their edits are in `.piccraft.json`, with a finished full-size picture in `.PicCraft` and an optional `_edited.jpg` beside the RAW. History keeps 100 steps. Format: `app/STORAGE_DESIGN.md`, 5.4.
 - [x] **Non-destructive frames and framed export (2026-12-24 to 2026-12-26):** built as part of the Edit panel, saved with the other edits, shown in thumbnails and included in exports.
+- [x] **A little more margin on a Showcase frame with two lines of text (owner, 2026-12-27; built the same day, awaiting the owner's test).** One letter height more, above and below. Frames with one line are unchanged.
 - [x] **Showcase frame and print sizes (owner, 2026-12-25; awaiting the owner's test).**
 - [x] **Edit panel, eleventh round (owner, 2026-12-25; awaiting the owner's test).** Exposure and Highlights much gentler near the middle, with Exposure now 3 stops each way. Highlights is worked out before tones are cut off at white, so it recovers detail and Alt shows what Whites still blows out. A Noise & Texture section keeps Noise Reduction and Texture adding up to one amount, after the owner's Lightroom technique.
 - [x] **Edit panel, tenth round: Denoise RAW and a gentler Exposure (owner, 2026-12-25; awaiting the owner's test).** LightCraft's AI Denoise, with its built-in method, from its `lightcraft-denoise-core` crate (approved by the owner; pinned to LightCraft commit `cc975114`). Tested only on made-up noise so far. The crate brings a second, newer copy of three small `craft-libs` crates; that ends if PicCraft and LightCraft are on the same `craft-libs` commit. The weekly library check doesn't watch LightCraft yet.
@@ -228,8 +250,9 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
   - When it ships, update `PICASA_PARITY.md` and `website/picasa.qmd`, which list it as Missing (P2).
 - [x] **Review only the selected RAW/JPEG pairs (owner, 2026-12-24; built the same day, awaiting the owner's test).** One clicked photo doesn't count as a selection in the Folder menu, because opening or clicking a photo would otherwise shrink the review to it. When photos are selected, **Review RAW/JPEG Pairs** goes through only the pairs among them, whether or not **Pair RAW/JPEG** is ticked. With nothing selected, it reviews the whole folder and its subfolders, as now.
 
-## Beta 11 (built, not yet published)
+## Beta 11 (published 2026-12-26)
 
+- [x] **Published as `v0.11.0`** on GitHub (2026-12-26), with the Windows and Mac installers, and merged to `main`.
 - [x] **Show RAW files (planned 2026-12-21):** thumbnails, viewer, camera details and JPEG export, from the camera's preview or the sensor data. RAW files are never written to.
   - The owner's library on 2026-12-21: 36,950 DNG, 26,904 NEF, 906 ARW, 501 CR2 and 70 NRW. DNG previews were mostly about 1024 px, too soft for full screen, so sensor rendering is the default.
   - Nikon High Efficiency NEFs can't be developed; their camera preview is used.

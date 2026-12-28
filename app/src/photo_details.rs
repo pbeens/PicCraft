@@ -76,6 +76,12 @@ pub fn read(path: &Path) -> PhotoDetails {
 
 /// Reads what the cache index keeps about the file at `path`: `None` when it can't be read.
 /// A Snagit capture has no camera details, so it has nothing to keep but still counts as read.
+/// The camera settings in one line, read from the file.
+pub fn read_camera_line(path: &Path) -> Option<String> {
+    if crate::snagit::is_snagx(path) { return None; }
+    camera_line(&read_metadata(path)?)
+}
+
 pub fn read_stored(path: &Path) -> Option<StoredDetails> {
     if crate::snagit::is_snagx(path) {
         return Some(StoredDetails::default());

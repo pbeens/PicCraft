@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -739,6 +739,9 @@ pub struct AppConfig {
     pub use_embedded_raw_previews: bool,
     #[serde(default)]
     pub pair_raw_jpeg: bool,
+    /// View > Show Versions is off, so virtual versions are not listed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_versions: bool,
     #[serde(default)]
     pub embedded_nef: bool,
     /// Per-extension choices override the earlier global and NEF-only preferences.
@@ -951,6 +954,7 @@ impl Default for AppConfig {
             raw_scan_folders: Vec::new(),
             use_embedded_raw_previews: false,
             pair_raw_jpeg: false,
+            hide_versions: false,
             embedded_nef: false,
             raw_camera_previews: BTreeMap::new(),
             show_sample_gallery: true,
@@ -1610,19 +1614,22 @@ fn tree_from_counts(watched: &[WatchedFolder], disk_counts: BTreeMap<String, (St
                 children: Vec::new(),
             };
 
+            // Comparing the ready-made keys matters: with 100 watched folders and 7,000 folders of
+            // photos, reading every path again for each pair took over a second after each delete.
             let mut child_folders: Vec<(&String, usize)> = disk_counts
                 .iter()
-                .filter(|(canon, (disp, _))| {
-                    **canon != root_canon && folder_key_is_within(disp, &root_key)
+                .filter(|(canon, _)| {
+                    **canon != root_canon && canonical_key_is_within(canon, &root_canon)
                 })
                 .map(|(_, (disp, count))| (disp, *count))
                 .collect();
             child_folders.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
 
+            let mut listed = HashSet::new();
             for (folder_disp, count) in child_folders {
                 let child_parsed = ParsedPath::parse(folder_disp);
                 let rel_parts = &child_parsed.components[root_parsed.components.len()..];
-                insert_path_parts(&mut root_node, &root_parsed, rel_parts, count);
+                insert_path_parts(&mut root_node, &root_parsed, rel_parts, count, &mut listed);
             }
 
             recompute_totals(&mut root_node);
@@ -1638,6 +1645,8 @@ fn insert_path_parts(
     root_parsed: &ParsedPath,
     parts: &[String],
     count: usize,
+    // Canonical keys of the folders already in the tree, so that a new one needs no search.
+    listed: &mut HashSet<String>,
 ) {
     if parts.is_empty() {
         return;
@@ -1648,10 +1657,12 @@ fn insert_path_parts(
     } else {
         format!("{}{}{}", parent.key, sep, parts[0])
     };
-    let pos = parent
-        .children
-        .iter()
-        .position(|c| folder_keys_equal(&c.key, &next_key));
+    // Folders arrive in order, so the one wanted is nearly always the last.
+    let pos = if listed.insert(canonical_folder_key(&next_key)) {
+        None
+    } else {
+        parent.children.iter().rposition(|c| folder_keys_equal(&c.key, &next_key))
+    };
 
     let idx = if let Some(i) = pos {
         i
@@ -1671,7 +1682,7 @@ fn insert_path_parts(
     if parts.len() == 1 {
         parent.children[idx].direct_photo_count += count;
     } else {
-        insert_path_parts(&mut parent.children[idx], root_parsed, &parts[1..], count);
+        insert_path_parts(&mut parent.children[idx], root_parsed, &parts[1..], count, listed);
     }
 }
 

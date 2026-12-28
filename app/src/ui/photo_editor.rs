@@ -94,6 +94,8 @@ pub enum PanelAction {
     /// Save an edited copy with the longest side at most this, or at full size.
     Export(u32),
     Save,
+    /// Keep these edits as a virtual version, and leave the photo as it was.
+    NewVersion,
 }
 
 /// The Saved tab.
@@ -250,6 +252,7 @@ pub struct PhotoEditor {
     pub jpeg: bool,
     /// Save was clicked.
     save_clicked: bool,
+    branch_clicked: bool,
     /// Replaying the steps: the one to stop at, and when to show the next.
     replay: Option<(usize, f64)>,
     /// The photo's camera settings, ready for a frame.
@@ -364,6 +367,7 @@ impl PhotoEditor {
             message: None,
             jpeg: false,
             save_clicked: false,
+            branch_clicked: false,
             replay: None,
             camera_line: None,
             edits: Edits::default(),
@@ -525,9 +529,12 @@ impl PhotoEditor {
     fn open_saved(&mut self, photo: &PhotoItem, rotation: u8, tags: &crate::tags::TagStore, ctx: &egui::Context) {
         let crate::model::PhotoSource::Disk(path) = &photo.source;
         let shown = self.disk.picasa_rotation_steps_for(path) + rotation;
-        let mut found = saved_edits::find(path, tags.edits_for_photo(photo), shown);
-        if found.open.record.file.is_none() {
-            for state in &mut found.open.history.states { state.camera_start = self.usual_start(photo, ctx); }
+        let version = photo.is_version();
+        let find = if version { saved_edits::find_version } else { saved_edits::find };
+        let mut found = find(path, tags.edits_for_photo(photo), shown);
+        if version || found.open.record.file.is_none() {
+            let usual = self.usual_start(photo, ctx);
+            for state in &mut found.open.history.states { state.camera_start = state.camera_start.or(usual); }
         }
         self.seen = crate::file_meta::Stamp::of(path);
         (self.earlier, self.unreadable, self.needs_saving) = (found.earlier, found.unreadable, found.needs_saving);
@@ -552,7 +559,10 @@ impl PhotoEditor {
         let crate::model::PhotoSource::Disk(path) = &item.source;
         self.separate = record.file.is_some() || original != *path;
         self.extra = (turn + 8 - self.disk.picasa_rotation_steps_for(&original) % 4 - rotation % 4) % 4;
-        self.original = Some(PhotoItem { source: crate::model::PhotoSource::Disk(original), ..item.clone() });
+        // The file itself is wanted here, so a version must not go by its own name.
+        let key = if item.is_version() { original.to_string_lossy().into_owned() } else { item.key.clone() };
+        let filename = item.file_name().to_string();
+        self.original = Some(PhotoItem { source: crate::model::PhotoSource::Disk(original), key, filename, ..item.clone() });
         self.record = record;
     }
 
@@ -575,6 +585,15 @@ impl PhotoEditor {
 
     pub fn can_save(&self) -> bool {
         !self.unreadable && self.base.is_some() && (self.has_changes() || self.needs_saving)
+    }
+
+    fn is_version(&self) -> bool {
+        self.item.as_ref().is_some_and(PhotoItem::is_version)
+    }
+
+    /// Whether what is in the panel can become a new version.
+    fn can_branch(&self) -> bool {
+        !self.unreadable && self.earlier.is_none() && self.base.is_some() && !self.saving && self.replay.is_none()
     }
 
     pub fn is_unreadable(&self) -> bool {
@@ -635,6 +654,7 @@ impl PhotoEditor {
             photo: photo.clone(), seen: if replace { None } else { self.seen.clone() }, original, turn,
             history: History { states, at: self.undo.len() }, edits: self.edits_for_copy(), record: self.record.clone(),
             picasa: self.disk.picasa_rotation_steps_for(photo), rotation: self.photo.as_ref()?.1, camera_previews, jpeg: self.jpeg,
+            version: self.is_version(),
         })
     }
 
@@ -687,7 +707,7 @@ impl PhotoEditor {
         let Some(photo) = self.original.clone() else { return };
         let rotation = self.turn();
         for done in self.worker.finished() {
-            if self.photo_key() != Some(&done.photo.0) || done.photo.1 != rotation {
+            if photo.key != done.photo.0 || done.photo.1 != rotation {
                 continue;
             }
             match done.result {
@@ -812,9 +832,13 @@ impl PhotoEditor {
         edits.clipping = self.clipping;
         // The words are drawn on top, so typing doesn't redo the picture.
         if let Some(frame) = &mut edits.frame {
-            // A Showcase frame makes room for the letters.
-            let size = if frame.style == FrameStyle::Showcase { frame.caption.size } else { 0.0 };
-            frame.caption = Caption { size, ..Default::default() };
+            // A Showcase frame makes room for the letters, and more for a second line. Any text
+            // stands for that line, so only its first letter redoes the picture.
+            let showcase = frame.style == FrameStyle::Showcase;
+            let size = if showcase { frame.caption.size } else { 0.0 };
+            let second = showcase && !self.words(frame).lines[1].trim().is_empty();
+            let lines = [String::new(), if second { "2".into() } else { String::new() }];
+            frame.caption = Caption { size, lines, ..Default::default() };
             frame.camera_line = false;
         }
         edits
@@ -911,10 +935,11 @@ impl PhotoEditor {
                 self.go_to(0);
                 self.replay = Some((at, ui.input(|i| i.time) + 0.8));
             }
+            let name = if self.is_version() { "version" } else { "photo" };
             let can = self.record.file.is_some() && !does_nothing(&self.kept) && !self.saving && !self.unreadable;
             if ui.add_enabled(can, egui::Button::new("Revert to Original"))
                 .on_hover_text("Puts the photo back as it was before any edits, and saves it. The steps stay here, so Undo and Save bring them back.")
-                .on_disabled_hover_text("This photo has no saved edits.").clicked()
+                .on_disabled_hover_text(format!("This {name} has no saved edits.")).clicked()
             {
                 self.replay = None;
                 if !does_nothing(&self.edits) { self.edits = Edits { camera_start: self.edits.camera_start, ..Default::default() }; }
@@ -1276,6 +1301,12 @@ impl PhotoEditor {
         words
     }
 
+    /// Where the photo is in the picture on screen, from 0 to 1.
+    #[cfg(test)]
+    pub fn shown_inner(&self) -> Option<[f32; 4]> {
+        self.shown.as_ref().map(|s| s.inner)
+    }
+
     /// The edits as an exported copy needs them, with every word on the frame written out.
     pub fn edits_for_copy(&self) -> Edits {
         let mut edits = self.edits.clone();
@@ -1391,6 +1422,7 @@ impl PhotoEditor {
         match self.exporting.take() {
             _ if done => Some(PanelAction::Close),
             _ if std::mem::take(&mut self.save_clicked) => Some(PanelAction::Save),
+            _ if std::mem::take(&mut self.branch_clicked) => Some(PanelAction::NewVersion),
             edge => edge.map(PanelAction::Export),
         }
     }
@@ -1589,7 +1621,8 @@ impl PhotoEditor {
     }
 
     fn save_button(&mut self, ui: &mut Ui) {
-        let beside = match self.item.as_ref().map(|i| &i.source) {
+        let version = self.is_version();
+        let beside = match self.item.as_ref().map(|i| &i.source).filter(|_| !version) {
             // Asked once for each photo, as it reads the start of the file.
             Some(crate::model::PhotoSource::Disk(path)) => {
                 let id = egui::Id::new("edit_saves_in_place");
@@ -1604,7 +1637,9 @@ impl PhotoEditor {
             None => false,
         };
         let label = if self.saving { "Saving..." } else { "Save" };
-        let hint = if beside {
+        let hint = if version {
+            "Saves this version's edits. A version is virtual: it has no picture file, and the photo it was made from is not changed."
+        } else if beside {
             "Keeps your edits with this photo, and shows it with them in PicCraft. The file itself is never changed, so other programs still show it without them. For a copy they can open, tick Also save an edited JPEG, or use Export Edited Photo."
         } else {
             "Saves your edits in the photo's file. The original is kept in a hidden folder beside it, so you can change them again or go back."
@@ -1618,6 +1653,9 @@ impl PhotoEditor {
                 .on_hover_text("Each save also makes or updates a JPEG beside the photo, for other programs. Its name ends in _edited.")
                 .on_disabled_hover_text("There is nothing new to save. Export Edited Photo makes a copy at any time.");
         }
+        if ui.add_enabled(self.can_branch(), egui::Button::new("Save as New Version").min_size(Vec2::new(ui.available_width(), 24.0)))
+            .on_hover_text("Keeps these edits as a virtual version beside the photo, with its own stars, flag and tags. It needs no picture file. What was saved here before stays as it is.")
+            .on_disabled_hover_text("Versions can't be made of this photo as it is now.").clicked() { self.branch_clicked = true; }
         let state = if self.has_changes() { UNSAVED } else if self.record.file.is_some() && !does_nothing(&self.kept) { SAVED } else { "" };
         ui.label(RichText::new(state).size(11.5).color(palette::TEXT_MUTED));
     }
@@ -2240,6 +2278,12 @@ impl PhotoEditor {
                 self.edits.crop = Some([0.0, 0.22, 1.0, 0.78]);
                 self.edits.frame = Some(new_frame(FrameStyle::Showcase));
             }
+            "edit-showcase-two" => {
+                self.show_only(Section::Frame);
+                let mut frame = new_frame(FrameStyle::Showcase);
+                (frame.camera_line, frame.caption.lines) = (false, ["\u{192}4 | 50mm | 1/50 sec | ISO 250".into(), "Sample Gallery, March 2019".into()]);
+                self.edits.frame = Some(frame);
+            }
             "edit-border" => {
                 self.show_only(Section::Frame);
                 self.edits.frame = Some(Frame { width: 0.15, color: [0xF7, 0xF5, 0xEF], outer_width: 0.5, outer_color: [0x24, 0x3B, 0x55], ..new_frame(FrameStyle::Border) });
@@ -2250,6 +2294,12 @@ impl PhotoEditor {
                 self.edits.focus = Some([0.68, 0.34]);
                 self.open_effect = Some(Effect::SoftFocus.index());
                 self.tool = Tool::Focus;
+            }
+            "edit-toy" => {
+                self.show_only(Section::Effects);
+                self.group = Group::Art;
+                self.edits.effects[Effect::ToyCamera.index()] = Some(Effect::ToyCamera.start());
+                self.open_effect = Some(Effect::ToyCamera.index());
             }
             "edit-saved" => {
                 self.show_only(Section::Saved);

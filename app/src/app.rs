@@ -621,6 +621,11 @@ pub struct PicCraftApp {
     /// Photos waiting for the user to confirm "Move to Trash" (photo keys).
     pending_trash: Option<Vec<String>>,
     pending_trash_paired: bool,
+    /// The virtual versions listed in `photos`, with a number that changes with their edits.
+    version_looks: HashMap<String, u64>,
+    /// What `sync_versions` last went by.
+    versions_synced: Option<(u64, u64, bool)>,
+    name_version: Option<NameVersion>,
     /// Photos being moved to the Trash / Recycle Bin; their thumbnails say so.
     deleting_photo_keys: HashSet<String>,
     /// The window asking about a folder to delete, until the folder is gone.
@@ -752,6 +757,54 @@ pub struct PicCraftApp {
     frame_count: u32,
     screenshot_requested: bool,
     screenshot_saved: bool,
+}
+
+/// The window for naming a virtual version.
+struct NameVersion {
+    photo: PhotoItem,
+    name: String,
+    error: Option<String>,
+    focused: bool,
+}
+
+/// Where photos went in the library list while some were taken out. The last photo fills each gap.
+#[derive(Default)]
+struct MovedPlaces {
+    /// By the place a photo had at first: its place now, or `None` once it is gone.
+    now: HashMap<usize, Option<usize>>,
+    /// By place now: the place that photo had at first, or `None` for one just added.
+    first: HashMap<usize, Option<usize>>,
+}
+
+impl MovedPlaces {
+    fn added(&mut self, place: usize) {
+        self.first.insert(place, None);
+    }
+
+    /// The photo at `place` was taken out, leaving `len` photos.
+    fn removed(&mut self, place: usize, len: usize) {
+        if let Some(first) = self.first.remove(&place).unwrap_or(Some(place)) {
+            self.now.insert(first, None);
+        }
+        if place != len {
+            let first = self.first.remove(&len).unwrap_or(Some(len));
+            self.first.insert(place, first);
+            if let Some(first) = first {
+                self.now.insert(first, Some(place));
+            }
+        }
+    }
+
+    fn apply(&self, list: &mut Vec<usize>) {
+        if self.now.is_empty() {
+            return;
+        }
+        list.retain_mut(|i| match self.now.get(i) {
+            Some(Some(place)) => { *i = *place; true }
+            Some(None) => false,
+            None => true,
+        });
+    }
 }
 
 impl PicCraftApp {
@@ -1144,6 +1197,9 @@ impl PicCraftApp {
             update_check_silent: false,
             pending_trash: None,
             pending_trash_paired: false,
+            version_looks: HashMap::new(),
+            versions_synced: None,
+            name_version: None,
             deleting_photo_keys: HashSet::new(),
             delete_folder: None,
             instance: None,
@@ -1818,6 +1874,7 @@ impl PicCraftApp {
     }
 
     fn open_move_photos_dialog(&mut self, keys: Vec<String>, dest_folder_key: String) {
+        let Some(keys) = self.without_versions(&keys, "move") else { return };
         let dest_dir = PathBuf::from(&dest_folder_key);
         if !dest_dir.is_dir() {
             self.status_message = format!("Destination folder not found: {}", dest_dir.display());
@@ -1980,6 +2037,13 @@ impl PicCraftApp {
 
     /// Takes the tags, albums, thumbnails and details of moved photos to their new paths.
     fn carry_photo_data_along(&mut self, moves: &[CompletedPhotoMove]) {
+        // Virtual versions go with their photo, also while they aren't shown.
+        let by_path: HashMap<String, usize> = moves.iter().enumerate()
+            .map(|(i, mv)| (canonical_folder_key(&mv.old_path.to_string_lossy()), i)).collect();
+        let versions: Vec<(usize, String)> = self.tag_store.version_entries()
+            .filter_map(|(folder, photo, version, _)| {
+                Some((*by_path.get(&canonical_folder_key(&folder.join(photo).to_string_lossy()))?, version.to_string()))
+            }).collect();
         self.tag_store.migrate_moved_photos(
             moves
                 .iter()
@@ -1995,7 +2059,7 @@ impl PicCraftApp {
                 editor.renamed(&mv.old_key, &photo_after_move(self.photos[i].clone(), mv));
             }
         }
-        let pairs = moves
+        let mut pairs: Vec<(PhotoItem, PhotoItem)> = moves
             .iter()
             .filter_map(|mv| {
                 let before = self.photos[*self.photo_index_by_key.get(&mv.old_key)?].clone();
@@ -2003,6 +2067,18 @@ impl PicCraftApp {
                 Some((before, after))
             })
             .collect();
+        for (i, version) in versions {
+            let mv = &moves[i];
+            let old_key = crate::versions::join(&mv.old_key, &version);
+            let new_key = crate::versions::join(&mv.new_path.to_string_lossy(), &version);
+            self.album_store.retarget_photo(&old_key, &new_key);
+            self.tray.moved(&old_key, &new_key);
+            let Some(&at) = self.photo_index_by_key.get(&old_key) else { continue };
+            let before = self.photos[at].clone();
+            let after = photo_after_move(before.clone(), mv);
+            if let Some(editor) = self.editor.as_mut() { editor.renamed(&old_key, &after); }
+            pairs.push((before, after));
+        }
         self.image_cache.retarget_photos(pairs);
         let store = self.image_cache.file_store();
         if let Ok(mut store) = store.lock() {
@@ -2041,6 +2117,14 @@ impl PicCraftApp {
 
     /// Opens the window for renaming these photos, numbered in the order they are shown.
     fn open_rename_dialog(&mut self, keys: &[String]) {
+        if let [key] = keys {
+            if let Some(photo) = self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i)).filter(|p| p.is_version()) {
+                let name = photo.version().unwrap_or_default().to_string();
+                self.name_version = Some(NameVersion { photo: photo.clone(), name, error: None, focused: false });
+                return;
+            }
+        }
+        let Some(keys) = &self.without_versions(keys, "rename") else { return };
         let wanted: HashSet<&str> = keys.iter().map(String::as_str).collect();
         let photos = self
             .cached_filtered_indices
@@ -2120,9 +2204,9 @@ impl PicCraftApp {
             moves.iter().map(|mv| (mv.old_key.clone(), None)).collect();
         let mut updated_photos = Vec::with_capacity(self.photos.len());
         for photo in std::mem::take(&mut self.photos) {
-            if let Some(mv) = by_old_key.get(photo.key.as_str()) {
+            if let Some(mv) = by_old_key.get(photo.file_key()) {
                 if dest_in_library {
-                    let new_key = mv.new_path.to_string_lossy().to_string();
+                    let new_key = photo_after_move(photo.clone(), mv).key;
                     if self.selected_photo_keys.remove(&photo.key) {
                         self.selected_photo_keys.insert(new_key.clone());
                     }
@@ -2130,7 +2214,7 @@ impl PicCraftApp {
                         self.selected_photo_key = Some(new_key.clone());
                     }
                     let photo = photo_after_move(photo, mv);
-                    saved.insert(photo.key.clone(), Some(photo.clone()));
+                    if !photo.is_version() { saved.insert(photo.key.clone(), Some(photo.clone())); }
                     updated_photos.push(photo);
                 } else {
                     self.selected_photo_keys.remove(&photo.key);
@@ -2206,6 +2290,7 @@ impl PicCraftApp {
     /// "Exclude from PicCraft": adds each photo to its watched folder's exclusion list so scans and
     /// the file watcher ignore it. The file itself is never touched.
     fn exclude_photos_from_library(&mut self, keys: &[String]) {
+        let Some(keys) = &self.without_versions(keys, "exclude") else { return };
         let mut excluded: HashSet<String> = HashSet::new();
         let mut first_error: Option<String> = None;
         for key in keys {
@@ -2244,6 +2329,205 @@ impl PicCraftApp {
         .replace("The file stays stay", "The file stays");
     }
 
+    /// These keys without virtual versions, which have no file. Says so if nothing is left.
+    fn without_versions(&mut self, keys: &[String], what: &str) -> Option<Vec<String>> {
+        let photos: Vec<String> = keys.iter().filter(|k| !self.version_looks.contains_key(*k)).cloned().collect();
+        if photos.is_empty() && !keys.is_empty() {
+            self.status_message = format!("A virtual version has no file to {what}. Choose the photo it was made from, and its versions go along.");
+            return None;
+        }
+        Some(photos)
+    }
+
+    /// Lists the virtual versions saved in `.piccraft.json` files beside their photos, and takes out
+    /// those that are gone. Called every frame, and does nothing until something changed.
+    fn sync_versions(&mut self) {
+        let gate = |app: &Self| Some((app.photos_generation, app.tag_store.versions_generation, app.config.hide_versions));
+        if self.versions_synced == gate(self) { return; }
+        let _step = crate::freeze_log::step("listing virtual versions");
+        let mut wanted: HashMap<String, (PhotoItem, u64)> = HashMap::new();
+        // By photo, those whose photo isn't listed under exactly this path.
+        let mut unplaced: HashMap<String, Vec<(String, u64)>> = HashMap::new();
+        if !self.config.hide_versions {
+            for (folder, photo, version, edits) in self.tag_store.version_entries() {
+                let key = folder.join(photo).to_string_lossy().into_owned();
+                let look = look_number(edits);
+                match self.photo_index_by_key.get(&key).and_then(|&i| self.photos.get(i)) {
+                    Some(photo) => {
+                        let item = crate::versions::item(photo, version);
+                        wanted.insert(item.key.clone(), (item, look));
+                    }
+                    None => unplaced.entry(canonical_folder_key(&key)).or_default().push((version.to_string(), look)),
+                }
+            }
+        }
+        if !unplaced.is_empty() {
+            let folders: HashSet<String> = unplaced.keys()
+                .filter_map(|k| Some(canonical_folder_key(&Path::new(k).parent()?.to_string_lossy()))).collect();
+            for (photo, canon) in self.photos.iter().zip(&self.photo_canon_folders) {
+                if !folders.contains(canon) || photo.is_version() { continue; }
+                for (version, look) in unplaced.remove(&canonical_folder_key(&photo.key)).unwrap_or_default() {
+                    let item = crate::versions::item(photo, &version);
+                    wanted.insert(item.key.clone(), (item, look));
+                }
+            }
+        }
+        let mut files: HashMap<String, Option<PhotoItem>> = HashMap::new();
+        let mut redraw = Vec::new();
+        for (key, (item, look)) in &wanted {
+            let listed = self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i));
+            if listed.is_none_or(|p| (p.file_size, p.modified_secs) != (item.file_size, item.modified_secs)) {
+                files.insert(key.clone(), Some(item.clone()));
+            }
+            if self.version_looks.get(key).is_some_and(|old| old != look) { redraw.push(item.clone()); }
+        }
+        for key in self.version_looks.keys().filter(|k| !wanted.contains_key(*k) && self.photo_index_by_key.contains_key(*k)) {
+            files.insert(key.clone(), None);
+        }
+        self.version_looks = wanted.into_iter().map(|(key, (_, look))| (key, look)).collect();
+        if !files.is_empty() {
+            self.apply_watch_changes(crate::scanner::WatchChanges { files, ..Default::default() });
+        }
+        if !redraw.is_empty() {
+            self.image_cache.invalidate_photos(&redraw.iter().collect::<Vec<_>>());
+            for item in &redraw { self.image_cache.file_changed(item); }
+            self.image_cache.recalculate_remaining_for_folder(self.selected_folder_key.as_deref());
+            (self.selected_warm_cursor, self.bg_cache_cursor) = (0, 0);
+        }
+        self.versions_synced = gate(self);
+    }
+
+    /// Makes a virtual version of a photo, or of another version, as it was last saved.
+    fn new_version(&mut self, key: &str) {
+        self.finish_save();
+        let Some(photo) = self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i)).cloned() else { return };
+        self.tag_store.ensure_photo_sidecar_loaded(&photo);
+        let PhotoSource::Disk(path) = &photo.source;
+        let shown = self.image_cache.disk_cache_handle().picasa_rotation_steps_for(path) + self.tag_store.rotation_for_photo(&photo);
+        let saved = self.tag_store.edits_for_photo(&photo);
+        let edits = if photo.is_version() {
+            saved.cloned().ok_or_else(|| "The edits of this version are missing".to_string())
+        } else {
+            crate::saved_edits::new_version(path, saved, shown)
+        };
+        match edits {
+            Ok(edits) => { self.add_version(&photo, edits); }
+            Err(problem) => self.status_message = format!("No version was made. {problem}."),
+        }
+    }
+
+    /// Makes a virtual version from what is in the Edit panel, and leaves the photo as it was saved.
+    fn save_as_new_version(&mut self) {
+        let previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
+        let Some(editor) = self.editor.as_mut() else { return };
+        let Some(photo) = editor.item().cloned() else { return };
+        let Some(job) = editor.save_job(previews, false) else { return };
+        match crate::saved_edits::write_version(&job) {
+            Ok(saved) => if self.add_version(&photo, saved.value) {
+                // They are in the version now, so there is nothing to ask about.
+                if let Some(editor) = self.editor.as_mut() { editor.let_go(); }
+            },
+            Err(crate::saved_edits::Problem::Failed(problem)) => self.status_message = format!("No version was made. {problem}."),
+            Err(crate::saved_edits::Problem::Changed) => self.status_message = "No version was made. Another program changed the photo.".into(),
+        }
+    }
+
+    /// Adds a version of `photo` with these edits, and selects it.
+    fn add_version(&mut self, photo: &PhotoItem, edits: serde_json::Value) -> bool {
+        let name = match self.tag_store.add_version(photo, None, edits) {
+            Ok(name) => name,
+            Err(problem) => { self.status_message = problem; return false; }
+        };
+        let base = PhotoItem { key: photo.file_key().to_string(), filename: photo.file_name().to_string(), ..photo.clone() };
+        let item = crate::versions::item(&base, &name);
+        // An earlier version of the same name may have left its picture.
+        self.image_cache.invalidate_photos(&[&item]);
+        self.image_cache.set_user_rotation(&item.key, self.tag_store.rotation_for_photo(&item));
+        if self.config.hide_versions {
+            self.config.hide_versions = false;
+            self.save_config_if_normal();
+        }
+        if let Some(id) = self.selected_album_id.clone().filter(|id| self.album_store.smart_query(id).is_none()) {
+            self.album_store.add_photos(&id, &[item.key.clone()]);
+        }
+        self.sync_versions();
+        self.ensure_filtered_cache();
+        self.set_single_photo_selection(Some(item.key.clone()));
+        self.status_message = format!("Made {}. Its edits, stars, flag and tags are its own.", item.filename);
+        true
+    }
+
+    /// Deletes virtual versions for good. No picture file is touched.
+    fn delete_versions(&mut self, versions: &[PhotoItem]) {
+        let result = self.tag_store.remove_versions(versions);
+        let keys: HashSet<String> = versions.iter().map(|p| p.key.clone()).collect();
+        self.album_store.forget_photos(&keys);
+        self.tray.retain(|k| !keys.contains(k));
+        self.image_cache.invalidate_photos(&versions.iter().collect::<Vec<_>>());
+        // Their photo is the closest thing to go on with.
+        if let Some(gone) = versions.iter().find(|p| self.selected_photo_key.as_ref() == Some(&p.key)) {
+            let photo = gone.file_key().to_string();
+            if self.photo_index_by_key.contains_key(&photo) { self.set_single_photo_selection(Some(photo)); }
+        }
+        self.sync_versions();
+        self.status_message = match (result, versions) {
+            (Err(e), _) => format!("The deleted versions may come back, because the list of edits could not be saved: {e}"),
+            (Ok(()), [one]) => format!("Deleted {}. The photo is as it was.", one.filename),
+            (Ok(()), many) => format!("Deleted {} versions. The photos are as they were.", many.len()),
+        };
+    }
+
+    fn run_name_version(&mut self, ctx: &egui::Context) {
+        let Some(mut dialog) = self.name_version.take() else { return };
+        let (mut save, mut cancel) = (false, false);
+        egui::Window::new("Name Version").title_bar(false).frame(crate::theme::window_frame(&ctx.style()))
+            .collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                cancel = crate::theme::window_title_bar(ui, "Name Version");
+                crate::theme::window_body(ui, |ui| {
+                    ui.set_min_width(340.0);
+                    ui.label(format!("Name for this version of {}:", dialog.photo.file_name()));
+                    let field = ui.add(egui::TextEdit::singleline(&mut dialog.name).desired_width(320.0));
+                    if !dialog.focused { field.request_focus(); dialog.focused = true; }
+                    if let Some(error) = &dialog.error { ui.colored_label(Color32::from_rgb(0xA6, 0x3A, 0x33), error); }
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        save = ui.button("Save").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        cancel |= ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+                    });
+                });
+            });
+        if cancel { return; }
+        if save {
+            match crate::versions::check_name(&dialog.name).and_then(|name| self.rename_version(&dialog.photo, &name)) {
+                Ok(()) => return,
+                Err(problem) => dialog.error = Some(problem),
+            }
+        }
+        self.name_version = Some(dialog);
+    }
+
+    fn rename_version(&mut self, photo: &PhotoItem, name: &str) -> Result<(), String> {
+        if photo.version() == Some(name) { return Ok(()); }
+        self.finish_save();
+        self.tag_store.rename_version(photo, name)?;
+        let base = PhotoItem { key: photo.file_key().to_string(), filename: photo.file_name().to_string(), ..photo.clone() };
+        let after = crate::versions::item(&base, name);
+        self.album_store.retarget_photo(&photo.key, &after.key);
+        self.tray.moved(&photo.key, &after.key);
+        if let Some(editor) = self.editor.as_mut() { editor.renamed(&photo.key, &after); }
+        self.image_cache.retarget_photos(vec![(photo.clone(), after.clone())]);
+        // Taking the old name off the list must not close the viewer.
+        let current = self.selected_photo_key.as_ref() == Some(&photo.key);
+        let viewing = self.view_mode;
+        let selected = self.selected_photo_keys.contains(&photo.key);
+        self.sync_versions();
+        if selected { self.selected_photo_keys.insert(after.key.clone()); }
+        if current { (self.selected_photo_key, self.view_mode) = (Some(after.key.clone()), viewing); }
+        self.status_message = format!("This version is now {}.", after.filename);
+        Ok(())
+    }
+
     /// Starts a delete: asks first unless "Confirm Before Delete" is off in the Tools menu.
     fn request_trash(&mut self, keys: Vec<String>, ctx: &egui::Context) {
         let (keys, paired) = self.pairs.trash_targets(&keys);
@@ -2252,7 +2536,9 @@ impl PicCraftApp {
 
     /// Moves exactly these files, asking first when they include a RAW/JPEG pair or the setting is on.
     fn ask_to_trash(&mut self, keys: Vec<String>, paired: bool, ctx: &egui::Context) {
-        if paired || self.config.confirm_delete {
+        // A deleted version can't be brought back from the bin.
+        let versions = keys.iter().any(|k| self.version_looks.contains_key(k));
+        if paired || versions || self.config.confirm_delete {
             self.pending_trash_paired = paired;
             self.pending_trash = Some(keys);
         } else {
@@ -2442,6 +2728,12 @@ impl PicCraftApp {
             .filter_map(|k| self.photo_index_by_key.get(k).copied())
             .filter_map(|i| self.photos.get(i).cloned())
             .collect();
+        // A version has no file: moving "its" file would take the photo itself. One whose photo goes
+        // too is kept in `.piccraft.json` with it, in case the photo is restored.
+        let (versions, items): (Vec<PhotoItem>, Vec<PhotoItem>) = items.into_iter().partition(PhotoItem::is_version);
+        let going: HashSet<&str> = items.iter().map(|p| p.key.as_str()).collect();
+        let versions: Vec<PhotoItem> = versions.into_iter().filter(|v| !going.contains(v.file_key())).collect();
+        if !versions.is_empty() { self.delete_versions(&versions); }
         // Their pictures stay on screen, marked, until they have gone.
         self.deleting_photo_keys = items.iter().map(|p| p.key.clone()).collect();
         let jobs: Vec<(String, String, std::path::PathBuf)> = items
@@ -2529,6 +2821,7 @@ impl PicCraftApp {
         let remove_location = self.config.export_folders.remove_location;
         let camera_previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
         let editor = self.editor.as_ref().filter(|e| !e.edits().is_none() || e.has_changes());
+        let disk = &self.image_cache.disk_cache_handle();
         let (photos, tag_store) = (&self.photos, &mut self.tag_store);
         let jobs: Vec<crate::export::ExportJob> = indices
             .into_iter()
@@ -2536,16 +2829,20 @@ impl PicCraftApp {
             .map(|p| {
                 let PhotoSource::Disk(path) = &p.source;
                 let (data, imported) = tag_store.data_for_copy(p);
-                crate::export::ExportJob {
+                let editor = editor.filter(|e| e.photo_key() == Some(p.key.as_str()));
+                let job = crate::export::ExportJob {
                     path: path.clone(),
                     rotation: tag_store.rotation_for_photo(p),
                     data,
                     imported,
                     remove_location,
                     camera_previews: camera_previews.clone(),
-                    edits: editor.filter(|e| e.photo_key() == Some(p.key.as_str())).map(|e| Box::new(e.edits_for_copy())),
-                    original: editor.filter(|e| e.photo_key() == Some(p.key.as_str())).and_then(|e| e.original_for_copy()),
-                }
+                    edits: editor.map(|e| Box::new(e.edits_for_copy())),
+                    original: editor.and_then(|e| e.original_for_copy()),
+                    // What is in the Edit panel is drawn the way it is shown.
+                    version: editor.and(p.version()).map(|name| crate::export::ExportVersion { name: name.into(), after: 0, problem: None }),
+                };
+                if editor.is_some() { job } else { as_shown(job, p, tag_store, disk) }
             })
             .collect();
         let total = jobs.len();
@@ -2665,8 +2962,10 @@ impl PicCraftApp {
         let rotation = (saved.rotation + since) % 4;
         let noted = self.tag_store.set_edits(&run.photo, saved.value.clone(), rotation);
         self.image_cache.set_user_rotation(&run.photo.key, rotation);
+        if let Some(look) = self.version_looks.get_mut(&run.photo.key) { *look = look_number(Some(&saved.value)); }
         if let Some(editor) = editor { editor.saved(&saved, &run.edits, run.rotation); }
         self.status_message = match (&noted, &saved.problem) {
+            (Err(e), _) if run.photo.is_version() => format!("{name} could not be saved: {e}"),
             (Err(e), _) => format!("{name} was saved, but its list of edits could not be: {e}. The original is in the hidden .PicCraft folder."),
             (_, Some(problem)) => format!("The edits of {name} were saved. {problem}"),
             _ if crate::saved_edits::does_nothing(&run.edits) => format!("{name} is back to its original."),
@@ -2858,7 +3157,7 @@ impl PicCraftApp {
     /// What is needed to read a photo for a collage or web page. No tags or other data go with it.
     fn picture_job(&self, photo: &PhotoItem) -> crate::export::ExportJob {
         let PhotoSource::Disk(path) = &photo.source;
-        crate::export::ExportJob {
+        let job = crate::export::ExportJob {
             path: path.clone(),
             rotation: self.tag_store.rotation_for_photo(photo),
             data: Default::default(),
@@ -2867,7 +3166,9 @@ impl PicCraftApp {
             camera_previews: crate::raw_settings::CameraPreviews::from_config(&self.config),
             edits: None,
             original: None,
-        }
+            version: None,
+        };
+        as_shown(job, photo, &self.tag_store, &self.image_cache.disk_cache_handle())
     }
 
     fn run_collage(&mut self, ctx: &egui::Context) {
@@ -2886,7 +3187,7 @@ impl PicCraftApp {
             Some(CollageAction::Save(edge)) => {
                 let name: String = maker.name.chars().filter(|c| !"<>:\"/\\|?*".contains(*c)).collect();
                 let chosen = crate::freeze_log::while_waiting(|| {
-                    rfd::FileDialog::new().set_title("Save Collage").set_file_name(format!("{name}.jpg"))
+                    crate::file_dialog::new().set_title("Save Collage").set_file_name(format!("{name}.jpg"))
                         .add_filter("JPEG", &["jpg"]).add_filter("PNG", &["png"]).save_file()
                 });
                 if let Some(path) = chosen {
@@ -2920,7 +3221,7 @@ impl PicCraftApp {
             return;
         }
         let chosen = crate::freeze_log::while_waiting(|| {
-            rfd::FileDialog::new().set_title("Make the web page in this folder").pick_folder()
+            crate::file_dialog::new().set_title("Make the web page in this folder").pick_folder()
         });
         // Changing one's mind about the folder goes back to the choices.
         let Some(parent) = chosen else { return };
@@ -2984,7 +3285,7 @@ impl PicCraftApp {
             TrayAction::ExportCustomSize => self.open_custom_export_dialog(held),
             TrayAction::ExportToOneFolder(edge) => {
                 let chosen = crate::freeze_log::while_waiting(|| {
-                    rfd::FileDialog::new().set_title("Export to this folder").pick_folder()
+                    crate::file_dialog::new().set_title("Export to this folder").pick_folder()
                 });
                 if let Some(folder) = chosen { self.export_photos_into(&held, edge, Some(folder), ctx); }
             }
@@ -3026,6 +3327,7 @@ impl PicCraftApp {
         };
         let remove_location = self.config.export_folders.remove_location;
         let camera_previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
+        let disk = self.image_cache.disk_cache_handle();
         let mut jobs = Vec::new();
         for photo in &self.photos {
             if !members.contains(&photo.key) {
@@ -3033,7 +3335,7 @@ impl PicCraftApp {
             }
             let PhotoSource::Disk(path) = &photo.source;
             let (data, imported) = self.tag_store.data_for_copy(photo);
-            jobs.push(crate::export::ExportJob {
+            let job = crate::export::ExportJob {
                 path: path.clone(),
                 rotation: self.tag_store.rotation_for_photo(photo),
                 data,
@@ -3042,7 +3344,9 @@ impl PicCraftApp {
                 camera_previews: camera_previews.clone(),
                 edits: None,
                 original: None,
-            });
+                version: None,
+            };
+            jobs.push(as_shown(job, photo, &self.tag_store, &disk));
         }
         let total = jobs.len();
         let destination = export.folder;
@@ -3229,7 +3533,7 @@ impl PicCraftApp {
         }
         if browse {
             if let Some(path) =
-                crate::freeze_log::while_waiting(|| rfd::FileDialog::new().pick_file())
+                crate::freeze_log::while_waiting(|| crate::file_dialog::new().pick_file())
             {
                 dialog.path = path.display().to_string();
                 if dialog.name.trim().is_empty() {
@@ -3509,7 +3813,12 @@ impl PicCraftApp {
             .collect();
         self.image_cache
             .invalidate_photos(&gone.iter().collect::<Vec<_>>());
-        self.album_store.forget_photos(&done);
+        let mut forgotten = done.clone();
+        forgotten.extend(self.version_looks.keys().filter(|k| {
+            self.photo_index_by_key.get(*k).and_then(|&i| self.photos.get(i)).is_some_and(|p| done.contains(p.file_key()))
+        }).cloned());
+        self.album_store.forget_photos(&forgotten);
+        self.tray.retain(|k| !forgotten.contains(k));
         // Apply only successful moves. A partially failed pair leaves the survivor visible.
         self.apply_watch_changes(crate::scanner::WatchChanges {
             files: done.into_iter().map(|k| (k, None)).collect(),
@@ -4277,8 +4586,9 @@ impl PicCraftApp {
 
         let mut all = std::mem::take(&mut self.photos);
         all.append(&mut self.hidden_photos);
-        let (visible, hidden) =
+        let (visible, mut hidden) =
             crate::model::partition_hidden_photos(all, &shown_watched_folders(&self.config));
+        hidden.retain(|p| !p.is_version());
         self.photos = visible;
         self.set_hidden_photos(hidden);
 
@@ -4601,6 +4911,8 @@ impl PicCraftApp {
             .filter(|(_, canon)| canonical_key_is_within(canon, &scope_canon))
             .map(|(p, _)| p)
             .chain(self.hidden_photos.iter().filter(|p| folder_key_is_within(&p.folder_key, &scope)))
+            // A scan finds files, so a virtual version is not missing from it.
+            .filter(|p| !p.is_version())
             .map(|p| (canonical_folder_key(&p.key), p.clone()))
             .collect();
         let mut files: HashMap<String, Option<PhotoItem>> = HashMap::new();
@@ -4829,11 +5141,14 @@ impl PicCraftApp {
     }
 
     fn apply_watch_changes(&mut self, changes: crate::scanner::WatchChanges) {
+        let _step = crate::freeze_log::step("updating the library after files changed");
+        let mut places = MovedPlaces::default();
         for folder in changes.sidecars {
             self.refresh_external_sidecar(&folder);
         }
         let hidden = crate::model::HiddenRootFilter::new(&shown_watched_folders(&self.config));
         let mut patch = HashMap::new();
+        let mut listed = false;
         let mut check = Vec::new();
         let mut folders = HashMap::<String, (String, String, isize)>::new();
         for (key, fresh) in changes.files {
@@ -4847,6 +5162,7 @@ impl PicCraftApp {
                 self.photo_index_by_key.get(&key).copied()
             };
             let rows = if is_hidden { &mut self.hidden_photos } else { &mut self.photos };
+            let version = fresh.as_ref().or_else(|| rows.get(pos?)).is_some_and(PhotoItem::is_version);
             if let Some(photo) = &fresh {
                 if !is_hidden { check.push(photo.clone()); }
                 if let Some(i) = pos {
@@ -4865,12 +5181,14 @@ impl PicCraftApp {
                         self.tag_store.ensure_photo_sidecar_loaded(photo);
                     }
                     self.image_cache.watch_insert(photo, is_hidden);
+                    if !is_hidden { places.added(rows.len()); }
                     rows.push(photo.clone());
                 }
             } else if let Some(i) = pos {
                 let old = rows.swap_remove(i);
                 self.image_cache.watch_remove(i, &key, is_hidden);
                 if !is_hidden {
+                    places.removed(i, rows.len());
                     self.pairs.watched(&old, false);
                     self.photo_canon_folders.swap_remove(i);
                     self.photo_index_by_key.remove(&key);
@@ -4887,7 +5205,9 @@ impl PicCraftApp {
             } else {
                 continue;
             }
-            patch.insert(key, fresh);
+            listed = true;
+            // Versions are listed from `.piccraft.json`, never from what a scan found.
+            if !version { patch.insert(key, fresh); }
         }
         for path in changes.xmp {
             let (Some(parent), Some(name)) = (path.parent(), path.file_stem()) else { continue };
@@ -4901,7 +5221,7 @@ impl PicCraftApp {
             }
         }
         if !check.is_empty() { self.image_cache.check_photo_files(check); }
-        if patch.is_empty() { return; }
+        if !listed { return; }
         if self.is_scanning {
             self.changed_during_scan.extend(patch.iter().map(|(k, p)| (k.clone(), p.clone())));
         }
@@ -4922,6 +5242,10 @@ impl PicCraftApp {
                 });
             }
         }
+        // The list on screen stays up while a search of a large library runs again, so what left
+        // must go from it now, and no other photo may appear in its place.
+        places.apply(&mut self.cached_filtered_indices);
+        places.apply(&mut self.unpaired_filtered_indices);
         let watched = crate::model::visible_watched_folders(&shown_watched_folders(&self.config));
         self.tree_roots = crate::model::tree_from_flat(&watched, &self.flat_folders,
             self.config.sample_gallery_only || self.tree_mode == TreeViewMode::SimplifiedTreeView);
@@ -4936,7 +5260,7 @@ impl PicCraftApp {
         self.bg_cache_cursor = 0;
         self.hidden_bg_cache_cursor = 0;
         self.image_cache.recalculate_remaining_for_folder(self.selected_folder_key.as_deref());
-        self.save_inventory_patch(patch);
+        if !patch.is_empty() { self.save_inventory_patch(patch); }
     }
 
     /// Updates just these photos in the saved inventory, in the background.
@@ -4983,6 +5307,7 @@ impl PicCraftApp {
         self.tag_store.replace_embedded_keywords_batch(keywords);
         self.apply_taken(taken);
         if files_changed {
+            self.versions_synced = None;
             self.selected_warm_cursor = 0;
             self.bg_cache_cursor = 0;
             self.image_cache
@@ -5213,7 +5538,7 @@ impl PicCraftApp {
 
     fn quick_pick_and_add_folders(&mut self) {
         if let Some(picked) = crate::freeze_log::while_waiting(|| {
-            rfd::FileDialog::new()
+            crate::file_dialog::new()
                 .set_title("Add Folders to Watch List")
                 .pick_folders()
         }) {
@@ -6298,25 +6623,11 @@ impl PicCraftApp {
 
     /// Puts one photo's picture on the clipboard.
     fn copy_photo_image(&mut self, key: &str) {
-        let Some(path) = self.photo_disk_path(key) else {
+        let Some(photo) = self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i)) else {
             return;
         };
-        let rotation = self
-            .photo_index_by_key
-            .get(key)
-            .and_then(|&i| self.photos.get(i))
-            .map(|p| self.tag_store.rotation_for_photo(p))
-            .unwrap_or(0);
-        let camera_previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
-        match crate::export::copy_image_to_clipboard(&path, rotation, &camera_previews) {
-            Ok(()) => {
-                let name = path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string();
-                self.status_message = format!("Copied {name} to the clipboard.");
-            }
+        match crate::export::copy_image_to_clipboard(&self.picture_job(photo)) {
+            Ok(()) => self.status_message = format!("Copied {} to the clipboard.", photo.filename),
             Err(err) => self.status_message = err,
         }
     }
@@ -7596,7 +7907,10 @@ impl PicCraftApp {
                     new_photos,
                     &shown_watched_folders(&self.config),
                 );
+                let versions: Vec<PhotoItem> = self.version_looks.keys()
+                    .filter_map(|k| self.photos.get(*self.photo_index_by_key.get(k)?)).cloned().collect();
                 self.photos = visible;
+                self.photos.extend(versions);
                 self.set_hidden_photos(hidden);
                 // A finished scan can return far fewer photos than were listed while scanning (for
                 // example after excluding a big folder). Indices cached for the old list would
@@ -7901,6 +8215,15 @@ impl PicCraftApp {
                         {
                             self.list_view = true;
                             self.view_mode = ViewMode::Library;
+                            ui.close_menu();
+                        }
+                        let mut versions = !self.config.hide_versions;
+                        if ui.checkbox(&mut versions, "Show Versions")
+                            .on_hover_text("Virtual versions are more edited looks of a photo, without more picture files. Hiding them deletes nothing.")
+                            .clicked()
+                        {
+                            self.config.hide_versions = !versions;
+                            self.save_config_if_normal();
                             ui.close_menu();
                         }
                         ui.separator();
@@ -9218,6 +9541,7 @@ impl PicCraftApp {
 
         // Keep cached filtered/sorted view up-to-date before Footer and CentralPanel render.
         let t_filter1 = Instant::now();
+        self.sync_versions();
         self.ensure_filtered_cache();
         frame_sample.filter_sort_ms += t_filter1.elapsed().as_secs_f64() * 1000.0;
 
@@ -9456,6 +9780,7 @@ impl PicCraftApp {
             let editing = self.editor.as_ref().and_then(|e| e.photo_key()).map(str::to_owned);
             match done {
                 Some(crate::ui::photo_editor::PanelAction::Save) => self.save_edits(false, ctx),
+                Some(crate::ui::photo_editor::PanelAction::NewVersion) => self.save_as_new_version(),
                 Some(crate::ui::photo_editor::PanelAction::Close) => {
                     self.close_editor();
                     ui_state_mutated = Some("editor_closed");
@@ -10511,6 +10836,7 @@ impl PicCraftApp {
                 LibraryAction::HoldPhotos(keys) => self.hold_photos(&keys),
                 LibraryAction::ReviewPairs(keys) => self.review_pairs_among(&keys, ctx),
                 LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),
+                LibraryAction::NewVersion(key) => self.new_version(&key),
                 LibraryAction::ExportPhotos { keys, edge } => self.export_photos(&keys, edge, ctx),
                 LibraryAction::ExportPhotosCustomSize(keys) => self.open_custom_export_dialog(keys),
                 LibraryAction::ChangeExportFolder(change) => self.change_export_folder(change),
@@ -10640,6 +10966,7 @@ impl PicCraftApp {
                     }
                 }
                 ViewerAction::RenamePhoto(key) => self.open_rename_dialog(&[key]),
+                ViewerAction::NewVersion(key) => self.new_version(&key),
                 ViewerAction::TrashPhoto(key) => {
                     if self.trash_rx.is_none() {
                         self.request_trash(vec![key], ctx);
@@ -12065,7 +12392,7 @@ impl PicCraftApp {
             if browse_clicked {
                 let current = PathBuf::from(dlg.dest_path_buf.trim());
                 if let Some(picked) = crate::freeze_log::while_waiting(|| {
-                    let mut chooser = rfd::FileDialog::new();
+                    let mut chooser = crate::file_dialog::new();
                     if let Some(folder) = current.parent().filter(|p| p.is_dir()) {
                         chooser = chooser.set_directory(folder);
                     }
@@ -12096,33 +12423,44 @@ impl PicCraftApp {
 
         // 9y. Confirm "Move to Trash"
         if let Some(keys) = self.pending_trash.clone() {
-            let names: Vec<String> = keys
+            let (versions, photos): (Vec<&PhotoItem>, Vec<&PhotoItem>) = keys
                 .iter()
                 .filter_map(|k| self.photo_index_by_key.get(k).copied())
                 .filter_map(|i| self.photos.get(i))
-                .map(|p| p.filename.clone())
-                .collect();
+                .partition(|p| p.is_version());
+            let going: HashSet<&str> = photos.iter().map(|p| p.key.as_str()).collect();
+            // Versions deleted for good, and those that go with their photo.
+            let versions: Vec<&PhotoItem> = versions.into_iter().filter(|v| !going.contains(v.file_key())).collect();
+            let along = self.tag_store.version_entries()
+                .filter(|(folder, photo, ..)| going.contains(folder.join(photo).to_string_lossy().as_ref()))
+                .count();
+            let count = photos.len();
+            let names: Vec<String> = photos.iter().chain(&versions).map(|p| p.filename.clone()).collect();
+            let gone = versions.len();
+            let s = |n: usize| if n == 1 { "" } else { "s" };
             let bin = platform::trash_name();
+            let title = if count == 0 { format!("Delete Version{}?", s(gone)) } else { format!("Move to {bin}?") };
             let mut decision: Option<bool> = None;
-            egui::Window::new(format!("Move to {}?", bin))
+            egui::Window::new(&title)
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 
                 .title_bar(false)
                 .frame(crate::theme::window_frame(&ctx.style())).show(ctx, |ui| {
- if crate::theme::window_title_bar(ui, &format!("Move to {}?", bin)) { decision = Some(false); }
+ if crate::theme::window_title_bar(ui, &title) { decision = Some(false); }
  crate::theme::window_body(ui, |ui| {
                     ui.set_min_width(360.0);
                     if self.pending_trash_paired {
                         ui.strong(format!("Both files in each RAW/JPEG pair will move to the {bin}."));
                     }
-                    ui.label(format!(
-                        "Move {} photo{} from your drive to the {}?",
-                        names.len(),
-                        if names.len() == 1 { "" } else { "s" },
-                        bin
-                    ));
+                    if count > 0 {
+                        ui.label(format!("Move {count} photo{} from your drive to the {bin}?", s(count)));
+                    }
+                    if gone > 0 {
+                        ui.label(format!("Delete {gone} virtual version{}, with {} edits, stars and tags? This can't be undone. The photo{} {} made from stay{}.",
+                            s(gone), if gone == 1 { "its" } else { "their" }, s(gone), if gone == 1 { "it was" } else { "they were" }, if gone == 1 { "s" } else { "" }));
+                    }
                     ui.add_space(4.0);
                     for name in names.iter().take(6) {
                         ui.label(egui::RichText::new(name).size(12.0).color(palette::TEXT_MUTED));
@@ -12135,15 +12473,18 @@ impl PicCraftApp {
                         );
                     }
                     ui.add_space(4.0);
-                    ui.label(format!(
-                        "This is not a permanent delete. You can restore the files from the {} later.",
-                        bin
-                    ));
+                    if count > 0 {
+                        ui.label(format!("This is not a permanent delete. You can restore the files from the {bin} later."));
+                    }
+                    if along > 0 {
+                        ui.label(format!("{along} virtual version{} of {} will go too, and come back if you restore the photo{}.",
+                            s(along), if count == 1 { "it" } else { "them" }, s(count)));
+                    }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         if ui
                             .add(egui::Button::new(
-                                egui::RichText::new(format!("Move to {}", bin)).color(Color32::WHITE),
+                                egui::RichText::new(if count == 0 { "Delete".to_string() } else { format!("Move to {bin}") }).color(Color32::WHITE),
                             ).fill(Color32::from_rgb(0xB8, 0x3D, 0x35)))
                             .clicked()
                         {
@@ -12165,6 +12506,7 @@ impl PicCraftApp {
             }
         }
 
+        self.run_name_version(ctx);
         self.show_opened_photo_offer(ctx);
 
         // Animated tutorial
@@ -12267,7 +12609,7 @@ impl PicCraftApp {
                                     ui.horizontal(|ui| {
                                         ui.add(egui::TextEdit::singleline(&mut dlg.export_folder_buf).desired_width(240.0));
                                         if ui.button("Browse...").clicked() {
-                                            if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                                            if let Some(path) = crate::freeze_log::while_waiting(|| crate::file_dialog::new().pick_folder()) {
                                                 dlg.export_folder_buf = path.display().to_string();
                                             }
                                         }
@@ -12986,6 +13328,7 @@ impl eframe::App for PicCraftApp {
         }
         {
             let _frame_log = crate::freeze_log::begin_frame(self.photos.len(), self.is_scanning);
+            let _owner = crate::file_dialog::owned_by(frame);
             self.update_window(ctx, frame_start);
         }
         self.update_time_this_frame += frame_start.elapsed();
@@ -13784,8 +14127,25 @@ fn compute_folder_search_counts_with_options(
     }
 }
 
+/// `job` made to look like the photo's version, if that is what `photo` is.
+fn as_shown(job: crate::export::ExportJob, photo: &PhotoItem, tags: &TagStore, disk: &crate::disk_cache::DiskCache) -> crate::export::ExportJob {
+    let Some(name) = photo.version() else { return job };
+    let shown = disk.picasa_rotation_steps_for(&job.path) + job.rotation;
+    let look = crate::saved_edits::version_look(&job.path, tags.edits_for_photo(photo), shown);
+    job.as_version(name, look)
+}
+
+/// Changes when a version's saved edits do.
+fn look_number(edits: Option<&serde_json::Value>) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    edits.map(|e| e.to_string()).hash(&mut hasher);
+    hasher.finish()
+}
+
 /// `photo` as it is once `mv` is done.
 fn photo_after_move(mut photo: PhotoItem, mv: &CompletedPhotoMove) -> PhotoItem {
+    let version = photo.version().map(str::to_owned);
     let parent = mv.new_path.parent();
     photo.folder_key = parent.map(normalize_folder_key).unwrap_or_default();
     photo.folder_name = parent
@@ -13795,7 +14155,7 @@ fn photo_after_move(mut photo: PhotoItem, mv: &CompletedPhotoMove) -> PhotoItem 
     photo.key = mv.new_path.to_string_lossy().to_string();
     photo.source = PhotoSource::Disk(mv.new_path.clone());
     photo.filename = mv.new_filename.clone();
-    photo
+    match version { Some(version) => crate::versions::item(&photo, &version), None => photo }
 }
 
 /// Whether `folder` holds photos or folders other than the photos just moved there.
@@ -15642,6 +16002,7 @@ mod tests {
                     taken_scanned: true,
                     details: None,
                     details_scanned: false,
+                    reread: false,
                 },
             );
         }

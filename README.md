@@ -338,6 +338,7 @@ This builds a universal `PicCraft.app`, signs it (ad-hoc, or with a Developer ID
 AGENTS.md       Agent instructions and project conventions
 DESIGN.md       Website design standard
 CHANGELOG.md    User-visible and architectural history
+DECISIONS.md    Lasting decisions and the reasons for them
 PICASA_PARITY.md  Picasa 3.9 comparison and percent-capability scoreboard
 prompts.md      Reverse-chronological program prompt log
 releases/       Release notes, tester copy, Windows installer definition, macOS DMG

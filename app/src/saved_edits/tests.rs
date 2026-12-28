@@ -30,7 +30,7 @@ fn job(photo: &Path, open: &Opening, edits: Edits, rotation: u8) -> SaveJob {
     history.at += 1;
     SaveJob {
         photo: photo.into(), seen: crate::file_meta::Stamp::of(photo), original: open.original.clone(), turn: open.turn,
-        history, edits, record: open.record.clone(), picasa: 0, rotation, camera_previews: Default::default(), jpeg: false,
+        history, edits, record: open.record.clone(), picasa: 0, rotation, camera_previews: Default::default(), jpeg: false, version: false,
     }
 }
 

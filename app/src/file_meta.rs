@@ -20,7 +20,8 @@ const HEADER_BYTES: u64 = 2 * 1024 * 1024;
 /// Sidecars larger than this are left alone.
 const MAX_SIDECAR_BYTES: u64 = 4 * 1024 * 1024;
 pub const STORE_NAME: &str = "file-metadata.json";
-const STORE_VERSION: u32 = 2;
+/// Version 3 has the DNGs of version 2 read again: it missed what some keep at the end of the file.
+const STORE_VERSION: u32 = 3;
 const RAW_EXTENSIONS: &[&str] =
     &["dng", "nef", "nrw", "cr2", "cr3", "arw", "orf", "rw2", "raf", "pef", "srw"];
 const DYNAMIC_MEDIA_NS: &str = "http://ns.adobe.com/xmp/1.0/DynamicMedia/";
@@ -149,8 +150,13 @@ impl Store {
         let path = cache_dir.join(STORE_NAME);
         if let Ok(text) = fs::read_to_string(&path) {
             if let Ok(saved) = serde_json::from_str::<StoreFile>(&text) {
-                if saved.version == STORE_VERSION {
-                    for (key, record) in saved.files {
+                if saved.version == STORE_VERSION || saved.version == 2 {
+                    for (key, mut record) in saved.files {
+                        if saved.version == 2 && crate::disk_cache::is_dng(&key) {
+                            // What was already dealt with is kept, so nothing is asked twice.
+                            record.photo = Stamp::default();
+                            self.dirty = true;
+                        }
                         self.files.entry(key).or_insert(record);
                     }
                 }
@@ -161,6 +167,11 @@ impl Store {
 
     pub fn get(&self, key: &str) -> Option<&Record> {
         self.files.get(key)
+    }
+
+    /// Whether the photo was read by a version that could miss things, and not since.
+    pub fn needs_reread(&self, key: &str) -> bool {
+        self.files.get(key).is_some_and(|r| r.photo == Stamp::default())
     }
 
     pub fn set(&mut self, key: String, record: Record) {

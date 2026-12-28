@@ -365,6 +365,11 @@ impl PhotoSidecarEntry {
             && self.extra.is_empty()
     }
 
+    /// This is a virtual version of a photo, not a photo.
+    fn is_version(&self) -> bool {
+        self.extra.get(crate::versions::ENTRY_FIELD).is_some_and(|v| v.is_string())
+    }
+
     /// Deduplicates and normalizes tags in place (case-insensitive, whitespace-normalized).
     pub fn normalize_tags(&mut self) {
         let mut seen = HashSet::new();
@@ -1425,6 +1430,8 @@ pub struct TagStore {
     /// Increments ONLY on explicit user edits or folder sidecar loads (not background
     /// embedded-keyword streaming) so heavy 56k co-occurrence indexes never rebuild mid-click.
     pub user_edit_generation: u64,
+    /// Changes whenever `version_entries` may give something else.
+    pub versions_generation: u64,
     registry_dirty: bool,
     /// When false (e.g. automated `--screenshot` mode), never write `.piccraft.json` or `tags.json` to disk.
     persist_to_disk: bool,
@@ -1492,6 +1499,7 @@ impl TagStore {
             set_aside_sidecars: Vec::new(),
             generation: 1,
             user_edit_generation: 1,
+            versions_generation: 1,
             registry_dirty: false,
             persist_to_disk,
         };
@@ -1557,8 +1565,8 @@ impl TagStore {
     /// Ultra-fast O(1) pre-check whether `photo` could possibly have any tags at all
     /// (zero allocations; lets recommendation loops skip untagged photos immediately).
     pub fn photo_may_have_tags(&self, photo: &PhotoItem) -> bool {
-        if self.embedded_keywords.contains_key(&photo.key)
-            || self.imported_people.contains_key(&photo.key)
+        if self.embedded_keywords.contains_key(photo.file_key())
+            || self.imported_people.contains_key(photo.file_key())
         {
             return true;
         }
@@ -1748,7 +1756,7 @@ impl TagStore {
     #[allow(dead_code)]
     pub fn imported_people_for_photo(&self, photo: &PhotoItem) -> Vec<String> {
         self.imported_people
-            .get(&photo.key)
+            .get(photo.file_key())
             .cloned()
             .unwrap_or_default()
     }
@@ -1904,6 +1912,7 @@ impl TagStore {
     /// Drops the loaded metadata for `root` and everything inside it, so it is read from disk
     /// again. Used after those files were rewritten outside the tag store.
     pub fn forget_folders_within(&mut self, root: &Path) {
+        self.versions_generation += 1;
         let root = canonical_folder_key(&normalize_folder_key(root));
         self.folders
             .retain(|canon, _| !crate::model::canonical_key_is_within(canon, &root));
@@ -1917,6 +1926,7 @@ impl TagStore {
     /// Drops the loaded metadata for every folder outside `root`, so renaming or deleting a tag
     /// in Sample Gallery Only mode cannot change the user's own photos.
     pub fn forget_folders_outside(&mut self, root: &Path) {
+        self.versions_generation += 1;
         let root = canonical_folder_key(&normalize_folder_key(root));
         self.folders
             .retain(|canon, _| crate::model::canonical_key_is_within(canon, &root));
@@ -1931,6 +1941,7 @@ impl TagStore {
     /// Existing loaded folders are reloaded cleanly from disk only if not already loaded, or
     /// refreshed when `force_reload` is true.
     pub fn load_for_photos(&mut self, photos: &[PhotoItem], force_reload: bool) {
+        self.versions_generation += 1;
         let mut unique_folders: HashMap<String, PathBuf> = HashMap::new();
         for photo in photos {
             let PhotoSource::Disk(path) = &photo.source;
@@ -2013,6 +2024,7 @@ impl TagStore {
     /// doing any disk I/O on the UI thread. Preserves any folder sidecars the user already edited
     /// in-memory during startup when `force_reload` is false.
     pub fn apply_preloaded_sidecars(&mut self, batch: PreloadedSidecarBatch, force_reload: bool) {
+        self.versions_generation += 1;
         if force_reload {
             self.malformed_sidecars.clear();
         }
@@ -2064,6 +2076,7 @@ impl TagStore {
     /// Drops exactly one loaded folder sidecar after an external edit. The next background
     /// hydration reloads it and bumps the normal search generation through the usual load path.
     pub fn forget_sidecar_folder(&mut self, folder: &Path) {
+        self.versions_generation += 1;
         let canon = canonical_folder_key(&normalize_folder_key(folder));
         self.folders.remove(&canon);
         self.sidecar_stamps.remove(&canon);
@@ -2151,6 +2164,29 @@ impl TagStore {
         } else {
             None
         };
+        // Its virtual versions go along. What another photo of the new name left behind goes.
+        let same_photo = old_canon == new_canon && old_fname.to_lowercase() == new_fname.to_lowercase();
+        let versions = self.take_versions(&old_canon, &old_fname);
+        if !same_photo && !self.take_versions(&new_canon, &new_fname).is_empty() {
+            gained.insert(new_canon.clone());
+            changed = true;
+        }
+        if !versions.is_empty() {
+            let loaded = self.folders.entry(new_canon.clone()).or_insert_with(|| LoadedFolderSidecar {
+                folder_path: new_parent.to_path_buf(),
+                sidecar: FolderSidecar::default(),
+                newer_schema_version: None,
+            });
+            for (version, mut entry) in versions {
+                entry.extra.insert(crate::versions::ENTRY_FIELD.into(), new_fname.clone().into());
+                loaded.sidecar.photos.insert(crate::versions::join(&new_fname, &version), entry);
+            }
+            loaded.sidecar.sanitize();
+            gained.insert(new_canon.clone());
+            lost.insert(old_canon.clone());
+            self.versions_generation += 1;
+            changed = true;
+        }
 
         if let Some(entry) = extracted {
             let dst_loaded = self.folders.entry(new_canon.clone()).or_insert_with(|| {
@@ -2183,6 +2219,7 @@ impl TagStore {
             .unwrap_or_default();
         entry.rotation = 0; // The copy's pixels are already turned.
         entry.edits = None; // And they have the edits in them.
+        entry.extra.remove(crate::versions::ENTRY_FIELD); // It is a photo of its own.
         let mut imported = self.embedded_keywords_for_photo(photo);
         imported.extend(self.imported_people_for_photo(photo));
         (entry, imported)
@@ -2260,6 +2297,7 @@ impl TagStore {
                 );
                 self.sidecar_stamps
                     .insert(canon.to_string(), crate::file_meta::Stamp::of(&sidecar_path));
+                self.versions_generation += 1;
             }
         }
     }
@@ -2267,6 +2305,7 @@ impl TagStore {
     /// Remaps in-memory sidecar folder references and photo-keyed metadata after a folder on disk
     /// is renamed from `old_folder` to `new_folder`.
     pub fn remap_renamed_folder(&mut self, old_folder: &Path, new_folder: &Path) {
+        self.versions_generation += 1;
         let old_norm = normalize_folder_key(old_folder);
         let old_canon = canonical_folder_key(&old_norm);
 
@@ -2480,6 +2519,123 @@ impl TagStore {
         self.save_folder_sidecar(&canon)
     }
 
+    /// Takes the entries of a photo's versions out of a loaded folder, with the versions' names.
+    fn take_versions(&mut self, canon: &str, photo: &str) -> Vec<(String, PhotoSidecarEntry)> {
+        let Some(loaded) = self.folders.get_mut(canon) else { return Vec::new() };
+        let names: Vec<(String, String)> = loaded.sidecar.photos.iter()
+            .filter(|(_, entry)| entry.is_version())
+            .filter_map(|(name, _)| Some((name.clone(), crate::versions::part(name, photo)?.to_string())))
+            .collect();
+        if names.is_empty() { return Vec::new(); }
+        let taken = names.into_iter()
+            .filter_map(|(name, version)| Some((version, loaded.sidecar.photos.remove(&name)?)))
+            .collect();
+        loaded.sidecar.sanitize();
+        self.versions_generation += 1;
+        taken
+    }
+
+    /// Every virtual version in the loaded folders: the folder, the photo's name, the version's name
+    /// and its edits. Its photo may be gone.
+    pub fn version_entries(&self) -> impl Iterator<Item = (&Path, &str, &str, Option<&serde_json::Value>)> {
+        self.folders.values().flat_map(|loaded| {
+            loaded.sidecar.photos.iter().filter_map(|(name, entry)| {
+                let photo = entry.extra.get(crate::versions::ENTRY_FIELD)?.as_str()?;
+                Some((loaded.folder_path.as_path(), photo, crate::versions::part(name, photo)?, entry.edits.as_ref()))
+            })
+        })
+    }
+
+    /// Adds a version that starts with everything the photo has now. Returns its name: `wanted`, or
+    /// the first number that is free.
+    pub fn add_version(&mut self, photo: &PhotoItem, wanted: Option<&str>, edits: serde_json::Value) -> Result<String, String> {
+        self.ensure_photo_sidecar_loaded(photo);
+        let PhotoSource::Disk(path) = &photo.source;
+        let parent = path.parent().ok_or("The photo has no folder")?;
+        let canon = canonical_folder_key(&normalize_folder_key(parent));
+        let base = photo.file_name().to_string();
+        let taken = |version: &str| {
+            let name = crate::versions::join(&base, version);
+            self.folders.get(&canon).is_some_and(|l| find_photo_entry(&l.sidecar, &name).is_some()) || parent.join(name).exists()
+        };
+        let version = match wanted {
+            Some(name) if taken(name) => return Err("The photo has a version with that name already.".into()),
+            Some(name) => name.to_string(),
+            None => (2..).map(|n| format!("version {n}")).find(|name| !taken(name)).unwrap_or_default(),
+        };
+        let loaded = self.folders.entry(canon.clone()).or_insert_with(|| LoadedFolderSidecar {
+            folder_path: parent.to_path_buf(),
+            sidecar: FolderSidecar::default(),
+            newer_schema_version: None,
+        });
+        let mut entry = find_photo_entry(&loaded.sidecar, &photo.filename).cloned().unwrap_or_default();
+        entry.edits = Some(edits);
+        entry.extra.insert(crate::versions::ENTRY_FIELD.into(), base.clone().into());
+        let name = crate::versions::join(&base, &version);
+        loaded.sidecar.photos.insert(name.clone(), entry);
+        loaded.sidecar.sanitize();
+        if let Err(e) = self.save_folder_sidecar(&canon) {
+            // Not saved, so it must not look as if it were.
+            if let Some(loaded) = self.folders.get_mut(&canon) {
+                loaded.sidecar.photos.remove(&name);
+                loaded.sidecar.sanitize();
+            }
+            return Err(format!("The version could not be saved: {e}"));
+        }
+        self.versions_changed();
+        Ok(version)
+    }
+
+    pub fn rename_version(&mut self, photo: &PhotoItem, name: &str) -> Result<(), String> {
+        let canon = canonical_folder_key(&photo.folder_key);
+        let new = crate::versions::join(photo.file_name(), name);
+        let loaded = self.folders.get_mut(&canon).filter(|_| photo.is_version()).ok_or("The version is gone")?;
+        let old = find_filename_key(&loaded.sidecar, &photo.filename).ok_or("The version is gone")?;
+        // Changing only capitals is not a clash.
+        if find_filename_key(&loaded.sidecar, &new).is_some_and(|k| k != old) { return Err("The photo has a version with that name already.".into()); }
+        let mut swap = |from: &str, to: &str| {
+            if let Some(entry) = loaded.sidecar.photos.remove(from) { loaded.sidecar.photos.insert(to.to_string(), entry); }
+            loaded.sidecar.sanitize();
+        };
+        swap(&old, &new);
+        if let Err(e) = self.save_folder_sidecar(&canon) {
+            if let Some(loaded) = self.folders.get_mut(&canon) {
+                if let Some(entry) = loaded.sidecar.photos.remove(&new) { loaded.sidecar.photos.insert(old, entry); }
+                loaded.sidecar.sanitize();
+            }
+            return Err(format!("The new name could not be saved: {e}"));
+        }
+        self.versions_changed();
+        Ok(())
+    }
+
+    /// Removes these versions and everything saved for them. Photos among them are left alone.
+    /// Returns why a folder could not be saved, if one couldn't.
+    pub fn remove_versions(&mut self, versions: &[PhotoItem]) -> Result<(), String> {
+        let mut folders = HashSet::new();
+        for photo in versions.iter().filter(|p| p.is_version()) {
+            let canon = canonical_folder_key(&photo.folder_key);
+            let Some(loaded) = self.folders.get_mut(&canon) else { continue };
+            let Some(name) = find_filename_key(&loaded.sidecar, &photo.filename) else { continue };
+            if !loaded.sidecar.photos.get(&name).is_some_and(PhotoSidecarEntry::is_version) { continue; }
+            loaded.sidecar.photos.remove(&name);
+            loaded.sidecar.sanitize();
+            folders.insert(canon);
+        }
+        let mut result = Ok(());
+        for canon in &folders {
+            if let Err(e) = self.save_folder_sidecar(canon) { result = Err(e.to_string()); }
+        }
+        self.versions_changed();
+        result
+    }
+
+    fn versions_changed(&mut self) {
+        self.versions_generation += 1;
+        self.marks_generation = self.marks_generation.wrapping_add(1);
+        self.bump_user_generation();
+    }
+
     /// Returns the photo's caption (empty when it has none).
     pub fn caption_for_photo(&self, photo: &PhotoItem) -> String {
         self.entry_text(photo, |e| &e.caption)
@@ -2625,7 +2781,7 @@ impl TagStore {
     #[allow(dead_code)]
     pub fn embedded_keywords_for_photo(&self, photo: &PhotoItem) -> Vec<String> {
         self.embedded_keywords
-            .get(&photo.key)
+            .get(photo.file_key())
             .cloned()
             .unwrap_or_default()
     }
@@ -2652,8 +2808,8 @@ impl TagStore {
     pub fn all_effective_tags_for_photo(&self, photo: &PhotoItem) -> Vec<String> {
         let mut out = self.tags_for_photo(photo);
         let mut seen: HashSet<String> = out.iter().filter_map(|t| canonical_tag_key(t)).collect();
-        let emb_opt = self.embedded_keywords.get(&photo.key);
-        let ppl_opt = self.imported_people.get(&photo.key);
+        let emb_opt = self.embedded_keywords.get(photo.file_key());
+        let ppl_opt = self.imported_people.get(photo.file_key());
         if emb_opt.is_some() || ppl_opt.is_some() {
             let hidden = self.hidden_tag_keys_for_photo(photo);
             if let Some(emb) = emb_opt {
@@ -2684,7 +2840,7 @@ impl TagStore {
     pub fn ordinary_tags_for_photo(&self, photo: &PhotoItem) -> Vec<String> {
         let mut out = self.tags_for_photo(photo);
         let mut seen: HashSet<String> = out.iter().filter_map(|t| canonical_tag_key(t)).collect();
-        if let Some(emb) = self.embedded_keywords.get(&photo.key) {
+        if let Some(emb) = self.embedded_keywords.get(photo.file_key()) {
             let hidden = self.hidden_tag_keys_for_photo(photo);
             for kw in emb {
                 if let Some(ck) = canonical_tag_key(kw) {
@@ -2700,7 +2856,7 @@ impl TagStore {
     /// Returns effective imported people names for `photo` (minus any non-destructively suppressed
     /// `hidden_tags`) so Search Options can filter People independently from ordinary keywords.
     pub fn effective_people_for_photo(&self, photo: &PhotoItem) -> Vec<String> {
-        let Some(ppl) = self.imported_people.get(&photo.key) else {
+        let Some(ppl) = self.imported_people.get(photo.file_key()) else {
             return Vec::new();
         };
         let hidden = self.hidden_tag_keys_for_photo(photo);
@@ -2817,7 +2973,7 @@ impl TagStore {
 
             // 2. Embedded keywords (excluding any non-destructively hidden tags)
             if has_embedded {
-                if let Some(emb) = self.embedded_keywords.get(&photo.key) {
+                if let Some(emb) = self.embedded_keywords.get(photo.file_key()) {
                     for kw in emb {
                         if let Some(ck) = canonical_tag_key(kw) {
                             if hidden_keys
@@ -2839,7 +2995,7 @@ impl TagStore {
             // 3. Imported people names (deduplicated against sidecar tags & embedded keywords,
             //    excluding any non-destructively hidden tags)
             if has_people {
-                if let Some(ppl) = self.imported_people.get(&photo.key) {
+                if let Some(ppl) = self.imported_people.get(photo.file_key()) {
                     for person in ppl {
                         if let Some(ck) = canonical_tag_key(person) {
                             if hidden_keys
@@ -3079,7 +3235,7 @@ impl TagStore {
                         continue;
                     };
                     let has_embedded_match =
-                        self.has_readonly_imported_tag(&photo.key, &target_ck);
+                        self.has_readonly_imported_tag(photo.file_key(), &target_ck);
                     let canon = canonical_folder_key(&normalize_folder_key(parent));
                     self.ensure_folder_sidecar_loaded(parent, &canon);
                     let mut changed = false;
@@ -3220,7 +3376,7 @@ impl TagStore {
         let mut dirty_folders: HashSet<String> = HashSet::new();
         for photo in photos {
             let PhotoSource::Disk(path) = &photo.source;
-            let has_emb = self.has_readonly_imported_tag(&photo.key, &old_ck);
+            let has_emb = self.has_readonly_imported_tag(photo.file_key(), &old_ck);
             if !has_emb {
                 continue;
             }
@@ -3282,7 +3438,7 @@ impl TagStore {
         let mut dirty_folders: HashSet<String> = HashSet::new();
         for photo in photos {
             let PhotoSource::Disk(path) = &photo.source;
-            let has_emb = self.has_readonly_imported_tag(&photo.key, &target_ck);
+            let has_emb = self.has_readonly_imported_tag(photo.file_key(), &target_ck);
             if !has_emb {
                 continue;
             }
@@ -3528,6 +3684,15 @@ fn rename_in_tag_vec(list: &mut Vec<String>, old_ck: &str, new_ck: &str, new_nor
         *list = out;
     }
     changed
+}
+
+/// A version's saved edits, read from the folder's file for drawing it in the background.
+pub fn saved_version_edits(photo: &Path, version: &str) -> Result<Option<serde_json::Value>, String> {
+    let (Some(folder), Some(name)) = (photo.parent(), photo.file_name()) else { return Ok(None) };
+    let raw = fs::read_to_string(folder.join(SIDECAR_FILENAME)).map_err(|e| format!("The edits of this version could not be read: {e}"))?;
+    let (sidecar, _) = parse_and_migrate_sidecar(&raw)?;
+    let name = crate::versions::join(&name.to_string_lossy(), version);
+    Ok(find_photo_entry(&sidecar, &name).and_then(|e| e.edits.clone()))
 }
 
 fn find_filename_key(sidecar: &FolderSidecar, filename: &str) -> Option<String> {

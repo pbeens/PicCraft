@@ -156,11 +156,38 @@ impl PicCraftApp {
                 self.selected_album_id = self.album_store.create_smart("Best Night Picks", "tag:night rating:4 flag:picked", None).ok();
                 if shot.ends_with("rule") { if let Some(id) = self.selected_album_id.clone() { self.edit_smart_album(&id); } }
             }
+            "diagnostics" => self.diagnostics.enabled = true,
+            "versions" | "version-viewer" => {
+                self.update_selected_folder(Some(normalize_folder_key(&gallery.join("Landscapes"))));
+                let Some(photo) = keys(&["Alpine_Sunrise"], &self.photos).first().and_then(|k| self.photos.iter().find(|p| p.key == *k)).cloned() else { return };
+                let crate::model::PhotoSource::Disk(path) = &photo.source;
+                let square = crate::photo_edit::Edits { crop: Some([0.0, 0.0, 0.6, 1.0]), auto_contrast: true, ..Default::default() };
+                let mut gray = crate::photo_edit::Edits::default();
+                let effect = crate::photo_edit::Effect::BlackWhite;
+                gray.effects[effect.index()] = Some(effect.start());
+                for (name, edits) in [("black and white", gray), ("square", square)] {
+                    let history = crate::saved_edits::History { states: vec![Default::default(), edits], at: 1 };
+                    if let Ok(value) = crate::saved_edits::version_value(path, 0, 0, history, None) {
+                        // The picture is drawn from the file, which this window's own tags are never saved in.
+                        let _ = crate::tags::TagStore::new(true).add_version(&photo, Some(name), value.clone());
+                        let _ = self.tag_store.add_version(&photo, Some(name), value);
+                    }
+                }
+                self.sync_versions();
+                self.ensure_filtered_cache();
+                self.selected_photo_key = self.photos.iter().find(|p| p.version() == Some("square")).map(|p| p.key.clone());
+                self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
+                if shot == "version-viewer" {
+                    self.view_mode = ViewMode::Viewer;
+                    self.viewer.reset_view();
+                    self.toggle_editor();
+                }
+            }
             "photo-tray" => {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);
             }
-            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-showcase" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-lines" | "edit-clipping" | "edit-noise" | "edit-balance" | "edit-history" | "edit-unsaved" => {
+            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-showcase" | "edit-showcase-two" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-toy" | "edit-lines" | "edit-clipping" | "edit-noise" | "edit-balance" | "edit-history" | "edit-unsaved" => {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
                 self.selected_photo_key = keys(&[if matches!(shot.as_str(), "edit-noise" | "edit-balance") { "Autumn_Hills" } else { "Alpine_Sunrise" }], &self.photos).first().cloned();

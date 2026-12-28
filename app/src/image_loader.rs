@@ -588,6 +588,68 @@ fn check_files(
     }
 }
 
+/// Reads once more the DNGs that an earlier version read incompletely. It shows no progress and
+/// stops while the person is using PicCraft; what is left is read after the next start.
+#[allow(clippy::too_many_arguments)]
+fn reread_incomplete(
+    photos: &[PhotoItem],
+    disk_cache: &DiskCache,
+    store: &Mutex<crate::file_meta::Store>,
+    checks: Option<mpsc::Sender<Vec<PhotoItem>>>,
+    results: mpsc::Sender<Vec<BackfillFound>>,
+    cancel: &AtomicBool,
+    pause: &AtomicBool,
+    ctx: Option<egui::Context>,
+) {
+    let todo = disk_cache.photos_to_reread(photos);
+    if todo.is_empty() {
+        return;
+    }
+    let started = Instant::now();
+    crate::freeze_log::note(&format!("Rereading {} DNGs that an earlier version read", todo.len()));
+    if let (Ok(mut store), Some(dir)) = (store.lock(), disk_cache.cache_dir()) {
+        store.open(&dir);
+    }
+    let mut found: Vec<BackfillFound> = Vec::new();
+    // Photos whose stars, flag and caption were read too. The file checker decides about those,
+    // and saves its list after each batch, so the batches are large.
+    let mut to_check: Vec<PhotoItem> = Vec::new();
+    let send = |found: &mut Vec<BackfillFound>, to_check: &mut Vec<PhotoItem>| {
+        if !found.is_empty() {
+            let _ = results.send(std::mem::take(found));
+        }
+        if let Some(checks) = checks.as_ref().filter(|_| !to_check.is_empty()) {
+            let _ = checks.send(std::mem::take(to_check));
+        }
+        if let Some(ctx) = &ctx {
+            ctx.request_repaint();
+        }
+    };
+    for photo in todo {
+        while pause.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(80));
+        }
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let outcome = disk_cache.reread_photo(&photo);
+        found.push((photo.key.clone(), outcome));
+        if store.lock().is_ok_and(|s| s.needs_reread(&photo.key)) {
+            to_check.push(photo);
+        }
+        if found.len() >= 250 {
+            send(&mut found, &mut to_check);
+        }
+    }
+    send(&mut found, &mut to_check);
+    disk_cache.flush_index_if_dirty();
+    crate::freeze_log::note(&format!(
+        "Rereading DNGs ended after {:.0} s; {} left",
+        started.elapsed().as_secs_f64(),
+        disk_cache.photos_to_reread(photos).len()
+    ));
+}
+
 fn check_file(
     mut photo: PhotoItem,
     disk_cache: &DiskCache,
@@ -749,7 +811,7 @@ type MetaRead = (
 
 /// One photo's findings from the background pass: its key, people's names with their sources,
 /// and a caption from the file to store.
-type BackfillFound = (String, Option<(Vec<String>, Vec<String>)>, Option<String>);
+type BackfillFound = (String, crate::disk_cache::BackfillOutcome);
 
 /// Photos already dealt with that one step of background caching may pass over. Each is only a
 /// lookup in memory, so a library of 200,000 is crossed in about 2 seconds.
@@ -1690,7 +1752,9 @@ impl ImageCache {
 
     /// Has the files of `photos` read again for camera details and a caption changed by another
     /// program. Call when a folder or photo is opened; the work happens on a background thread.
-    pub fn check_photo_files(&self, photos: Vec<PhotoItem>) {
+    pub fn check_photo_files(&self, mut photos: Vec<PhotoItem>) {
+        // What a file says belongs to the photo, not to its virtual versions.
+        photos.retain(|p| !p.is_version());
         if photos.is_empty() {
             return;
         }
@@ -1793,6 +1857,8 @@ impl ImageCache {
         let ctx_opt = self.repaint_ctx.clone();
         let (tx, rx) = mpsc::channel::<Vec<BackfillFound>>();
         self.people_backfill_rx = Some(rx);
+        let store = Arc::clone(&self.file_store);
+        let checks = self.details_check_tx.clone();
 
         thread::spawn(move || {
             lower_current_thread_priority();
@@ -1822,6 +1888,7 @@ impl ImageCache {
                 dc.end_date_scan();
                 active_flag.store(false, Ordering::Relaxed);
                 remaining_counter.store(0, Ordering::Relaxed);
+                reread_incomplete(&photos_owned, &dc, &store, checks, tx, &cancel, &pause, ctx_opt);
                 return;
             }
             active_flag.store(true, Ordering::Relaxed);
@@ -1855,7 +1922,7 @@ impl ImageCache {
                     Some(v.saturating_sub(1))
                 });
                 if res.people.is_some() || res.file_caption.is_some() {
-                    batch.push((photo.key, res.people, res.file_caption));
+                    batch.push((photo.key, res));
                     if batch.len() >= 32 {
                         let send_batch = std::mem::take(&mut batch);
                         if tx.send(send_batch).is_err() {
@@ -1872,6 +1939,7 @@ impl ImageCache {
             if !batch.is_empty() {
                 let _ = tx.send(batch);
             }
+            // Ends the visible part of the pass.
             active_flag.store(false, Ordering::Relaxed);
             remaining_counter.store(0, Ordering::Relaxed);
             dc.end_date_scan();
@@ -1880,6 +1948,7 @@ impl ImageCache {
             if let Some(ctx) = &ctx_opt {
                 ctx.request_repaint();
             }
+            reread_incomplete(&photos_owned, &dc, &store, checks, tx, &cancel, &pause, ctx_opt);
         });
     }
 
@@ -2010,11 +2079,14 @@ impl ImageCache {
             while drained_batches < 4 {
                 match rx.try_recv() {
                     Ok(batch) => {
-                        for (key, people, caption) in batch {
-                            if let Some((people, sources)) = people {
+                        for (key, found) in batch {
+                            if let Some(keywords) = found.keywords {
+                                self.discovered_embedded_keywords.push((key.clone(), keywords));
+                            }
+                            if let Some((people, sources)) = found.people {
                                 self.discovered_imported_people.push((key.clone(), people, sources));
                             }
-                            if let Some(caption) = caption {
+                            if let Some(caption) = found.file_caption {
                                 self.discovered_file_captions.push((key, caption));
                             }
                             updated = true;
@@ -2478,7 +2550,19 @@ impl ImageCache {
             .retain(|pk| !key_set.contains(pk.as_str()));
         self.pending
             .retain(|k, _| !key_set.contains(k.photo_key.as_str()));
-        self.disk_cache.invalidate_photos(photos)
+        let (removed, index_changed) = self.disk_cache.drop_photos(photos);
+        if index_changed {
+            self.save_index_in_background();
+        }
+        removed
+    }
+
+    fn save_index_in_background(&self) {
+        let disk_cache = Arc::clone(&self.disk_cache);
+        thread::spawn(move || {
+            lower_current_thread_priority();
+            disk_cache.flush_index();
+        });
     }
 
     /// Keeps the pictures and details of moved or renamed photos, given as `(before, after)`,
@@ -2511,11 +2595,7 @@ impl ImageCache {
             rekey(&mut self.user_rotation, &before.key, &after.key);
         }
 
-        let disk_cache = Arc::clone(&self.disk_cache);
-        thread::spawn(move || {
-            lower_current_thread_priority();
-            disk_cache.flush_index();
-        });
+        self.save_index_in_background();
     }
 
     fn make_key(&self, photo: &PhotoItem, tier: ImageTier, rotation_steps: u8) -> TextureKey {
@@ -4859,5 +4939,170 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod reread_tests {
+    use super::*;
+    use crate::disk_cache::{DiskCacheEntry, DiskCacheIndex, PhotoDescriptor, compute_cache_key};
+    use crate::file_meta::{Stamp, Store};
+    use serde_json::{Value, json};
+    use std::fs;
+    use std::path::Path;
+
+    /// A TIFF-style file with its camera and XMP at the end, after `gap` bytes of picture.
+    fn dng(xmp: &str, gap: usize) -> Vec<u8> {
+        let (make, model) = (b"Google\0\0", b"Pixel 6 Pro\0");
+        let at = 8 + gap;
+        let blocks = at + 2 + 3 * 12 + 4;
+        let mut out = b"II\x2A\0".to_vec();
+        out.extend((at as u32).to_le_bytes());
+        out.resize(at, 0x55);
+        out.extend(3u16.to_le_bytes());
+        let mut next = blocks;
+        for (tag, kind, block) in [(0x010Fu16, 2u16, &make[..]), (0x0110, 2, &model[..]), (0x02BC, 1, xmp.as_bytes())] {
+            out.extend(tag.to_le_bytes());
+            out.extend(kind.to_le_bytes());
+            out.extend((block.len() as u32).to_le_bytes());
+            out.extend((next as u32).to_le_bytes());
+            next += block.len();
+        }
+        out.extend([0; 4]);
+        out.extend(make);
+        out.extend(model);
+        out.extend(xmp.as_bytes());
+        out
+    }
+
+    fn item(path: &Path) -> PhotoItem {
+        let stamp = Stamp::of(path).unwrap();
+        PhotoItem {
+            key: path.to_string_lossy().into_owned(),
+            source: crate::model::PhotoSource::Disk(path.into()),
+            filename: path.file_name().unwrap().to_string_lossy().into_owned(),
+            folder_key: path.parent().unwrap().to_string_lossy().into_owned(),
+            folder_name: "photos".into(),
+            file_size: stamp.size,
+            modified_secs: stamp.modified_secs(),
+            format_label: "DNG".into(),
+            dimensions: None,
+        }
+    }
+
+    /// Beta 11 read Pixel DNGs without finding what they keep at the end, and noted them as read.
+    /// Opening its cache reads those once more, without a progress count, and nothing else.
+    #[test]
+    fn dngs_read_by_beta_11_are_read_once_more() {
+        let root = std::env::temp_dir().join(format!("piccraft_reread_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (photos, cache_dir) = (root.join("photos"), root.join("cache"));
+        fs::create_dir_all(&photos).unwrap();
+        fs::create_dir_all(&cache_dir).unwrap();
+        let xmp = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" xmp:Rating="4" photoshop:DateCreated="2023-02-12T16:07:18"><dc:subject><rdf:Bag><rdf:li>Snow</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>"#;
+        // Opened in Beta 11, never opened there, and a NEF with the same contents.
+        let files: Vec<PhotoItem> = ["opened.dng", "listed.DNG", "other.nef"].iter().map(|name| {
+            let path = photos.join(name);
+            fs::write(&path, dng(xmp, 3_000_000)).unwrap();
+            item(&path)
+        }).collect();
+        // On a drive that isn't connected.
+        let mut away = files[0].clone();
+        away.key = photos.join("away.dng").to_string_lossy().into_owned();
+        away.source = crate::model::PhotoSource::Disk(photos.join("away.dng"));
+        let listed: Vec<PhotoItem> = files.iter().cloned().chain([away.clone()]).collect();
+
+        let config = CacheConfig {
+            camera_previews: Default::default(),
+            original: false,
+            cache_dir: Some(cache_dir.clone()),
+            thumb_max_edge: 320,
+            preview_max_edge: 1024,
+            max_source_pixels: crate::disk_cache::MAX_SAFE_IMAGE_PIXELS,
+            max_decode_bytes: crate::disk_cache::MAX_SAFE_DECODE_BYTES,
+        };
+        let mut index = DiskCacheIndex::default();
+        for p in &listed {
+            let hash = compute_cache_key(&PhotoDescriptor::from_item(p), ImageTier::Thumbnail, config.thumb_max_edge);
+            index.entries.insert(hash.clone(), DiskCacheEntry {
+                source_id: crate::model::canonical_folder_key(&p.key),
+                file_size: p.file_size, modified_secs: p.modified_secs,
+                tier: ImageTier::Thumbnail.as_tag().into(), max_edge: config.thumb_max_edge,
+                rel_path: format!("thumbs/{}/{hash}.jpg", &hash[..2]),
+                original_dims: None, cached_dims: (32, 24),
+                embedded_keywords: vec![], embedded_scanned: true,
+                imported_people: vec![], people_sources: vec![], people_scanned: true,
+                taken: None, taken_scanned: true, details: None, details_scanned: true,
+                reread: false,
+            });
+        }
+        let mut saved = serde_json::to_value(&index).unwrap();
+        saved["version"] = json!(6);
+        fs::write(cache_dir.join("library-index.json"), saved.to_string()).unwrap();
+        // The person had turned down a caption, which must not be asked about again.
+        let stamp = serde_json::to_value(Stamp::of(Path::new(&files[0].key)).unwrap()).unwrap();
+        let mut records = serde_json::Map::new();
+        records.insert(files[0].key.clone(), json!({ "photo": stamp, "settled_caption": "No" }));
+        fs::write(cache_dir.join(crate::file_meta::STORE_NAME), json!({ "version": 2, "files": records }).to_string()).unwrap();
+
+        let run = |config: &CacheConfig| {
+            let mut cache = ImageCache::with_workers(config.clone(), 1);
+            assert_eq!(cache.disk_cache.count_taken_unscanned(&listed), 0, "no progress screen");
+            cache.start_people_backfill(&listed);
+            let mut found = Vec::new();
+            // Ends when the pass drops its sender.
+            while let Ok(batch) = cache.people_backfill_rx.as_ref().unwrap().recv_timeout(Duration::from_secs(20)) {
+                found.extend(batch);
+            }
+            assert!(cache.date_scan().is_none());
+            (cache, found)
+        };
+        let (mut cache, found) = run(&config);
+        for i in [0, 1] {
+            let outcome = &found.iter().find(|(key, _)| *key == files[i].key).unwrap().1;
+            assert_eq!(outcome.keywords.as_deref(), Some(&["Snow".to_string()][..]), "{}", files[i].filename);
+        }
+        assert!(!found.iter().any(|(key, _)| *key == files[2].key), "only DNGs are read again");
+        let date = Some("2023-02-12 16:07".to_string());
+        assert_eq!(cache.taken_dates(&listed), [date.clone(), date, None, None]);
+        assert_eq!(cache.disk_cache.photos_to_reread(&listed).iter().map(|p| &p.key).collect::<Vec<_>>(), [&away.key]);
+
+        // Stars only for the one whose stars were read before.
+        let mut checks = Vec::new();
+        for _ in 0..400 {
+            checks.extend(cache.take_file_checks());
+            if !checks.is_empty() { break; }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0].key, files[0].key);
+        let record = checks[0].unsettled.as_ref().unwrap();
+        assert_eq!((record.rating, record.settled_caption.as_str()), (4, "No"));
+        // The checker saves its list after the batch.
+        let mut saved_store = Store::default();
+        for _ in 0..400 {
+            saved_store = Store::default();
+            saved_store.open(&cache_dir);
+            if saved_store.get(&files[0].key).is_some_and(|r| r.rating == 4) { break; }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!saved_store.needs_reread(&files[0].key));
+        cache.disk_cache.flush_index();
+        drop(cache);
+
+        let saved: Value = serde_json::from_slice(&fs::read(cache_dir.join("library-index.json")).unwrap()).unwrap();
+        assert_eq!(saved["version"], json!(crate::disk_cache::CURRENT_CACHE_INDEX_VERSION));
+        let camera = |p: &PhotoItem| {
+            let hash = compute_cache_key(&PhotoDescriptor::from_item(p), ImageTier::Thumbnail, config.thumb_max_edge);
+            saved["entries"][hash]["details"].to_string()
+        };
+        assert!(camera(&files[1]).contains("Pixel 6 Pro"), "{}", camera(&files[1]));
+
+        // The next start has nothing left but the photo that was away.
+        let (cache, found) = run(&config);
+        assert_eq!(found.iter().filter(|(_, o)| o.keywords.is_some()).count(), 0);
+        assert_eq!(cache.disk_cache.photos_to_reread(&listed).len(), 1);
+        drop(cache);
+        fs::remove_dir_all(&root).unwrap();
     }
 }
