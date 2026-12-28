@@ -154,4 +154,8 @@ These are plans, not promises. The order may change as people use the beta and r
 
 [How this compares with Picasa 3.9](picasa.qmd), with percentages and a feature-by-feature list.
 
-Have a suggestion, or found a problem? [Tell us on GitHub](https://github.com/pbeens/PicCraft/issues).
+## Community {#community}
+
+- **[r/PicCraft on Reddit](https://www.reddit.com/r/PicCraft/):** ask questions, share ideas and follow the news.
+- **[PicCraft on YouTube](https://www.youtube.com/playlist?list=PLIVzwWiqHQxs):** see what's new in each beta, and how things work.
+- **[GitHub](https://github.com/pbeens/PicCraft/issues):** report a problem or suggest a feature.

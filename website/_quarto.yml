@@ -46,6 +46,13 @@ website:
   page-footer:
     left: |
       PicCraft is free and open source under the [MIT License](https://github.com/pbeens/PicCraft/blob/main/LICENSE).
+    center:
+      - text: "Reddit"
+        icon: reddit
+        href: https://www.reddit.com/r/PicCraft/
+      - text: "YouTube"
+        icon: youtube
+        href: https://www.youtube.com/playlist?list=PLIVzwWiqHQxs
     right: |
       An independent project, not affiliated with Google, Picasa, ArtCraft or Craft Anything.
 
