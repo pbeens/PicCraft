@@ -79,7 +79,7 @@ struct FilterCacheKey {
     sort_field: SortField,
     sort_reverse: bool,
     group_by_folder: bool,
-    marks_filter: MarksFilter,
+    narrowing: Narrowing,
     /// Tracks rating/flag edits only while the filter is active and the Library grid is shown,
     /// so culling in the Photo Viewer never reshuffles the list under the viewer.
     marks_generation: u64,
@@ -106,12 +106,38 @@ struct ScanProgressState {
     remaining: Option<Duration>,
 }
 
-/// The Marks filter and rating generation that cached sidebar counts were computed with.
+/// What narrows the photos besides words, tags and dates. All of it has to match.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Narrowing {
+    /// Chosen under **Ratings & Flags**.
+    chosen: MarksFilter,
+    /// Typed in the search box, as in `rating:4`.
+    typed: MarksFilter,
+    /// `is:virtual` in the search box.
+    only_versions: bool,
+}
+
+impl Narrowing {
+    fn is_active(&self) -> bool {
+        self.chosen.is_active() || self.typed.is_active() || self.only_versions
+    }
+
+    fn matches(&self, photo: &PhotoItem, tags: &TagStore) -> bool {
+        if self.only_versions && !photo.is_version() { return false; }
+        if !self.chosen.is_active() && !self.typed.is_active() { return true; }
+        let (rating, flag) = tags.rating_and_flag(photo);
+        self.chosen.matches(rating, flag) && self.typed.matches(rating, flag)
+    }
+}
+
+/// The narrowing and rating generation that cached sidebar counts were computed with.
 type MarksKey = Option<(
-    MarksFilter,
+    Narrowing,
     u64,
     Option<(crate::ui::date_range::Range, u64)>,
 )>;
+
+use crate::search_query::AlbumRule;
 
 type SmartAlbumCacheEntry = (u64, u64, u64, u64, String, Arc<HashSet<String>>);
 
@@ -423,6 +449,34 @@ enum TrashMsg {
 enum ExportMsg {
     Progress(usize, Option<crate::export::ExportedCopy>),
     Done(crate::export::ExportReport),
+    PageDone(Result<crate::web_page::PageReport, String>),
+}
+
+/// Edits being saved on a background thread.
+struct SaveRun {
+    photo: PhotoItem,
+    /// What it started with, as the person can go on editing.
+    edits: crate::photo_edit::Edits,
+    rotation: u8,
+    rx: std::sync::mpsc::Receiver<Result<crate::saved_edits::Saved, crate::saved_edits::Problem>>,
+}
+
+/// The question about edits that aren't saved.
+struct Unsaved {
+    after: After,
+    /// Why the last try to save them failed, and whether that was because the photo was changed.
+    problem: Option<String>,
+    changed: bool,
+}
+
+/// What happens once it is answered.
+enum After {
+    /// Nothing, as nothing is being left.
+    Stay,
+    /// On to the photo or view that was chosen.
+    GoOn,
+    ClosePanel,
+    Quit,
 }
 
 /// An export running on a background thread.
@@ -591,6 +645,13 @@ pub struct PicCraftApp {
     /// Photos waiting for the user to confirm "Move to Trash" (photo keys).
     pending_trash: Option<Vec<String>>,
     pending_trash_paired: bool,
+    /// The virtual versions listed in `photos`, with a number that changes with their edits.
+    version_looks: HashMap<String, u64>,
+    /// What `sync_versions` last went by.
+    versions_synced: Option<(u64, u64, bool)>,
+    name_version: Option<NameVersion>,
+    /// Tab was pressed for the Photo Viewer in this frame.
+    tab_pressed: bool,
     /// Photos being moved to the Trash / Recycle Bin; their thumbnails say so.
     deleting_photo_keys: HashSet<String>,
     /// The window asking about a folder to delete, until the folder is gone.
@@ -602,6 +663,25 @@ pub struct PicCraftApp {
     opened_photo: Option<open_file::OpenedPhoto>,
     compare: Option<crate::ui::compare::CompareState>,
     raw_review: Option<crate::ui::raw_review::RawReview>,
+    /// Where saved effects are kept. `None` in tests and screenshots, which must not touch them.
+    effects_path: Option<PathBuf>,
+    /// The Edit panel, while it is open in the viewer.
+    editor: Option<crate::ui::photo_editor::PhotoEditor>,
+    /// Photos held in the bottom-left corner.
+    tray: crate::ui::photo_tray::PhotoTray,
+    map: crate::ui::map_pane::MapPane,
+    collage: Option<crate::ui::collage::CollageMaker>,
+    web_page: Option<crate::ui::web_page_dialog::WebPageDialog>,
+    /// Asking which file of a pair to edit.
+    edit_choice: Option<crate::ui::edit_choice::EditChoice>,
+    /// Edits being saved on their own thread.
+    save_run: Option<SaveRun>,
+    /// Edits that aren't saved are being asked about.
+    unsaved: Option<Unsaved>,
+    /// What was selected in the viewer when the photo being edited was on screen, and whether its RAW was shown.
+    editing: Option<(String, bool)>,
+    /// Closing was decided on, so nothing asks again.
+    quit_now: bool,
     /// RAWs deleted in the review, waiting for the Trash move before them.
     review_deletes: Vec<String>,
     /// Whether a folder lists RAW/JPEG pairs, for the library as it was then.
@@ -625,6 +705,9 @@ pub struct PicCraftApp {
     folder_list_was_narrowed: bool,
     /// Time spent in `update` since the window was last painted.
     update_time_this_frame: Duration,
+    /// When PicCraft last looked for a screen reader, and whether one was running.
+    #[cfg(windows)]
+    screen_reader: Option<(Instant, bool)>,
     tag_store: TagStore,
     tag_editor_ui: TagEditorUiState,
     image_cache: ImageCache,
@@ -636,6 +719,16 @@ pub struct PicCraftApp {
     scan_progress: Option<ScanProgressState>,
     scan_started_at: Option<Instant>,
     is_scanning: bool,
+    /// The scan running is the check of the folders after a quick start.
+    startup_check: bool,
+    /// Folders without photos, as the scan that is ending found them.
+    scanned_empty_folders: Option<Vec<PathBuf>>,
+    /// A short result shown in the status bar for a few seconds.
+    status_note: Option<(String, Instant)>,
+    /// The search index is prepared in the frame after the tags are loaded.
+    search_snapshot_due: bool,
+    /// An album's photos were worked out again in this frame. The next album waits for the next one.
+    album_counted: std::cell::Cell<bool>,
     scan_scope: Option<String>,
     /// Photos added, changed or removed (`None`) while a scan runs. The scan may have listed them
     /// as they were before, so these go on top of what it found.
@@ -705,6 +798,54 @@ pub struct PicCraftApp {
     screenshot_saved: bool,
 }
 
+/// The window for naming a virtual version.
+struct NameVersion {
+    photo: PhotoItem,
+    name: String,
+    error: Option<String>,
+    focused: bool,
+}
+
+/// Where photos went in the library list while some were taken out. The last photo fills each gap.
+#[derive(Default)]
+struct MovedPlaces {
+    /// By the place a photo had at first: its place now, or `None` once it is gone.
+    now: HashMap<usize, Option<usize>>,
+    /// By place now: the place that photo had at first, or `None` for one just added.
+    first: HashMap<usize, Option<usize>>,
+}
+
+impl MovedPlaces {
+    fn added(&mut self, place: usize) {
+        self.first.insert(place, None);
+    }
+
+    /// The photo at `place` was taken out, leaving `len` photos.
+    fn removed(&mut self, place: usize, len: usize) {
+        if let Some(first) = self.first.remove(&place).unwrap_or(Some(place)) {
+            self.now.insert(first, None);
+        }
+        if place != len {
+            let first = self.first.remove(&len).unwrap_or(Some(len));
+            self.first.insert(place, first);
+            if let Some(first) = first {
+                self.now.insert(first, Some(place));
+            }
+        }
+    }
+
+    fn apply(&self, list: &mut Vec<usize>) {
+        if self.now.is_empty() {
+            return;
+        }
+        list.retain_mut(|i| match self.now.get(i) {
+            Some(Some(place)) => { *i = *place; true }
+            Some(None) => false,
+            None => true,
+        });
+    }
+}
+
 impl PicCraftApp {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
@@ -748,7 +889,10 @@ impl PicCraftApp {
                 .clamp(*INTERFACE_SIZES.start(), *INTERFACE_SIZES.end());
             egui_ctx.set_zoom_factor(f32::from(size) / 100.0);
         }
-        crate::scanner::set_scan_inside_app_bundles(config.scan_inside_app_bundles);
+        // Tests share it with the scanner's own tests, which run at the same time.
+        if !cfg!(test) {
+            crate::scanner::set_scan_inside_app_bundles(config.scan_inside_app_bundles);
+        }
         crate::scanner::set_ignore_rules(config.ignore_rules());
 
         // The Sample Gallery is an ordinary watched folder, created the first time it is shown.
@@ -926,6 +1070,9 @@ impl PicCraftApp {
             ImageCache::new_with_ctx(cache_cfg, Some(egui_ctx.clone()))
         };
 
+        // Tests and screenshots never ask the map server for anything.
+        let map_folder = normal_mode.then(|| image_cache.disk_cache_handle().cache_dir()).flatten().map(|dir| dir.join("map"));
+
         let sort_field = if screenshot.is_none() {
             config.last_sort_field.unwrap_or(SortField::Name)
         } else {
@@ -1072,7 +1219,12 @@ impl PicCraftApp {
             export_summary: None,
             demo_shot,
             demo_anchor: None,
-            album_store: crate::albums::AlbumStore::load(),
+            // Tests and screenshots must never see or change the person's albums.
+            album_store: if normal_mode {
+                crate::albums::AlbumStore::load()
+            } else {
+                crate::albums::AlbumStore::load_from(None)
+            },
             sample_only_since: chrono::Utc::now().timestamp(),
             selected_album_id: None,
             album_dialog: None,
@@ -1084,12 +1236,27 @@ impl PicCraftApp {
             update_check_silent: false,
             pending_trash: None,
             pending_trash_paired: false,
+            version_looks: HashMap::new(),
+            versions_synced: None,
+            name_version: None,
+            tab_pressed: false,
             deleting_photo_keys: HashSet::new(),
             delete_folder: None,
             instance: None,
             opened_photo: None,
             compare: None,
             raw_review: None,
+            tray: Default::default(),
+            map: crate::ui::map_pane::MapPane::new(map_folder),
+            collage: None,
+            web_page: None,
+            edit_choice: None,
+            save_run: None,
+            unsaved: None,
+            editing: None,
+            quit_now: false,
+            editor: None,
+            effects_path: normal_mode.then(crate::saved_effects::SavedEffects::default_path).flatten(),
             review_deletes: Vec::new(),
             raw_pairs_known: None,
             tutorial: None,
@@ -1109,6 +1276,8 @@ impl PicCraftApp {
             ignored_folders: IgnoredFoldersDialog::default(),
             folder_list_was_narrowed: false,
             update_time_this_frame: Duration::ZERO,
+            #[cfg(windows)]
+            screen_reader: None,
             tag_store,
             tag_editor_ui: TagEditorUiState::default(),
             image_cache,
@@ -1120,6 +1289,11 @@ impl PicCraftApp {
             scan_progress: None,
             scan_started_at: None,
             is_scanning: false,
+            startup_check: false,
+            scanned_empty_folders: None,
+            status_note: None,
+            search_snapshot_due: false,
+            album_counted: std::cell::Cell::new(false),
             scan_scope: None,
             changed_during_scan: HashMap::new(),
             raw_scan_request: None,
@@ -1185,28 +1359,10 @@ impl PicCraftApp {
             .iter()
             .map(|s| s.as_str())
             .collect();
-        let watched = &self.config.watched_folders;
         let hidden_filter =
             crate::model::HiddenRootFilter::new(&shown_watched_folders(&self.config));
-        let mut found: Vec<PathBuf> = Vec::new();
-        for wf in watched {
-            if wf.is_excluded(&wf.path)
-                || hidden_filter.is_hidden_folder(&normalize_folder_key(&wf.path))
-            {
-                continue;
-            }
-            found.extend(find_empty_disk_subfolders(
-                &wf.path,
-                self.config.scan_inside_app_bundles,
-                &with_photos,
-                &|key: &str| {
-                    watched.iter().any(|w| w.is_excluded(Path::new(key)))
-                        || hidden_filter.is_hidden_folder(key)
-                },
-            ));
-        }
-        found.sort();
-        found.dedup();
+        let found = empty_folders_in(&self.config.watched_folders, &hidden_filter,
+            self.config.scan_inside_app_bundles, &with_photos);
         if found == self.selected_disk_subfolders {
             return false;
         }
@@ -1411,6 +1567,8 @@ impl PicCraftApp {
         self.scan_blocks_ui = scan_blocks_ui;
         self.scan_scope = only_folder.as_deref().map(normalize_folder_key);
         self.is_scanning = true;
+        self.startup_check = warm_startup_reconcile;
+        self.scanned_empty_folders = None;
         self.changed_during_scan.clear();
         self.scan_progress = None;
         self.scan_started_at = Some(Instant::now());
@@ -1427,6 +1585,7 @@ impl PicCraftApp {
         let stream_batches = self.scan_blocks_ui && only_folder.is_none();
         let scoped_folder = only_folder;
         let watched_now = self.config.watched_folders.clone();
+        let shown_now = shown_watched_folders(&self.config);
         let inside_apps = self.config.scan_inside_app_bundles;
 
         thread::spawn(move || {
@@ -1591,6 +1750,11 @@ impl PicCraftApp {
                         eprintln!("Could not update PicCraft's library inventory: {error}");
                     }
                 }
+                let hidden = crate::model::HiddenRootFilter::new(&shown_now);
+                let folders: HashSet<String> = result.iter()
+                    .map(|p| canonical_folder_key(&p.folder_key)).filter(|c| !hidden.is_hidden_canon(c)).collect();
+                let folders = folders.iter().map(String::as_str).collect();
+                let _ = tx.send(ScanMessage::EmptyFolders(empty_folders_in(&watched_now, &hidden, inside_apps, &folders)));
                 let _ = tx.send(ScanMessage::Finished(result));
                 repaint_ctx.request_repaint();
             }
@@ -1685,12 +1849,9 @@ impl PicCraftApp {
                 }
                 self.startup_hydration_done = true;
                 self.startup_inventory_loaded = false;
-                self.image_cache.set_hidden_photo_index(
-                    bundle.hidden_indexed_photos,
-                    self.selected_folder_key.as_deref(),
-                );
-                self.image_cache.apply_hydrated_photo_index(
+                self.image_cache.set_photo_indexes(
                     bundle.indexed_photos,
+                    bundle.hidden_indexed_photos,
                     self.selected_folder_key.as_deref(),
                 );
                 // Look through the library again with the new index, which knows what has changed.
@@ -1707,9 +1868,11 @@ impl PicCraftApp {
                     self.tag_store
                         .set_imported_people_batch(bundle.imported_people);
                 }
-                if self.screenshot.is_none() {
-                    self.start_async_search_snapshot_build();
-                }
+                // The rest of the work for new tags is spread over the next frames, so that the
+                // window doesn't stop for all of it at once.
+                self.search_snapshot_due = self.screenshot.is_none();
+                self.last_tag_summary_refresh = Instant::now();
+                ctx.request_repaint_after(Duration::from_millis(460));
                 ctx.request_repaint();
                 true
             }
@@ -1747,6 +1910,7 @@ impl PicCraftApp {
     }
 
     fn open_move_photos_dialog(&mut self, keys: Vec<String>, dest_folder_key: String) {
+        let Some(keys) = self.without_versions(&keys, "move") else { return };
         let dest_dir = PathBuf::from(&dest_folder_key);
         if !dest_dir.is_dir() {
             self.status_message = format!("Destination folder not found: {}", dest_dir.display());
@@ -1873,6 +2037,7 @@ impl PicCraftApp {
 
     /// Moves or renames the planned files, and takes their tags, albums and so on along.
     fn run_photo_move_plan(&mut self, plan: &file_ops::MovePlan) -> file_ops::MoveBatchReport {
+        self.finish_save();
         self.expect_photo_moves(
             plan.items
                 .iter()
@@ -1908,6 +2073,13 @@ impl PicCraftApp {
 
     /// Takes the tags, albums, thumbnails and details of moved photos to their new paths.
     fn carry_photo_data_along(&mut self, moves: &[CompletedPhotoMove]) {
+        // Virtual versions go with their photo, also while they aren't shown.
+        let by_path: HashMap<String, usize> = moves.iter().enumerate()
+            .map(|(i, mv)| (canonical_folder_key(&mv.old_path.to_string_lossy()), i)).collect();
+        let versions: Vec<(usize, String)> = self.tag_store.version_entries()
+            .filter_map(|(folder, photo, version, _)| {
+                Some((*by_path.get(&canonical_folder_key(&folder.join(photo).to_string_lossy()))?, version.to_string()))
+            }).collect();
         self.tag_store.migrate_moved_photos(
             moves
                 .iter()
@@ -1918,8 +2090,12 @@ impl PicCraftApp {
                 &mv.old_path.to_string_lossy(),
                 &mv.new_path.to_string_lossy(),
             );
+            self.tray.moved(&mv.old_key, &mv.new_path.to_string_lossy());
+            if let (Some(editor), Some(&i)) = (self.editor.as_mut(), self.photo_index_by_key.get(&mv.old_key)) {
+                editor.renamed(&mv.old_key, &photo_after_move(self.photos[i].clone(), mv));
+            }
         }
-        let pairs = moves
+        let mut pairs: Vec<(PhotoItem, PhotoItem)> = moves
             .iter()
             .filter_map(|mv| {
                 let before = self.photos[*self.photo_index_by_key.get(&mv.old_key)?].clone();
@@ -1927,6 +2103,18 @@ impl PicCraftApp {
                 Some((before, after))
             })
             .collect();
+        for (i, version) in versions {
+            let mv = &moves[i];
+            let old_key = crate::versions::join(&mv.old_key, &version);
+            let new_key = crate::versions::join(&mv.new_path.to_string_lossy(), &version);
+            self.album_store.retarget_photo(&old_key, &new_key);
+            self.tray.moved(&old_key, &new_key);
+            let Some(&at) = self.photo_index_by_key.get(&old_key) else { continue };
+            let before = self.photos[at].clone();
+            let after = photo_after_move(before.clone(), mv);
+            if let Some(editor) = self.editor.as_mut() { editor.renamed(&old_key, &after); }
+            pairs.push((before, after));
+        }
         self.image_cache.retarget_photos(pairs);
         let store = self.image_cache.file_store();
         if let Ok(mut store) = store.lock() {
@@ -1956,8 +2144,23 @@ impl PicCraftApp {
         }
     }
 
+    /// Where the RAW of this JPEG is in `photos`, while the Photo Viewer shows that RAW.
+    fn raw_on_screen(&self, jpeg_key: &str) -> Option<usize> {
+        if self.view_mode != ViewMode::Viewer || !self.viewer.shows_raw_of(jpeg_key) { return None; }
+        let index = *self.photo_index_by_key.get(self.pairs.visible.get(jpeg_key)?)?;
+        (index < self.photos.len()).then_some(index)
+    }
+
     /// Opens the window for renaming these photos, numbered in the order they are shown.
     fn open_rename_dialog(&mut self, keys: &[String]) {
+        if let [key] = keys {
+            if let Some(photo) = self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i)).filter(|p| p.is_version()) {
+                let name = photo.version().unwrap_or_default().to_string();
+                self.name_version = Some(NameVersion { photo: photo.clone(), name, error: None, focused: false });
+                return;
+            }
+        }
+        let Some(keys) = &self.without_versions(keys, "rename") else { return };
         let wanted: HashSet<&str> = keys.iter().map(String::as_str).collect();
         let photos = self
             .cached_filtered_indices
@@ -2037,9 +2240,9 @@ impl PicCraftApp {
             moves.iter().map(|mv| (mv.old_key.clone(), None)).collect();
         let mut updated_photos = Vec::with_capacity(self.photos.len());
         for photo in std::mem::take(&mut self.photos) {
-            if let Some(mv) = by_old_key.get(photo.key.as_str()) {
+            if let Some(mv) = by_old_key.get(photo.file_key()) {
                 if dest_in_library {
-                    let new_key = mv.new_path.to_string_lossy().to_string();
+                    let new_key = photo_after_move(photo.clone(), mv).key;
                     if self.selected_photo_keys.remove(&photo.key) {
                         self.selected_photo_keys.insert(new_key.clone());
                     }
@@ -2047,7 +2250,7 @@ impl PicCraftApp {
                         self.selected_photo_key = Some(new_key.clone());
                     }
                     let photo = photo_after_move(photo, mv);
-                    saved.insert(photo.key.clone(), Some(photo.clone()));
+                    if !photo.is_version() { saved.insert(photo.key.clone(), Some(photo.clone())); }
                     updated_photos.push(photo);
                 } else {
                     self.selected_photo_keys.remove(&photo.key);
@@ -2103,6 +2306,7 @@ impl PicCraftApp {
         }
         self.photos.retain(|p| !keys.contains(&p.key));
         self.selected_photo_keys.retain(|k| !keys.contains(k));
+        self.tray.retain(|k| !keys.contains(k));
         if viewing_removed {
             self.selected_photo_key = None;
             self.view_mode = ViewMode::Library;
@@ -2122,6 +2326,7 @@ impl PicCraftApp {
     /// "Exclude from PicCraft": adds each photo to its watched folder's exclusion list so scans and
     /// the file watcher ignore it. The file itself is never touched.
     fn exclude_photos_from_library(&mut self, keys: &[String]) {
+        let Some(keys) = &self.without_versions(keys, "exclude") else { return };
         let mut excluded: HashSet<String> = HashSet::new();
         let mut first_error: Option<String> = None;
         for key in keys {
@@ -2160,6 +2365,205 @@ impl PicCraftApp {
         .replace("The file stays stay", "The file stays");
     }
 
+    /// These keys without virtual versions, which have no file. Says so if nothing is left.
+    fn without_versions(&mut self, keys: &[String], what: &str) -> Option<Vec<String>> {
+        let photos: Vec<String> = keys.iter().filter(|k| !self.version_looks.contains_key(*k)).cloned().collect();
+        if photos.is_empty() && !keys.is_empty() {
+            self.status_message = format!("A virtual version has no file to {what}. Choose the photo it was made from, and its versions go along.");
+            return None;
+        }
+        Some(photos)
+    }
+
+    /// Lists the virtual versions saved in `.piccraft.json` files beside their photos, and takes out
+    /// those that are gone. Called every frame, and does nothing until something changed.
+    fn sync_versions(&mut self) {
+        let gate = |app: &Self| Some((app.photos_generation, app.tag_store.versions_generation, app.lists_versions()));
+        if self.versions_synced == gate(self) { return; }
+        let _step = crate::freeze_log::step("listing virtual versions");
+        let mut wanted: HashMap<String, (PhotoItem, u64)> = HashMap::new();
+        // By photo, those whose photo isn't listed under exactly this path.
+        let mut unplaced: HashMap<String, Vec<(String, u64)>> = HashMap::new();
+        if self.lists_versions() {
+            for (folder, photo, version, edits) in self.tag_store.version_entries() {
+                let key = folder.join(photo).to_string_lossy().into_owned();
+                let look = look_number(edits);
+                match self.photo_index_by_key.get(&key).and_then(|&i| self.photos.get(i)) {
+                    Some(photo) => {
+                        let item = crate::versions::item(photo, version);
+                        wanted.insert(item.key.clone(), (item, look));
+                    }
+                    None => unplaced.entry(canonical_folder_key(&key)).or_default().push((version.to_string(), look)),
+                }
+            }
+        }
+        if !unplaced.is_empty() {
+            let folders: HashSet<String> = unplaced.keys()
+                .filter_map(|k| Some(canonical_folder_key(&Path::new(k).parent()?.to_string_lossy()))).collect();
+            for (photo, canon) in self.photos.iter().zip(&self.photo_canon_folders) {
+                if !folders.contains(canon) || photo.is_version() { continue; }
+                for (version, look) in unplaced.remove(&canonical_folder_key(&photo.key)).unwrap_or_default() {
+                    let item = crate::versions::item(photo, &version);
+                    wanted.insert(item.key.clone(), (item, look));
+                }
+            }
+        }
+        let mut files: HashMap<String, Option<PhotoItem>> = HashMap::new();
+        let mut redraw = Vec::new();
+        for (key, (item, look)) in &wanted {
+            let listed = self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i));
+            if listed.is_none_or(|p| (p.file_size, p.modified_secs) != (item.file_size, item.modified_secs)) {
+                files.insert(key.clone(), Some(item.clone()));
+            }
+            if self.version_looks.get(key).is_some_and(|old| old != look) { redraw.push(item.clone()); }
+        }
+        for key in self.version_looks.keys().filter(|k| !wanted.contains_key(*k) && self.photo_index_by_key.contains_key(*k)) {
+            files.insert(key.clone(), None);
+        }
+        self.version_looks = wanted.into_iter().map(|(key, (_, look))| (key, look)).collect();
+        if !files.is_empty() {
+            self.apply_watch_changes(crate::scanner::WatchChanges { files, ..Default::default() });
+        }
+        if !redraw.is_empty() {
+            self.image_cache.invalidate_photos(&redraw.iter().collect::<Vec<_>>());
+            for item in &redraw { self.image_cache.file_changed(item); }
+            self.image_cache.recalculate_remaining_for_folder(self.selected_folder_key.as_deref());
+            (self.selected_warm_cursor, self.bg_cache_cursor) = (0, 0);
+        }
+        self.versions_synced = gate(self);
+    }
+
+    /// Makes a virtual version of a photo, or of another version, as it was last saved.
+    fn new_version(&mut self, key: &str) {
+        self.finish_save();
+        let Some(photo) = self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i)).cloned() else { return };
+        self.tag_store.ensure_photo_sidecar_loaded(&photo);
+        let PhotoSource::Disk(path) = &photo.source;
+        let shown = self.image_cache.disk_cache_handle().picasa_rotation_steps_for(path) + self.tag_store.rotation_for_photo(&photo);
+        let saved = self.tag_store.edits_for_photo(&photo);
+        let edits = if photo.is_version() {
+            saved.cloned().ok_or_else(|| "The edits of this version are missing".to_string())
+        } else {
+            crate::saved_edits::new_version(path, saved, shown)
+        };
+        match edits {
+            Ok(edits) => { self.add_version(&photo, edits); }
+            Err(problem) => self.status_message = format!("No version was made. {problem}."),
+        }
+    }
+
+    /// Makes a virtual version from what is in the Edit panel, and leaves the photo as it was saved.
+    fn save_as_new_version(&mut self) {
+        let previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
+        let Some(editor) = self.editor.as_mut() else { return };
+        let Some(photo) = editor.item().cloned() else { return };
+        let Some(job) = editor.save_job(previews, false) else { return };
+        match crate::saved_edits::write_version(&job) {
+            Ok(saved) => if self.add_version(&photo, saved.value) {
+                // They are in the version now, so there is nothing to ask about.
+                if let Some(editor) = self.editor.as_mut() { editor.let_go(); }
+            },
+            Err(crate::saved_edits::Problem::Failed(problem)) => self.status_message = format!("No version was made. {problem}."),
+            Err(crate::saved_edits::Problem::Changed) => self.status_message = "No version was made. Another program changed the photo.".into(),
+        }
+    }
+
+    /// Adds a version of `photo` with these edits, and selects it.
+    fn add_version(&mut self, photo: &PhotoItem, edits: serde_json::Value) -> bool {
+        let name = match self.tag_store.add_version(photo, None, edits) {
+            Ok(name) => name,
+            Err(problem) => { self.status_message = problem; return false; }
+        };
+        let base = PhotoItem { key: photo.file_key().to_string(), filename: photo.file_name().to_string(), ..photo.clone() };
+        let item = crate::versions::item(&base, &name);
+        // An earlier version of the same name may have left its picture.
+        self.image_cache.invalidate_photos(&[&item]);
+        self.image_cache.set_user_rotation(&item.key, self.tag_store.rotation_for_photo(&item));
+        if self.config.hide_versions {
+            self.config.hide_versions = false;
+            self.save_config_if_normal();
+        }
+        if let Some(id) = self.selected_album_id.clone().filter(|id| self.album_store.smart_query(id).is_none()) {
+            self.album_store.add_photos(&id, &[item.key.clone()]);
+        }
+        self.sync_versions();
+        self.ensure_filtered_cache();
+        self.set_single_photo_selection(Some(item.key.clone()));
+        self.status_message = format!("Made {}. Its edits, stars, flag and tags are its own.", item.filename);
+        true
+    }
+
+    /// Deletes virtual versions for good. No picture file is touched.
+    fn delete_versions(&mut self, versions: &[PhotoItem]) {
+        let result = self.tag_store.remove_versions(versions);
+        let keys: HashSet<String> = versions.iter().map(|p| p.key.clone()).collect();
+        self.album_store.forget_photos(&keys);
+        self.tray.retain(|k| !keys.contains(k));
+        self.image_cache.invalidate_photos(&versions.iter().collect::<Vec<_>>());
+        // Their photo is the closest thing to go on with.
+        if let Some(gone) = versions.iter().find(|p| self.selected_photo_key.as_ref() == Some(&p.key)) {
+            let photo = gone.file_key().to_string();
+            if self.photo_index_by_key.contains_key(&photo) { self.set_single_photo_selection(Some(photo)); }
+        }
+        self.sync_versions();
+        self.status_message = match (result, versions) {
+            (Err(e), _) => format!("The deleted versions may come back, because the list of edits could not be saved: {e}"),
+            (Ok(()), [one]) => format!("Deleted {}. The photo is as it was.", one.filename),
+            (Ok(()), many) => format!("Deleted {} versions. The photos are as they were.", many.len()),
+        };
+    }
+
+    fn run_name_version(&mut self, ctx: &egui::Context) {
+        let Some(mut dialog) = self.name_version.take() else { return };
+        let (mut save, mut cancel) = (false, false);
+        egui::Window::new("Name Version").title_bar(false).frame(crate::theme::window_frame(&ctx.style()))
+            .collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                cancel = crate::theme::window_title_bar(ui, "Name Version");
+                crate::theme::window_body(ui, |ui| {
+                    ui.set_min_width(340.0);
+                    ui.label(format!("Name for this version of {}:", dialog.photo.file_name()));
+                    let field = ui.add(egui::TextEdit::singleline(&mut dialog.name).desired_width(320.0));
+                    if !dialog.focused { field.request_focus(); dialog.focused = true; }
+                    if let Some(error) = &dialog.error { ui.colored_label(Color32::from_rgb(0xA6, 0x3A, 0x33), error); }
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        save = ui.button("Save").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        cancel |= ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+                    });
+                });
+            });
+        if cancel { return; }
+        if save {
+            match crate::versions::check_name(&dialog.name).and_then(|name| self.rename_version(&dialog.photo, &name)) {
+                Ok(()) => return,
+                Err(problem) => dialog.error = Some(problem),
+            }
+        }
+        self.name_version = Some(dialog);
+    }
+
+    fn rename_version(&mut self, photo: &PhotoItem, name: &str) -> Result<(), String> {
+        if photo.version() == Some(name) { return Ok(()); }
+        self.finish_save();
+        self.tag_store.rename_version(photo, name)?;
+        let base = PhotoItem { key: photo.file_key().to_string(), filename: photo.file_name().to_string(), ..photo.clone() };
+        let after = crate::versions::item(&base, name);
+        self.album_store.retarget_photo(&photo.key, &after.key);
+        self.tray.moved(&photo.key, &after.key);
+        if let Some(editor) = self.editor.as_mut() { editor.renamed(&photo.key, &after); }
+        self.image_cache.retarget_photos(vec![(photo.clone(), after.clone())]);
+        // Taking the old name off the list must not close the viewer.
+        let current = self.selected_photo_key.as_ref() == Some(&photo.key);
+        let viewing = self.view_mode;
+        let selected = self.selected_photo_keys.contains(&photo.key);
+        self.sync_versions();
+        if selected { self.selected_photo_keys.insert(after.key.clone()); }
+        if current { (self.selected_photo_key, self.view_mode) = (Some(after.key.clone()), viewing); }
+        self.status_message = format!("This version is now {}.", after.filename);
+        Ok(())
+    }
+
     /// Starts a delete: asks first unless "Confirm Before Delete" is off in the Tools menu.
     fn request_trash(&mut self, keys: Vec<String>, ctx: &egui::Context) {
         let (keys, paired) = self.pairs.trash_targets(&keys);
@@ -2168,7 +2572,9 @@ impl PicCraftApp {
 
     /// Moves exactly these files, asking first when they include a RAW/JPEG pair or the setting is on.
     fn ask_to_trash(&mut self, keys: Vec<String>, paired: bool, ctx: &egui::Context) {
-        if paired || self.config.confirm_delete {
+        // A deleted version can't be brought back from the bin.
+        let versions = keys.iter().any(|k| self.version_looks.contains_key(k));
+        if paired || versions || self.config.confirm_delete {
             self.pending_trash_paired = paired;
             self.pending_trash = Some(keys);
         } else {
@@ -2352,11 +2758,18 @@ impl PicCraftApp {
             self.status_message = "A Trash move is already in progress.".to_string();
             return;
         }
+        self.finish_save();
         let items: Vec<PhotoItem> = keys
             .iter()
             .filter_map(|k| self.photo_index_by_key.get(k).copied())
             .filter_map(|i| self.photos.get(i).cloned())
             .collect();
+        // A version has no file: moving "its" file would take the photo itself. One whose photo goes
+        // too is kept in `.piccraft.json` with it, in case the photo is restored.
+        let (versions, items): (Vec<PhotoItem>, Vec<PhotoItem>) = items.into_iter().partition(PhotoItem::is_version);
+        let going: HashSet<&str> = items.iter().map(|p| p.key.as_str()).collect();
+        let versions: Vec<PhotoItem> = versions.into_iter().filter(|v| !going.contains(v.file_key())).collect();
+        if !versions.is_empty() { self.delete_versions(&versions); }
         // Their pictures stay on screen, marked, until they have gone.
         self.deleting_photo_keys = items.iter().map(|p| p.key.clone()).collect();
         let jobs: Vec<(String, String, std::path::PathBuf)> = items
@@ -2396,9 +2809,14 @@ impl PicCraftApp {
                 .filter(|(_, r)| r.is_ok())
                 .map(|(p, _)| p.clone())
                 .collect();
+            // So does the original of an edited photo.
             let mut sidecars: Vec<PathBuf> = leaving
                 .iter()
-                .flat_map(|p| crate::file_meta::sidecars_to_delete(p, &leaving))
+                .flat_map(|p| {
+                    let mut files = crate::file_meta::sidecars_to_delete(p, &leaving);
+                    files.extend(crate::saved_edits::files_of(p));
+                    files
+                })
                 .collect();
             sidecars.sort();
             sidecars.dedup();
@@ -2417,6 +2835,12 @@ impl PicCraftApp {
 
     /// Saves resized copies of these photos on a background thread (see `poll_export_worker`).
     fn export_photos(&mut self, keys: &[String], edge: u32, ctx: &egui::Context) {
+        self.export_photos_into(keys, edge, None, ctx);
+    }
+
+    /// As above, with every copy in `folder` if one is given. The photo open in the Edit panel is
+    /// exported as it looks there, whichever menu the export came from.
+    fn export_photos_into(&mut self, keys: &[String], edge: u32, folder: Option<PathBuf>, ctx: &egui::Context) {
         if self.export_run.is_some() {
             self.status_message = "An export is already in progress.".to_string();
             return;
@@ -2432,6 +2856,8 @@ impl PicCraftApp {
         }
         let remove_location = self.config.export_folders.remove_location;
         let camera_previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
+        let editor = self.editor.as_ref().filter(|e| !e.edits().is_none() || e.has_changes());
+        let disk = &self.image_cache.disk_cache_handle();
         let (photos, tag_store) = (&self.photos, &mut self.tag_store);
         let jobs: Vec<crate::export::ExportJob> = indices
             .into_iter()
@@ -2439,14 +2865,20 @@ impl PicCraftApp {
             .map(|p| {
                 let PhotoSource::Disk(path) = &p.source;
                 let (data, imported) = tag_store.data_for_copy(p);
-                crate::export::ExportJob {
+                let editor = editor.filter(|e| e.photo_key() == Some(p.key.as_str()));
+                let job = crate::export::ExportJob {
                     path: path.clone(),
                     rotation: tag_store.rotation_for_photo(p),
                     data,
                     imported,
                     remove_location,
                     camera_previews: camera_previews.clone(),
-                }
+                    edits: editor.map(|e| Box::new(e.edits_for_copy())),
+                    original: editor.and_then(|e| e.original_for_copy()),
+                    // What is in the Edit panel is drawn the way it is shown.
+                    version: editor.and(p.version()).map(|name| crate::export::ExportVersion { name: name.into(), after: 0, problem: None }),
+                };
+                if editor.is_some() { job } else { as_shown(job, p, tag_store, disk) }
             })
             .collect();
         let total = jobs.len();
@@ -2468,13 +2900,453 @@ impl PicCraftApp {
         let folder_name = self.config.export_folders.target().to_string();
         let repaint = ctx.clone();
         thread::spawn(move || {
-            let report = crate::export::export_photos(&jobs, edge, &folder_name, |done, copy| {
+            let progress = |done, copy| {
                 let _ = tx.send(ExportMsg::Progress(done, copy));
                 repaint.request_repaint();
-            });
+            };
+            let report = match folder {
+                Some(folder) => crate::export::export_photos_to_directory(&jobs, edge, &folder, progress),
+                None => crate::export::export_photos(&jobs, edge, &folder_name, progress),
+            };
             let _ = tx.send(ExportMsg::Done(report));
             repaint.request_repaint();
         });
+    }
+
+    fn toggle_editor(&mut self) {
+        self.editor = match self.editor.take() {
+            Some(_) => None,
+            None => Some(crate::ui::photo_editor::PhotoEditor::new(
+                self.image_cache.disk_cache_handle(), self.repaint_ctx.clone(), self.effects_path.clone())),
+        };
+    }
+
+    /// Opens or closes the Edit panel in the viewer.
+    fn edit_shown_photo(&mut self) {
+        let key = self.current_photo_keys().first().cloned();
+        if self.editor.is_some() { self.close_editor(); }
+        else if !key.is_some_and(|key| self.ask_which_to_edit(key)) { self.toggle_editor(); }
+    }
+
+    /// Closes the Edit panel, after asking about edits that aren't saved.
+    fn close_editor(&mut self) {
+        if self.editor.as_ref().is_some_and(|e| e.has_changes()) || self.save_run.is_some() {
+            self.unsaved = Some(Unsaved { after: After::ClosePanel, problem: None, changed: false });
+        } else {
+            self.editor = None;
+        }
+    }
+
+    /// Starts saving what is in the Edit panel. `replace` is for a photo another program changed.
+    fn save_edits(&mut self, replace: bool, ctx: &egui::Context) {
+        if self.save_run.is_some() { return; }
+        let previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
+        let Some(editor) = self.editor.as_mut().filter(|e| e.can_save()) else { return };
+        let Some(photo) = editor.item().cloned() else { return };
+        let Some(job) = editor.save_job(previews, replace) else { return };
+        editor.saving = true;
+        self.status_message = format!("Saving {}...", photo.filename);
+        let (edits, rotation) = (job.history.now().clone(), job.rotation);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(crate::saved_edits::save(job));
+            repaint.request_repaint();
+        });
+        self.save_run = Some(SaveRun { photo, edits, rotation, rx });
+    }
+
+    fn poll_save(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+        let Some(run) = &self.save_run else { return };
+        match run.rx.try_recv() {
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => self.save_done(Err("Something went wrong inside PicCraft. The photo is as it was.".to_string().into())),
+            Ok(result) => self.save_done(result),
+        }
+    }
+
+    /// Waits for a save that is running, before its file is moved, deleted or PicCraft closes.
+    fn finish_save(&mut self) {
+        let Some(run) = &self.save_run else { return };
+        let result = run.rx.recv().unwrap_or_else(|_| Err("Something went wrong inside PicCraft. The photo is as it was.".to_string().into()));
+        self.save_done(result);
+    }
+
+    fn save_done(&mut self, result: Result<crate::saved_edits::Saved, crate::saved_edits::Problem>) {
+        use crate::saved_edits::Problem;
+        let Some(run) = self.save_run.take() else { return };
+        let mut editor = self.editor.as_mut().filter(|e| e.photo_key() == Some(run.photo.key.as_str()));
+        if let Some(editor) = &mut editor { editor.saving = false; }
+        let name = &run.photo.filename;
+        let saved = match result {
+            Ok(saved) => saved,
+            Err(problem) => {
+                self.status_message = format!("{name} was not saved.");
+                let changed = problem == Problem::Changed;
+                let reason = match problem { Problem::Failed(reason) => reason, Problem::Changed => "Another program changed it.".into() };
+                match (&mut self.unsaved, changed) {
+                    (Some(unsaved), _) => (unsaved.problem, unsaved.changed) = (Some(reason), changed),
+                    (None, true) => self.unsaved = Some(Unsaved { after: After::Stay, problem: Some(reason), changed }),
+                    (None, false) => if let Some(editor) = editor { editor.message = Some(reason); },
+                }
+                return;
+            }
+        };
+        // It may have been turned while it was being saved.
+        let since = (self.image_cache.user_rotation(&run.photo.key) + 4 - run.rotation % 4) % 4;
+        let rotation = (saved.rotation + since) % 4;
+        let noted = self.tag_store.set_edits(&run.photo, saved.value.clone(), rotation);
+        self.image_cache.set_user_rotation(&run.photo.key, rotation);
+        if let Some(look) = self.version_looks.get_mut(&run.photo.key) { *look = look_number(Some(&saved.value)); }
+        if let Some(editor) = editor { editor.saved(&saved, &run.edits, run.rotation); }
+        self.status_message = match (&noted, &saved.problem) {
+            (Err(e), _) if run.photo.is_version() => format!("{name} could not be saved: {e}"),
+            (Err(e), _) => format!("{name} was saved, but its list of edits could not be: {e}. The original is in the hidden .PicCraft folder."),
+            (_, Some(problem)) => format!("The edits of {name} were saved. {problem}"),
+            _ if crate::saved_edits::does_nothing(&run.edits) => format!("{name} is back to its original."),
+            _ => match &saved.copy {
+                Some((path, _)) => format!("Saved {name} and {}.", path.file_name().unwrap_or_default().to_string_lossy()),
+                None => format!("Saved {name}."),
+            },
+        };
+        if let Some((path, new)) = saved.copy {
+            if new {
+                let (data, _) = self.tag_store.data_for_copy(&run.photo);
+                self.tag_store.attach_copied_data(vec![(path.clone(), data)]);
+            }
+            self.watch_paths.push(path);
+            self.pending_watch_changes = Some(Instant::now());
+        }
+        // A new thumbnail and view. The watcher reports the same change later, which then does nothing.
+        self.image_cache.invalidate_photos(&[&run.photo]);
+        if saved.in_place {
+            let PhotoSource::Disk(path) = &run.photo.source;
+            let fresh = crate::scanner::scanned_photo(path.clone(), std::fs::metadata(path).ok());
+            self.apply_watch_changes(crate::scanner::WatchChanges {
+                files: [(run.photo.key.clone(), Some(fresh))].into_iter().collect(),
+                ..Default::default()
+            });
+        } else {
+            self.image_cache.file_changed(&run.photo);
+            self.image_cache.recalculate_remaining_for_folder(self.selected_folder_key.as_deref());
+        }
+        self.selected_warm_cursor = 0;
+        self.bg_cache_cursor = 0;
+    }
+
+    /// Asks about edits that aren't saved when they are being left, and then goes on.
+    fn run_unsaved(&mut self, ctx: &egui::Context) {
+        use crate::ui::unsaved_edits::{Answer, Question};
+        // A photo that is gone has nothing to save.
+        if let Some(key) = self.editor.as_ref().and_then(|e| e.photo_key()).map(str::to_owned) {
+            if self.save_run.is_none() && !self.photo_index_by_key.contains_key(&key) && !Path::new(&key).exists() {
+                if let Some(editor) = self.editor.as_mut() { editor.let_go(); }
+            }
+        }
+        if self.unsaved.is_none() && self.editor.as_ref().is_some_and(|e| e.is_away()) {
+            self.unsaved = Some(Unsaved { after: After::GoOn, problem: None, changed: false });
+        }
+        let Some(unsaved) = &self.unsaved else { return };
+        let saving = self.save_run.is_some();
+        let answer = match self.editor.as_ref().filter(|e| saving || e.has_changes() || matches!(unsaved.after, After::Stay)) {
+            None => Some(Answer::DontSave),
+            Some(editor) => {
+                let listed = |key: &str| self.photo_index_by_key.get(key).is_some_and(|i| self.cached_filtered_indices.contains(i));
+                Question {
+                    name: editor.item().map_or("this photo", |p| p.filename.as_str()),
+                    saving,
+                    can_save: !editor.is_unreadable(),
+                    can_cancel: !editor.is_away() || self.editing.as_ref().is_some_and(|(key, _)| listed(key)),
+                    problem: unsaved.problem.as_deref(),
+                    changed: unsaved.changed,
+                    staying: matches!(unsaved.after, After::Stay),
+                }.show(ctx)
+            }
+        };
+        let Some(answer) = answer else { return };
+        ctx.request_repaint();
+        match answer {
+            Answer::Save => {
+                let replace = unsaved.changed;
+                if matches!(unsaved.after, After::Stay) { self.unsaved = None; }
+                else if let Some(unsaved) = &mut self.unsaved { (unsaved.problem, unsaved.changed) = (None, false); }
+                self.save_edits(replace, ctx);
+            }
+            Answer::Cancel => {
+                self.unsaved = None;
+                if self.view_mode == ViewMode::Viewer && !self.editor.as_ref().is_some_and(|e| e.is_away()) { return; }
+                if let Some((key, raw)) = self.editing.clone() {
+                    self.set_single_photo_selection(Some(key.clone()));
+                    self.view_mode = ViewMode::Viewer;
+                    self.viewer.reset_view();
+                    self.viewer.raw_shown_for = raw.then_some(key);
+                }
+            }
+            Answer::DontSave => {
+                let after = self.unsaved.take().map(|u| u.after);
+                match after {
+                    Some(After::Stay) | None => {}
+                    Some(After::GoOn) if self.view_mode == ViewMode::Viewer => if let Some(editor) = self.editor.as_mut() { editor.let_go(); },
+                    Some(After::GoOn | After::ClosePanel) => self.editor = None,
+                    Some(After::Quit) => {
+                        self.editor = None;
+                        self.quit_now = true;
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Asks which file to edit, if this is a pair.
+    fn ask_which_to_edit(&mut self, key: String) -> bool {
+        let name = |key: &str| self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i)).map(|p| p.filename.clone());
+        let Some((jpeg, raw)) = self.pairs.visible.get(&key).and_then(|raw| Some((name(&key)?, name(raw)?))) else { return false };
+        let raw_shown = self.view_mode == ViewMode::Viewer && self.viewer.shows_raw_of(&key);
+        self.edit_choice = Some(crate::ui::edit_choice::EditChoice { key, jpeg, raw, raw_shown });
+        true
+    }
+
+    fn run_edit_choice(&mut self, ctx: &egui::Context) {
+        use crate::ui::edit_choice::Chosen;
+        let Some(answer) = self.edit_choice.as_ref().and_then(|c| c.show(ctx)) else { return };
+        let Some(choice) = self.edit_choice.take() else { return };
+        ctx.request_repaint();
+        let raw = match answer { Chosen::Neither => return, Chosen::Jpeg => false, Chosen::Raw => true };
+        if self.view_mode != ViewMode::Viewer { self.open_to_edit(choice.key.clone()); }
+        self.viewer.raw_shown_for = raw.then_some(choice.key);
+        if self.editor.is_none() { self.toggle_editor(); }
+    }
+
+    /// Opens a photo from the library with the Edit panel beside it.
+    fn edit_photo(&mut self, key: String) {
+        if !self.ask_which_to_edit(key.clone()) { self.open_to_edit(key); }
+    }
+
+    fn open_to_edit(&mut self, key: String) {
+        self.set_single_photo_selection(Some(key));
+        self.view_mode = ViewMode::Viewer;
+        self.viewer.reset_view();
+        if self.editor.is_none() { self.toggle_editor(); }
+    }
+
+    fn hold_photos(&mut self, keys: &[String]) {
+        let added = self.tray.hold(keys);
+        let total = self.tray.keys().len();
+        let plural = |n: usize| if n == 1 { "" } else { "s" };
+        self.status_message = match (added, keys.len()) {
+            (_, 0) => "Select some photos to hold first.".into(),
+            (0, 1) => "That photo is already in the tray.".into(),
+            (0, _) => "Those photos are already in the tray.".into(),
+            _ => format!("Holding {added} more photo{}, {total} in the tray.", plural(added)),
+        };
+    }
+
+    /// These photos in the order they are on screen, then any that aren't shown.
+    fn in_shown_order(&self, keys: &[String]) -> Vec<String> {
+        let place: HashMap<&str, usize> = self.cached_filtered_indices.iter().enumerate()
+            .filter_map(|(place, &i)| Some((self.photos.get(i)?.key.as_str(), place))).collect();
+        let mut keys = keys.to_vec();
+        keys.sort_by_key(|k| place.get(k.as_str()).copied().unwrap_or(usize::MAX));
+        keys
+    }
+
+    /// The name of the album or folder on screen.
+    fn shown_title(&self) -> String {
+        self.selected_album_id.as_deref().and_then(|id| self.album_store.name_of(id)).map(str::to_string)
+            .or_else(|| {
+                let folder = self.selected_folder_key.as_deref()?;
+                Some(Path::new(folder).file_name()?.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| "My Photos".into())
+    }
+
+    fn start_creation(&mut self, keys: &[String], title: &str, what: crate::ui::library_view::Creation) {
+        use crate::ui::library_view::Creation;
+        let mut photos: Vec<PhotoItem> = keys.iter()
+            .filter_map(|k| self.photo_index_by_key.get(k)).filter_map(|&i| self.photos.get(i)).cloned().collect();
+        if self.config.pair_raw_jpeg {
+            // The JPEG stands for a pair here as it does on screen.
+            let raws: HashSet<String> = crate::pairing::find_pairs(photos.iter()).into_iter().map(|(raw, _)| raw.key.clone()).collect();
+            photos.retain(|p| !raws.contains(&p.key));
+        }
+        if photos.is_empty() {
+            self.status_message = "There are no photos to use.".into();
+            return;
+        }
+        // Keys go to the window, not to a search box left active.
+        self.repaint_ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
+        match what {
+            Creation::Collage if photos.len() > crate::collage::MOST_PHOTOS => {
+                self.status_message = format!("A collage holds up to {} photos. Choose fewer.", crate::collage::MOST_PHOTOS);
+            }
+            Creation::Collage => self.collage = Some(crate::ui::collage::CollageMaker::new(photos, format!("{title} collage"))),
+            Creation::WebPage => {
+                let captioned = photos.iter().filter(|p| !self.tag_store.caption_for_photo(p).trim().is_empty()).count();
+                let keys = photos.into_iter().map(|p| p.key).collect();
+                self.web_page = Some(crate::ui::web_page_dialog::WebPageDialog::new(keys, title.to_string(), captioned));
+            }
+        }
+    }
+
+    /// What is needed to read a photo for a collage or web page. No tags or other data go with it.
+    fn picture_job(&self, photo: &PhotoItem) -> crate::export::ExportJob {
+        let PhotoSource::Disk(path) = &photo.source;
+        let job = crate::export::ExportJob {
+            path: path.clone(),
+            rotation: self.tag_store.rotation_for_photo(photo),
+            data: Default::default(),
+            imported: Vec::new(),
+            remove_location: true,
+            camera_previews: crate::raw_settings::CameraPreviews::from_config(&self.config),
+            edits: None,
+            original: None,
+            version: None,
+        };
+        as_shown(job, photo, &self.tag_store, &self.image_cache.disk_cache_handle())
+    }
+
+    fn run_collage(&mut self, ctx: &egui::Context) {
+        use crate::ui::collage::{CollageAction, SaveMsg};
+        let Some(mut maker) = self.collage.take() else { return };
+        if let Some(path) = maker.poll() {
+            self.watch_paths.push(path);
+            self.pending_watch_changes = Some(Instant::now());
+            self.status_message = maker.message.clone();
+        }
+        match crate::ui::collage::show(ctx, &mut maker, &mut self.image_cache) {
+            Some(CollageAction::Close) => return,
+            Some(CollageAction::ShowFile(path)) => {
+                if let Err(err) = platform::reveal_file_in_file_manager(&path) { maker.message = err; }
+            }
+            Some(CollageAction::Save(edge)) => {
+                let name: String = maker.name.chars().filter(|c| !"<>:\"/\\|?*".contains(*c)).collect();
+                let chosen = crate::freeze_log::while_waiting(|| {
+                    crate::file_dialog::new().set_title("Save Collage").set_file_name(format!("{name}.jpg"))
+                        .add_filter("JPEG", &["jpg"]).add_filter("PNG", &["png"]).save_file()
+                });
+                if let Some(path) = chosen {
+                    let jobs: Vec<_> = maker.photos.iter().map(|p| self.picture_job(p)).collect();
+                    let (design, shapes) = (maker.design.clone(), maker.shapes());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    maker.saving = Some((rx, 0));
+                    maker.message.clear();
+                    maker.saved = None;
+                    let repaint = ctx.clone();
+                    thread::spawn(move || {
+                        let (picture, failed) = crate::collage::draw(&design, &jobs, &shapes, edge, |n| {
+                            let _ = tx.send(SaveMsg::Progress(n));
+                            repaint.request_repaint();
+                        });
+                        let result = crate::collage::save(picture, &path).map(|path| (path, failed));
+                        let _ = tx.send(SaveMsg::Done(result));
+                        repaint.request_repaint();
+                    });
+                }
+            }
+            None => {}
+        }
+        self.collage = Some(maker);
+    }
+
+    fn run_web_page_dialog(&mut self, ctx: &egui::Context) {
+        let Some(answer) = self.web_page.as_mut().and_then(|d| d.show(ctx)) else { return };
+        if !answer {
+            self.web_page = None;
+            return;
+        }
+        let chosen = crate::freeze_log::while_waiting(|| {
+            crate::file_dialog::new().set_title("Make the web page in this folder").pick_folder()
+        });
+        // Changing one's mind about the folder goes back to the choices.
+        let Some(parent) = chosen else { return };
+        if let Some(dialog) = self.web_page.take() { self.make_web_page(dialog, parent, ctx); }
+    }
+
+    fn make_web_page(&mut self, dialog: crate::ui::web_page_dialog::WebPageDialog, parent: PathBuf, ctx: &egui::Context) {
+        if self.export_run.is_some() {
+            self.status_message = "An export is already in progress.".to_string();
+            return;
+        }
+        let photos: Vec<crate::web_page::PagePhoto> = dialog.keys.iter()
+            .filter_map(|k| self.photo_index_by_key.get(k)).filter_map(|&i| self.photos.get(i))
+            .map(|p| crate::web_page::PagePhoto {
+                job: self.picture_job(p),
+                name: p.filename.clone(),
+                caption: self.tag_store.caption_for_photo(p),
+                alt: self.tag_store.alt_text_for_photo(p),
+            })
+            .collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.export_summary = None;
+        self.export_run = Some(ExportRun {
+            started: Instant::now(), done: 0, rx, edge: dialog.options.edge, total: photos.len(), copies: Vec::new(),
+        });
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let made = crate::web_page::make(&photos, &dialog.options, &parent, |done| {
+                let _ = tx.send(ExportMsg::Progress(done, None));
+                repaint.request_repaint();
+            });
+            let _ = tx.send(ExportMsg::PageDone(made));
+            repaint.request_repaint();
+        });
+        ctx.request_repaint();
+    }
+
+    /// The held photos that are in the library now.
+    fn tray_photos(&self) -> Vec<&PhotoItem> {
+        self.tray.keys().iter()
+            .filter_map(|k| self.photo_index_by_key.get(k))
+            .filter_map(|&i| self.photos.get(i))
+            .collect()
+    }
+
+    fn run_tray_action(&mut self, action: crate::ui::photo_tray::TrayAction, ctx: &egui::Context) {
+        use crate::ui::photo_tray::TrayAction;
+        let held: Vec<String> = self.tray_photos().iter().map(|p| p.key.clone()).collect();
+        match action {
+            TrayAction::HoldSelected => self.hold_photos(&self.current_photo_keys()),
+            TrayAction::HoldDragged => {
+                if let Some(keys) = self.dragging_photo_keys.take() { self.hold_photos(&keys); }
+            }
+            TrayAction::Remove(key) => self.tray.retain(|k| k != key),
+            TrayAction::Clear => {
+                self.tray.clear();
+                self.status_message = "The Photo Tray is empty. The photos are still in their folders.".into();
+            }
+            TrayAction::Show(key) => self.show_photo_in_its_folder(&key),
+            TrayAction::Export(edge) => self.export_photos(&held, edge, ctx),
+            TrayAction::ExportCustomSize => self.open_custom_export_dialog(held),
+            TrayAction::ExportToOneFolder(edge) => {
+                let chosen = crate::freeze_log::while_waiting(|| {
+                    crate::file_dialog::new().set_title("Export to this folder").pick_folder()
+                });
+                if let Some(folder) = chosen { self.export_photos_into(&held, edge, Some(folder), ctx); }
+            }
+            TrayAction::ChangeExportFolder(change) => self.change_export_folder(change),
+            TrayAction::AddToAlbum(id) => self.add_photos_to_album(&id, &held),
+            TrayAction::NewAlbum => self.open_album_dialog(None, held),
+            TrayAction::Create(what) => self.start_creation(&held, "Photo Tray", what),
+        }
+    }
+
+    /// Selects a photo in its own folder, clearing whatever would hide it there.
+    fn show_photo_in_its_folder(&mut self, key: &str) {
+        let Some(&i) = self.photo_index_by_key.get(key) else { return };
+        let folder = self.photos[i].folder_key.clone();
+        self.search_query.clear();
+        self.selected_tag_key = None;
+        self.selected_album_id = None;
+        self.marks_filter = MarksFilter::default();
+        self.date_range.clear();
+        self.view_mode = ViewMode::Library;
+        crate::ui::tree_panel::set_focus_folder(None);
+        self.update_selected_folder(Some(folder.clone()));
+        expand_ancestors_of_folder(&self.tree_roots, &folder, &mut self.expanded_keys);
+        crate::ui::tree_panel::request_scroll_to_selected_folder();
+        self.set_single_photo_selection(Some(key.to_string()));
     }
 
     fn sync_smart_album(&mut self, album_id: &str, ctx: &egui::Context) {
@@ -2491,6 +3363,7 @@ impl PicCraftApp {
         };
         let remove_location = self.config.export_folders.remove_location;
         let camera_previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
+        let disk = self.image_cache.disk_cache_handle();
         let mut jobs = Vec::new();
         for photo in &self.photos {
             if !members.contains(&photo.key) {
@@ -2498,14 +3371,18 @@ impl PicCraftApp {
             }
             let PhotoSource::Disk(path) = &photo.source;
             let (data, imported) = self.tag_store.data_for_copy(photo);
-            jobs.push(crate::export::ExportJob {
+            let job = crate::export::ExportJob {
                 path: path.clone(),
                 rotation: self.tag_store.rotation_for_photo(photo),
                 data,
                 imported,
                 remove_location,
                 camera_previews: camera_previews.clone(),
-            });
+                edits: None,
+                original: None,
+                version: None,
+            };
+            jobs.push(as_shown(job, photo, &self.tag_store, &disk));
         }
         let total = jobs.len();
         let destination = export.folder;
@@ -2692,7 +3569,7 @@ impl PicCraftApp {
         }
         if browse {
             if let Some(path) =
-                crate::freeze_log::while_waiting(|| rfd::FileDialog::new().pick_file())
+                crate::freeze_log::while_waiting(|| crate::file_dialog::new().pick_file())
             {
                 dialog.path = path.display().to_string();
                 if dialog.name.trim().is_empty() {
@@ -2744,6 +3621,7 @@ impl PicCraftApp {
             return;
         };
         let mut finished = None;
+        let mut open_page = None;
         loop {
             match run.rx.try_recv() {
                 Ok(ExportMsg::Progress(done, copy)) => {
@@ -2757,6 +3635,16 @@ impl PicCraftApp {
                     self.watch_paths.extend(report.saved.iter().cloned());
                     self.pending_watch_changes = Some(Instant::now());
                     finished = Some((report.summary(run.edge), report.copies_to_reveal()));
+                    break;
+                }
+                Ok(ExportMsg::PageDone(made)) => {
+                    finished = Some(match made {
+                        Ok(report) => {
+                            open_page = Some(report.index.clone());
+                            (report.summary(), Vec::new())
+                        }
+                        Err(reason) => (reason, Vec::new()),
+                    });
                     break;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
@@ -2775,6 +3663,10 @@ impl PicCraftApp {
             return;
         };
         self.store_exported_data();
+        // The finished page opens in the web browser.
+        if let Some(Err(err)) = open_page.filter(|_| !cfg!(test)).map(|page| platform::open_with_default_app(&page)) {
+            summary.push_str(&format!(" {err}"));
+        }
         if let Err(err) = platform::reveal_files_in_file_manager(&reveal) {
             summary.push_str(&format!(" {err}"));
         }
@@ -2957,7 +3849,12 @@ impl PicCraftApp {
             .collect();
         self.image_cache
             .invalidate_photos(&gone.iter().collect::<Vec<_>>());
-        self.album_store.forget_photos(&done);
+        let mut forgotten = done.clone();
+        forgotten.extend(self.version_looks.keys().filter(|k| {
+            self.photo_index_by_key.get(*k).and_then(|&i| self.photos.get(i)).is_some_and(|p| done.contains(p.file_key()))
+        }).cloned());
+        self.album_store.forget_photos(&forgotten);
+        self.tray.retain(|k| !forgotten.contains(k));
         // Apply only successful moves. A partially failed pair leaves the survivor visible.
         self.apply_watch_changes(crate::scanner::WatchChanges {
             files: done.into_iter().map(|k| (k, None)).collect(),
@@ -2979,7 +3876,7 @@ impl PicCraftApp {
         };
         if let Some(problem) = sidecar_problem {
             self.status_message = format!(
-                "{} A .xmp file stayed behind: {problem}",
+                "{} A file belonging to it stayed behind: {problem}",
                 self.status_message
             );
         }
@@ -2991,6 +3888,7 @@ impl PicCraftApp {
             self.status_message = "No recent photo move to undo.".to_string();
             return;
         };
+        self.finish_save();
         self.expect_photo_moves(
             prev_moves
                 .iter()
@@ -3724,8 +4622,9 @@ impl PicCraftApp {
 
         let mut all = std::mem::take(&mut self.photos);
         all.append(&mut self.hidden_photos);
-        let (visible, hidden) =
+        let (visible, mut hidden) =
             crate::model::partition_hidden_photos(all, &shown_watched_folders(&self.config));
+        hidden.retain(|p| !p.is_version());
         self.photos = visible;
         self.set_hidden_photos(hidden);
 
@@ -3809,13 +4708,95 @@ impl PicCraftApp {
         }
     }
 
-    fn marks_key(&self) -> MarksKey {
-        let dates = self.date_range.key();
-        (self.marks_filter.is_active() || dates.is_some())
-            .then(|| (self.marks_filter, self.tag_store.marks_generation, dates))
+    /// Any program that listens to other windows makes egui describe everything on screen to it, and
+    /// each change is then sent to Windows on its own, which froze the window for seconds whenever
+    /// the folder changed. Only a screen reader needs that, so it is off unless one is running.
+    #[cfg(windows)]
+    fn describe_window_to_screen_readers_only(&mut self, ctx: &egui::Context) {
+        let before = self.screen_reader;
+        let running = match before {
+            Some((looked, running)) if looked.elapsed() < Duration::from_secs(2) => running,
+            _ => {
+                let running = crate::platform::screen_reader_running();
+                self.screen_reader = Some((Instant::now(), running));
+                running
+            }
+        };
+        if !running {
+            ctx.disable_accesskit();
+        } else if before.is_some_and(|(_, was)| !was) {
+            ctx.enable_accesskit();
+        }
     }
 
-    /// Which entries of `photos` pass the Marks filter, or `None` when the filter is off.
+    /// Takes a plain Tab for the Photo Viewer, before it moves the keyboard to the first button.
+    /// In a window, a menu or a text box it does what it always does.
+    fn take_tab(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        self.tab_pressed = false;
+        if self.view_mode != ViewMode::Viewer || ctx.wants_keyboard_input() { return; }
+        let in_front = ctx.memory(|m| m.areas().visible_layer_ids().iter()
+            .any(|l| matches!(l.order, egui::Order::Middle | egui::Order::Foreground)));
+        if in_front { return; }
+        input.events.retain(|e| {
+            let tab = matches!(e, egui::Event::Key { key: egui::Key::Tab, modifiers, .. } if modifiers.is_none());
+            self.tab_pressed |= tab && matches!(e, egui::Event::Key { pressed: true, repeat: false, .. });
+            !tab
+        });
+    }
+
+    /// In the status bar: how far the check of the folders is, or for a few seconds, how it ended.
+    /// It is laid out from the right.
+    fn show_background_check(&mut self, ui: &mut egui::Ui, checking: bool) {
+        const SHOWN_FOR: Duration = Duration::from_secs(8);
+        let words = |ui: &mut egui::Ui, text: &str| ui.label(egui::RichText::new(text).size(11.5).color(palette::TEXT_PRIMARY));
+        if checking {
+            ui.separator();
+            let hint = "PicCraft is looking for photos added, changed or removed since last time. You can keep working.";
+            match self.scan_progress.as_ref().filter(|p| p.total > 0) {
+                Some(p) => {
+                    let share = (p.processed as f32 / p.total as f32).clamp(0.0, 1.0);
+                    ui.add(egui::ProgressBar::new(share).desired_width(110.0).desired_height(10.0)).on_hover_text(
+                        format!("{} of {} files checked.\n{hint}", format_count(p.processed), format_count(p.total)));
+                }
+                None => { ui.add(egui::Spinner::new().size(13.0)).on_hover_text(hint); }
+            }
+            words(ui, "Checking your folders for changes").on_hover_text(hint);
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+        } else if let Some((note, since)) = &self.status_note {
+            match SHOWN_FOR.checked_sub(since.elapsed()) {
+                Some(left) => {
+                    ui.separator();
+                    words(ui, note);
+                    ui.ctx().request_repaint_after(left);
+                }
+                None => self.status_note = None,
+            }
+        }
+    }
+
+    /// What is typed in the search box, with its `rating:`, `flag:` and `is:` taken out of the words.
+    fn typed_search(&self) -> AlbumRule {
+        AlbumRule::typed(&self.search_query)
+    }
+
+    fn narrowing(&self) -> Narrowing {
+        let typed = self.typed_search();
+        Narrowing { chosen: self.marks_filter, typed: typed.marks, only_versions: typed.only_versions }
+    }
+
+    /// Versions are listed when the View menu shows them, or when they are what is asked for.
+    fn lists_versions(&self) -> bool {
+        !self.config.hide_versions || self.typed_search().only_versions || self.open_album_rule().is_some_and(|r| r.only_versions)
+    }
+
+    fn marks_key(&self) -> MarksKey {
+        let dates = self.date_range.key();
+        let narrowing = self.narrowing();
+        (narrowing.is_active() || dates.is_some())
+            .then(|| (narrowing, self.tag_store.marks_generation, dates))
+    }
+
+    /// Which entries of `photos` pass the narrowing and the dates, or `None` when there are none.
     fn marks_mask(&mut self) -> Option<Arc<Vec<bool>>> {
         let marks = self.marks_key();
         marks?;
@@ -3825,7 +4806,8 @@ impl PicCraftApp {
                 return Some(Arc::clone(mask));
             }
         }
-        let mut mask = marks_pass_mask(&self.photos, &self.marks_filter, &self.tag_store);
+        let narrowing = self.narrowing();
+        let mut mask: Vec<bool> = self.photos.iter().map(|p| narrowing.matches(p, &self.tag_store)).collect();
         if let Some(dated) =
             self.date_range
                 .mask(&self.photos, self.photos_generation, &self.image_cache)
@@ -3878,15 +4860,17 @@ impl PicCraftApp {
             if search_active && self.photos.len() > 2_000 && self.pending_search_epoch.is_some() {
                 return;
             }
+            let _step = crate::freeze_log::step("counting photos per tag");
             let mask = self.marks_mask();
             let mask = mask.as_ref().map(|m| m.as_slice());
+            let words = self.typed_search().search;
             self.cached_tag_summaries = if search_active {
                 compute_search_tag_summaries_with_options(
                     &self.photos,
                     &self.photo_canon_folders,
                     &self.selected_folder_key,
                     self.config.include_subfolders(),
-                    &self.search_query,
+                    &words,
                     self.config.search_options,
                     Some(self.image_cache.date_taken_map()),
                     &self.tag_store,
@@ -4048,6 +5032,8 @@ impl PicCraftApp {
             .filter(|(_, canon)| canonical_key_is_within(canon, &scope_canon))
             .map(|(p, _)| p)
             .chain(self.hidden_photos.iter().filter(|p| folder_key_is_within(&p.folder_key, &scope)))
+            // A scan finds files, so a virtual version is not missing from it.
+            .filter(|p| !p.is_version())
             .map(|p| (canonical_folder_key(&p.key), p.clone()))
             .collect();
         let mut files: HashMap<String, Option<PhotoItem>> = HashMap::new();
@@ -4110,6 +5096,80 @@ impl PicCraftApp {
         };
     }
 
+    /// What a scan of the whole library found that isn't listed as it is now: new and changed photos,
+    /// and `None` for those that are gone. Returns nothing if there are too many to apply one by one.
+    fn few_differences(&self, found: &[PhotoItem]) -> Option<HashMap<String, Option<PhotoItem>>> {
+        const MOST: usize = 200;
+        let _step = crate::freeze_log::step("comparing the library with the folders");
+        let same = |a: &PhotoItem, b: &PhotoItem| a.file_size == b.file_size && a.modified_secs == b.modified_secs;
+        let hidden: HashMap<&str, usize> = self.hidden_photos.iter().enumerate().map(|(i, p)| (p.key.as_str(), i)).collect();
+        let (mut seen, mut hidden_seen) = (vec![false; self.photos.len()], vec![false; self.hidden_photos.len()]);
+        let mut files: HashMap<String, Option<PhotoItem>> = HashMap::new();
+        for photo in found {
+            let old = if let Some(&i) = self.photo_index_by_key.get(&photo.key) {
+                seen[i] = true;
+                self.photos.get(i)
+            } else if let Some(&i) = hidden.get(photo.key.as_str()) {
+                hidden_seen[i] = true;
+                self.hidden_photos.get(i)
+            } else {
+                None
+            };
+            if !old.is_some_and(|old| same(old, photo)) {
+                files.insert(photo.key.clone(), Some(photo.clone()));
+                if files.len() > MOST { return None; }
+            }
+        }
+        // A scan finds files, so a virtual version is not missing from it.
+        let gone: Vec<&PhotoItem> = self.photos.iter().zip(&seen).chain(self.hidden_photos.iter().zip(&hidden_seen))
+            .filter(|(p, seen)| !**seen && !p.is_version()).map(|(p, _)| p).take(MOST + 1).collect();
+        if gone.len() > MOST { return None; }
+        // The same file with other capital letters in its path keeps the name it is listed under.
+        let mut renamed: HashMap<String, String> = files.keys().map(|k| (canonical_folder_key(k), k.clone())).collect();
+        for old in gone {
+            match renamed.remove(&canonical_folder_key(&old.key)).and_then(|key| files.remove(&key)).flatten() {
+                Some(now) if same(old, &now) => {}
+                Some(now) => { files.insert(old.key.clone(), Some(PhotoItem { key: old.key.clone(), ..now })); }
+                None => { files.insert(old.key.clone(), None); }
+            }
+        }
+        Some(files)
+    }
+
+    /// Ends the check of the folders after a quick start. The list on screen came from the last time
+    /// and its tags are loaded, so only what has changed since then is touched.
+    fn finish_startup_check(&mut self, files: HashMap<String, Option<PhotoItem>>, empty_folders: Option<Vec<PathBuf>>) {
+        self.scan_rx = None;
+        self.is_scanning = false;
+        self.scan_batch_dirty = false;
+        self.scan_metadata_loaded_count = self.photos.len();
+        let gone = files.values().filter(|p| p.is_none()).count();
+        let changed = files.keys().filter(|k| files[*k].is_some()
+            && (self.photo_index_by_key.contains_key(*k) || self.hidden_photos.iter().any(|p| p.key == **k))).count();
+        let new = files.len() - gone - changed;
+        let parts: Vec<String> = [(new, "new"), (changed, "changed"), (gone, "removed")].into_iter()
+            .filter(|(n, _)| *n > 0).map(|(n, what)| format!("{} {what}", format_count(n))).collect();
+        let note = if parts.is_empty() { "Your library is up to date".to_string() } else { format!("Photos: {}", parts.join(", ")) };
+        self.status_note = Some((note, Instant::now()));
+        if !files.is_empty() {
+            self.apply_watch_changes(crate::scanner::WatchChanges { files, ..Default::default() });
+        }
+        let empties_changed = match empty_folders {
+            Some(found) if found == self.selected_disk_subfolders => false,
+            Some(found) => { self.selected_disk_subfolders = found; true }
+            None => self.refresh_selected_disk_subfolders(),
+        };
+        if empties_changed || self.pending_restore_selected_folder.is_some() {
+            self.rebuild_tree_structures();
+        }
+        self.pending_restore_selected_folder = None;
+        self.restoring_initial_expanded = false;
+        self.diagnostics.mark_scan_completed(self.photos.len());
+        if let Some(folder) = self.selected_folder_key.clone() {
+            self.check_folder_files(&folder);
+        }
+    }
+
     /// The RAW/JPEG pairs listed in a folder and its subfolders, whatever is filtered out.
     fn raw_pairs_in(&self, folder: &str) -> Vec<(&PhotoItem, &PhotoItem)> {
         let canon = canonical_folder_key(folder);
@@ -4127,9 +5187,36 @@ impl PicCraftApp {
         has
     }
 
+    /// Reviews every pair in a folder and its subfolders.
     fn open_raw_review(&mut self, folder: &str, ctx: &egui::Context) {
-        let pairs: Vec<(PhotoItem, PhotoItem)> = self.raw_pairs_in(folder).into_iter()
+        let pairs = self.raw_pairs_in(folder).into_iter()
             .map(|(raw, jpeg)| (raw.clone(), jpeg.clone())).collect();
+        self.start_raw_review(folder, crate::ui::raw_review::TITLE, pairs, ctx);
+    }
+
+    /// Reviews only the pairs among these photos. Either file of a pair will do.
+    fn review_pairs_among(&mut self, keys: &[String], ctx: &egui::Context) {
+        let keys: HashSet<&String> = keys.iter().collect();
+        // Only the folders these photos are in, so a large library isn't searched for pairs.
+        let folders: HashSet<&String> = keys.iter()
+            .filter_map(|k| self.photo_index_by_key.get(*k))
+            .map(|&i| &self.photos[i].folder_key).collect();
+        let pairs: Vec<(PhotoItem, PhotoItem)> = crate::pairing::find_pairs(
+            self.photos.iter().filter(|p| folders.contains(&p.folder_key)))
+            .into_iter()
+            .filter(|(raw, jpeg)| keys.contains(&raw.key) || keys.contains(&jpeg.key))
+            .map(|(raw, jpeg)| (raw.clone(), jpeg.clone())).collect();
+        if pairs.is_empty() {
+            self.status_message = crate::ui::raw_review::NONE_SELECTED.into();
+            return;
+        }
+        let folder = self.selected_folder_key.clone().unwrap_or_default();
+        self.start_raw_review(&folder, crate::ui::raw_review::TITLE_SELECTED, pairs, ctx);
+    }
+
+    fn start_raw_review(
+        &mut self, folder: &str, title: &'static str, pairs: Vec<(PhotoItem, PhotoItem)>, ctx: &egui::Context,
+    ) {
         if pairs.is_empty() {
             self.status_message = crate::ui::tree_panel::NO_PAIRS_HINT.into();
             return;
@@ -4138,7 +5225,7 @@ impl PicCraftApp {
         // The keys go to the review, not to a search box left active.
         ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id) });
         self.raw_review = Some(crate::ui::raw_review::RawReview::open(
-            folder, pairs, self.image_cache.disk_cache_handle(), ctx));
+            folder, title, pairs, self.image_cache.disk_cache_handle(), ctx));
     }
 
     /// Shows Review RAW/JPEG Pairs and deletes what it asks. These deletes name exact RAW files, so
@@ -4249,11 +5336,14 @@ impl PicCraftApp {
     }
 
     fn apply_watch_changes(&mut self, changes: crate::scanner::WatchChanges) {
+        let _step = crate::freeze_log::step("updating the library after files changed");
+        let mut places = MovedPlaces::default();
         for folder in changes.sidecars {
             self.refresh_external_sidecar(&folder);
         }
         let hidden = crate::model::HiddenRootFilter::new(&shown_watched_folders(&self.config));
         let mut patch = HashMap::new();
+        let mut listed = false;
         let mut check = Vec::new();
         let mut folders = HashMap::<String, (String, String, isize)>::new();
         for (key, fresh) in changes.files {
@@ -4267,6 +5357,7 @@ impl PicCraftApp {
                 self.photo_index_by_key.get(&key).copied()
             };
             let rows = if is_hidden { &mut self.hidden_photos } else { &mut self.photos };
+            let version = fresh.as_ref().or_else(|| rows.get(pos?)).is_some_and(PhotoItem::is_version);
             if let Some(photo) = &fresh {
                 if !is_hidden { check.push(photo.clone()); }
                 if let Some(i) = pos {
@@ -4285,12 +5376,14 @@ impl PicCraftApp {
                         self.tag_store.ensure_photo_sidecar_loaded(photo);
                     }
                     self.image_cache.watch_insert(photo, is_hidden);
+                    if !is_hidden { places.added(rows.len()); }
                     rows.push(photo.clone());
                 }
             } else if let Some(i) = pos {
                 let old = rows.swap_remove(i);
                 self.image_cache.watch_remove(i, &key, is_hidden);
                 if !is_hidden {
+                    places.removed(i, rows.len());
                     self.pairs.watched(&old, false);
                     self.photo_canon_folders.swap_remove(i);
                     self.photo_index_by_key.remove(&key);
@@ -4307,7 +5400,9 @@ impl PicCraftApp {
             } else {
                 continue;
             }
-            patch.insert(key, fresh);
+            listed = true;
+            // Versions are listed from `.piccraft.json`, never from what a scan found.
+            if !version { patch.insert(key, fresh); }
         }
         for path in changes.xmp {
             let (Some(parent), Some(name)) = (path.parent(), path.file_stem()) else { continue };
@@ -4321,7 +5416,7 @@ impl PicCraftApp {
             }
         }
         if !check.is_empty() { self.image_cache.check_photo_files(check); }
-        if patch.is_empty() { return; }
+        if !listed { return; }
         if self.is_scanning {
             self.changed_during_scan.extend(patch.iter().map(|(k, p)| (k.clone(), p.clone())));
         }
@@ -4342,6 +5437,10 @@ impl PicCraftApp {
                 });
             }
         }
+        // The list on screen stays up while a search of a large library runs again, so what left
+        // must go from it now, and no other photo may appear in its place.
+        places.apply(&mut self.cached_filtered_indices);
+        places.apply(&mut self.unpaired_filtered_indices);
         let watched = crate::model::visible_watched_folders(&shown_watched_folders(&self.config));
         self.tree_roots = crate::model::tree_from_flat(&watched, &self.flat_folders,
             self.config.sample_gallery_only || self.tree_mode == TreeViewMode::SimplifiedTreeView);
@@ -4356,7 +5455,7 @@ impl PicCraftApp {
         self.bg_cache_cursor = 0;
         self.hidden_bg_cache_cursor = 0;
         self.image_cache.recalculate_remaining_for_folder(self.selected_folder_key.as_deref());
-        self.save_inventory_patch(patch);
+        if !patch.is_empty() { self.save_inventory_patch(patch); }
     }
 
     /// Updates just these photos in the saved inventory, in the background.
@@ -4403,6 +5502,7 @@ impl PicCraftApp {
         self.tag_store.replace_embedded_keywords_batch(keywords);
         self.apply_taken(taken);
         if files_changed {
+            self.versions_synced = None;
             self.selected_warm_cursor = 0;
             self.bg_cache_cursor = 0;
             self.image_cache
@@ -4633,7 +5733,7 @@ impl PicCraftApp {
 
     fn quick_pick_and_add_folders(&mut self) {
         if let Some(picked) = crate::freeze_log::while_waiting(|| {
-            rfd::FileDialog::new()
+            crate::file_dialog::new()
                 .set_title("Add Folders to Watch List")
                 .pick_folders()
         }) {
@@ -4785,9 +5885,9 @@ impl PicCraftApp {
                     selected_tag_key: k.selected_tag_key.clone(),
                     search_query: k.search_query.clone(),
                     search_options: k.search_options,
-                    marks: (k.marks_filter.is_active() || k.date_range.is_some()).then(|| {
+                    marks: (k.narrowing.is_active() || k.date_range.is_some()).then(|| {
                         (
-                            k.marks_filter,
+                            k.narrowing,
                             self.tag_store.marks_generation,
                             k.date_range,
                         )
@@ -4806,7 +5906,31 @@ impl PicCraftApp {
         true
     }
 
-    /// Drops photos that do not satisfy the Library rating/flag filter from the filtered list.
+    fn edit_smart_album(&mut self, id: &str) {
+        let export = self.album_store.smart_export(id);
+        self.album_dialog = Some(AlbumDialog {
+            rename_id: Some(id.to_string()),
+            add_keys: Vec::new(),
+            name_buf: self.album_store.name_of(id).unwrap_or_default().to_string(),
+            error: None,
+            focus_requested: true,
+            smart: true,
+            rule_buf: self.album_store.smart_query(id).unwrap_or_default().to_string(),
+            export_folder_buf: export.map(|e| e.folder.display().to_string()).unwrap_or_default(),
+            sync_removals: export.is_some_and(|e| e.remove_when_unmatched),
+        });
+    }
+
+    /// The rule of the smart album on screen.
+    fn open_album_rule(&self) -> Option<AlbumRule> {
+        self.album_store.smart_query(self.selected_album_id.as_deref()?).map(AlbumRule::parse)
+    }
+
+    /// The stars and flag the open smart album asks for.
+    fn open_album_marks(&self) -> Option<MarksFilter> {
+        self.open_album_rule().map(|r| r.marks).filter(MarksFilter::is_active)
+    }
+
     fn smart_album_members(&self, id: &str) -> Option<Arc<HashSet<String>>> {
         let query = self
             .album_store
@@ -4839,14 +5963,16 @@ impl PicCraftApp {
                 return Some(Arc::clone(members));
             }
         }
+        let _step = crate::freeze_log::step("finding the photos in smart albums");
         let mut members = HashSet::new();
-        if let Some(min) = query
-            .strip_prefix("rating:")
-            .and_then(|v| v.strip_suffix('+').or(Some(v)))
-            .and_then(|v| v.parse::<u8>().ok())
-        {
+        let rule = AlbumRule::parse(&query);
+        let marked = |photo: &PhotoItem| {
+            let (rating, flag) = self.tag_store.rating_and_flag(photo);
+            rule.marks.matches(rating, flag) && (!rule.only_versions || photo.is_version())
+        };
+        if rule.search.is_empty() {
             for photo in &self.photos {
-                if self.tag_store.rating_and_flag(photo).0 >= min {
+                if marked(photo) {
                     members.insert(photo.key.clone());
                 }
             }
@@ -4870,7 +5996,7 @@ impl PicCraftApp {
             &None,
             true,
             &None,
-            &query,
+            &rule.search,
             SearchOptions::default(),
             Some(self.image_cache.date_taken_map()),
             SortField::Name,
@@ -4878,7 +6004,7 @@ impl PicCraftApp {
             &self.tag_store,
         );
         for idx in indices {
-            if let Some(photo) = self.photos.get(idx) {
+            if let Some(photo) = self.photos.get(idx).filter(|p| !rule.narrows() || marked(p)) {
                 members.insert(photo.key.clone());
             }
         }
@@ -4953,14 +6079,11 @@ impl PicCraftApp {
             self.cached_filtered_indices
                 .retain(|&idx| dated.get(idx).copied().unwrap_or(false));
         }
-        if self.marks_filter.is_active() {
-            let filter = self.marks_filter;
+        let narrowing = self.narrowing();
+        if narrowing.is_active() {
             let photos = &self.photos;
             let store = &self.tag_store;
-            self.cached_filtered_indices.retain(|&idx| {
-                let (rating, flag) = store.rating_and_flag(&photos[idx]);
-                filter.matches(rating, flag)
-            });
+            self.cached_filtered_indices.retain(|&idx| narrowing.matches(&photos[idx], store));
         }
         if self.sort_field == SortField::Rating {
             // Stable sort: equal ratings keep the underlying name order. Highest rating first;
@@ -5098,6 +6221,17 @@ impl PicCraftApp {
         });
     }
 
+    /// Whether the Inspector is on screen: a maximized photo hides it without closing it.
+    fn inspector_open(&self) -> bool {
+        self.config.right_panel_open && !(self.view_mode == ViewMode::Viewer && self.viewer.maximized)
+    }
+
+    fn set_inspector_open(&mut self, open: bool) {
+        self.config.right_panel_open = open;
+        if open && self.view_mode == ViewMode::Viewer { self.viewer.maximized = false; }
+        self.save_config_if_normal();
+    }
+
     /// Turns "Group by folder" on or off and remembers the choice.
     fn set_group_by_folder(&mut self, group: bool) {
         self.config.group_by_folder = group;
@@ -5137,10 +6271,11 @@ impl PicCraftApp {
             sort_field: self.sort_field,
             sort_reverse: self.sort_reverse,
             group_by_folder: self.group_by_folder_active(),
-            marks_filter: self.marks_filter,
+            narrowing: self.narrowing(),
             date_range: self.date_range.key(),
-            marks_generation: if (self.marks_filter.is_active()
-                || self.sort_field == SortField::Rating)
+            marks_generation: if (self.narrowing().is_active()
+                || self.sort_field == SortField::Rating
+                || self.open_album_marks().is_some())
                 && self.view_mode == ViewMode::Library
             {
                 self.tag_store.marks_generation
@@ -5154,7 +6289,9 @@ impl PicCraftApp {
         // For large libraries (>2,000 photos) with an active search query, dispatch off the UI
         // thread via single-flight AsyncSearchWorker so typing & Search Options toggles never
         // stall UI frames or flash blank intermediate grids.
-        if search_active && self.photos.len() > 2_000 {
+        // Stars, a flag or `is:virtual` alone need no search of the words.
+        let words = self.typed_search().search;
+        if !words.is_empty() && self.photos.len() > 2_000 {
             if self.pending_search_key.as_ref() == Some(&key) && self.pending_search_epoch.is_some()
             {
                 return;
@@ -5172,7 +6309,7 @@ impl PicCraftApp {
                 selected_folder_key: self.selected_folder_key.clone(),
                 include_subfolders: self.config.include_subfolders(),
                 selected_tag_key: self.selected_tag_key.clone(),
-                search_query: self.search_query.clone(),
+                search_query: words,
                 search_options: self.config.search_options,
                 sort_field: self.sort_field.underlying(),
                 sort_reverse: self.sort_reverse,
@@ -5199,7 +6336,7 @@ impl PicCraftApp {
             &self.selected_folder_key,
             self.config.include_subfolders(),
             &self.selected_tag_key,
-            &self.search_query,
+            &words,
             self.config.search_options,
             Some(self.image_cache.date_taken_map()),
             self.sort_field.underlying(),
@@ -5330,7 +6467,7 @@ impl PicCraftApp {
             &self.photo_canon_folders,
             &self.tree_roots,
             &tag_key,
-            &self.search_query,
+            &self.typed_search().search,
             self.config.search_options,
             Some(self.image_cache.date_taken_map()),
             &self.tag_store,
@@ -5692,25 +6829,11 @@ impl PicCraftApp {
 
     /// Puts one photo's picture on the clipboard.
     fn copy_photo_image(&mut self, key: &str) {
-        let Some(path) = self.photo_disk_path(key) else {
+        let Some(photo) = self.photo_index_by_key.get(key).and_then(|&i| self.photos.get(i)) else {
             return;
         };
-        let rotation = self
-            .photo_index_by_key
-            .get(key)
-            .and_then(|&i| self.photos.get(i))
-            .map(|p| self.tag_store.rotation_for_photo(p))
-            .unwrap_or(0);
-        let camera_previews = crate::raw_settings::CameraPreviews::from_config(&self.config);
-        match crate::export::copy_image_to_clipboard(&path, rotation, &camera_previews) {
-            Ok(()) => {
-                let name = path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string();
-                self.status_message = format!("Copied {name} to the clipboard.");
-            }
+        match crate::export::copy_image_to_clipboard(&self.picture_job(photo)) {
+            Ok(()) => self.status_message = format!("Copied {} to the clipboard.", photo.filename),
             Err(err) => self.status_message = err,
         }
     }
@@ -5831,7 +6954,7 @@ impl PicCraftApp {
         self.selected_tag_key = combined.clone();
         if let Some(tag_filter) = combined {
             if let Some(sel_folder) = self.selected_folder_key.as_deref() {
-                let raw_query = self.search_query.trim().to_ascii_lowercase();
+                let raw_query = self.typed_search().search.to_ascii_lowercase();
                 let tag_only_query = raw_query
                     .strip_prefix("tag:")
                     .map(|s| s.trim())
@@ -5839,6 +6962,7 @@ impl PicCraftApp {
                 let sel_canon = canonical_folder_key(sel_folder);
                 let include_subfolders = self.config.include_subfolders();
                 let tag_filter = Some(tag_filter);
+                let terms = crate::search_query::parse_power_query(&raw_query);
                 let any_in_folder = self.photos.iter().enumerate().any(|(i, p)| {
                     photo_in_view(
                         p,
@@ -5848,6 +6972,7 @@ impl PicCraftApp {
                     ) && photo_matches_search_and_tag(
                         p,
                         &tag_filter,
+                        terms.as_deref(),
                         &raw_query,
                         tag_only_query,
                         self.config.search_options,
@@ -6202,6 +7327,21 @@ impl PicCraftApp {
         }
     }
 
+    /// How many photos a smart album has, for the sidebar. In a large library only one album is
+    /// worked out again in each frame, and the others show their last count until their turn.
+    fn smart_album_count(&self, id: &str) -> usize {
+        let known = self.cached_smart_album_members.borrow().get(id)
+            .map(|(photos, tags, marks, albums, _, members)| ((*photos, *tags, *marks, *albums), members.len()));
+        let now = (self.photos_generation, self.tag_store.generation, self.tag_store.marks_generation, self.album_store.generation);
+        if known.is_none_or(|(at, _)| at != now) && self.photos.len() > 2_000 {
+            if self.album_counted.replace(true) {
+                self.repaint_ctx.request_repaint();
+                return known.map_or(0, |(_, count)| count);
+            }
+        }
+        self.smart_album_members(id).map_or(0, |m| m.len())
+    }
+
     /// The albums to list. In Sample Gallery Only mode, just those made of sample photos.
     fn shown_albums(
         &self,
@@ -6209,7 +7349,7 @@ impl PicCraftApp {
     ) -> Vec<crate::albums::AlbumSummary> {
         for album in &mut albums {
             if album.smart {
-                album.count = self.smart_album_members(&album.id).map_or(0, |m| m.len());
+                album.count = self.smart_album_count(&album.id);
             }
         }
         if self.config.sample_gallery_only {
@@ -6276,6 +7416,18 @@ impl PicCraftApp {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
             return false;
         }
+        // These read their own keys, and nothing behind them reacts.
+        if self.collage.is_some() || self.web_page.is_some() || self.edit_choice.is_some() || self.unsaved.is_some() {
+            crate::ui::tree_panel::stop_tag_list_typing(ctx);
+            return false;
+        }
+        // Esc closes the large map, and no other key reaches the photos behind it.
+        if self.map.large {
+            crate::ui::tree_panel::stop_tag_list_typing(ctx);
+            if !ctx.input(|i| i.key_pressed(egui::Key::Escape)) { return false; }
+            self.map.large = false;
+            return true;
+        }
         if self.raw_settings.is_some() || self.activity_started.is_some() || self.scan_blocks_ui || self.export_run.is_some() || self.watch_update.is_some() {
             return false;
         }
@@ -6287,6 +7439,13 @@ impl PicCraftApp {
         if ctx.input(|i| i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::F)) {
             self.search_focus_requested = true;
             self.search_options_open = true;
+            return true;
+        }
+
+        // Also while the words on a frame are being typed.
+        if self.view_mode == ViewMode::Viewer && self.editor.is_some() && self.pending_trash.is_none()
+            && ctx.input(|i| i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::S)) {
+            self.save_edits(false, ctx);
             return true;
         }
 
@@ -6321,6 +7480,23 @@ impl PicCraftApp {
                 _ => return false,
             }
             return true;
+        }
+
+        // The Edit panel's own keys come before the viewer's, so Ctrl+Z undoes an edit there.
+        if self.view_mode == ViewMode::Viewer && self.pending_trash.is_none() && self.tutorial.is_none() {
+            if let Some(editor) = self.editor.as_mut() {
+                if editor.handle_keys(ctx) { return true; }
+                if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.close_editor();
+                    return true;
+                }
+                // An earlier photo move must not be undone by one Ctrl+Z too many.
+                if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { return true; }
+            }
+            if self.rename_dialog.is_none() && plain_key(ctx, egui::Key::E) {
+                self.edit_shown_photo();
+                return true;
+            }
         }
 
         // The offer to add an opened photo's folder is answered before anything else.
@@ -6421,6 +7597,32 @@ impl PicCraftApp {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
         }
 
+        if self.pending_trash.is_none()
+            && self.rename_dialog.is_none()
+            && self.custom_export_dialog.is_none()
+            && self.tutorial.is_none()
+            && plain_key(ctx, egui::Key::H)
+        {
+            let keys = self.current_photo_keys();
+            if !keys.is_empty() {
+                self.hold_photos(&keys);
+                return true;
+            }
+        }
+
+        if self.view_mode == ViewMode::Library
+            && self.pending_trash.is_none()
+            && self.rename_dialog.is_none()
+            && self.custom_export_dialog.is_none()
+            && self.tutorial.is_none()
+            && plain_key(ctx, egui::Key::E)
+        {
+            if let Some(key) = self.current_photo_keys().first().cloned() {
+                self.edit_photo(key);
+                return true;
+            }
+        }
+
         let mut mutated = false;
         if self.view_mode == ViewMode::Viewer {
             let cur_idx = self
@@ -6435,6 +7637,9 @@ impl PicCraftApp {
 
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.view_mode = ViewMode::Library;
+                mutated = true;
+            } else if std::mem::take(&mut self.tab_pressed) {
+                self.viewer.maximized = !self.viewer.maximized;
                 mutated = true;
             } else if ctx.input(|i| i.key_pressed(egui::Key::ArrowLeft)) && cur_idx > 0 {
                 let target_idx = self.cached_filtered_indices[cur_idx - 1];
@@ -6595,6 +7800,10 @@ impl PicCraftApp {
         // Keep redrawing even when unfocused / covered so we reliably hit target_frames
         ctx.request_repaint();
 
+        // Edits are drawn on another thread. The small view of the photo follows a little later.
+        if self.editor.as_ref().is_some_and(|e| !e.is_ready()) {
+            self.frame_count = self.frame_count.min(cfg.target_frames.saturating_sub(40));
+        }
         if !self.screenshot_requested && self.frame_count >= cfg.target_frames {
             self.screenshot_requested = true;
             ctx.send_viewport_cmd(ViewportCommand::Screenshot);
@@ -6635,7 +7844,13 @@ impl PicCraftApp {
         let mut up_count = 0usize;
         let mut gpu_up_ms = 0.0_f64;
         if pass_idx == 0 {
-            if ctx.input(|i| i.viewport().close_requested()) {
+            self.poll_save();
+            let unfinished = self.save_run.is_some() || self.editor.as_ref().is_some_and(|e| e.has_changes());
+            let closing = ctx.input(|i| i.viewport().close_requested());
+            if closing && unfinished && !self.quit_now && (self.screenshot.is_none() || cfg!(test)) {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.unsaved = Some(Unsaved { after: After::Quit, problem: None, changed: false });
+            } else if closing {
                 self.shutdown_cancel.store(true, Ordering::Release);
                 if let Some(c) = &self.scan_cancel {
                     c.store(true, Ordering::Release);
@@ -6675,6 +7890,10 @@ impl PicCraftApp {
                 ctx.request_repaint();
             }
 
+            self.album_counted.set(false);
+            if std::mem::take(&mut self.search_snapshot_due) {
+                self.start_async_search_snapshot_build();
+            }
             self.poll_async_hydration(ctx);
             if self.needs_hydration && self.startup_cache_init_done && !self.hydration_in_flight {
                 self.start_async_hydration();
@@ -6884,6 +8103,7 @@ impl PicCraftApp {
                             finished_folder = Some((photos, raw_files, empty_folders));
                             break;
                         }
+                        ScanMessage::EmptyFolders(found) => self.scanned_empty_folders = Some(found),
                         ScanMessage::Finished(all_photos) => {
                             self.scan_progress = None;
                             self.scan_started_at = None;
@@ -6907,6 +8127,8 @@ impl PicCraftApp {
                 ctx.request_repaint();
             } else if let Some(mut new_photos) = finished_photos {
                 let changed = std::mem::take(&mut self.changed_during_scan);
+                // The scan's list of empty folders may be out of date if photos came or went.
+                let empty_folders = self.scanned_empty_folders.take().filter(|_| changed.is_empty());
                 if !changed.is_empty() {
                     new_photos.retain(|p| !changed.contains_key(&p.key));
                     new_photos.extend(changed.values().flatten().cloned());
@@ -6914,11 +8136,26 @@ impl PicCraftApp {
                     self.save_inventory_patch(changed);
                 }
                 crate::scanner::trace(|| format!("scan FINISHED with {} photos", new_photos.len()));
+                let was_startup_check = std::mem::take(&mut self.startup_check);
+                let ready = self.startup_hydration_done && !self.hydration_in_flight && !self.needs_hydration;
+                let few = (was_startup_check && ready).then(|| self.few_differences(&new_photos)).flatten();
+                if let Some(files) = few {
+                    self.finish_startup_check(files, empty_folders);
+                    // Freeing a large list takes a while.
+                    thread::spawn(move || drop(new_photos));
+                    ctx.request_repaint();
+                } else {
+                if was_startup_check {
+                    self.status_note = Some(("Your library has been updated".into(), Instant::now()));
+                }
                 let (visible, hidden) = crate::model::partition_hidden_photos(
                     new_photos,
                     &shown_watched_folders(&self.config),
                 );
+                let versions: Vec<PhotoItem> = self.version_looks.keys()
+                    .filter_map(|k| self.photos.get(*self.photo_index_by_key.get(k)?)).cloned().collect();
                 self.photos = visible;
+                self.photos.extend(versions);
                 self.set_hidden_photos(hidden);
                 // A finished scan can return far fewer photos than were listed while scanning (for
                 // example after excluding a big folder). Indices cached for the old list would
@@ -6933,7 +8170,10 @@ impl PicCraftApp {
                 self.scan_batch_dirty = false;
                 self.scan_metadata_loaded_count = self.photos.len();
                 self.diagnostics.mark_scan_completed(self.photos.len());
-                self.refresh_selected_disk_subfolders();
+                match empty_folders {
+                    Some(found) => self.selected_disk_subfolders = found,
+                    None => { self.refresh_selected_disk_subfolders(); }
+                }
                 if let Some(folder) = self.selected_folder_key.clone() {
                     self.check_folder_files(&folder);
                 }
@@ -6968,6 +8208,7 @@ impl PicCraftApp {
                     self.start_async_hydration();
                 }
                 ctx.request_repaint();
+                }
             } else if self.scan_batch_dirty
                 && (!self.scan_batch_applied_once
                     || self.last_scan_batch_ui_update.elapsed() >= Duration::from_millis(250))
@@ -7122,6 +8363,11 @@ impl PicCraftApp {
                                 self.open_compare(ctx, &export_keys);
                             }
                         }
+                        if let Some(what) = crate::ui::library_view::create_menu(ui, export_keys.len()) {
+                            let keys = self.in_shown_order(&export_keys);
+                            let title = self.shown_title();
+                            self.start_creation(&keys, &title, what);
+                        }
                         let one = export_keys.len() == 1;
                         if ui
                             .add_enabled(one, egui::Button::new("Copy Photo"))
@@ -7167,6 +8413,17 @@ impl PicCraftApp {
                                 None => {}
                             }
                         });
+                        let can_save = self.view_mode == ViewMode::Viewer && self.save_run.is_none()
+                            && self.editor.as_ref().is_some_and(|e| e.can_save());
+                        if ui
+                            .add_enabled(can_save, egui::Button::new("Save Edited Photo").shortcut_text(crate::platform::keys("Ctrl+S")))
+                            .on_hover_text("Saves the edits made in the Edit panel. The original is kept.")
+                            .on_disabled_hover_text("Open a photo in the viewer and edit it first.")
+                            .clicked()
+                        {
+                            ui.close_menu();
+                            self.save_edits(false, ctx);
+                        }
                         ui.separator();
                         if ui.button("Refresh Library").clicked() {
                             ui.close_menu();
@@ -7207,6 +8464,15 @@ impl PicCraftApp {
                         {
                             self.list_view = true;
                             self.view_mode = ViewMode::Library;
+                            ui.close_menu();
+                        }
+                        let mut versions = !self.config.hide_versions;
+                        if ui.checkbox(&mut versions, "Show Versions")
+                            .on_hover_text("Virtual versions are more edited looks of a photo, without more picture files. Hiding them deletes nothing.")
+                            .clicked()
+                        {
+                            self.config.hide_versions = !versions;
+                            self.save_config_if_normal();
                             ui.close_menu();
                         }
                         ui.separator();
@@ -7265,14 +8531,23 @@ impl PicCraftApp {
                             ui_state_mutated = Some("group_by_folder");
                         }
                         ui.checkbox(&mut self.show_captions, "Show Filename Captions");
-                        if ui
-                            .checkbox(
-                                &mut self.config.right_panel_open,
-                                "Show Right Inspector Panel (Info & Tags)",
-                            )
+                        if ui.checkbox(&mut self.config.left_panel_open, "Show Left Sidebar (Folders & Tags)").changed() {
+                            self.viewer.maximized = false;
+                            self.save_config_if_normal();
+                        }
+                        let mut inspector = self.inspector_open();
+                        if ui.checkbox(&mut inspector, "Show Right Inspector Panel (Info & Tags)").changed() {
+                            self.set_inspector_open(inspector);
+                        }
+                        let viewing = self.view_mode == ViewMode::Viewer;
+                        let mut maximized = viewing && self.viewer.maximized;
+                        if ui.add_enabled(viewing, egui::Checkbox::new(&mut maximized, "Maximize Photo"))
+                            .on_hover_text(crate::ui::photo_viewer::MAXIMIZE_HINT)
+                            .on_disabled_hover_text("Open a photo first.")
                             .changed()
                         {
-                            self.save_config_if_normal();
+                            self.viewer.maximized = maximized;
+                            ui.close_menu();
                         }
                     });
 
@@ -7305,9 +8580,26 @@ impl PicCraftApp {
                         }
                         ui.separator();
                         let selected = self.selected_folder_key.clone();
-                        let pairs = selected.as_deref().is_some_and(|f| self.has_raw_pairs(f));
-                        if ui.add_enabled(pairs, egui::Button::new("Review RAW/JPEG Pairs..."))
-                            .on_hover_text(crate::ui::tree_panel::REVIEW_HINT)
+                        // Opening a folder or clicking one photo isn't choosing photos to review.
+                        let chosen = if self.view_mode == ViewMode::Library {
+                            self.visible_selected_keys()
+                        } else {
+                            Vec::new()
+                        };
+                        let only_chosen = chosen.len() > 1;
+                        let pairs = only_chosen
+                            || selected.as_deref().is_some_and(|f| self.has_raw_pairs(f));
+                        let label = if only_chosen {
+                            format!("Review RAW/JPEG Pairs in {} Selected Photos...", chosen.len())
+                        } else {
+                            "Review RAW/JPEG Pairs...".to_string()
+                        };
+                        if ui.add_enabled(pairs, egui::Button::new(label))
+                            .on_hover_text(if only_chosen {
+                                crate::ui::raw_review::SELECTED_HINT
+                            } else {
+                                crate::ui::tree_panel::REVIEW_HINT
+                            })
                             .on_disabled_hover_text(if selected.is_some() {
                                 crate::ui::tree_panel::NO_PAIRS_HINT
                             } else {
@@ -7316,7 +8608,11 @@ impl PicCraftApp {
                             .clicked()
                         {
                             ui.close_menu();
-                            if let Some(folder) = &selected { self.open_raw_review(folder, ctx); }
+                            if only_chosen {
+                                self.review_pairs_among(&chosen, ctx);
+                            } else if let Some(folder) = &selected {
+                                self.open_raw_review(folder, ctx);
+                            }
                         }
                         ui.separator();
                         let delete = ui.add_enabled(
@@ -7483,6 +8779,14 @@ impl PicCraftApp {
                                     self.save_config_if_normal();
                                     ui.close_menu();
                                 }
+                            }
+                            ui.separator();
+                            if ui.checkbox(&mut self.config.show_map, "Map in the Inspector")
+                                .on_hover_text(crate::ui::map_pane::NOTICE)
+                                .changed()
+                            {
+                                self.save_config_if_normal();
+                                ui.close_menu();
                             }
                         });
                         if crate::ui::library_view::pairing_control(ui, self.config.pair_raw_jpeg) {
@@ -8084,18 +9388,30 @@ impl PicCraftApp {
                         // Rating / flag filter menu
                         {
                             let active = self.marks_filter.is_active();
-                            let label = if active {
-                                self.marks_filter.summary()
-                            } else {
-                                "Ratings & Flags".to_string()
-                            };
+                            // A smart album about ratings or flags lights the button too.
+                            let album_marks = self.open_album_marks();
+                            // Both together. A choice made here is shown in place of the album's.
+                            let mut shown = self.marks_filter;
+                            if let Some(album) = album_marks {
+                                if shown.min_rating == 0 && !shown.exactly {
+                                    (shown.min_rating, shown.exactly) = (album.min_rating, album.exactly);
+                                }
+                                if shown.flag == FlagFilter::Any { shown.flag = album.flag; }
+                            }
+                            let lit = shown.is_active();
+                            let label = if lit { shown.summary() } else { "Ratings & Flags".to_string() };
                             let mut btn = egui::Button::new(egui::RichText::new(label).color(
-                                if active { Color32::WHITE } else { palette::TEXT_PRIMARY },
+                                if lit { Color32::WHITE } else { palette::TEXT_PRIMARY },
                             ));
-                            if active {
+                            if lit {
                                 btn = btn.fill(palette::ALIST_SELECTED);
                             }
                             let marks = egui::menu::menu_custom_button(ui, btn, |ui| {
+                                if let Some(marks) = &album_marks {
+                                    ui.label(format!("This smart album: {}", marks.summary()));
+                                    ui.label(egui::RichText::new("Choices here narrow it further.").size(11.5).color(palette::TEXT_MUTED));
+                                    ui.separator();
+                                }
                                 ui.label(egui::RichText::new("Minimum rating").strong().size(12.0));
                                 for (n, txt) in [
                                     (0u8, "Any rating"),
@@ -8105,8 +9421,7 @@ impl PicCraftApp {
                                     (4, "4+ stars"),
                                     (5, "5 stars"),
                                 ] {
-                                    let on = self.marks_filter.min_rating == n
-                                        && !(n == 0 && self.marks_filter.exactly);
+                                    let on = shown.min_rating == n && !(n == 0 && shown.exactly);
                                     if ui.selectable_label(on, txt).clicked() {
                                         let was_unrated =
                                             self.marks_filter.min_rating == 0 && self.marks_filter.exactly;
@@ -8118,7 +9433,7 @@ impl PicCraftApp {
                                 }
                                 if ui
                                     .selectable_label(
-                                        self.marks_filter.min_rating == 0 && self.marks_filter.exactly,
+                                        shown.min_rating == 0 && shown.exactly,
                                         "Unrated (no stars)",
                                     )
                                     .clicked()
@@ -8130,7 +9445,9 @@ impl PicCraftApp {
                                 ui.add_enabled_ui(
                                     (1..crate::tags::MAX_RATING).contains(&self.marks_filter.min_rating),
                                     |ui| {
-                                        ui.checkbox(&mut self.marks_filter.exactly, "Only this rating, not higher")
+                                        let own = self.marks_filter.min_rating > 0;
+                                        let exactly = if own { &mut self.marks_filter.exactly } else { &mut (shown.min_rating > 0 && shown.exactly) };
+                                        ui.checkbox(exactly, "Only this rating, not higher")
                                             .on_hover_text("Tick it to see just the 1-star (or 2-star, and so on) photos instead of that many or more.");
                                     },
                                 );
@@ -8144,7 +9461,7 @@ impl PicCraftApp {
                                     FlagFilter::HideRejected,
                                 ] {
                                     if ui
-                                        .selectable_label(self.marks_filter.flag == f, f.label())
+                                        .selectable_label(shown.flag == f, f.label())
                                         .clicked()
                                     {
                                         self.marks_filter.flag = f;
@@ -8334,6 +9651,9 @@ impl PicCraftApp {
                                                 ("alt:", "alt text"),
                                                 ("type:", "extension, e.g. jpg"),
                                                 ("date:", "date metadata"),
+                                                ("rating:", "4 or more, =3, or none"),
+                                                ("flag:", "picked, rejected, none"),
+                                                ("is:virtual", "virtual versions"),
                                             ] {
                                                 ui.horizontal(|ui| {
                                                     ui.label(egui::RichText::new(p).monospace().strong().size(11.5));
@@ -8482,6 +9802,7 @@ impl PicCraftApp {
 
         // Keep cached filtered/sorted view up-to-date before Footer and CentralPanel render.
         let t_filter1 = Instant::now();
+        self.sync_versions();
         self.ensure_filtered_cache();
         frame_sample.filter_sort_ms += t_filter1.elapsed().as_secs_f64() * 1000.0;
 
@@ -8524,7 +9845,8 @@ impl PicCraftApp {
                     && self.selected_photo_keys.len() > 1
                 {
                     format!("{} photos selected", self.selected_photo_keys.len())
-                } else if let Some(p) = picked_photo {
+                } else if let Some(photo) = picked_photo {
+                    let p = self.raw_on_screen(&photo.key).map_or(photo, |i| &self.photos[i]);
                     // Reads the photo's header in the background if this is its first selection.
                     self.image_cache.date_taken_for_photo(p);
                     let dims = self
@@ -8535,7 +9857,7 @@ impl PicCraftApp {
                         .or(p.dimensions)
                         .map(|(w, h)| format!("{}×{}", w, h))
                         .unwrap_or_else(|| "—".into());
-                    let photo_tags = self.tag_store.all_effective_tags_for_photo(p);
+                    let photo_tags = self.tag_store.all_effective_tags_for_photo(photo);
                     if photo_tags.is_empty() {
                         format!(
                             "{} | {} | {} | {}",
@@ -8598,10 +9920,15 @@ impl PicCraftApp {
                                 self.thumb_slider = ((px / min_px).log2() / 2.0)
                                     .clamp(0.0, metrics::THUMB_SLIDER_MAX);
                                 self.schedule_state_save();
-                                self.status_message = format!(
-                                    "Thumbnails sized to fit all {} photos.",
-                                    self.cached_filtered_indices.len()
-                                );
+                                let count = self.cached_filtered_indices.len();
+                                self.status_message = if px > min_px {
+                                    format!("Thumbnails sized to fit all {count} photos.")
+                                } else {
+                                    format!("{count} photos are too many to fit on screen, so the thumbnails are at their smallest.")
+                                };
+                                if px <= min_px {
+                                    self.status_note = Some((format!("{} photos don't all fit on screen", format_count(count)), Instant::now()));
+                                }
                             }
                         }
                         if slider_resp.changed() || slider_resp.dragged() {
@@ -8624,22 +9951,9 @@ impl PicCraftApp {
                     }
 
                     ui.add_space(10.0);
+                    self.show_background_check(ui, quiet_background_work);
 
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        if quiet_background_work {
-                            // Gently pulsing dot: PicCraft is refreshing the library in the background.
-                            let t = ui.input(|i| i.time) as f32;
-                            let pulse = 0.55 + 0.45 * (t * 4.0).sin().abs();
-                            let (rect, resp) =
-                                ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
-                            ui.painter().circle_filled(
-                                rect.center(),
-                                4.0,
-                                palette::ALIST_SELECTED.gamma_multiply(pulse),
-                            );
-                            resp.on_hover_text("Updating the library in the background");
-                            ctx.request_repaint_after(Duration::from_millis(100));
-                        }
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(&status_text)
@@ -8664,6 +9978,7 @@ impl PicCraftApp {
         frame_sample.filter_sort_ms += t_sc.elapsed().as_secs_f64() * 1000.0;
         let t_sidebar = Instant::now();
         let mut tree_action: Option<TreeAction> = None;
+        let mut tray_action = None;
         let album_summaries = self.shown_albums(self.album_store.summaries());
         let album_recent = self.shown_albums(self.album_store.recent_summaries());
         let mut sidebar_watched = shown_watched_folders(&self.config);
@@ -8677,6 +9992,68 @@ impl PicCraftApp {
             .collect();
         let album_add_targets = manual_album_targets(&album_recent);
         let step = crate::freeze_log::step("drawing the sidebar");
+        if self.view_mode != ViewMode::Viewer && self.editor.is_some() {
+            if self.save_run.is_none() && !self.editor.as_ref().is_some_and(|e| e.has_changes()) { self.editor = None; }
+            else if self.unsaved.is_none() { self.unsaved = Some(Unsaved { after: After::GoOn, problem: None, changed: false }); }
+        }
+        let viewing = self.view_mode == ViewMode::Viewer;
+        // While editing, the Edit panel takes the place of the folder list, as in Picasa.
+        if let Some(editor) = self.editor.as_mut().filter(|_| !blocking_prep_mode && viewing) {
+            editor.jpeg = self.config.save_edited_jpeg;
+            let export_folder = match self.config.export_folders.target() {
+                "" => "the photo's own folder".to_string(),
+                name => format!("the photo's \"{name}\" folder"),
+            };
+            let camera_line = match self.demo_shot.as_deref() {
+                Some("edit-showcase") => Some("\u{192}11 | 24mm | 1/60 sec | ISO 200".to_string()),
+                _ => editor.item().and_then(|p| {
+                    // Asks for them to be read, if nothing has yet. The Inspector asks only about
+                    // the JPEG of a pair, which also answers for a RAW that can't.
+                    self.image_cache.date_taken_for_photo(p);
+                    let details = self.image_cache.details_for_photo(p)?;
+                    details.camera_line.clone().or_else(|| {
+                        let other = self.photos.get(*self.photo_index_by_key.get(self.pairs.partner_of(&p.key)?)?)?;
+                        self.image_cache.date_taken_for_photo(other);
+                        self.image_cache.details_for_photo(other)?.camera_line.clone()
+                    })
+                }),
+            };
+            editor.set_camera_line(camera_line);
+            let done = egui::SidePanel::left("photo_editor_panel")
+                .resizable(false)
+                .exact_width(crate::ui::photo_editor::PANEL_WIDTH)
+                .frame(egui::Frame::none().fill(palette::ALIST_BG)
+                    .inner_margin(egui::Margin::symmetric(10.0, 8.0))
+                    .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT)))
+                .show(ctx, |ui| editor.show_panel(ui, &export_folder)).inner;
+            if editor.jpeg != self.config.save_edited_jpeg {
+                self.config.save_edited_jpeg = editor.jpeg;
+                self.save_config_if_normal();
+            }
+            let editing = self.editor.as_ref().and_then(|e| e.photo_key()).map(str::to_owned);
+            match done {
+                Some(crate::ui::photo_editor::PanelAction::Save) => self.save_edits(false, ctx),
+                Some(crate::ui::photo_editor::PanelAction::NewVersion) => self.save_as_new_version(),
+                Some(crate::ui::photo_editor::PanelAction::Close) => {
+                    self.close_editor();
+                    ui_state_mutated = Some("editor_closed");
+                }
+                Some(crate::ui::photo_editor::PanelAction::Export(edge)) => {
+                    if let Some(key) = editing {
+                        self.export_photos(&[key], edge, ctx);
+                    }
+                }
+                None => {}
+            }
+        } else if viewing && self.viewer.maximized {
+            // The photo has the room.
+        } else if !self.config.left_panel_open {
+            if crate::ui::right_panel::docked_rail(ctx, crate::ui::right_panel::Side::Left, "Expand Left Sidebar (Folders & Tags)") {
+                self.config.left_panel_open = true;
+                self.save_config_if_normal();
+                ui_state_mutated = Some("left_panel_layout_changed");
+            }
+        } else {
         egui::SidePanel::left("folder_tree_panel")
             .resizable(true)
             .default_width(metrics::SIDEBAR_DEFAULT_WIDTH)
@@ -8695,6 +10072,30 @@ impl PicCraftApp {
                         .search_counts_cache_key
                         .as_ref()
                         .is_some_and(|k| !k.search_query.trim().is_empty() || k.marks.is_some());
+                    let tray = egui::TopBottomPanel::bottom("photo_tray")
+                        .resizable(false)
+                        .frame(egui::Frame::none()
+                            .fill(palette::ALIST_CATEGORY_BG)
+                            .inner_margin(egui::Margin::symmetric(7.0, 5.0)))
+                        .show_inside(ui, |ui| {
+                            let held: Vec<&PhotoItem> = self.tray.keys().iter()
+                                .filter_map(|k| self.photo_index_by_key.get(k))
+                                .filter_map(|&i| self.photos.get(i))
+                                .collect();
+                            let selected = if self.view_mode == ViewMode::Viewer {
+                                usize::from(self.selected_photo_key.is_some())
+                            } else {
+                                self.selected_photo_keys.len()
+                            };
+                            tray_action = crate::ui::photo_tray::show(
+                                ui, &held, |p| self.pairs.name_of(p), selected,
+                                self.dragging_photo_keys.is_some(), &album_add_targets,
+                                &self.config.export_folders, &mut self.image_cache,
+                            );
+                        });
+                    // Rows scrolled out of sight behind the tray must not take what is dropped on it.
+                    let over_tray = ui.ctx().input(|i| i.pointer.hover_pos())
+                        .is_some_and(|p| tray.response.rect.contains(p));
                     self.update_raw_menu(ui.ctx());
                     crate::ui::tree_panel::set_raw_folders(ui.ctx(), self.config.raw_scan_folders.iter()
                         .map(|p| normalize_folder_key(p)).collect());
@@ -8730,7 +10131,7 @@ impl PicCraftApp {
                         watch_filter: &mut self.watch_list_filter,
                         renaming_tag_key: &mut self.sidebar_renaming_tag,
                         rename_tag_buf: &mut self.sidebar_rename_buf,
-                        is_dragging_photos: self.dragging_photo_keys.is_some(),
+                        is_dragging_photos: self.dragging_photo_keys.is_some() && !over_tray,
                         newly_created_keys: &self.newly_created_folder_keys,
                         show_empty_folders_in_search: &mut self.show_empty_folders_in_search,
                         search_folder_visibility: self.config.search_folder_visibility,
@@ -8738,7 +10139,12 @@ impl PicCraftApp {
                     tree_action = show_tree_panel(ui, &mut state);
                 });
             });
+        }
         frame_sample.sidebar_render_ms += t_sidebar.elapsed().as_secs_f64() * 1000.0;
+        if let Some(action) = tray_action {
+            ui_state_mutated = Some("tray_action");
+            self.run_tray_action(action, ctx);
+        }
 
         if let Some(act) = tree_action {
             self.image_cache.notify_user_interaction(Instant::now());
@@ -8887,35 +10293,19 @@ impl PicCraftApp {
                 TreeAction::SyncSmartAlbum(id) => {
                     self.sync_smart_album(&id, ctx);
                 }
-                TreeAction::EditSmartAlbum(id) => {
-                    let current = self
-                        .album_store
-                        .name_of(&id)
-                        .unwrap_or_default()
-                        .to_string();
-                    self.album_dialog = Some(AlbumDialog {
-                        rename_id: Some(id.clone()),
-                        add_keys: Vec::new(),
-                        name_buf: current,
-                        error: None,
-                        focus_requested: true,
-                        smart: true,
-                        rule_buf: self
-                            .album_store
-                            .smart_query(&id)
-                            .unwrap_or_default()
-                            .to_string(),
-                        export_folder_buf: self
-                            .album_store
-                            .smart_export(&id)
-                            .map(|e| e.folder.display().to_string())
-                            .unwrap_or_default(),
-                        sync_removals: self
-                            .album_store
-                            .smart_export(&id)
-                            .is_some_and(|e| e.remove_when_unmatched),
-                    });
+                TreeAction::CreateFromAlbum(id, what) => {
+                    let members = self.smart_album_members(&id);
+                    let plain = self.album_store.photo_set(&id).unwrap_or_default();
+                    let keys: Vec<String> = self.photos.iter()
+                        .filter(|p| members.as_ref().map_or_else(|| plain.contains(p.key.as_str()), |m| m.contains(&p.key)))
+                        .map(|p| p.key.clone())
+                        .collect();
+                    // An album on screen keeps the order it is shown in.
+                    let keys = if self.selected_album_id.as_deref() == Some(id.as_str()) { self.in_shown_order(&keys) } else { keys };
+                    let title = self.album_store.name_of(&id).unwrap_or("Album").to_string();
+                    self.start_creation(&keys, &title, what);
                 }
+                TreeAction::EditSmartAlbum(id) => self.edit_smart_album(&id),
                 TreeAction::TogglePinAlbum(id) => {
                     let now_pinned = !self
                         .album_store
@@ -9047,6 +10437,10 @@ impl PicCraftApp {
                 TreeAction::ExcludeFolderFromWatchList(folder_key) => {
                     self.exclude_folder_from_watch_list(&folder_key);
                 }
+                TreeAction::CollapseSidebar => {
+                    self.config.left_panel_open = false;
+                    self.save_config_if_normal();
+                }
                 TreeAction::SidebarLayoutChanged => {
                     self.schedule_state_save();
                 }
@@ -9069,7 +10463,9 @@ impl PicCraftApp {
         let alt_text_commit: Option<(String, String)>;
         let open_alt_text_window: Option<(String, String)>;
         let reveal_photo: Option<String>;
-        let open_map: Option<String>;
+        let mut open_map: Option<String>;
+        let turn_on_map: bool;
+        let mut mapped: Option<(String, crate::photo_details::GpsPosition)> = None;
         let right_panel_layout_changed;
         let mut album_to_add: Option<(String, Vec<String>)> = None;
         {
@@ -9098,8 +10494,9 @@ impl PicCraftApp {
             let selected_total_bytes: u64 = selected_targets.iter().map(|p| p.file_size).sum();
             frame_sample.right_panel_selection_ms += t_rp_sel.elapsed().as_secs_f64() * 1000.0;
 
+            let inspector_open = self.inspector_open();
             let (selection_tags, single_photo_owned, excluded_for_ac) =
-                if self.config.right_panel_open {
+                if inspector_open {
                     let tag_keys = if self.pairs.visible.is_empty() { Vec::new() }
                         else { self.pairs.targets(&target_keys) };
                     let tag_targets: Vec<_> = tag_keys.iter()
@@ -9123,7 +10520,7 @@ impl PicCraftApp {
                 };
             drop(selected_targets);
 
-            let (autocomplete_suggestions, recommendations) = if self.config.right_panel_open {
+            let (autocomplete_suggestions, recommendations) = if inspector_open {
                 let t_ac = Instant::now();
                 let ac = self.compute_autocomplete_cached(&excluded_for_ac);
                 frame_sample.right_panel_autocomplete_ms += t_ac.elapsed().as_secs_f64() * 1000.0;
@@ -9136,7 +10533,11 @@ impl PicCraftApp {
             };
 
             let t_rp_ui = Instant::now();
-            let single_info = single_photo_owned.as_ref().map(|p| {
+            let raw_on_screen = single_photo_owned.as_ref().and_then(|photo| self.raw_on_screen(&photo.key));
+            let single_info = single_photo_owned.as_ref().map(|photo| {
+                // The Photo Viewer shows one file of a pair, and the details are that file's.
+                let viewing = self.view_mode == ViewMode::Viewer;
+                let p = raw_on_screen.map_or(photo, |i| &self.photos[i]);
                 let dims = self
                     .image_cache
                     .discovered_dims
@@ -9152,7 +10553,7 @@ impl PicCraftApp {
                 let mut camera = self.image_cache.camera_for_photo(p).map(|s| s.to_string());
                 let mut details = self.image_cache.details_for_photo(p).cloned();
                 let mut date_taken = date_taken;
-                let screenshot_photo_details = self.demo_shot.as_deref() == Some("photo-details")
+                let screenshot_photo_details = matches!(self.demo_shot.as_deref(), Some("photo-details" | "map" | "map-large"))
                     && p.filename.starts_with("Alpine_Sunrise");
                 if screenshot_photo_details {
                     camera = Some("Canon EOS R5".to_string());
@@ -9161,6 +10562,7 @@ impl PicCraftApp {
                         lens: Some("RF24-105mm F4 L IS USM".to_string()),
                         exposure: Some("1/250 s · f/2.8 · ISO 400".to_string()),
                         focal_length: Some("50 mm".to_string()),
+                        camera_line: None,
                         flash: Some("Did not fire".to_string()),
                         gps: Some(crate::photo_details::GpsPosition {
                             latitude: 43.6532,
@@ -9181,8 +10583,9 @@ impl PicCraftApp {
                     None
                 };
                 SinglePhotoInfo {
-                    photo: p,
-                    name: self.pairs.name_of(p),
+                    photo,
+                    file: p,
+                    name: if viewing { p.filename.clone() } else { self.pairs.name_of(p) },
                     dimensions_label: dims,
                     date_taken,
                     camera,
@@ -9190,11 +10593,14 @@ impl PicCraftApp {
                     map_service: self.config.map_service,
                     display_tier_label,
                     hide_location: screenshot_photo_details,
-                    caption: self.tag_store.caption_for_photo(p),
-                    alt_text: self.tag_store.alt_text_for_photo(p),
+                    caption: self.tag_store.caption_for_photo(photo),
+                    alt_text: self.tag_store.alt_text_for_photo(photo),
                 }
             });
 
+            if let Some(info) = &single_info {
+                if let Some(at) = info.details.as_ref().and_then(|d| d.gps) { mapped = Some((info.name.clone(), at)); }
+            }
             let id_prefix = if self.view_mode == ViewMode::Viewer {
                 "viewer_inspector"
             } else {
@@ -9219,10 +10625,13 @@ impl PicCraftApp {
                 caption_edit: &mut self.caption_edit,
                 alt_text_edit: &mut self.alt_text_edit,
                 pinned_albums: &album_pinned,
+                map: &mut self.map,
+                map_on: self.config.show_map,
             };
             let rendered_inspector_photo = single_photo_owned.as_ref().map(|p| p.key.clone());
-            let prev_panel_open = *rp_state.panel_open;
-            let outcome = show_right_panel(ctx, &mut rp_state);
+            let hidden = self.view_mode == ViewMode::Viewer && self.viewer.maximized;
+            let prev_panel_open = *rp_state.panel_open && !hidden;
+            let outcome = if hidden { Default::default() } else { show_right_panel(ctx, &mut rp_state) };
             self.diagnostics
                 .mark_inspector_rendered(rendered_inspector_photo.as_deref(), prev_panel_open);
             if let Some(act) = outcome.tag_action {
@@ -9237,6 +10646,7 @@ impl PicCraftApp {
             open_alt_text_window = outcome.open_alt_text_window;
             reveal_photo = outcome.reveal_photo;
             open_map = outcome.open_map;
+            turn_on_map = outcome.turn_on_map;
             frame_sample.right_panel_render_ms += t_rp_ui.elapsed().as_secs_f64() * 1000.0;
         }
         if right_panel_layout_changed {
@@ -9253,6 +10663,19 @@ impl PicCraftApp {
         }
         if let Some((album_id, keys)) = album_to_add {
             self.add_photos_to_album(&album_id, &keys);
+        }
+        if turn_on_map {
+            self.config.show_map = true;
+            self.save_config_if_normal();
+        }
+        if self.map.large {
+            match mapped.filter(|_| self.config.show_map && self.inspector_open()) {
+                Some((name, at)) => {
+                    let large = self.map.show_large(ctx, &name, at);
+                    if large.open_url.is_some() { open_map = large.open_url; }
+                }
+                None => self.map.large = false,
+            }
         }
         if let Some(url) = open_map {
             ctx.open_url(egui::OpenUrl::new_tab(url));
@@ -9334,6 +10757,9 @@ impl PicCraftApp {
                         && !blocking_prep_mode
                         && self.compare.is_none()
                         && self.raw_review.is_none()
+                        && !self.map.large
+                        && self.collage.is_none()
+                        && self.edit_choice.is_none() && self.unsaved.is_none()
                         && ui.rect_contains_pointer(ui.max_rect())
                     {
                         // The slider is log2-based (size = base * 2^(2s)), so scaling the size
@@ -9361,6 +10787,9 @@ impl PicCraftApp {
                     active_tag_display.as_deref(),
                 );
                 let mut filter_chips = Vec::new();
+                if let Some(rule) = self.open_album_rule() {
+                    filter_chips.extend(rule.pieces().into_iter().map(|label| FilterChip { kind: FilterChipKind::AlbumRule, label }));
+                }
                 if !self.search_query.trim().is_empty() {
                     filter_chips.push(FilterChip {
                         kind: FilterChipKind::Search,
@@ -9418,6 +10847,10 @@ impl PicCraftApp {
                                 }),
                             keyboard_nav: self.compare.is_none()
                                 && self.raw_review.is_none()
+                                && !self.map.large
+                                && self.collage.is_none()
+                                && self.web_page.is_none()
+                                && self.edit_choice.is_none() && self.unsaved.is_none()
                                 && !self.show_shortcuts
                                 && !self.show_search_shortcuts
                                 && self.pending_trash.is_none()
@@ -9457,6 +10890,7 @@ impl PicCraftApp {
                         frame_sample.grid_render_ms += t_center.elapsed().as_secs_f64() * 1000.0;
                     }
                     ViewMode::Viewer => {
+                        let inspector_open = self.inspector_open();
                         let cur_idx = self
                             .selected_photo_key
                             .as_deref()
@@ -9471,12 +10905,16 @@ impl PicCraftApp {
                             .and_then(|p| self.pairs.visible.get(&p.key))
                             .and_then(|raw| self.photo_index_by_key.get(raw))
                             .and_then(|&i| self.photos.get(i));
+                        if self.editor.is_some() {
+                            // Their saved edits are about to be looked for.
+                            for photo in visible_photos.get(cur_idx).copied().into_iter().chain(viewer_raw) { self.tag_store.ensure_photo_sidecar_loaded(photo); }
+                        }
                         viewer_action = show_photo_viewer(
                             ui,
                             &visible_photos,
                             cur_idx,
                             &mut self.viewer,
-                            self.config.right_panel_open,
+                            inspector_open,
                             &mut self.image_cache,
                             &self.tag_store,
                             &viewer_caption,
@@ -9484,7 +10922,11 @@ impl PicCraftApp {
                             &self.config.export_folders,
                             &self.pairs,
                             viewer_raw,
+                            self.editor.as_mut(),
                         );
+                        if let (Some(editor), Some(photo)) = (self.editor.as_ref().filter(|e| !e.is_away()), visible_photos.get(cur_idx)) {
+                            self.editing = Some((photo.key.clone(), editor.photo_key().is_some_and(|k| k != photo.key)));
+                        }
                         frame_sample.filmstrip_render_ms +=
                             t_center.elapsed().as_secs_f64() * 1000.0;
                     }
@@ -9528,6 +10970,9 @@ impl PicCraftApp {
                     FilterChipKind::Marks => self.marks_filter = MarksFilter::default(),
                     FilterChipKind::Tag(tag) => self.replace_active_tag_filter(&tag, None),
                     FilterChipKind::Dates => self.date_range.clear(),
+                    FilterChipKind::AlbumRule => {
+                        if let Some(id) = self.selected_album_id.clone() { self.edit_smart_album(&id); }
+                    }
                 },
                 LibraryAction::ClearAllFilters => {
                     self.clear_search_preserving_selected_folder();
@@ -9650,7 +11095,16 @@ impl PicCraftApp {
                     }
                 }
                 LibraryAction::ComparePhotos(keys) => self.open_compare(ctx, &keys),
+                LibraryAction::EditPhoto(key) => self.edit_photo(key),
+                LibraryAction::Create(keys, what) => {
+                    let keys = self.in_shown_order(&keys);
+                    let title = self.shown_title();
+                    self.start_creation(&keys, &title, what);
+                }
+                LibraryAction::HoldPhotos(keys) => self.hold_photos(&keys),
+                LibraryAction::ReviewPairs(keys) => self.review_pairs_among(&keys, ctx),
                 LibraryAction::RenamePhotos(keys) => self.open_rename_dialog(&keys),
+                LibraryAction::NewVersion(key) => self.new_version(&key),
                 LibraryAction::ExportPhotos { keys, edge } => self.export_photos(&keys, edge, ctx),
                 LibraryAction::ExportPhotosCustomSize(keys) => self.open_custom_export_dialog(keys),
                 LibraryAction::ChangeExportFolder(change) => self.change_export_folder(change),
@@ -9686,6 +11140,8 @@ impl PicCraftApp {
                     self.view_mode = ViewMode::Library;
                 }
                 ViewerAction::StartSlideshow => self.start_slideshow(ctx),
+                ViewerAction::ToggleEditor => self.edit_shown_photo(),
+                ViewerAction::HoldCurrent => self.hold_photos(&self.current_photo_keys()),
                 ViewerAction::AddToAlbum(id) => {
                     if let Some(k) = self.selected_photo_key.clone() {
                         self.add_photos_to_album(&id, &[k]);
@@ -9749,8 +11205,7 @@ impl PicCraftApp {
                 }
                 ViewerAction::ToggleRightPanel => {
                     self.image_cache.notify_user_interaction(Instant::now());
-                    self.config.right_panel_open = !self.config.right_panel_open;
-                    self.save_config_if_normal();
+                    self.set_inspector_open(!self.inspector_open());
                 }
                 ViewerAction::FilmstripHeightChanged(h) => {
                     self.config.filmstrip_height = h;
@@ -9778,6 +11233,7 @@ impl PicCraftApp {
                     }
                 }
                 ViewerAction::RenamePhoto(key) => self.open_rename_dialog(&[key]),
+                ViewerAction::NewVersion(key) => self.new_version(&key),
                 ViewerAction::TrashPhoto(key) => {
                     if self.trash_rx.is_none() {
                         self.request_trash(vec![key], ctx);
@@ -9992,7 +11448,7 @@ impl PicCraftApp {
                             .show(ui, |ui| {
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "Move {} photo{} on disk — drop on a folder",
+                                        "Move {} photo{} on disk — drop on a folder, or on the Photo Tray to hold",
                                         count,
                                         if count == 1 { "" } else { "s" }
                                     ))
@@ -11203,7 +12659,7 @@ impl PicCraftApp {
             if browse_clicked {
                 let current = PathBuf::from(dlg.dest_path_buf.trim());
                 if let Some(picked) = crate::freeze_log::while_waiting(|| {
-                    let mut chooser = rfd::FileDialog::new();
+                    let mut chooser = crate::file_dialog::new();
                     if let Some(folder) = current.parent().filter(|p| p.is_dir()) {
                         chooser = chooser.set_directory(folder);
                     }
@@ -11234,33 +12690,44 @@ impl PicCraftApp {
 
         // 9y. Confirm "Move to Trash"
         if let Some(keys) = self.pending_trash.clone() {
-            let names: Vec<String> = keys
+            let (versions, photos): (Vec<&PhotoItem>, Vec<&PhotoItem>) = keys
                 .iter()
                 .filter_map(|k| self.photo_index_by_key.get(k).copied())
                 .filter_map(|i| self.photos.get(i))
-                .map(|p| p.filename.clone())
-                .collect();
+                .partition(|p| p.is_version());
+            let going: HashSet<&str> = photos.iter().map(|p| p.key.as_str()).collect();
+            // Versions deleted for good, and those that go with their photo.
+            let versions: Vec<&PhotoItem> = versions.into_iter().filter(|v| !going.contains(v.file_key())).collect();
+            let along = self.tag_store.version_entries()
+                .filter(|(folder, photo, ..)| going.contains(folder.join(photo).to_string_lossy().as_ref()))
+                .count();
+            let count = photos.len();
+            let names: Vec<String> = photos.iter().chain(&versions).map(|p| p.filename.clone()).collect();
+            let gone = versions.len();
+            let s = |n: usize| if n == 1 { "" } else { "s" };
             let bin = platform::trash_name();
+            let title = if count == 0 { format!("Delete Version{}?", s(gone)) } else { format!("Move to {bin}?") };
             let mut decision: Option<bool> = None;
-            egui::Window::new(format!("Move to {}?", bin))
+            egui::Window::new(&title)
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 
                 .title_bar(false)
                 .frame(crate::theme::window_frame(&ctx.style())).show(ctx, |ui| {
- if crate::theme::window_title_bar(ui, &format!("Move to {}?", bin)) { decision = Some(false); }
+ if crate::theme::window_title_bar(ui, &title) { decision = Some(false); }
  crate::theme::window_body(ui, |ui| {
                     ui.set_min_width(360.0);
                     if self.pending_trash_paired {
                         ui.strong(format!("Both files in each RAW/JPEG pair will move to the {bin}."));
                     }
-                    ui.label(format!(
-                        "Move {} photo{} from your drive to the {}?",
-                        names.len(),
-                        if names.len() == 1 { "" } else { "s" },
-                        bin
-                    ));
+                    if count > 0 {
+                        ui.label(format!("Move {count} photo{} from your drive to the {bin}?", s(count)));
+                    }
+                    if gone > 0 {
+                        ui.label(format!("Delete {gone} virtual version{}, with {} edits, stars and tags? This can't be undone. The photo{} {} made from stay{}.",
+                            s(gone), if gone == 1 { "its" } else { "their" }, s(gone), if gone == 1 { "it was" } else { "they were" }, if gone == 1 { "s" } else { "" }));
+                    }
                     ui.add_space(4.0);
                     for name in names.iter().take(6) {
                         ui.label(egui::RichText::new(name).size(12.0).color(palette::TEXT_MUTED));
@@ -11273,15 +12740,18 @@ impl PicCraftApp {
                         );
                     }
                     ui.add_space(4.0);
-                    ui.label(format!(
-                        "This is not a permanent delete. You can restore the files from the {} later.",
-                        bin
-                    ));
+                    if count > 0 {
+                        ui.label(format!("This is not a permanent delete. You can restore the files from the {bin} later."));
+                    }
+                    if along > 0 {
+                        ui.label(format!("{along} virtual version{} of {} will go too, and come back if you restore the photo{}.",
+                            s(along), if count == 1 { "it" } else { "them" }, s(count)));
+                    }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         if ui
                             .add(egui::Button::new(
-                                egui::RichText::new(format!("Move to {}", bin)).color(Color32::WHITE),
+                                egui::RichText::new(if count == 0 { "Delete".to_string() } else { format!("Move to {bin}") }).color(Color32::WHITE),
                             ).fill(Color32::from_rgb(0xB8, 0x3D, 0x35)))
                             .clicked()
                         {
@@ -11303,6 +12773,7 @@ impl PicCraftApp {
             }
         }
 
+        self.run_name_version(ctx);
         self.show_opened_photo_offer(ctx);
 
         // Animated tutorial
@@ -11313,6 +12784,10 @@ impl PicCraftApp {
         }
 
         self.run_raw_review(ctx);
+        self.run_collage(ctx);
+        self.run_web_page_dialog(ctx);
+        self.run_edit_choice(ctx);
+        self.run_unsaved(ctx);
 
         // Compare window
         if let Some(mut state) = self.compare.take() {
@@ -11387,13 +12862,21 @@ impl PicCraftApp {
                             if dlg.rename_id.is_none() || dlg.smart {
                                 ui.checkbox(&mut dlg.smart, "Smart album (saved rule)");
                                 if dlg.smart {
-                                    ui.label("Rule (for example, rating:5 or tag:family):");
+                                    ui.label("Rule (for example, rating:4 flag:picked tag:family):");
                                     ui.add(egui::TextEdit::singleline(&mut dlg.rule_buf).desired_width(320.0));
+                                    let rule = AlbumRule::parse(&dlg.rule_buf);
+                                    let shows = match &rule.problem {
+                                        Some(problem) => problem.clone(),
+                                        None if rule.pieces().len() > 1 => format!("Photos that match all of: {}", rule.pieces().join(", ")),
+                                        None => format!("Photos that match: {}", rule.pieces().concat()),
+                                    };
+                                    ui.add(egui::Label::new(egui::RichText::new(shows).size(12.0).color(palette::TEXT_MUTED)).wrap());
+                                    ui.add_space(4.0);
                                     ui.label("Export folder (optional):");
                                     ui.horizontal(|ui| {
                                         ui.add(egui::TextEdit::singleline(&mut dlg.export_folder_buf).desired_width(240.0));
                                         if ui.button("Browse...").clicked() {
-                                            if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                                            if let Some(path) = crate::freeze_log::while_waiting(|| crate::file_dialog::new().pick_folder()) {
                                                 dlg.export_folder_buf = path.display().to_string();
                                             }
                                         }
@@ -11437,7 +12920,9 @@ impl PicCraftApp {
             }
             if submit {
                 if let Some(dlg) = self.album_dialog.take() {
+                    let problem = AlbumRule::parse(&dlg.rule_buf).problem.filter(|_| dlg.smart);
                     let result = match &dlg.rename_id {
+                        _ if problem.is_some() => Err(problem.unwrap_or_default()),
                         Some(id) if dlg.smart => {
                             let export = (!dlg.export_folder_buf.trim().is_empty()).then(|| {
                                 crate::albums::SmartAlbumExport {
@@ -11655,19 +13140,23 @@ impl PicCraftApp {
                                     .color(palette::ALIST_SELECTED),
                             );
                             ui.add_space(2.0);
-                            ui.label("A fast, free photo organizer and viewer for Windows and macOS, inspired by Picasa.");
+                            ui.label("A fast, free photo organizer, editor and viewer for Windows and macOS, inspired by Picasa.");
                         });
                     });
                     ui.add_space(8.0);
                     ui.label(egui::RichText::new("What's in this version").strong());
                     ui.add_space(2.0);
                     for line in [
+                        "Edit photos: crop, straighten, light, color, noise, effects, and frames. The original is always kept, and every step can be undone later",
+                        "Virtual versions: several looks of one photo without another picture file",
+                        "Photo Tray: hold photos from any folders, then export them or add them to an album",
+                        "Make a picture collage or a web page of your photos",
+                        "A map of where a photo was taken, and its camera details, in the Inspector",
                         "Camera RAW files, one folder at a time when you ask. Like a Lightroom import, adding them takes time",
                         "Show each RAW and its JPEG as one photo, or review the pairs and delete the RAWs you don't need",
-                        "Smart albums that fill themselves from a saved rule, such as rating:5",
+                        "Smart albums that fill themselves from a saved rule, such as tag:family rating:4",
                         "Open a photo from your computer's files, or open selected photos in other apps with Open with",
                         "Animated tutorials under Help, plus Keyboard Shortcuts and Search Shortcuts",
-                        "Camera details (lens, exposure, focal length, flash) and clickable GPS map links in the Inspector",
                         "Read keywords, ratings, Pick/Reject flags, and captions changed in other programs and .xmp sidecars",
                         "Show photos from a range of dates",
                         "Compare photos side by side, zoom in on them together, and rate or flag them",
@@ -11676,9 +13165,8 @@ impl PicCraftApp {
                         "View Snagit captures (.snagx) with their annotations",
                         "Show or leave out photos in subfolders, or group them by folder",
                         "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
-                        "Star ratings, Picked/Rejected flags, captions, and alt text, with a Ratings & Flags filter and rating sort",
-                        "Albums: group photos from any folder without moving the files",
-                        "Search by file name, folder, tag, person, caption, alt text, file type, or date",
+                        "Star ratings, Picked/Rejected flags, captions, alt text, and albums",
+                        "Search by file name, folder, tag, person, caption, alt text, stars, flag, file type, or date",
                         "A Photo Viewer with zoom, a filmstrip, Interface Size scaling, and one-key rating and flagging",
                         "Watched folders that you can sort, hide, or exclude, and drag-and-drop moves with undo",
                         "Fast thumbnails and viewer previews, cached so large libraries stay quick",
@@ -11692,7 +13180,7 @@ impl PicCraftApp {
                     ui.add_space(4.0);
                     ui.label(
                         egui::RichText::new(
-                            "PicCraft never changes the pictures themselves, and only moves, renames, or deletes files when you ask. Tags, ratings, flags, captions, and alt text are kept in one small file in each folder.",
+                            "PicCraft changes a picture only when you save edits to it, and then keeps the original so you can go back. It moves, renames, or deletes files only when you ask. Tags, ratings, flags, captions, and alt text are kept in one small file in each folder.",
                         )
                         .size(12.0)
                         .color(palette::TEXT_MUTED),
@@ -12086,9 +13574,9 @@ impl PicCraftApp {
 }
 
 impl eframe::App for PicCraftApp {
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         // The real pointer may rest over a thumbnail behind the window, which would show its tooltip.
-        if self.demo_shot.as_deref() == Some("raw-review") {
+        if self.demo_shot.is_some() {
             input.events.retain(|e| !matches!(e, egui::Event::PointerMoved(_)));
         }
         if self.activity_started.is_some() {
@@ -12097,6 +13585,9 @@ impl eframe::App for PicCraftApp {
                 | egui::Event::PointerGone | egui::Event::WindowFocused(_)));
             input.dropped_files.clear();
         }
+        #[cfg(windows)]
+        self.describe_window_to_screen_readers_only(ctx);
+        self.take_tab(ctx, input);
         self.screenshot_demo_input(input);
     }
 
@@ -12110,6 +13601,7 @@ impl eframe::App for PicCraftApp {
         }
         {
             let _frame_log = crate::freeze_log::begin_frame(self.photos.len(), self.is_scanning);
+            let _owner = crate::file_dialog::owned_by(frame);
             self.update_window(ctx, frame_start);
         }
         self.update_time_this_frame += frame_start.elapsed();
@@ -12126,6 +13618,7 @@ impl eframe::App for PicCraftApp {
         }
         self.save_alt_text_window();
         self.store_exported_data();
+        self.finish_save();
 
         let t = Instant::now();
         let _ = self.album_store.save_if_dirty();
@@ -12247,6 +13740,27 @@ fn scan_eta_label(progress: &ScanProgressState, now: Instant) -> String {
     }
 }
 
+/// The folders without photos under every watched folder that is shown.
+fn empty_folders_in(
+    watched: &[crate::model::WatchedFolder],
+    hidden: &crate::model::HiddenRootFilter,
+    inside_apps: bool,
+    with_photos: &HashSet<&str>,
+) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = Vec::new();
+    for wf in watched {
+        if wf.is_excluded(&wf.path) || hidden.is_hidden_folder(&normalize_folder_key(&wf.path)) {
+            continue;
+        }
+        found.extend(find_empty_disk_subfolders(&wf.path, inside_apps, with_photos, &|key: &str| {
+            watched.iter().any(|w| w.is_excluded(Path::new(key))) || hidden.is_hidden_folder(key)
+        }));
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
 /// Subfolders (up to 6 levels, at most 400) of `selected` that contain no photos anywhere below
 /// them, skipping hidden, dependency, application-bundle, and user-excluded folders. Such folders
 /// are invisible to the photo-based folder tree (for example one just made in Finder), but are
@@ -12294,12 +13808,18 @@ fn find_empty_disk_subfolders(
         }
     }
     if !found.is_empty() {
-        found.retain(|p| {
-            let canon = canonical_folder_key(&normalize_folder_key(p));
-            !photo_folders
-                .iter()
-                .any(|f| *f == canon || canonical_key_is_within(f, &canon))
-        });
+        // Every folder with photos in it or below it.
+        let mut in_use: HashSet<&str> = HashSet::new();
+        for folder in photo_folders {
+            let mut at = *folder;
+            while in_use.insert(at) {
+                match at.rfind(['\\', '/']) {
+                    Some(end) => at = &at[..end],
+                    None => break,
+                }
+            }
+        }
+        found.retain(|p| !in_use.contains(canonical_folder_key(&normalize_folder_key(p)).as_str()));
     }
     found.sort();
     found
@@ -12309,8 +13829,13 @@ fn find_empty_disk_subfolders(
 /// `(rating, flag)`. Ignored while Ctrl/Cmd or Alt is held, and while the sidebar tag list has the
 /// keyboard.
 fn compare_shortcut(ctx: &egui::Context) -> bool {
+    plain_key(ctx, egui::Key::C)
+}
+
+/// Whether a letter was pressed on its own, and not to find a tag in the sidebar's list.
+fn plain_key(ctx: &egui::Context, key: egui::Key) -> bool {
     !crate::ui::tree_panel::tag_list_takes_typing(ctx)
-        && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::C))
+        && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(key))
 }
 
 fn library_mark_shortcut(ctx: &egui::Context) -> Option<(Option<u8>, Option<PhotoFlag>)> {
@@ -12603,9 +14128,11 @@ fn filename_matches_query(filename_lower: &str, raw_query: &str, exact_match: bo
     false
 }
 
+/// `terms` is `raw_query` put through `parse_power_query`, once for all the photos.
 fn photo_matches_search_and_tag(
     p: &PhotoItem,
     selected_tag_key: &Option<String>,
+    terms: Option<&[crate::search_query::QueryTerm]>,
     raw_query: &str,
     tag_only_query: Option<&str>,
     search_options: SearchOptions,
@@ -12621,14 +14148,15 @@ fn photo_matches_search_and_tag(
         }
     }
     // Power-user `field:text` terms (file:, folder:, path:, tag:, people:, caption:, type:, date:).
-    if let Some(terms) = crate::search_query::parse_power_query(raw_query) {
-        return crate::search_query::all_terms_match(&terms, |field, text| {
+    if let Some(terms) = terms {
+        return crate::search_query::all_terms_match(terms, |field, text| {
             use crate::search_query::SearchField as F;
             let exact = search_options.exact_match;
             match field {
                 None => photo_matches_search_and_tag(
                     p,
                     &None,
+                    crate::search_query::parse_power_query(text).as_deref(),
                     text,
                     None,
                     search_options,
@@ -12782,16 +14310,6 @@ fn populate_subtree_search_counts(
     sum
 }
 
-fn marks_pass_mask(photos: &[PhotoItem], filter: &MarksFilter, tag_store: &TagStore) -> Vec<bool> {
-    photos
-        .iter()
-        .map(|p| {
-            let (rating, flag) = tag_store.rating_and_flag(p);
-            filter.matches(rating, flag)
-        })
-        .collect()
-}
-
 /// `None` means the Marks filter is off, so every photo passes.
 fn passes_marks(mask: Option<&[bool]>, index: usize) -> bool {
     mask.map(|m| m.get(index).copied().unwrap_or(false))
@@ -12865,6 +14383,7 @@ fn compute_folder_search_counts_with_options(
         .map(|s| s.trim())
         .filter(|s| !s.is_empty());
 
+    let terms = crate::search_query::parse_power_query(&raw_query);
     let mut total_matches = 0usize;
     let mut matched: HashSet<usize> = HashSet::new();
     let mut direct_by_canon: HashMap<String, usize> = HashMap::new();
@@ -12875,6 +14394,7 @@ fn compute_folder_search_counts_with_options(
         if photo_matches_search_and_tag(
             p,
             selected_tag_key,
+            terms.as_deref(),
             &raw_query,
             tag_only_query,
             search_options,
@@ -12902,8 +14422,25 @@ fn compute_folder_search_counts_with_options(
     }
 }
 
+/// `job` made to look like the photo's version, if that is what `photo` is.
+fn as_shown(job: crate::export::ExportJob, photo: &PhotoItem, tags: &TagStore, disk: &crate::disk_cache::DiskCache) -> crate::export::ExportJob {
+    let Some(name) = photo.version() else { return job };
+    let shown = disk.picasa_rotation_steps_for(&job.path) + job.rotation;
+    let look = crate::saved_edits::version_look(&job.path, tags.edits_for_photo(photo), shown);
+    job.as_version(name, look)
+}
+
+/// Changes when a version's saved edits do.
+fn look_number(edits: Option<&serde_json::Value>) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    edits.map(|e| e.to_string()).hash(&mut hasher);
+    hasher.finish()
+}
+
 /// `photo` as it is once `mv` is done.
 fn photo_after_move(mut photo: PhotoItem, mv: &CompletedPhotoMove) -> PhotoItem {
+    let version = photo.version().map(str::to_owned);
     let parent = mv.new_path.parent();
     photo.folder_key = parent.map(normalize_folder_key).unwrap_or_default();
     photo.folder_name = parent
@@ -12913,7 +14450,7 @@ fn photo_after_move(mut photo: PhotoItem, mv: &CompletedPhotoMove) -> PhotoItem 
     photo.key = mv.new_path.to_string_lossy().to_string();
     photo.source = PhotoSource::Disk(mv.new_path.clone());
     photo.filename = mv.new_filename.clone();
-    photo
+    match version { Some(version) => crate::versions::item(&photo, &version), None => photo }
 }
 
 /// Whether `folder` holds photos or folders other than the photos just moved there.
@@ -13020,6 +14557,7 @@ fn compute_search_tag_summaries_with_options(
         .filter(|s| !s.is_empty());
     let sel_canon = selected_folder_key.as_deref().map(canonical_folder_key);
 
+    let terms = crate::search_query::parse_power_query(&raw_query);
     let mut all_matches: Vec<&PhotoItem> = Vec::new();
     let mut folder_matches: Vec<&PhotoItem> = Vec::new();
     for (i, p) in photos.iter().enumerate() {
@@ -13029,6 +14567,7 @@ fn compute_search_tag_summaries_with_options(
         if !photo_matches_search_and_tag(
             p,
             &None,
+            terms.as_deref(),
             &raw_query,
             tag_only_query,
             search_options,
@@ -13073,6 +14612,7 @@ fn filter_and_sort_indices_fast(
         .map(|s| s.trim())
         .filter(|s| !s.is_empty());
 
+    let terms = crate::search_query::parse_power_query(&raw_query);
     let mut indices: Vec<usize> = photos
         .iter()
         .enumerate()
@@ -13085,6 +14625,7 @@ fn filter_and_sort_indices_fast(
             photo_matches_search_and_tag(
                 p,
                 selected_tag_key,
+                terms.as_deref(),
                 &raw_query,
                 tag_only_query,
                 search_options,
@@ -14765,6 +16306,7 @@ mod tests {
                     taken_scanned: true,
                     details: None,
                     details_scanned: false,
+                    reread: false,
                 },
             );
         }
@@ -15161,7 +16703,8 @@ mod tests {
             exactly: false,
             flag: crate::tags::FlagFilter::Any,
         };
-        let mask = marks_pass_mask(&photos, &filter, &store);
+        let narrowing = Narrowing { chosen: filter, ..Default::default() };
+        let mask: Vec<bool> = photos.iter().map(|p| narrowing.matches(p, &store)).collect();
         assert_eq!(mask, vec![true, false, false]);
 
         let counts = compute_folder_search_counts_with_options(
@@ -15807,6 +17350,7 @@ mod tests {
         let mut cache = ImageCache::with_worker_pools(
             CacheConfig {
                 camera_previews: Default::default(),
+                original: false,
                 cache_dir: Some(cache_dir.clone()),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,
@@ -15821,6 +17365,7 @@ mod tests {
         {
             let dc = crate::disk_cache::DiskCache::new(CacheConfig {
                 camera_previews: Default::default(),
+                original: false,
                 cache_dir: Some(cache_dir.clone()),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,
@@ -15919,6 +17464,7 @@ mod tests {
         let mut cache = ImageCache::with_worker_pools(
             CacheConfig {
                 camera_previews: Default::default(),
+                original: false,
                 cache_dir: Some(cache_dir),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,

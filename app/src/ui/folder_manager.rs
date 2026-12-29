@@ -169,7 +169,7 @@ impl FolderManagerDialog {
                                 .clicked()
                             {
                                 if let Some(picked) = crate::freeze_log::while_waiting(|| {
-                                    rfd::FileDialog::new()
+                                    crate::file_dialog::new()
                                         .set_title("Select Photo Folders to Watch")
                                         .pick_folders()
                                 })

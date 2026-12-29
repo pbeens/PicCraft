@@ -1,12 +1,12 @@
 ---
 pagetitle: "PicCraft and Picasa"
-description: "How close the PicCraft beta is to Picasa 3.9: about 54% of the desktop features, 83% of everyday organizing."
+description: "How close the PicCraft beta is to Picasa 3.9: about 69% of the desktop features, 94% of everyday jobs."
 ---
 
 ::: {.page-head}
 # PicCraft and Picasa
 
-[The current beta covers about half of Picasa 3.9 on the desktop, and most of the everyday organizing work.]{.lead-line}
+[The current beta covers about two thirds of Picasa 3.9 on the desktop, and nearly all of the everyday jobs.]{.lead-line}
 
 ::: {.jump}
 [Scores](#scores) [Legend](#legend) [By area](#areas) [Everyday jobs](#must-haves) [What would raise the numbers](#next) [PicCraft extras](#extras)
@@ -21,57 +21,57 @@ Picasa's old online albums, Google+ buttons and similar cloud tools are left out
 
 ::::: {.scores}
 ::: {.score}
-<p class="score-n">54%</p>
+<p class="score-n">69%</p>
 
 ### Feature breadth
 
-74 shipped and 7 partial of 143 Picasa desktop features. A partial feature counts as half.
+92 shipped and 14 partial of 144 Picasa desktop features. A partial feature counts as half.
 
-<div class="bar" aria-hidden="true"><span style="width: 54%"></span></div>
+<div class="bar" aria-hidden="true"><span style="width: 69%"></span></div>
 :::
 
 ::: {.score}
-<p class="score-n">83%</p>
+<p class="score-n">94%</p>
 
 ### Everyday organizing
 
-28 shipped and 2 partial of 35 weekly Picasa jobs: folders, search, tags, albums, export.
+32 shipped and 2 partial of 35 weekly Picasa jobs: folders, search, tags, albums, basic edits, export.
 
-<div class="bar" aria-hidden="true"><span style="width: 83%"></span></div>
+<div class="bar" aria-hidden="true"><span style="width: 94%"></span></div>
 :::
 
 ::: {.score}
-<p class="score-n">45%</p>
+<p class="score-n">59%</p>
 
 ### Typical Picasa user
 
-Estimated. Includes people and light edits, which still have large gaps.
+Estimated. Includes light edits, and naming people, which still has a large gap.
 
-<div class="bar" aria-hidden="true"><span style="width: 45%"></span></div>
+<div class="bar" aria-hidden="true"><span style="width: 59%"></span></div>
 :::
 
 ::: {.score}
-<p class="score-n">68%</p>
+<p class="score-n">70%</p>
 
 ### Organizer-only user
 
 Estimated. Browse, tag, album, search and export, without editing or naming new faces.
 
-<div class="bar" aria-hidden="true"><span style="width: 68%"></span></div>
+<div class="bar" aria-hidden="true"><span style="width: 70%"></span></div>
 :::
 :::::
 
-Browsing, folders, tags, albums, search and export copies are largely in place. Face detection, photo editing, collages, movies, maps and video are the large missing blocks.
+Browsing, folders, tags, albums, search, editing and export copies are largely in place. Naming new faces, video, movies and printing are the large missing blocks.
 
-If you mainly browsed folders, tagged and searched in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags, Basic Fixes, or Create → Collage or Movie, you cannot switch yet.
+If you mainly browsed, tagged, searched and touched up photos in Picasa, you can already do most of that in PicCraft. If you relied on Name Tags or movies, you cannot switch yet.
 
 ::: {.compare}
 
 | If you used Picasa for… | Ready | Main gaps |
 |---|---|---|
-| Folders, tags, albums, search and export | ≈ 68% | Camera import, writing tags into files |
-| That, plus people and light edits | ≈ 45% | Naming new faces, crop / straighten / red-eye |
-| The full Picasa 3.9 desktop app | ≈ 45% (54% breadth) | Editing, People detection, creative projects, map, video, print |
+| Folders, tags, albums, search and export | ≈ 70% | Camera import, writing tags into files |
+| That, plus people and light edits | ≈ 59% | Naming new faces, better red-eye and retouch |
+| The full Picasa 3.9 desktop app | ≈ 59% (69% breadth) | People detection, video, movies, print, a map of all photos |
 
 :::
 
@@ -95,16 +95,16 @@ Each Picasa desktop feature is one row.
 
 ### When (roadmap)
 
-These labels say when PicCraft intends to build a missing or partial row. They are PicCraft's build order, not how important the feature was in Picasa. A Picasa signature feature can still be **P3**. Face detection is an example: it mattered a great deal in Picasa, and the current plan is still to finish browsing, metadata and Basic Fixes first.
+These labels say when PicCraft intends to build a missing or partial row. They are PicCraft's build order, not how important the feature was in Picasa. A Picasa signature feature can still be **P3**. Face detection is an example: it mattered a great deal in Picasa, and writing tags into files comes first.
 
 ::: {.compare}
 
 | Label | Meaning |
 |---|---|
-| **P0** | Next essential library and viewing work: similar browsing upgrades (slideshow, keyboard grid navigation and cache location are done) |
-| **P1** | Core organization and the first non-destructive edits: crop, straighten, auto-fix, export options, writing tags into files |
-| **P2** | Power features: effects, video, camera import, Photo Tray, duplicates, timeline |
-| **P3** | Later extras, after P0–P2 are solid: collage, print, map/Places, on-device face tagging |
+| **P0** | Next essential work on browsing and viewing |
+| **P1** | Core organization: export options, writing tags into files |
+| **P2** | Power features: video, camera import, duplicates, timeline |
+| **P3** | Later extras, after P0–P2 are solid: print, one map of all photos, on-device face tagging |
 | **later** | Wanted, but not yet assigned to a band |
 | **not planned** | Intentionally left out (for example Gift CD) |
 | **—** | Already shipped, or no further work is tracked for that row |
@@ -115,11 +115,11 @@ On the [home page](index.qmd#plans), P0 is **Next**, P1 is **After that**, and P
 
 ### How the percentages are counted {#how}
 
-**Feature breadth** is (shipped + ½ × partial) ÷ 143.
+**Feature breadth** is (shipped + ½ × partial) ÷ 144.
 
-**Everyday organizing** uses the same arithmetic on [35 weekly jobs](#must-haves). Face detection and editing tools sit on that list because they were daily Picasa habits, which is why the number is 83% rather than the mid-90s.
+**Everyday organizing** uses the same arithmetic on [35 weekly jobs](#must-haves). Face detection sits on that list because it was a daily Picasa habit.
 
-**Ready to replace Picasa** is a judgement, weighted by how people used Picasa. Breadth asks whether a feature exists. Ready asks whether a Picasa user can switch for real work in that area. Editing at 3% breadth is closer to 5% ready; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.
+**Ready to replace Picasa** is a judgement, weighted by how people used Picasa. Breadth asks whether a feature exists. Ready asks whether a Picasa user can switch for real work in that area. Editing at 83% breadth is closer to 70% ready, because red-eye and retouch are basic and you edit one photo at a time; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.
 
 ## By area {#areas}
 
@@ -133,25 +133,25 @@ Jump to an area, or read the tables in order.
 
 | Area | Breadth | Ready | Shipped | Partial | Missing |
 |---|---|---|---|---|---|
-| [Library and folders](#folders) | 67% | ≈ 75% | 15 | 1 | 7 |
-| [Viewing](#viewing) | 94% | ≈ 78% | 14 | 2 | 0 |
+| [Library and folders](#folders) | 72% | ≈ 78% | 16 | 1 | 6 |
+| [Viewing](#viewing) | 97% | ≈ 78% | 15 | 1 | 0 |
 | [Search and filters](#search) | 63% | ≈ 70% | 9 | 1 | 5 |
 | [Tags, albums, captions, stars](#tags) | 67% | ≈ 70% | 8 | 0 | 4 |
 | [People and faces](#people) | 30% | ≈ 25% | 3 | 0 | 7 |
-| [Editing](#editing) | 3% | ≈ 5% | 0 | 1 | 19 |
-| [Export, print, share](#export) | 27% | ≈ 35% | 3 | 1 | 9 |
-| [Creative projects](#creative) | 17% | ≈ 15% | 1 | 0 | 5 |
+| [Editing](#editing) | 83% | ≈ 70% | 13 | 7 | 0 |
+| [Export, print, share](#export) | 36% | ≈ 42% | 4 | 2 | 8 |
+| [Creative projects](#creative) | 33% | ≈ 30% | 2 | 0 | 4 |
 | [File formats](#formats) | 80% | ≈ 65% | 8 | 0 | 2 |
-| [Geotagging](#map) | 25% | 0% | 1 | 0 | 3 |
-| [Photo information](#info) | 83% | — | 5 | 0 | 1 |
+| [Geotagging](#map) | 38% | ≈ 30% | 1 | 1 | 2 |
+| [Photo information](#info) | 100% | — | 6 | 0 | 0 |
 | [Platform and reliability](#platform) | 94% | — | 7 | 1 | 0 |
-| **All in-scope features** | **54%** | **≈ 45%** | **74** | **7** | **62** |
+| **All in-scope features** | **69%** | **≈ 59%** | **92** | **14** | **38** |
 
 :::
 
 ## Library and folders {#folders}
 
-**67% breadth, about 75% ready.** Watch, tree, move, hide and counts are in place. Camera import, Photo Tray and scanning the whole disk are the gaps you hit on a first switch.
+**72% breadth, about 78% ready.** Watch, tree, move, hide, counts and the Photo Tray are in place. Camera import and scanning the whole disk are the gaps you hit on a first switch.
 
 ::: {.compare}
 
@@ -173,7 +173,7 @@ Jump to an area, or read the tables in order.
 | Copy photos (leave the original) | Missing | move only | later |
 | Auto-scan the whole disk on first run | Missing | you add folders yourself | later |
 | Folder captions | Missing | — | later |
-| Photo Tray / holding basket | Missing | — | P2 |
+| Photo Tray / holding basket | Shipped | hold, export, add to an album, make a collage | — |
 | Import from camera or SD card | Missing | — | P2 |
 | Hide or exclude individual photos | Shipped | Exclude from PicCraft | — |
 | Sidebar collections: Folders, Albums, People, Projects, Other Stuff | Partial | Folders, Albums, Tags, Watch List | with People |
@@ -185,7 +185,7 @@ Jump to an area, or read the tables in order.
 
 ## Thumbnail grid and viewing {#viewing}
 
-**94% breadth, about 78% ready.** The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow and a sortable list view.
+**97% breadth, about 78% ready.** The viewer is a Picasa-class browsing surface, now with a fullscreen slideshow and a sortable list view.
 
 ::: {.compare}
 
@@ -202,8 +202,8 @@ Jump to an area, or read the tables in order.
 | Fullscreen slideshow | Shipped | 3/5/8/10 s, loop, keys; no transitions or music | — |
 | Properties / Inspector | Shipped | yes, dockable | — |
 | Auto orientation | Shipped | EXIF and Picasa rotate | — |
-| 90° rotate saved for other programs | Partial | remembered in `.piccraft.json` only | with file-writing |
-| Compare two photos, or two edits | Partial | 2–12 photos, by screen size, zoomed and panned together; no before/after edits | with the editor |
+| 90° rotate saved for other programs | Partial | written into the file when you save an edit | with file-writing |
+| Compare two photos, or two edits | Shipped | 2–12 photos, by screen size, zoomed and panned together; before and after in the Edit panel | — |
 | List view | Shipped | rows with picture, name, tags, date, size and stars; click a heading to sort | — |
 | Arrow keys across the thumbnail grid | Shipped | arrows, Shift, Home, End, Page Up/Down, Enter | — |
 | View original / reveal in Explorer or Finder | Shipped | yes | — |
@@ -289,37 +289,37 @@ Picasa's proprietary `.pmp` databases are not imported. See [People from Picasa]
 
 ## Editing {#editing}
 
-**3% breadth, about 5% ready.** This is Picasa's largest remaining block. PicCraft can rotate in the viewer. Crop, straighten, red-eye, retouch, auto-fix, tuning and effects are planned. PicCraft doesn't change photo files yet. Saving details such as tags inside them is planned, and editing will keep your originals, as Picasa did.
+**83% breadth, about 70% ready.** The [Edit panel](features/edit.qmd) covers basic fixes, light, color, effects and frames, and keeps your originals, as Picasa did. Red-eye and retouch are basic, and you edit one photo at a time.
 
 ::: {.compare}
 
 | Feature | Status | In PicCraft | When |
 |---|---|---|---|
-| Crop | Missing | — | P1 |
-| Straighten | Missing | — | P1 |
-| Red-eye | Missing | — | P1 |
-| Retouch | Missing | — | P1 |
-| Auto Contrast / Auto Color | Missing | — | P1 |
-| I'm Feeling Lucky / Auto Enhance | Missing | — | P1 |
-| Fill Light | Missing | — | P1 |
-| Highlights / Shadows | Missing | — | P1 |
-| Color temperature | Missing | — | P1 |
-| Neutral color picker | Missing | — | P1 |
-| Saturation | Missing | — | P1 |
-| Text overlay on the photo | Missing | — | later |
-| Core effects (Sharpen, Sepia, B&W, Glow, …) | Missing | — | P2 |
-| Extra 3.9 effects (Lomo, HDR-ish, Vignette, …) | Missing | — | P2 |
-| Non-destructive edits with hidden originals | Missing | sidecar exists; no edit recipes yet | after file-writing |
-| Undo saved edits | Missing | — | with the editor |
-| Apply the same edit to many photos | Missing | — | with the editor |
-| Compare two edits of one photo | Missing | — | with the editor |
-| Rotation written into the file | Partial | JSON only | when saving edits exists |
+| Crop | Shipped | fixed shapes or free | — |
+| Straighten | Shipped | slider, or draw one or two lines | — |
+| Red-eye | Partial | yes, but basic | better tool |
+| Retouch | Partial | yes, but basic | better tool |
+| Auto Contrast / Auto Color | Shipped | yes | — |
+| I'm Feeling Lucky / Auto Enhance | Shipped | Auto Enhance | — |
+| Fill Light | Shipped | the Shadows slider | — |
+| Highlights / Shadows | Shipped | yes, plus Whites, Blacks and a clipping view | — |
+| Color temperature | Shipped | yes, plus Tint | — |
+| Neutral color picker | Shipped | yes | — |
+| Saturation | Shipped | yes, plus Vibrance | — |
+| Text overlay on the photo | Partial | text in a frame only | later |
+| Core effects (Sharpen, Sepia, B&W, Glow, …) | Shipped | yes | — |
+| Extra 3.9 effects (Lomo, HDR-ish, Vignette, …) | Partial | many: Vignette, Infrared, Cross Process, Toy Camera, Pencil Sketch and others | later |
+| Non-destructive edits with hidden originals | Shipped | yes, and edits can be changed later | — |
+| Undo saved edits | Shipped | History and Revert to Original | — |
+| Apply the same edit to many photos | Partial | saved effects, one photo at a time | later |
+| Compare two edits of one photo | Partial | before and after | later |
+| Rotation written into the file | Partial | when you save an edit | with file-writing |
 
 :::
 
 ## Export, print and sharing {#export}
 
-**27% breadth, about 35% ready.** Resized copies work. Print, email, watermark and a JPEG quality slider do not.
+**36% breadth, about 42% ready.** Resized copies and web pages work. Print, email, watermark and a JPEG quality slider do not.
 
 ::: {.compare}
 
@@ -330,7 +330,8 @@ Picasa's proprietary `.pmp` databases are not imported. See [People from Picasa]
 | JPEG quality slider | Missing | quality 95 when re-encoding | P1 |
 | Text watermark | Missing | — | P1 |
 | Export a whole folder or album | Partial | export the selection (Select All works) | P1 |
-| Choose any destination folder | Missing | an `exports` folder beside the photos | later |
+| Export as a web page | Shipped | a folder with a page and copies | — |
+| Choose any destination folder | Partial | from the Photo Tray; otherwise an `exports` folder beside the photos | later |
 | Print layouts (4×6, 5×7, …) | Missing | — | P3 |
 | Contact sheets | Missing | — | P3 |
 | Email selected photos | Missing | — | later |
@@ -341,18 +342,18 @@ Picasa's proprietary `.pmp` databases are not imported. See [People from Picasa]
 
 :::
 
-See [Export](features/export.qmd).
+See [Export](features/export.qmd), [Photo Tray](features/photo-tray.qmd) and [web pages](features/create.qmd#web-page).
 
 ## Creative projects {#creative}
 
-**17%.** Slideshow is shipped. Collage and movie were Picasa extras.
+**33%.** The slideshow and collage are shipped. The movie maker is missing.
 
 ::: {.compare}
 
 | Feature | Status | In PicCraft | When |
 |---|---|---|---|
 | Fullscreen slideshow | Shipped | 3/5/8/10 s, loop, keys; no transitions or music | — |
-| Photo collage | Missing | — | P3 |
+| Photo collage | Shipped | rows, grid, one large, or scattered; up to 100 photos | — |
 | Movie Maker | Missing | — | later |
 | Screensaver | Missing | — | later |
 | Wallpaper from a collage | Missing | — | later |
@@ -379,13 +380,13 @@ PicCraft also opens Snagit `.snagx` captures, which Picasa did not. See [Snagit 
 
 ## Geotagging {#map}
 
-**25%.** PicCraft shows where a photo was taken; there is no map view.
+**38%.** A [map](features/viewer.qmd#map) shows where one photo was taken. There is no map of all your photos yet.
 
 ::: {.compare}
 
 | Feature | Status | In PicCraft | When |
 |---|---|---|---|
-| Places panel / map | Missing | — | P3, local map |
+| Places panel / map | Partial | a map for one photo at a time | one map of all photos: P3 |
 | Write GPS into EXIF | Missing | — | with file-writing |
 | Filter geotagged photos | Missing | — | with Places |
 | Show existing GPS in Photo Info | Shipped | with a link to a map | — |
@@ -394,7 +395,7 @@ PicCraft also opens Snagit `.snagx` captures, which Picasa did not. See [Snagit 
 
 ## Photo information {#info}
 
-**83% breadth.**
+**100% breadth.**
 
 ::: {.compare}
 
@@ -405,7 +406,7 @@ PicCraft also opens Snagit `.snagx` captures, which Picasa did not. See [Snagit 
 | Camera make and model | Shipped | yes | — |
 | Lens, exposure, ISO, focal length | Shipped | yes, with full-frame equivalent and flash | — |
 | GPS coordinates | Shipped | yes, clickable link to OpenStreetMap or Google Maps | — |
-| Histogram in the edit view | Missing | — | with the editor |
+| Histogram in the edit view | Shipped | yes | — |
 
 :::
 
@@ -432,12 +433,12 @@ See [Large libraries](features/large-libraries.qmd) and [Install](install.qmd).
 
 ## Everyday organizing jobs {#must-haves}
 
-These are the jobs a Picasa user does every week. **28 shipped and 2 partial of 35 → 83%.**
+These are the jobs a Picasa user does every week. **32 shipped and 2 partial of 35 → 94%.**
 
 :::: {.must-haves}
 
 ::: {}
-### Shipped (28)
+### Shipped (32)
 
 - Watch folders and the folder tree
 - Thumbnail grid and size slider
@@ -448,6 +449,8 @@ These are the jobs a Picasa user does every week. **28 shipped and 2 partial of 
 - Fullscreen slideshow
 - List view with sortable columns
 - Move and rename photos
+- Crop, straighten and auto enhance
+- Undo moves, renames and edits
 - Create folders
 - Export resized copies
 - Read existing Picasa people names
@@ -467,18 +470,14 @@ These are the jobs a Picasa user does every week. **28 shipped and 2 partial of 
 ::: {}
 ### Partial (2)
 
-- Rotate (remembered in PicCraft, not yet written into the file)
-- Undo (moves and renames; not edits)
+- Rotate (written into the file only when you save an edit)
+- Red-eye (basic)
 :::
 
 ::: {}
-### Missing (5)
+### Missing (1)
 
 - Detect and name new faces
-- Crop
-- Straighten
-- Red-eye
-- Auto enhance
 :::
 
 ::::
@@ -491,28 +490,26 @@ Approximate effect on **typical-user readiness** if that area reached a solid sh
 
 | Work | When | If that area were ~80% ready |
 |---|---|---|
-| Basic Fixes (crop, straighten, red-eye, auto) | P1 | +8 to +12 |
 | Write tags and ratings into files | P1 | +2 |
 | On-device People | P3 | +8 to +10 |
-| Tuning and Effects | P2 | +3 to +5 |
 | Video | P2 | about +1 |
-| Import wizard and Photo Tray | P2 | +2 |
-| Collage and print | P3 | +1 to +2 |
-| Places / GPS | P3 | +2 |
+| Import wizard | P2 | +1 |
+| Print | P3 | about +1 |
+| One map of all your photos | P3 | about +1 |
 
 :::
 
 A plausible path:
 
-1. Basic Fixes and write metadata → typical user around 55–60%.
-2. Local face tagging → typical user around 65–70%, which is most Picasa organizing and people work.
-3. Video, Places, collage and print → toward 80% or more of the full desktop app.
+1. Write tags and ratings into files → typical user just over 60%.
+2. Local face tagging → typical user around 70%, which is most Picasa organizing and people work.
+3. Video, a map of all photos and print → toward 80% or more of the full desktop app.
 
-Editing plus People is more than half of the remaining typical-user gap. The shorter [What's planned](index.qmd#plans) list on the home page is the public version of the same order.
+People is now the largest part of the remaining gap. The shorter [What's planned](index.qmd#plans) list on the home page is the public version of the same order.
 
 ## Features PicCraft has that Picasa did not {#extras}
 
-These do not change the Picasa percentages. They are why someone might prefer PicCraft even before editing and new faces exist.
+These do not change the Picasa percentages. They are why someone might prefer PicCraft even before new faces can be named.
 
 - **1–5 star ratings**, plus **Pick** and **Reject** with Auto-advance
 - **Alt text**, which screen readers read aloud to people who are blind or have low vision
@@ -532,7 +529,8 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 - Versioned JSON notes (`.piccraft.json`) that stay with the folder
 - Current 64-bit Windows and signed Mac builds; Linux from source
 - Thumbnails up to 576 px
-- Completely non-destructive at this stage of the beta
+- [Virtual versions](features/versions.qmd) of a photo, without extra picture files
+- **Denoise RAW**, which cleans up the sensor data before the colors are made
 - Free and [open source](https://github.com/pbeens/PicCraft) (MIT)
 
 ## Picasa cloud features, not counted {#cloud}
@@ -548,5 +546,5 @@ These were in Picasa 3.9 and are **n/a** here. They do not affect the percentage
 PicCraft stays on your computer. Sharing later means export, print and files you copy yourself.
 
 ::: {.panel}
-Compared with Picasa 3.9 desktop, 24 December 2026, against PicCraft {{< var beta >}}. The working copy of this scoreboard in the repository is [`PICASA_PARITY.md`](https://github.com/pbeens/PicCraft/blob/main/PICASA_PARITY.md).
+Compared with Picasa 3.9 desktop, 28 December 2026, against PicCraft {{< var beta >}}. The working copy of this scoreboard in the repository is [`PICASA_PARITY.md`](https://github.com/pbeens/PicCraft/blob/main/PICASA_PARITY.md).
 :::

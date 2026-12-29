@@ -9,7 +9,7 @@ resources:
 # Organize, edit and rediscover your photos
 
 ::: {.lead}
-PicCraft is a free, open-source photo organizer and viewer inspired by Picasa. Organize, search, tag, rate, caption, compare and export your photos today; editing is coming.
+PicCraft is a free, open-source photo organizer, editor and viewer inspired by Picasa. Organize, search, tag, rate, edit, compare and share your photos. Your originals are always kept.
 :::
 
 ::: {.actions}
@@ -18,7 +18,7 @@ PicCraft is a free, open-source photo organizer and viewer inspired by Picasa. O
 :::
 
 ::: {.note}
-{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 9 MB. macOS 11 or later, Apple Silicon and Intel, about 25 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
+{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 10 MB. macOS 11 or later, Apple Silicon and Intel, about 27 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
 :::
 
 ![The library view: folders, tags and albums on the left, with star ratings and picks shown on the thumbnails.](assets/images/library.webp){fig-alt="PicCraft's library view, with a folder tree, tag list and albums in the sidebar and a grid of photo thumbnails showing star ratings and tags."}
@@ -27,18 +27,20 @@ PicCraft is a free, open-source photo organizer and viewer inspired by Picasa. O
 
 ## New in {{< var beta >}} {#new}
 
-- **See your RAW files.** Right-click a folder and choose **Scan for RAW**. [Which files work](features/raw.qmd#compatibility).
-- **Show each RAW and its JPEG as one photo**, so tags, stars and deleting apply to both.
-- **Clear out RAWs you don't need** by going through the pairs side by side.
-- **Smart albums** that [fill themselves](features/albums.qmd#smart), such as every photo with 5 stars.
-- **Quicker starts.** Your photos are listed right away, and PicCraft checks for changes in the background.
-- **Two new tutorials:** [add your RAW files](tutorials/add-raw-files.qmd) and [delete RAWs you don't need](tutorials/review-raw-pairs.qmd).
+- **Edit your photos.** Crop, straighten, and adjust light and color, or add [effects and frames](features/edit.qmd). PicCraft keeps the original, and you can change your edits later.
+- **Try several looks** of one photo with [versions](features/versions.qmd), without extra picture files.
+- **Collect photos from any folders** in the [Photo Tray](features/photo-tray.qmd).
+- **Make a [collage or a web page](features/create.qmd)** of your photos.
+- **See where a photo was taken** on a [map](features/viewer.qmd#map).
+- **Fewer freezes** with large libraries.
+
+![The Edit panel.](assets/images/revisions/beta-12/edit-panel.webp){fig-alt="The Photo Viewer with the Edit panel on the left. Callouts read: The histogram follows your edits; An orange dot marks a section in use; and Nothing changes until you save."}
 
 ::: {.panel}
-**Adding RAW files takes time, like importing into Lightroom.** PicCraft reads every RAW file in the folder, and a folder with thousands can take a long time. Start with one shoot. [What to expect](features/raw.qmd#time).
+**Editing a RAW doesn't change the RAW file.** PicCraft shows your edits, but other programs still show the RAW as it was. For a copy with your edits, [save an edited JPEG](features/edit.qmd#raw).
 :::
 
-[See everything in {{< var beta >}}](revisions/beta-11.qmd), or look back at [earlier revisions](revisions/index.qmd).
+[See everything in {{< var beta >}}](revisions/beta-12.qmd), or look back at [earlier revisions](revisions/index.qmd).
 
 ## Screenshots {#screenshots}
 
@@ -66,6 +68,7 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 - Use the [folders you already have](features/folders.qmd), and hide the ones you don't want to see.
 - [Rename](features/rename.qmd) and move photos, with undo.
 - Group photos into [albums](features/albums.qmd) without copying them, or let smart albums fill themselves.
+- Collect photos from several folders in the [Photo Tray](features/photo-tray.qmd).
 - Add your camera's [RAW files](features/raw.qmd) when you're ready. It takes time, like a Lightroom import.
 :::
 
@@ -81,9 +84,17 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 ### Find
 
 - Show photos from a [range of dates](features/dates.qmd).
-- [Search](features/search.qmd) by name, folder, tag, person, caption, alt text, type or date.
+- [Search](features/search.qmd) by name, folder, tag, person, caption, stars, flag or date.
 - [Filter](features/filters.qmd) by stars and flags.
 - Find [people you named in Picasa](features/people.qmd).
+:::
+
+::: {}
+### Edit
+
+- [Crop, straighten and fix](features/edit.qmd) a photo, or give it a new look.
+- Change or undo your edits later.
+- Keep [several versions](features/versions.qmd) of one photo.
 :::
 
 ::: {}
@@ -91,24 +102,26 @@ Here is the short version. The [Features pages](features/index.qmd) show how thi
 
 - Zoom, pan and rotate in the [Photo Viewer](features/viewer.qmd).
 - See your [Snagit captures](features/snagit.qmd).
-- [Export copies](features/export.qmd) to share.
+- [Export copies](features/export.qmd), or make a [collage or web page](features/create.qmd).
 - [Compare similar photos](features/viewer.qmd#compare) side by side, and zoom in on them together.
 :::
 
 :::::
 
-## Your photos stay as they are {#your-photos}
+## Your originals are kept {#your-photos}
 
-At this stage of the beta, PicCraft never changes the pictures themselves. Tags, ratings, captions, alt text and rotation are saved beside your photos in a small text file. Later, PicCraft will save some of these details inside the photo files, and editing will keep your originals. [What's coming](features/your-photos.qmd#coming).
+PicCraft changes a picture only when you save an edit to it. It first puts the original in a hidden folder beside the photo, so you can [go back to it](features/edit.qmd#save) at any time. RAW files are never changed.
+
+Tags, ratings, captions, alt text and rotation are saved beside your photos in a small text file. Later, PicCraft will save some of these details inside the photo files. [What's coming](features/your-photos.qmd#coming).
 
 **One small file per folder.** Many photo programs add an extra file for every photo. PicCraft keeps its notes for a whole folder in a single file called `.piccraft.json`. That means less clutter, and when you copy or back up a folder, its tags, captions and alt text go too.
 
-Rename and move photos in PicCraft, so their notes stay with them. Other programs can't read this file yet. If you delete it, you lose PicCraft's notes but your photos are untouched.
+Rename and move photos in PicCraft, so their notes stay with them. Other programs can't read this file yet. If you delete it, you lose PicCraft's notes and the settings of your edits, but not your photos.
 
 PicCraft only moves, renames or deletes files when you ask it to. [More about your photos and files](features/your-photos.qmd).
 
 ::: {.panel}
-**This is beta software.** Keep your normal backups. PicCraft doesn't edit photos or play videos yet. Scanning a whole drive can take many minutes, adding RAW files takes longer still, and extremely large images are skipped.
+**This is beta software.** Keep your normal backups. PicCraft doesn't play videos yet. Scanning a whole drive can take many minutes, adding RAW files takes longer still, and extremely large images are skipped.
 :::
 
 ## Install {#install}
@@ -145,9 +158,9 @@ These are plans, not promises. The order may change as people use the beta and r
 ::: {}
 ### Later
 
-- Photo editing, always keeping the original
 - Video
-- A map of where photos were taken
+- One map of all your photos
+- Finding and naming faces, on your own computer
 :::
 
 ::::

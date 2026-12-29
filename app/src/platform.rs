@@ -734,6 +734,52 @@ pub fn total_memory_bytes() -> Option<u64> {
     (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.total_physical)
 }
 
+/// Hides a folder in File Explorer. Elsewhere a name that starts with a dot is enough.
+pub fn hide_folder(folder: &std::path::Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetFileAttributesW(name: *const u16, attributes: u32) -> i32;
+        }
+        const HIDDEN: u32 = 2;
+        let name: Vec<u16> = folder.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        // SAFETY: `name` ends with a zero and outlives the call.
+        unsafe { SetFileAttributesW(name.as_ptr(), HIDDEN) };
+    }
+    #[cfg(not(windows))]
+    let _ = folder;
+}
+
+/// Whether a screen reader is running. NVDA, JAWS and others tell Windows when they start.
+/// Narrator doesn't, but keeps a note in the registry.
+#[cfg(windows)]
+pub fn screen_reader_running() -> bool {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn SystemParametersInfoW(action: u32, param: u32, value: *mut c_void, flags: u32) -> i32;
+    }
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(key: isize, path: *const u16, name: *const u16, flags: u32, kind: *mut u32, data: *mut c_void, size: *mut u32) -> i32;
+    }
+    const SPI_GETSCREENREADER: u32 = 0x46;
+    const HKEY_CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
+    const RRF_RT_REG_DWORD: u32 = 0x10;
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (path, name) = (wide("Software\\Microsoft\\Narrator\\NoRoam"), wide("RunningState"));
+    let (mut announced, mut narrator, mut size) = (0_i32, 0_u32, 4_u32);
+    // SAFETY: each pointer is to a local that outlives the call, `size` is the size of `narrator`,
+    // and both strings end with a zero.
+    unsafe {
+        let told = SystemParametersInfoW(SPI_GETSCREENREADER, 0, (&mut announced as *mut i32).cast(), 0) != 0;
+        let read = RegGetValueW(HKEY_CURRENT_USER, path.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&mut narrator as *mut u32).cast(), &mut size) == 0;
+        (told && announced != 0) || (read && narrator != 0)
+    }
+}
+
 /// How much memory the computer has, if the system says.
 #[cfg(target_os = "macos")]
 pub fn total_memory_bytes() -> Option<u64> {

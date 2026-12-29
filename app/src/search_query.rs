@@ -9,9 +9,148 @@
 //! - `caption:` caption text, `alt:` accessibility text, `type:` file type or extension,
 //!   `date:` taken or modified date
 //! - `has:alt` and `missing:alt` filter by whether accessibility text is present
+//! - `rating:`, `flag:` and `is:virtual` go by stars, flag and virtual versions. `AlbumRule` takes
+//!   these out first, because they change without the search index being made again
 //!
 //! Wrap a value in double quotes to include spaces (`caption:"golden gate"`). Plain words with no
 //! prefix are searched in the fields ticked in the search options, like a normal search.
+
+use crate::tags::{FlagFilter, MarksFilter, MAX_RATING};
+
+/// A smart album's rule, or what is typed in the search box: stars, a flag and whether it is a
+/// virtual version, and a search for the rest. A photo has to match it all.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AlbumRule {
+    pub marks: MarksFilter,
+    /// Only virtual versions.
+    pub only_versions: bool,
+    /// What is left, in the syntax of the search box and as typed.
+    pub search: String,
+    /// A `rating:`, `flag:` or `is:` that can't be used. It is searched for as ordinary text.
+    pub problem: Option<String>,
+}
+
+impl AlbumRule {
+    /// Reads `rating:4` (or more), `rating:=4` (exactly), `rating:none`, `flag:picked`,
+    /// `flag:rejected`, `flag:none`, `flag:not-rejected` and `is:virtual` out of a rule. A space
+    /// after the colon is fine.
+    pub fn parse(raw: &str) -> Self {
+        Self::read(raw, false)
+    }
+
+    /// The same for the search box, where a `rating:` with nothing after it is still being typed
+    /// and must not empty the grid.
+    pub fn typed(raw: &str) -> Self {
+        Self::read(raw, true)
+    }
+
+    fn read(raw: &str, typing: bool) -> Self {
+        let (mut stars, mut flag, mut problem) = (None, None, None);
+        let (mut only_versions, mut unfinished) = (false, false);
+        let mut rest = Vec::new();
+        let mut words = split_words(raw).into_iter().peekable();
+        while let Some(mut word) = words.next() {
+            let own = word.strip_suffix(':').map(str::to_ascii_lowercase);
+            if let Some(own) = own.filter(|p| matches!(p.as_str(), "rating" | "flag" | "is")) {
+                let fits = |next: &String| {
+                    let next = next.to_ascii_lowercase();
+                    match own.as_str() {
+                        "rating" => read_stars(&next).is_some(),
+                        "flag" => read_flag(&next).is_some(),
+                        _ => is_version_word(&next),
+                    }
+                };
+                if let Some(next) = words.next_if(fits) {
+                    word.push_str(&next);
+                } else if typing {
+                    unfinished = true;
+                    continue;
+                }
+            }
+            let (prefix, value) = word.split_once(':').unwrap_or_default();
+            let value = value.trim().to_ascii_lowercase();
+            let (understood, repeated, help) = match prefix.to_ascii_lowercase().as_str() {
+                "rating" => {
+                    let found = read_stars(&value);
+                    let again = found.is_some() && stars.is_some();
+                    if !again { stars = stars.or(found); }
+                    (found.is_some(), again, "After rating: use 1 to 5 for that many stars or more, =3 for exactly 3, or none.")
+                }
+                "flag" => {
+                    let found = read_flag(&value);
+                    let again = found.is_some() && flag.is_some();
+                    if !again { flag = flag.or(found); }
+                    (found.is_some(), again, "After flag: use picked, rejected, none or not-rejected.")
+                }
+                "is" => {
+                    let found = is_version_word(&value);
+                    only_versions |= found;
+                    (found, false, "After is: use virtual, for virtual versions.")
+                }
+                _ => {
+                    rest.push(word);
+                    continue;
+                }
+            };
+            if repeated {
+                problem = Some(format!("Use {}: only once in a rule.", prefix.to_ascii_lowercase()));
+            } else if !understood {
+                problem = Some(help.to_string());
+            }
+            if repeated || !understood { rest.push(word); }
+        }
+        // A rule without them is left exactly as it is.
+        let search = if stars.is_none() && flag.is_none() && !only_versions && !unfinished { raw.trim().to_string() } else { join_words(&rest) };
+        let (min_rating, exactly) = stars.unwrap_or_default();
+        Self { marks: MarksFilter { min_rating, exactly, flag: flag.unwrap_or_default() }, only_versions, search, problem }
+    }
+
+    /// Whether it asks for anything besides the search.
+    pub fn narrows(&self) -> bool {
+        self.marks.is_active() || self.only_versions
+    }
+
+    /// The rule in short pieces to show one by one.
+    pub fn pieces(&self) -> Vec<String> {
+        let mut pieces = describe(&self.search);
+        let stars = MarksFilter { flag: FlagFilter::Any, ..self.marks };
+        let flag = MarksFilter { flag: self.marks.flag, ..Default::default() };
+        pieces.extend([stars, flag].iter().filter(|m| m.is_active()).map(MarksFilter::summary));
+        if self.only_versions { pieces.push("Virtual versions".into()); }
+        pieces
+    }
+}
+
+/// The fewest stars, and whether it has to be exactly that many.
+fn read_stars(value: &str) -> Option<(u8, bool)> {
+    if value == "none" { return Some((0, true)); }
+    let (number, exactly) = match value.strip_prefix('=') {
+        Some(number) => (number, true),
+        None => (value.strip_suffix('+').unwrap_or(value), false),
+    };
+    number.parse().ok().filter(|n| *n <= MAX_RATING).map(|n| (n, exactly))
+}
+
+fn is_version_word(value: &str) -> bool {
+    matches!(value, "virtual" | "version")
+}
+
+fn read_flag(value: &str) -> Option<FlagFilter> {
+    Some(match value {
+        "picked" | "pick" => FlagFilter::Picked,
+        "rejected" | "reject" => FlagFilter::Rejected,
+        "none" | "unflagged" => FlagFilter::Unflagged,
+        "not-rejected" => FlagFilter::HideRejected,
+        _ => return None,
+    })
+}
+
+/// Puts words from `split_words` back together. Quotes only mean something among `field:` words.
+fn join_words(words: &[String]) -> String {
+    let fields = words.iter().any(|w| w.split_once(':').is_some_and(|(p, _)| SearchField::from_prefix(&p.to_ascii_lowercase()).is_some()));
+    let quoted = |word: &String| if fields && word.contains(char::is_whitespace) { format!("\"{word}\"") } else { word.clone() };
+    words.iter().map(quoted).collect::<Vec<_>>().join(" ")
+}
 
 /// A field a power-user term can be limited to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +217,26 @@ fn split_words(raw: &str) -> Vec<String> {
     words
 }
 
+/// A saved rule in short pieces to show one by one, such as `Tag: family`, as typed. A rule with no
+/// recognised `field:` is matched as a whole, so it is one piece.
+pub fn describe(raw: &str) -> Vec<String> {
+    let raw = raw.trim();
+    let quoted = |text: &str| format!("\u{201C}{text}\u{201D}");
+    let mut any = false;
+    let pieces = split_words(raw).into_iter().filter_map(|word| {
+        if let Some((prefix, value)) = word.split_once(':') {
+            let prefix = prefix.to_ascii_lowercase();
+            if let Some(field) = SearchField::from_prefix(&prefix) {
+                any = true;
+                let value = value.trim();
+                return (!value.is_empty()).then(|| format!("{field:?}: {value}"));
+            }
+        }
+        Some(quoted(&word))
+    }).collect();
+    if any { pieces } else if raw.is_empty() { Vec::new() } else { vec![quoted(raw)] }
+}
+
 /// Parses an already trimmed, lower-cased query. Returns `None` when the query is an ordinary
 /// search (no recognised `field:` prefix with text after it, or just a single `tag:` term, which
 /// keeps its existing behaviour), so callers fall back to the normal matching.
@@ -108,7 +267,8 @@ pub fn parse_power_query(raw_lower: &str) -> Option<Vec<QueryTerm>> {
     if !terms.iter().any(|t| t.field.is_some()) {
         return None;
     }
-    if terms.len() == 1 && terms[0].field == Some(SearchField::Tag) {
+    // One with a space in it was in quotes, which the ordinary search doesn't take off.
+    if terms.len() == 1 && terms[0].field == Some(SearchField::Tag) && !terms[0].text.contains(char::is_whitespace) {
         return None;
     }
     Some(terms)
@@ -128,6 +288,60 @@ mod tests {
 
     fn t(field: Option<SearchField>, text: &str) -> QueryTerm {
         QueryTerm { field, text: text.into() }
+    }
+
+    #[test]
+    fn album_rules_take_stars_and_flags_out_of_the_search() {
+        let rule = |raw: &str| {
+            let r = AlbumRule::parse(raw);
+            assert_eq!(r.problem, None, "{raw}");
+            (r.marks.min_rating, r.marks.exactly, r.marks.flag, r.search)
+        };
+        use FlagFilter::*;
+        assert_eq!(rule("rating:4"), (4, false, Any, String::new()));
+        assert_eq!(rule("Rating:4+ tag:\"Golden Gate\" FLAG:Picked fog"), (4, false, Picked, "\"tag:Golden Gate\" fog".into()));
+        assert_eq!(describe("\"tag:Golden Gate\" fog"), describe("tag:\"Golden Gate\" fog"), "the same to the search");
+        assert_eq!(rule("golden gate flag:not-rejected"), (0, false, HideRejected, "golden gate".into()));
+        assert_eq!(rule("rating:=3 flag:rejected"), (3, true, Rejected, String::new()));
+        assert_eq!(rule("rating:none flag:none"), (0, true, Unflagged, String::new()));
+        // Without them, the rule is not touched.
+        assert_eq!(rule(" tag:\"a  b\" "), (0, false, Any, "tag:\"a  b\"".into()));
+        assert_eq!(AlbumRule::parse("flag:picked tag:Lake rating:5").pieces(), ["Tag: Lake", "5 stars", "Picked"]);
+        for wrong in ["rating:7", "rating:", "flag:blue", "flag:picked flag:rejected", "rating:3 rating:4"] {
+            assert!(AlbumRule::parse(wrong).problem.is_some(), "{wrong}");
+        }
+        assert_eq!(AlbumRule::parse("flag:blue").search, "flag:blue");
+    }
+
+    #[test]
+    fn virtual_versions_can_be_asked_for_with_or_without_a_space() {
+        for raw in ["is:virtual", "is: virtual", "IS:Virtual", "is:version"] {
+            let rule = AlbumRule::parse(raw);
+            assert!(rule.only_versions && rule.narrows() && rule.problem.is_none(), "{raw}");
+            assert_eq!((rule.search.as_str(), rule.pieces()), ("", vec!["Virtual versions".to_string()]));
+        }
+        let rule = AlbumRule::typed("is:virtual tag:\"Golden Gate\" rating: =3 fog");
+        assert_eq!((rule.only_versions, rule.marks.min_rating, rule.marks.exactly), (true, 3, true));
+        assert_eq!(describe(&rule.search), ["Tag: Golden Gate", "\u{201C}fog\u{201D}"]);
+        assert!(AlbumRule::parse("is:blue").problem.is_some() && AlbumRule::parse("is:").problem.is_some());
+        // Ordinary words are never taken.
+        assert_eq!(AlbumRule::typed("this is virtual").search, "this is virtual");
+    }
+
+    #[test]
+    fn a_term_still_being_typed_is_left_out_of_a_search() {
+        for (raw, search) in [("rating:", ""), ("fog flag:", "fog"), ("is: fog", "fog"), ("tag:lake rating:", "tag:lake")] {
+            let rule = AlbumRule::typed(raw);
+            assert_eq!((rule.search.as_str(), rule.narrows()), (search, false), "{raw}");
+        }
+    }
+
+    #[test]
+    fn rules_are_described_in_pieces() {
+        assert_eq!(describe(" tag:Family "), ["Tag: Family"]);
+        assert_eq!(describe("tag:\"Golden Gate\" type:jpg fog"), ["Tag: Golden Gate", "Type: jpg", "\u{201C}fog\u{201D}"]);
+        assert_eq!(describe("golden gate"), ["\u{201C}golden gate\u{201D}"]);
+        assert!(describe("  ").is_empty());
     }
 
     #[test]

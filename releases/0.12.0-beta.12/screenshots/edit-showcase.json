@@ -1,0 +1,71 @@
+{
+  "source": "edit-showcase-raw.webp",
+  "output": "edit-showcase.webp",
+  "crop": [
+    0,
+    122,
+    1920,
+    1158
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        12,
+        732,
+        456,
+        48
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Fits the paper\nyou choose",
+      "at": [
+        560,
+        960
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        590,
+        950
+      ],
+      "to": [
+        478,
+        762
+      ],
+      "bend": 0.12
+    },
+    {
+      "type": "box",
+      "rect": [
+        810,
+        846,
+        310,
+        46
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Read from\nthe photo",
+      "at": [
+        1220,
+        980
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1250,
+        970
+      ],
+      "to": [
+        1128,
+        886
+      ],
+      "bend": 0.12
+    }
+  ]
+}

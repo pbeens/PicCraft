@@ -1,5 +1,7 @@
 //! Drives the real window code with pretend clicks, so pairing is checked from the checkbox all
 //! the way to the thumbnails that are painted.
+use crate::ui::photo_editor::Section;
+use crate::photo_edit::Effect;
 use super::*;
 use egui::{Event, PointerButton, Pos2, RawInput, Rect, Shape, Vec2};
 
@@ -7,13 +9,18 @@ use egui::{Event, PointerButton, Pos2, RawInput, Rect, Shape, Vec2};
 const FOLDER: &str = r"D:\Pictures\2025\PicCraft tests\2025-06 Wolf Sanctuary";
 
 /// Each window starts every worker thread, so only one is open at a time.
-static ONE_WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::ui::tree_panel::ONE_WINDOW;
 
 struct Window {
     ctx: egui::Context,
     app: PicCraftApp,
     time: f64,
     texts: Vec<(String, Rect)>,
+    size: Vec2,
+    /// Every filled box drawn, and the area it may show in.
+    boxes: Vec<(Rect, Rect)>,
+    /// Alt is held down.
+    alt: bool,
     _turn: std::sync::MutexGuard<'static, ()>,
 }
 
@@ -64,27 +71,77 @@ impl Window {
         app.photos_generation += 1;
         app.rebuild_tree_structures();
         app.update_selected_folder(Some(FOLDER.into()));
-        let mut window = Self { ctx, app, time: 0.0, texts: Vec::new(), _turn: turn };
+        let mut window = Self { ctx, app, time: 0.0, size: Vec2::new(1800.0, 1000.0), texts: Vec::new(), boxes: Vec::new(), alt: false, _turn: turn };
         for _ in 0..4 { window.frame(vec![]); }
         window
     }
 
     fn frame(&mut self, events: Vec<Event>) {
         self.time += 0.05;
-        let input = RawInput {
+        // A key pressed with Ctrl means that Ctrl is held down too.
+        let modifiers = events.iter().find_map(|e| match e {
+            Event::Key { modifiers, .. } => Some(*modifiers),
+            _ => None,
+        }).unwrap_or(egui::Modifiers { alt: self.alt, ..Default::default() });
+        let mut input = RawInput {
+            modifiers,
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))),
             time: Some(self.time),
             events,
             ..Default::default()
         };
         let app = &mut self.app;
+        eframe::App::raw_input_hook(app, &self.ctx, &mut input);
         let out = self.ctx.run(input, |ctx| app.update_window(ctx, Instant::now()));
         self.texts.clear();
         for s in &out.shapes { collect(&s.shape, &mut self.texts); }
+        self.boxes = out.shapes.iter().filter_map(|s| match &s.shape { Shape::Rect(r) => Some((r.rect, s.clip_rect)), _ => None }).collect();
+    }
+
+    /// Asks the window to close, and returns what it answered.
+    fn close(&mut self) -> Vec<String> {
+        self.time += 0.05;
+        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)), time: Some(self.time), ..Default::default() };
+        input.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+        let app = &mut self.app;
+        let out = self.ctx.run(input, |ctx| app.update_window(ctx, Instant::now()));
+        out.viewport_output.values().flat_map(|v| &v.commands).map(|c| format!("{c:?}")).filter(|c| c.contains("Close")).collect()
+    }
+
+    /// Leaves only this section of the Edit panel open.
+    fn panel(&mut self, section: Section) {
+        self.app.editor.as_mut().unwrap().show_only(section);
+        for _ in 0..3 { self.frame(vec![]); }
+    }
+
+    fn edit_ready(&mut self) {
+        for _ in 0..600 {
+            self.frame(vec![]);
+            if self.app.editor.as_ref().is_some_and(|e| e.is_ready()) { for _ in 0..3 { self.frame(vec![]); } return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    }
+
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+        self.frame(vec![Event::PointerMoved(from)]);
+        self.frame(vec![button(from, true)]);
+        for i in 1..=5 { self.frame(vec![Event::PointerMoved(from + (to - from) * (i as f32 / 5.0))]); }
+        self.frame(vec![button(to, false)]);
+        self.frame(vec![]);
     }
 
     fn click(&mut self, label: &str) {
         self.click_with(label, PointerButton::Primary);
+    }
+
+    /// The last one drawn, for a window in front of a button with the same words.
+    fn click_in_front(&mut self, label: &str) {
+        let at = self.texts.iter().rposition(|(t, _)| t == label).unwrap_or_else(|| panic!("{label} is not on screen"));
+        let last = self.texts.split_off(at);
+        self.texts = last;
+        self.click(label);
     }
 
     fn click_with(&mut self, label: &str, button: PointerButton) {
@@ -215,26 +272,46 @@ fn everything_done_to_a_pair_reaches_both_files() {
     }
 }
 
-/// Only the JPEG is on screen, so its name must say that the RAW is included.
+/// The Photo Viewer and its Inspector name and describe the file on screen: the JPEG first, and
+/// the RAW after switching. In the library, the Inspector names both files.
 #[test]
-fn the_viewer_and_inspector_name_both_files_of_a_pair() {
+fn the_viewer_and_inspector_describe_the_file_on_screen() {
     let mut w = Window::new(&[NAMES[0], NAMES[1], NAMES[3]], 0);
     w.app.config.right_panel_open = true;
+    w.app.config.right_info_expanded = true;
     let both = "Zf_6771 20250603.JPG / NEF";
     let count = |w: &Window, name: &str| w.texts.iter().filter(|(t, _)| t == name).count();
+    let press = |w: &mut Window, key| { w.key(key); for _ in 0..3 { w.frame(vec![]); } };
+    w.app.photos[0].format_label = "JPEG picture".into();
+    w.app.photos[1].format_label = "NEF picture".into();
     w.app.set_single_photo_selection(Some(photo(NAMES[0]).key));
-    w.app.view_mode = ViewMode::Viewer;
+    w.app.tag_store.set_caption(&photo(NAMES[0]), "By the lake");
     for _ in 0..3 { w.frame(vec![]); }
-    assert_eq!(count(&w, both), 0, "not paired yet");
-    w.app.view_mode = ViewMode::Library;
-    for _ in 0..2 { w.frame(vec![]); }
-    w.click("Pair RAW/JPEG");
-    w.app.view_mode = ViewMode::Viewer;
-    for _ in 0..3 { w.frame(vec![]); }
-    assert_eq!(count(&w, both), 2, "the title and the Inspector: {:?}", w.texts);
+    w.click_and_wait("Pair RAW/JPEG");
+    assert_eq!(count(&w, both), 1, "the library's Inspector: {:?}", w.texts);
+
+    press(&mut w, egui::Key::Enter);
+    assert!(w.app.view_mode == ViewMode::Viewer);
+    // The title and the Inspector; the filmstrip may name the JPEG too.
+    assert_eq!((count(&w, NAMES[0]) >= 2, count(&w, NAMES[1]), count(&w, both)), (true, 0, 0), "{:?}", w.texts);
+    assert!(count(&w, "JPEG picture") == 1 && count(&w, "NEF picture") == 0, "{:?}", w.texts);
+
+    press(&mut w, egui::Key::J);
+    assert_eq!((count(&w, NAMES[1]), count(&w, both)), (2, 0), "the title and the Inspector: {:?}", w.texts);
+    assert!(count(&w, "NEF picture") == 1 && count(&w, "JPEG picture") == 0, "{:?}", w.texts);
+    assert!(w.texts.iter().any(|(t, _)| t.contains("By the lake")), "the caption is the pair's");
+
+    let footer = |w: &Window, name: &str| w.texts.iter().any(|(t, _)| t.starts_with(&format!("{name} | ")));
+    assert!(footer(&w, NAMES[1]) && !footer(&w, NAMES[0]), "the status bar: {:?}", w.texts);
+
+    // Opening the pair again starts with the JPEG.
+    press(&mut w, egui::Key::Escape);
+    assert!(w.app.view_mode == ViewMode::Library);
+    press(&mut w, egui::Key::Enter);
+    assert!(count(&w, NAMES[0]) >= 2 && count(&w, NAMES[1]) == 0, "{:?}", w.texts);
+
     w.app.set_single_photo_selection(Some(photo(NAMES[3]).key));
     for _ in 0..3 { w.frame(vec![]); }
-    assert_eq!(count(&w, both), 0);
     assert!(count(&w, NAMES[3]) >= 2, "a photo with no RAW keeps its plain name");
 }
 
@@ -643,6 +720,14 @@ impl Window {
         for _ in 0..3 { self.frame(vec![]); }
     }
 
+    fn click_at(&mut self, pos: Pos2, times: usize) {
+        self.frame(vec![Event::PointerMoved(pos)]);
+        for _ in 0..times { for pressed in [true, false] {
+            self.frame(vec![Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+        } }
+        self.frame(vec![]);
+    }
+
     fn click_and_wait(&mut self, label: &str) {
         self.click(label);
         for _ in 0..3 { self.frame(vec![]); }
@@ -783,6 +868,1494 @@ fn the_folder_menu_opens_the_review_only_where_there_are_pairs() {
     assert!(w.shows("Pair 1 of 1"));
 }
 
+/// With photos selected, only their pairs are reviewed, whichever file of a pair is selected and
+/// whether or not pairs are shown as one photo.
+#[test]
+fn the_review_covers_only_the_pairs_among_the_selected_photos() {
+    let names = ["a.jpg", "a.NEF", "b.jpg", "b.NEF", "c.jpg", "c.NEF", "d.jpg"];
+    let mut w = Window::new(&names, 5);
+    let select = |w: &mut Window, names: &[&str]| {
+        w.app.selected_photo_keys = names.iter().map(|n| photo(n).key).collect();
+        w.app.selected_photo_key = names.first().map(|n| photo(n).key);
+        w.frame(vec![]);
+    };
+    let review = |w: &mut Window, label: &str| {
+        w.click("Folder");
+        for _ in 0..3 { w.frame(vec![]); }
+        w.click_and_wait(label);
+    };
+    let title = "Review RAW/JPEG Pairs: Selected Photos";
+
+    select(&mut w, &["a.NEF", "c.jpg", "d.jpg"]);
+    review(&mut w, "Review RAW/JPEG Pairs in 3 Selected Photos...");
+    assert!(w.shows(title) && w.shows("Pair 1 of 2"), "{:?}", w.texts);
+    assert_eq!(w.reviewing(), "a.jpg a.NEF");
+    w.key(egui::Key::ArrowRight);
+    assert_eq!(w.reviewing(), "c.jpg c.NEF");
+    w.key(egui::Key::Escape);
+    assert!(w.app.raw_review.is_none());
+
+    // Two photos without a pair between them say so, and don't fall back to the whole folder.
+    let ctx = w.ctx.clone();
+    w.app.review_pairs_among(&[photo("d.jpg").key], &ctx);
+    assert!(w.app.raw_review.is_none());
+    assert_eq!(w.app.status_message, crate::ui::raw_review::NONE_SELECTED);
+
+    // Both files selected make one pair, and pairs shown as one photo work too.
+    w.app.review_pairs_among(&["b.jpg", "b.NEF"].map(|n| photo(n).key), &ctx);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("Pair 1 of 1"));
+    w.key(egui::Key::Escape);
+    w.app.config.pair_raw_jpeg = true;
+    w.app.filter_cache_key = None;
+    select(&mut w, &["a.jpg", "b.jpg"]);
+    review(&mut w, "Review RAW/JPEG Pairs in 2 Selected Photos...");
+    assert!(w.shows("Pair 1 of 2"));
+    w.key(egui::Key::Escape);
+
+    // One clicked photo, or none, still reviews the folder.
+    for chosen in [&["d.jpg"][..], &[]] {
+        select(&mut w, chosen);
+        review(&mut w, "Review RAW/JPEG Pairs...");
+        assert!(w.shows("Pair 1 of 3") && !w.shows(title));
+        w.key(egui::Key::Escape);
+    }
+}
+
+/// Holding photos from two folders, then using them together, without touching the files.
+#[test]
+fn the_photo_tray_holds_photos_from_several_folders() {
+    let (mut w, dir, folder) = window_on_disk("tray", &["a.jpg", "b.jpg"]);
+    let find = |w: &Window, name: &str| w.app.photos.iter().find(|p| p.filename == name).unwrap().key.clone();
+    let (a, b, other) = (find(&w, "a.jpg"), find(&w, "b.jpg"), find(&w, "other_3.jpg"));
+    assert!(w.shows("Photo Tray") && !w.shows("Clear"));
+    w.app.selected_photo_keys = [a.clone(), b.clone()].into();
+    w.frame(vec![]);
+    w.click_and_wait("Hold");
+    assert_eq!(w.app.tray_photos().len(), 2);
+    w.app.update_selected_folder(Some(r"D:\Pictures\Other".into()));
+    w.app.set_single_photo_selection(Some(other.clone()));
+    w.settle();
+    w.key(egui::Key::H);
+    w.key(egui::Key::H);
+    assert!(w.shows("Photo Tray (3)"), "{:?}", w.texts);
+    assert!(w.app.status_message.contains("already in the tray"));
+
+    // The album gets all three, and the tray keeps them.
+    let id = w.app.album_store.create("Best").unwrap(); // In memory: tests never open the real list.
+    let ctx = w.ctx.clone();
+    w.app.run_tray_action(crate::ui::photo_tray::TrayAction::AddToAlbum(id.clone()), &ctx);
+    assert_eq!(w.app.album_store.photo_set(&id).unwrap().len(), 3);
+    assert_eq!(w.app.tray_photos().len(), 3);
+
+    // Dropping photos on the tray holds them, and moves nothing on disk.
+    let at = w.texts.iter().find(|(t, _)| t == "Photo Tray (3)").unwrap().1.center();
+    let extra = find(&w, "other_4.jpg");
+    w.app.dragging_photo_keys = Some(vec![extra.clone()]);
+    w.frame(vec![Event::PointerMoved(at)]);
+    w.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: true, modifiers: Default::default() }]);
+    w.app.dragging_photo_keys = Some(vec![extra.clone()]);
+    w.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Default::default() }]);
+    assert!(w.app.tray.keys().contains(&extra) && w.app.dragging_photo_keys.is_none());
+    assert!(w.app.move_photos_dialog.is_none());
+
+    // It follows a photo that is moved, and lets go of one that is deleted.
+    let old = PathBuf::from(&a);
+    let plan = file_ops::plan_photo_moves(&[(a.clone(), old)], &dir.join("Empty"), file_ops::MoveConflictPolicy::Skip).unwrap();
+    let report = w.app.run_photo_move_plan(&plan);
+    w.app.carry_photo_data_along(&report.succeeded);
+    w.app.apply_completed_moves_to_library(&report.succeeded, true);
+    assert_eq!(w.app.tray_photos().len(), 4, "{:?}", w.app.tray.keys());
+    assert!(!w.app.tray.keys().contains(&a));
+    w.app.remove_photos_from_library(&[b.clone()].into());
+    assert_eq!(w.app.tray_photos().len(), 3);
+
+    // Clicking a held photo shows it in its folder, even with a filter that would hide it.
+    w.app.search_query = "nothing like it".into();
+    let moved = w.app.tray_photos()[0].key.clone();
+    w.app.run_tray_action(crate::ui::photo_tray::TrayAction::Show(moved.clone()), &ctx);
+    w.settle();
+    assert_eq!(w.app.selected_photo_key.as_ref(), Some(&moved));
+    assert!(w.app.cached_filtered_indices.iter().any(|&i| w.app.photos[i].key == moved));
+    assert_ne!(w.app.selected_folder_key.as_deref(), Some(folder.as_str()));
+
+    w.click_and_wait("Clear");
+    assert!(w.app.tray.keys().is_empty() && w.shows("Photo Tray"));
+    assert!(dir.join("Empty").join("a.jpg").is_file() && dir.join("b.jpg").is_file());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Works the Edit panel with real clicks on a real picture file, and checks that the file, the
+/// folder and what gets exported stay as they were.
+#[test]
+fn the_edit_panel_tries_edits_without_changing_anything() {
+    let dir = std::env::temp_dir().join(format!("piccraft_editor_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90]))
+        .save(&file).unwrap();
+    let before = std::fs::read(&file).unwrap();
+    let mut w = viewing(&file);
+    let ready = |w: &mut Window| {
+        for _ in 0..600 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { w.frame(vec![]); return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    };
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    let undo = |w: &mut Window| {
+        w.frame(vec![Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+        w.frame(vec![]);
+    };
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("Photo Tray"));
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    assert!(!w.shows(crate::ui::photo_editor::UNSAVED) && !w.shows("Photo Tray"), "{:?}", w.texts);
+
+    w.click_and_wait("Auto Contrast");
+    ready(&mut w);
+    assert!(w.shows(crate::ui::photo_editor::UNSAVED));
+    w.panel(Section::Effects);
+    w.click_and_wait("Color");
+    w.click_and_wait("Sepia");
+    // Its own controls take the place of the list, and Esc goes back.
+    assert!(w.shows("Tone") && w.shows("Fade") && !w.shows("Infrared"), "{:?}", w.texts);
+    w.key(egui::Key::Escape);
+    assert!(w.shows("Infrared") && w.app.editor.is_some());
+    w.panel(Section::Frame);
+    w.click_and_wait("Mat");
+    ready(&mut w);
+    let now = edits(&w);
+    assert!(now.auto_contrast && now.effects[Effect::Sepia.index()].is_some() && now.frame.is_some());
+
+    // A square crop, drawn by dragging on the photo, on top of the other edits.
+    w.panel(Section::Basic);
+    w.click_and_wait("Crop");
+    ready(&mut w);
+    let drag = |w: &mut Window, from: Pos2, to: Pos2| {
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+        w.frame(vec![Event::PointerMoved(from)]);
+        w.frame(vec![button(from, true)]);
+        for i in 1..=5 { w.frame(vec![Event::PointerMoved(from + (to - from) * (i as f32 / 5.0))]); }
+        w.frame(vec![button(to, false)]);
+        w.frame(vec![]);
+    };
+    let pan = w.app.viewer.pan_offset;
+    drag(&mut w, Pos2::new(900.0, 300.0), Pos2::new(1200.0, 520.0));
+    assert_eq!(w.app.viewer.pan_offset, pan, "the drag belongs to the crop");
+    assert!(edits(&w).crop.is_none(), "not until it is applied");
+    w.key(egui::Key::Enter);
+    ready(&mut w);
+    let [x0, y0, x1, y1] = edits(&w).crop.expect("cropped");
+    assert!(x0 > 0.05 && y0 > 0.05 && x1 < 0.95 && y1 < 0.95 && x1 - x0 > 0.1, "{x0} {y0} {x1} {y1}");
+
+    // Retouch: a click lands inside the cropped part of the original.
+    w.click_and_wait("Retouch");
+    let middle = Pos2::new(1030.0, 420.0);
+    w.frame(vec![Event::PointerMoved(middle)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: middle, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+    ready(&mut w);
+    let fix = edits(&w).fixes[0];
+    assert!(fix.at[0] > x0 && fix.at[0] < x1 && fix.at[1] > y0 && fix.at[1] < y1, "{fix:?}");
+
+    // Undo goes back one step at a time, then stops, without touching an earlier photo move.
+    undo(&mut w);
+    assert!(edits(&w).fixes.is_empty() && edits(&w).crop.is_some());
+    undo(&mut w);
+    assert!(edits(&w).crop.is_none() && edits(&w).frame.is_some());
+    for _ in 0..6 { undo(&mut w); }
+    assert!(edits(&w).is_none());
+
+    // Esc leaves the tool, then the panel, and only then the viewer.
+    w.key(egui::Key::Escape);
+    assert!(w.app.editor.as_ref().is_some_and(|e| e.tool() == crate::ui::photo_editor::Tool::None));
+    w.key(egui::Key::Escape);
+    assert!(w.app.editor.is_none() && w.app.view_mode == ViewMode::Viewer && w.shows("Photo Tray"));
+    w.key(egui::Key::E);
+    assert!(w.app.editor.is_some());
+    w.key(egui::Key::Escape);
+    w.key(egui::Key::Escape);
+    assert!(w.app.view_mode == ViewMode::Library);
+
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing was written beside the photo");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn two_drawn_lines_deskew_and_export_saves_the_edited_copy() {
+    let dir = std::env::temp_dir().join(format!("piccraft_lines_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.jpg");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90])).save(&file).unwrap();
+    let before = std::fs::read(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    let ready = |w: &mut Window| {
+        for _ in 0..600 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { w.frame(vec![]); return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    };
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    w.click_and_wait("Straighten with Lines");
+    let drag = |w: &mut Window, from: Pos2, to: Pos2| {
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+        w.frame(vec![Event::PointerMoved(from)]);
+        w.frame(vec![button(from, true)]);
+        for i in 1..=5 { w.frame(vec![Event::PointerMoved(from + (to - from) * (i as f32 / 5.0))]); }
+        w.frame(vec![button(to, false)]);
+        w.frame(vec![]);
+    };
+    // A slip does nothing, the first line turns, and the second is drawn on the turned photo.
+    drag(&mut w, Pos2::new(900.0, 300.0), Pos2::new(905.0, 303.0));
+    assert!(edits(&w).is_none());
+    drag(&mut w, Pos2::new(900.0, 300.0), Pos2::new(880.0, 560.0));
+    ready(&mut w);
+    assert_eq!(edits(&w).lines.len(), 1);
+    drag(&mut w, Pos2::new(1200.0, 300.0), Pos2::new(1235.0, 560.0));
+    ready(&mut w);
+    let now = edits(&w);
+    assert_eq!(now.lines.len(), 2);
+    for line in &now.lines {
+        let [a, b] = line.map(|p| now.from_original(p, (1200, 800)));
+        assert!((a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() > 0.2, "{a:?} {b:?}");
+    }
+    // Double-clicking the slider takes the lines out too, and Undo brings them back.
+    let track = w.texts.iter().find(|(t, _)| t == "Straighten").unwrap().1.left_bottom() + egui::vec2(50.0, 10.0);
+    w.click_at(track, 2);
+    ready(&mut w);
+    assert!(edits(&w).is_none(), "{:?}", edits(&w));
+    for _ in 0..3 {
+        if edits(&w) == now { break; }
+        w.click_and_wait("Undo");
+        ready(&mut w);
+    }
+    assert_eq!(edits(&w), now);
+
+    // The window is closed before it would open the folder.
+    w.click_and_wait("Export Edited Photo");
+    w.click("640 px");
+    assert!(w.app.export_run.is_some(), "{}", w.app.status_message);
+    let copy = dir.join("exports").join("scene_edited_640 px.jpg");
+    for _ in 0..600 {
+        if image::image_dimensions(&copy).is_ok() { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(image::image_dimensions(&copy).unwrap(), (640, 427));
+
+    // The ordinary Export in the photo's right-click menu includes the edits too.
+    let settle_export = |w: &mut Window| for _ in 0..600 {
+        w.frame(vec![]);
+        if w.app.export_run.is_none() { return; }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    settle_export(&mut w);
+    w.app.export_summary = None;
+    let _ = std::fs::remove_file(&copy);
+    for _ in 0..3 { w.frame(vec![]); }
+    let at = Pos2::new(1000.0, 400.0);
+    w.frame(vec![Event::PointerMoved(at)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed, modifiers: Default::default() }]);
+    }
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Export");
+    w.click("640 px");
+    assert!(w.app.export_run.is_some(), "{}", w.app.status_message);
+    settle_export(&mut w);
+    assert_eq!(image::image_dimensions(&copy).unwrap(), (640, 427), "the menu's copy has the edits");
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    drop(w);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A smart album shows its rule beside its title, and a rule about stars lights Ratings & Flags.
+#[test]
+fn a_smart_album_shows_its_rule() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    let stars = w.app.album_store.create_smart("Best", "rating:4+", None).unwrap();
+    let tags = w.app.album_store.create_smart("Trip", "tag:Lake type:jpg", None).unwrap();
+    let count = |w: &Window, text: &str| w.texts.iter().filter(|(t, _)| t == text).count();
+    assert!(w.shows("Ratings & Flags"));
+    w.app.selected_album_id = Some(stars);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!((count(&w, "4+ stars"), w.shows("Ratings & Flags")), (2, false), "{:?}", w.texts);
+    assert!(!w.app.marks_filter.is_active());
+    w.app.selected_album_id = Some(tags.clone());
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("Tag: Lake") && w.shows("Type: jpg") && w.shows("Ratings & Flags"), "{:?}", w.texts);
+    w.click_and_wait("Tag: Lake");
+    assert_eq!(w.app.album_dialog.as_ref().map(|d| (d.rename_id.clone(), d.rule_buf.clone())), Some((Some(tags), "tag:Lake type:jpg".into())));
+    w.app.album_dialog = None;
+    w.app.selected_album_id = None;
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(!w.shows("Tag: Lake"));
+}
+
+/// Smart albums can ask for a flag, alone or with stars and words, and follow changes at once.
+#[test]
+fn a_smart_album_can_ask_for_flags_and_combine_them() {
+    let mut w = Window::new(&["lake1.jpg", "lake2.jpg", "lake3.jpg", "city.jpg"], 0);
+    let mark = |w: &mut Window, name: &str, stars: u8, flag: PhotoFlag| w.app.mark_photos(&[photo(name).key], Some(stars), Some(flag));
+    mark(&mut w, "lake1.jpg", 5, PhotoFlag::Picked);
+    mark(&mut w, "lake2.jpg", 5, PhotoFlag::Rejected);
+    mark(&mut w, "lake3.jpg", 2, PhotoFlag::Picked);
+    mark(&mut w, "city.jpg", 4, PhotoFlag::Picked);
+    let open = |w: &mut Window, rule: &str| {
+        let id = w.app.album_store.create_smart(rule, rule, None).unwrap();
+        w.app.selected_album_id = Some(id);
+        for _ in 0..3 { w.frame(vec![]); }
+        let mut names = w.grid().0;
+        names.sort();
+        names
+    };
+    assert_eq!(open(&mut w, "flag:rejected"), ["lake2.jpg"]);
+    assert_eq!(open(&mut w, "flag:not-rejected rating:4"), ["city.jpg", "lake1.jpg"]);
+    assert_eq!(open(&mut w, "file:lake rating:4 flag:picked"), ["lake1.jpg"]);
+    let has = |w: &Window, text: &str| w.texts.iter().any(|(t, _)| t == text);
+    assert!(has(&w, "File: lake") && has(&w, "4+ stars") && has(&w, "Picked"), "{:?}", w.texts);
+    assert!(has(&w, "4+ stars \u{b7} Picked") && !has(&w, "Ratings & Flags"), "the button is lit: {:?}", w.texts);
+    // The menu marks the album's choices, and one made there takes their place.
+    w.click_and_wait("4+ stars \u{b7} Picked");
+    let marked = |w: &Window| -> Vec<String> {
+        w.texts.iter().filter(|(t, r)| ["Any rating", "3+ stars", "4+ stars", "5 stars", "Any flag", "Picked", "Rejected"].contains(&t.as_str())
+            && w.boxes.iter().any(|(b, _)| b.contains_rect(r.shrink(1.0)) && b.height() < 40.0 && b.width() > 120.0))
+            .map(|(t, _)| t.clone()).collect()
+    };
+    assert_eq!(marked(&w), ["4+ stars", "Picked"], "{:?}", w.texts);
+    w.click_and_wait("5 stars");
+    assert_eq!((w.app.marks_filter.min_rating, w.grid().0), (5, vec!["lake1.jpg".to_string()]));
+    w.app.marks_filter = Default::default();
+    w.key(egui::Key::Escape);
+    for _ in 0..3 { w.frame(vec![]); }
+    // More stars put a photo in the open album, and losing its flag takes one out.
+    mark(&mut w, "lake3.jpg", 4, PhotoFlag::Picked);
+    mark(&mut w, "lake1.jpg", 5, PhotoFlag::None);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(w.grid().0, ["lake3.jpg"]);
+    // A tag of two words, in quotes, alone and combined.
+    w.app.tag_store.add_tags_to_photos(&[&photo("city.jpg"), &photo("lake2.jpg")], &["Golden Gate".into()]);
+    assert_eq!(open(&mut w, "tag:\"golden gate\""), ["city.jpg", "lake2.jpg"]);
+    assert_eq!(open(&mut w, "tag:\"golden gate\" flag:picked"), ["city.jpg"]);
+    let id = w.app.album_store.create_smart("Last", "file:lake rating:4 flag:picked", None).unwrap();
+    // A rule that can't be used is explained and not saved.
+    w.app.edit_smart_album(&id);
+    w.app.album_dialog.as_mut().unwrap().rule_buf = "flag:blue".into();
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Save");
+    assert!(w.app.album_dialog.as_ref().unwrap().error.as_ref().is_some_and(|e| e.contains("not-rejected")));
+    assert_eq!(w.app.album_store.smart_query(&id), Some("file:lake rating:4 flag:picked"));
+}
+
+/// Opening a section makes it as tall as what is in it, not as tall as it last was.
+#[test]
+fn sections_open_at_the_height_of_their_contents() {
+    let mut w = Window::new(&["a.jpg"], 0);
+    for i in 0..8 { w.app.album_store.create(&format!("Album {i}")).unwrap(); }
+    w.app.config.sidebar_albums_height = 44.0;
+    w.app.config.right_info_height = 56.0;
+    w.app.config.right_panel_open = true;
+    w.app.selected_photo_key = Some(photo("a.jpg").key);
+    w.app.selected_photo_keys = [photo("a.jpg").key].into();
+    for _ in 0..3 { w.frame(vec![]); }
+    for header in ["ALBUMS", "PHOTO INFO"] {
+        w.click_and_wait(header);
+        w.click_and_wait(header);
+    }
+    let rows = 9.0 * crate::theme::metrics::ALIST_ROW_HEIGHT;
+    let albums = w.app.config.sidebar_albums_height;
+    assert!(albums > rows - 20.0 && albums < rows + 30.0, "{albums} for {rows}");
+    let info = w.app.config.right_info_height;
+    assert!(info > 120.0 && info < 500.0, "{info}");
+    // The last row is above the next section, so nothing has to be scrolled to.
+    let row = |text: &str| w.texts.iter().find(|(t, _)| t == text).unwrap_or_else(|| panic!("{text}: {:?}", w.texts)).1;
+    assert!(row("Location").bottom() < row("RECOMMENDED TAGS").top());
+    assert!(row("FOLDERS").top() < row("ALBUMS").top() && w.shows("WATCH LIST"));
+}
+
+/// A collage and a web page start from the tray, an album and the selected photos.
+#[test]
+fn collages_and_web_pages_start_from_the_tray_an_album_or_the_selection() {
+    let mut w = Window::new(&["a.jpg", "b.jpg", "c.jpg", "a.NEF"], 0);
+    w.app.config.pair_raw_jpeg = true;
+    let names = |w: &Window| -> Vec<String> { w.app.collage.as_ref().unwrap().photos.iter().map(|p| p.filename.clone()).collect() };
+    w.app.hold_photos(&[photo("c.jpg").key, photo("a.jpg").key, photo("a.NEF").key]);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Create");
+    w.click_and_wait("Collage...");
+    assert_eq!(names(&w), ["c.jpg", "a.jpg"], "in the order held, and a pair only once");
+    assert!(w.shows("Collage of 2 Photos") && w.shows("Save Collage..."), "{:?}", w.texts);
+    w.click_and_wait("Scattered");
+    assert_eq!(w.app.collage.as_ref().unwrap().design.layout, crate::collage::Layout::Scattered);
+    // Esc closes an open color picker first, and leaves the collage.
+    let more = w.texts.iter().find(|(t, _)| t == "Background").unwrap().1.left_bottom() + egui::vec2(5.0 * 28.0 + 20.0, 16.0);
+    w.click_at(more, 1);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("U8"), "{:?}", w.texts);
+    w.key(egui::Key::Escape);
+    assert!(w.app.collage.is_some() && !w.shows("U8"));
+    // Keys don't reach the photos behind, and Esc closes only this window.
+    w.key(egui::Key::X);
+    w.key(egui::Key::Escape);
+    assert!(w.app.collage.is_none() && w.app.view_mode == ViewMode::Library);
+    assert_eq!(w.app.tag_store.rating_and_flag(&photo("a.jpg")), (0, PhotoFlag::None));
+
+    let id = w.app.album_store.create("Lake trip").unwrap();
+    w.app.album_store.add_photos(&id, &[photo("b.jpg").key, photo("a.jpg").key]);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.app.tray.clear();
+    for _ in 0..2 { w.frame(vec![]); }
+    let row = w.texts.iter().find(|(t, r)| t.contains("Lake trip") && r.left() < 300.0).expect("the album").0.clone();
+    w.click_with(&row, PointerButton::Secondary);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Create");
+    w.click_and_wait("Web Page...");
+    let dialog = w.app.web_page.as_ref().expect("the choices");
+    assert_eq!((dialog.keys.len(), dialog.options.title.as_str()), (2, "Lake trip"));
+    w.key(egui::Key::Escape);
+    assert!(w.app.web_page.is_none());
+
+    // The page itself, from real files.
+    let dir = std::env::temp_dir().join(format!("piccraft_ui_page_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    drop(w);
+    let file = dir.join("one.jpg");
+    image::RgbImage::new(90, 60).save(&file).unwrap();
+    let mut w = viewing(&file);
+    let key = w.app.photos[0].key.clone();
+    w.app.start_creation(&[key], "One", crate::ui::library_view::Creation::WebPage);
+    let (dialog, ctx) = (w.app.web_page.take().unwrap(), w.ctx.clone());
+    w.app.make_web_page(dialog, dir.clone(), &ctx);
+    for _ in 0..300 { w.frame(vec![]); if w.app.export_run.is_none() { break; } std::thread::sleep(Duration::from_millis(5)); }
+    assert!(w.app.status_message.starts_with("Made a web page with 1 photo in "), "{}", w.app.status_message);
+    assert!(dir.join("One").join("index.html").is_file());
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_map_asks_first_and_is_grey_without_gps() {
+    use crate::ui::map_pane::{NO_GPS_TITLE, NOTICE};
+    let dir = std::env::temp_dir().join(format!("piccraft_mapped_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (with, without) = (dir.join("with.jpg"), dir.join("without.jpg"));
+    image::RgbImage::new(60, 40).save(&without).unwrap();
+    // EXIF holding only a position: 43.5 north, 79.5 west.
+    let mut exif = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x88\x25\0\x04\0\0\0\x01\0\0\0\x1a\0\0\0\0\0\x04".to_vec();
+    for (tag, kind, count, value) in [(1u16, 2u16, 2u32, *b"N\0\0\0"), (2, 5, 3, 80u32.to_be_bytes()), (3, 2, 2, *b"W\0\0\0"), (4, 5, 3, 104u32.to_be_bytes())] {
+        exif.extend(tag.to_be_bytes());
+        exif.extend(kind.to_be_bytes());
+        exif.extend(count.to_be_bytes());
+        exif.extend(value);
+    }
+    exif.extend([0; 4]);
+    for degrees in [43u32, 79] {
+        for part in [degrees, 1, 30, 1, 0, 1] { exif.extend(part.to_be_bytes()); }
+    }
+    let plain = std::fs::read(&without).unwrap();
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    bytes.extend(((exif.len() + 2) as u16).to_be_bytes());
+    bytes.extend(&exif);
+    bytes.extend(&plain[2..]);
+    std::fs::write(&with, bytes).unwrap();
+
+    let mut w = viewing(&without);
+    w.app.config.right_panel_open = true;
+    w.settle();
+    for _ in 0..300 {
+        w.frame(vec![]);
+        if w.shows(NO_GPS_TITLE) { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.click_and_wait(NO_GPS_TITLE);
+    assert!(w.shows(NO_GPS_TITLE) && !w.shows("Show the Map"), "{:?}", w.texts);
+    drop(w);
+    let mut w = viewing(&with);
+    w.app.config.right_panel_open = true;
+    for _ in 0..300 {
+        w.frame(vec![]);
+        if w.shows("Show the Map") { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(w.shows("Show the Map") && w.texts.iter().any(|(t, _)| t.replace('\n', " ") == NOTICE), "{:?}", w.texts);
+    assert!(!w.app.config.show_map && !w.shows("Enlarge"));
+    w.click_and_wait("Show the Map");
+    assert!(w.app.config.show_map && w.shows("\u{a9} OpenStreetMap contributors"));
+    w.click_and_wait("Enlarge");
+    assert!(w.app.map.large && w.shows("Map: with.jpg"));
+    // Esc closes only the map, and arrows don't move to another photo behind it.
+    w.key(egui::Key::Escape);
+    assert!(!w.app.map.large && w.app.view_mode == ViewMode::Viewer);
+    drop(w);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Editing a pair asks which file, from the thumbnails and in the viewer.
+#[test]
+fn editing_a_pair_asks_for_the_jpeg_or_the_raw() {
+    let mut w = Window::new(&["a.jpg", "a.NEF", "b.jpg"], 0);
+    w.click_and_wait("Pair RAW/JPEG");
+    assert_eq!(w.app.pairs.visible.len(), 1);
+    let (a, title) = (photo("a.jpg").key, "Edit the JPEG or the RAW?");
+    w.app.set_single_photo_selection(Some(a.clone()));
+    w.key(egui::Key::E);
+    w.frame(vec![]);
+    assert!(w.shows(title) && w.shows("a.NEF") && w.app.editor.is_none(), "{:?}", w.texts);
+    w.key(egui::Key::Escape);
+    w.frame(vec![]);
+    assert!(!w.shows(title) && w.app.editor.is_none() && w.app.view_mode == ViewMode::Library);
+    w.key(egui::Key::E);
+    w.frame(vec![]);
+    w.click_and_wait("Edit the RAW  (R)");
+    let editing = |w: &Window| w.app.editor.as_ref().and_then(|e| e.photo_key().map(str::to_owned));
+    assert_eq!(editing(&w), Some(photo("a.NEF").key));
+    assert!(w.app.view_mode == ViewMode::Viewer && w.app.viewer.shows_raw_of(&a));
+
+    // Closing doesn't ask. Opening again does, and Enter keeps the one on screen.
+    w.click_and_wait("Done");
+    assert!(w.app.editor.is_none() && !w.shows(title));
+    w.click_and_wait("Edit");
+    assert!(w.shows(title));
+    w.key(egui::Key::Enter);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(editing(&w), Some(photo("a.NEF").key));
+    w.click_and_wait("Done");
+    w.key(egui::Key::E);
+    w.key(egui::Key::J);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(editing(&w), Some(a));
+    w.click_and_wait("Done");
+
+    // A photo by itself, and files that aren't shown as a pair, open at once.
+    w.app.set_single_photo_selection(Some(photo("b.jpg").key));
+    w.click_and_wait("Edit");
+    assert_eq!(editing(&w), Some(photo("b.jpg").key));
+}
+
+/// Nothing but the frame asks for the camera settings of the RAW of a pair.
+#[test]
+fn the_edit_panel_reads_the_camera_settings_of_the_raw_of_a_pair() {
+    let file = std::env::temp_dir().join(format!("piccraft_pair_{}.NEF", std::process::id()));
+    // Like a RAW, a TIFF with its Exif inside, here after the picture as in a Pixel's DNG.
+    std::fs::write(&file, crate::tiff_head::tests::index_at_the_end(&craft_metadata::write_exif(&craft_metadata::Metadata {
+        f_number: Some(8.0), focal_length: Some(40.0), exposure_time: Some(1.0 / 125.0), iso: Some(100), ..Default::default()
+    }), 3_000_000)).unwrap();
+    let mut w = Window::new(&["a.jpg", "a.NEF"], 0);
+    let raw = photo("a.NEF").key;
+    w.app.photos.iter_mut().find(|p| p.key == raw).unwrap().source = PhotoSource::Disk(file.clone());
+    w.click_and_wait("Pair RAW/JPEG");
+    w.app.set_single_photo_selection(Some(photo("a.jpg").key));
+    w.key(egui::Key::E);
+    w.frame(vec![]);
+    w.click_and_wait("Edit the RAW  (R)");
+    w.settle();
+    let editor = w.app.editor.as_ref().unwrap();
+    assert_eq!(editor.photo_key(), Some(raw.as_str()));
+    assert_eq!(editor.camera_line(), Some("\u{192}8 | 40mm | 1/125 sec | ISO 100"));
+    drop(w);
+    std::fs::remove_file(&file).unwrap();
+}
+
+/// The Inspector shows the JPEG's camera settings, so a frame on a RAW that has none uses them too.
+#[test]
+fn a_raw_without_camera_settings_uses_those_of_its_jpeg() {
+    let dir = std::env::temp_dir().join(format!("piccraft_partner_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.NEF"), b"nothing to read here").unwrap();
+    std::fs::write(dir.join("a.jpg"), craft_metadata::write_exif(&craft_metadata::Metadata {
+        f_number: Some(8.0), iso: Some(100), ..Default::default()
+    })).unwrap();
+    let mut w = Window::new(&["a.jpg", "a.NEF"], 0);
+    for name in ["a.jpg", "a.NEF"] {
+        let key = photo(name).key;
+        w.app.photos.iter_mut().find(|p| p.key == key).unwrap().source = PhotoSource::Disk(dir.join(name));
+    }
+    w.click_and_wait("Pair RAW/JPEG");
+    w.app.set_single_photo_selection(Some(photo("a.jpg").key));
+    w.key(egui::Key::E);
+    w.frame(vec![]);
+    w.click_and_wait("Edit the RAW  (R)");
+    w.settle();
+    let editor = w.app.editor.as_ref().unwrap();
+    assert_eq!(editor.photo_key(), Some(photo("a.NEF").key.as_str()));
+    assert_eq!(editor.camera_line(), Some("\u{192}8 | ISO 100"));
+    drop(w);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Turning the photo keeps its edits, line ends and the photo under a crop can be dragged, and the
+/// sliders reset and show clipping.
+#[test]
+fn turning_keeps_edits_and_lines_crops_and_sliders_can_be_adjusted_by_hand() {
+    let dir = std::env::temp_dir().join(format!("piccraft_hands_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("settings")).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90])).save(&file).unwrap();
+    let mut w = viewing(&file);
+    w.app.effects_path = Some(dir.join("settings").join("effects.json"));
+    for _ in 0..3 { w.frame(vec![]); }
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+
+    // Each zoom button does what it says, however often it is clicked.
+    for _ in 0..2 {
+        w.click_and_wait("1:1");
+        assert!(!w.app.viewer.is_fit() && w.shows("100%"));
+    }
+    for _ in 0..2 {
+        w.click_and_wait("Fit");
+        assert!(w.app.viewer.is_fit());
+    }
+
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    // A line, then one end of it moved. The other end stays on the same thing in the photo.
+    w.panel(Section::Basic);
+    w.click_and_wait("Straighten with Lines");
+    w.drag(Pos2::new(900.0, 300.0), Pos2::new(880.0, 560.0));
+    w.edit_ready();
+    let first = edits(&w).lines[0];
+    // The slider shows the line's angle.
+    let angle = edits(&w).angle((1200, 800));
+    assert!(angle.abs() > 2.0 && w.shows(&format!("{angle:.1}°")), "{angle} {:?}", w.texts);
+    // The line is upright now. Its ends are the two circles.
+    let shown = |w: &Window, at: [f32; 2]| {
+        let area = w.app.editor.as_ref().unwrap().drawn_at;
+        let [x, y] = edits(w).from_original(at, (1200, 800));
+        area.lerp_inside(Vec2::new(x, y))
+    };
+    let end = shown(&w, first[1]);
+    w.drag(end, end + Vec2::new(30.0, 0.0));
+    w.edit_ready();
+    let second = edits(&w).lines;
+    assert_eq!(second.len(), 1, "moved, not a new line");
+    assert!((second[0][0][0] - first[0][0]).abs() < 1e-4 && (second[0][1][0] - first[1][0]).abs() > 0.01, "{first:?} {second:?}");
+
+    // The slider starts from the line's angle and takes over from it.
+    let kept = edits(&w);
+    let track = w.texts.iter().find(|(t, _)| t == "Straighten").unwrap().1.left_bottom() + egui::vec2(100.0, 10.0);
+    w.click_at(track, 1);
+    w.edit_ready();
+    assert!(edits(&w).lines.is_empty() && edits(&w).straighten != 0.0);
+    w.click_and_wait("Undo");
+    w.edit_ready();
+    assert_eq!(edits(&w), kept);
+
+    // Turned with the button: the edits turn along, and so does Undo.
+    w.panel(Section::Light);
+    let label = w.texts.iter().find(|(t, _)| t == "Exposure").unwrap().1;
+    let slider = label.left_bottom() + egui::vec2(120.0, 10.0);
+    w.click_at(slider, 1);
+    // Three quarters along is a modest amount, as the slider is gentle near its middle.
+    assert!(edits(&w).tune.exposure > 0.05 && edits(&w).tune.exposure < 1.0, "{}", edits(&w).tune.exposure);
+    let set = edits(&w);
+    w.edit_ready();
+    assert_eq!(edits(&w), set, "showing the slider doesn't move it");
+    let before = edits(&w);
+    w.click_and_wait("Rot R");
+    w.edit_ready();
+    assert_eq!(edits(&w), before.turned(1));
+    w.click_and_wait("Undo");
+    assert_eq!(edits(&w).tune.exposure, 0.0);
+    assert_eq!(edits(&w).lines.len(), 1);
+    w.click_and_wait("Redo");
+    w.click_and_wait("Rot L");
+    w.edit_ready();
+    assert!(edits(&w).tune == before.tune && edits(&w).lines.len() == 1);
+
+    // Alt at a slider shows clipping without changing anything, and a double-click resets.
+    let now = edits(&w);
+    w.frame(vec![Event::PointerMoved(slider)]);
+    w.alt = true;
+    for _ in 0..2 { w.frame(vec![]); }
+    assert!(w.app.editor.as_ref().unwrap().clipping().is_some());
+    w.edit_ready();
+    w.alt = false;
+    for _ in 0..2 { w.frame(vec![]); }
+    assert!(w.app.editor.as_ref().unwrap().clipping().is_none() && edits(&w) == now);
+    w.time += 2.0;
+    w.click_at(slider, 2);
+    assert_eq!(edits(&w).tune.exposure, 0.0);
+    w.click_and_wait("Reset All");
+
+    // Moving the photo under a crop: the crop stays where it is on screen.
+    w.panel(Section::Basic);
+    w.click_and_wait("Crop");
+    w.edit_ready();
+    w.drag(Pos2::new(900.0, 300.0), Pos2::new(1200.0, 520.0));
+    let crop = |w: &Window| w.app.editor.as_ref().unwrap().crop_now();
+    let place = |w: &Window| w.app.editor.as_ref().unwrap().drawn_at.lerp_inside(Vec2::new(crop(w)[0], crop(w)[1]));
+    let (old, corner) = (crop(&w), place(&w));
+    w.drag(Pos2::new(1050.0, 420.0), Pos2::new(1090.0, 440.0));
+    assert!(crop(&w)[0] > old[0] && place(&w).x > corner.x + 20.0, "the crop moved");
+    w.click_and_wait("The Photo");
+    let (old, corner) = (crop(&w), place(&w));
+    w.drag(Pos2::new(1050.0, 420.0), Pos2::new(1090.0, 440.0));
+    assert!(crop(&w)[0] < old[0] && crop(&w)[1] < old[1] && place(&w).distance(corner) < 1.0, "{old:?} {:?}", crop(&w));
+    w.key(egui::Key::Escape);
+
+    // A colour for the frame, picked from the photo.
+    w.panel(Section::Frame);
+    w.click_and_wait("Border");
+    w.edit_ready();
+    let more = w.texts.iter().find(|(t, _)| t == "Outer Color").unwrap().1.left_bottom() + egui::vec2(160.0, 16.0);
+    w.click_at(more, 1);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("Pick from the Photo"), "{:?}", w.texts);
+    let numbers = w.texts.iter().find(|(t, _)| t == "U8").expect("starts as 0 to 255").1.center();
+    w.click_at(numbers, 1);
+    w.frame(vec![]);
+    assert!(w.shows("F") && !w.shows("U8"));
+    w.time += 2.0;
+    w.click_at(numbers, 1);
+    w.frame(vec![]);
+    assert!(w.shows("U8"));
+    // Esc closes the picker and leaves the panel.
+    w.key(egui::Key::Escape);
+    w.frame(vec![]);
+    assert!(!w.shows("Pick from the Photo") && w.app.editor.is_some());
+    w.click_at(more, 1);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Pick from the Photo");
+    w.time += 2.0;
+    w.click_at(Pos2::new(1000.0, 400.0), 1);
+    let frame = edits(&w).frame.unwrap();
+    // The test photo gets redder to the right and greener downwards, with the same blue everywhere.
+    assert!(frame.outer_color[2] == 90 && frame.outer_color[0] > 60 && frame.outer_color[1] > 70, "{:?}", frame.outer_color);
+    assert!(w.app.editor.as_ref().unwrap().tool() == crate::ui::photo_editor::Tool::None);
+
+    // A frame is saved and put back on without touching the effects.
+    w.click_and_wait("Mat");
+    w.click_and_wait("Saved Frames");
+    for _ in 0..12 { w.frame(vec![]); }
+    w.click_and_wait("Frame name");
+    w.frame(vec![Event::Text("Gallery".into())]);
+    w.click_and_wait("Save Frame");
+    assert!(w.shows("Gallery") && w.shows("Saved Gallery."), "{:?}", w.texts);
+    w.click_and_wait("None");
+    assert!(edits(&w).frame.is_none());
+    w.click_and_wait("Gallery");
+    assert!(edits(&w).frame.is_some_and(|f| f.style == crate::photo_edit::FrameStyle::Mat));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The sections open and close by their headers, stay that way for the next photo, and a clicked
+/// gray sets Temperature and Tint.
+#[test]
+fn sections_open_and_close_and_a_gray_can_be_picked() {
+    let dir = std::env::temp_dir().join(format!("piccraft_sections_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("warm.png");
+    image::RgbImage::from_pixel(600, 400, image::Rgb([150, 130, 112])).save(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    for _ in 0..600 {
+        w.frame(vec![]);
+        if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.frame(vec![]);
+    assert!(w.shows("Crop") && w.shows("LIGHT"), "{:?}", w.texts);
+    w.click_and_wait("BASIC FIXES");
+    assert!(!w.shows("Crop") && w.shows("Exposure") && w.shows("Blacks"));
+    w.click_and_wait("LIGHT");
+    w.click_and_wait("COLOR");
+    w.click_and_wait("DETAIL");
+    for label in ["Temperature", "Tint", "Vibrance", "Saturation", "Texture", "Clarity", "Dehaze"] { assert!(w.shows(label), "{label}"); }
+    assert!(!w.shows("Exposure"));
+
+    w.click_and_wait("Pick a Neutral Gray or White");
+    let at = Pos2::new(1000.0, 400.0);
+    w.frame(vec![Event::PointerMoved(at)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+    w.frame(vec![]);
+    let tune = w.app.editor.as_ref().unwrap().edits().tune;
+    assert!(tune.temperature < -0.3, "{tune:?}");
+    w.click_and_wait("Reset Color");
+    assert!(w.app.editor.as_ref().unwrap().edits().is_none());
+    w.click_and_wait("Done");
+    w.click_and_wait("Edit");
+    for _ in 0..200 {
+        w.frame(vec![]);
+        if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { break; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.frame(vec![]);
+    assert!(w.shows("Clarity") && !w.shows("Crop"), "as they were left");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A RAW can start from the camera's picture, for that photo and the next ones, and not the library.
+#[test]
+fn a_raw_being_edited_can_start_from_the_camera_look() {
+    let dir = std::env::temp_dir().join(format!("piccraft_start_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("IMG_1.dng");
+    let original = crate::export::tests::dng_with_camera_picture(96, 64, (1200, 800));
+    std::fs::write(&file, &original).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    assert!(edits(&w).is_none() && w.shows("Plain RAW"));
+    w.click_and_wait("Camera Look");
+    w.edit_ready();
+    assert_eq!(edits(&w).camera_start, Some(true));
+    assert!(w.shows("The camera's picture is 800 x 1200. An edited copy can't be larger."), "{:?}", w.texts);
+    assert!(w.app.config.raw_camera_previews.is_empty() && !w.app.config.use_embedded_raw_previews);
+    w.click_and_wait("Undo");
+    w.edit_ready();
+    assert!(edits(&w).is_none());
+    // Opened again, it starts as last chosen, and that is not something to undo or reset.
+    w.click_and_wait("Done");
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    assert_eq!(edits(&w).camera_start, Some(true));
+    w.panel(Section::Color);
+    w.panel(Section::Effects);
+    w.click_and_wait("Color");
+    w.click_and_wait("Warm");
+    w.edit_ready();
+    assert_eq!((edits(&w).tune.temperature, edits(&w).effects.iter().flatten().count()), (crate::photo_edit::WARM, 0));
+    w.click_and_wait("Reset All");
+    assert_eq!((edits(&w).tune.temperature, edits(&w).camera_start), (0.0, Some(true)));
+    w.click_and_wait("Plain RAW");
+    w.edit_ready();
+    assert!(edits(&w).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Denoise RAW works in the background, can be stopped, and is one edit whose strength can be changed.
+#[test]
+fn denoise_raw_is_one_edit_with_a_strength() {
+    let dir = std::env::temp_dir().join(format!("piccraft_denoise_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("IMG_1.dng");
+    let original = crate::export::tests::dng_of(400, 300, &crate::raw_denoise::tests::noisy_sensor(400, 300), 1);
+    std::fs::write(&file, &original).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    let amount = |w: &Window| w.app.editor.as_ref().unwrap().edits().raw_denoise;
+    let finish = |w: &mut Window| {
+        for _ in 0..3000 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().unwrap().denoised() { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(w.app.editor.as_ref().unwrap().denoised(), "{:?}", w.texts);
+        w.edit_ready();
+    };
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.panel(Section::Detail);
+    w.click("Denoise RAW");
+    w.frame(vec![]);
+    assert!(amount(&w) > 0.0);
+    finish(&mut w);
+    assert!(w.shows("Remove Denoise") && w.shows("Choose a Spot"));
+    w.click_and_wait("Remove Denoise");
+    w.edit_ready();
+    assert!(amount(&w) == 0.0 && w.app.editor.as_ref().unwrap().denoised(), "kept in case it is wanted again");
+    w.click_and_wait("Undo");
+    w.edit_ready();
+    assert!(amount(&w) > 0.0);
+    w.click_and_wait("Rot R");
+    finish(&mut w);
+    assert!(amount(&w) > 0.0, "turning the photo keeps it");
+    w.click_and_wait("Reset All");
+    assert_eq!(amount(&w), 0.0);
+    // Without sensor data to work on there is nothing to press.
+    let plain = dir.join("IMG_2.png");
+    image::RgbImage::new(60, 40).save(&plain).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    drop(w);
+    let mut w = viewing(&plain);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.panel(Section::Detail);
+    assert!(w.shows("Noise Reduction") && !w.shows("Denoise RAW"));
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Noise reduction has its sliders, and a view at actual size that can be dragged and aimed.
+#[test]
+fn noise_reduction_shows_the_photo_at_actual_size() {
+    let dir = std::env::temp_dir().join(format!("piccraft_noise_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("grainy.png");
+    image::RgbImage::from_fn(3000, 2000, |x, y| {
+        let n = (x.wrapping_mul(7919) ^ y.wrapping_mul(104_729)).wrapping_mul(2_654_435_761) >> 26;
+        image::Rgb([90 + n as u8, 100 + (n / 2) as u8, 120])
+    }).save(&file).unwrap();
+    let original = std::fs::read(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.panel(Section::Detail);
+    assert!(!w.shows("Choose a Spot"), "the full photo is opened only when asked");
+    w.click_and_wait("Show Actual Size");
+    let seen = |w: &Window| w.app.editor.as_ref().unwrap().noise_seen();
+    let look = |w: &mut Window| {
+        for _ in 0..1000 {
+            w.frame(vec![]);
+            if seen(w).is_some() { return; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("never shown: {:?}", w.texts);
+    };
+    look(&mut w);
+    assert_eq!(seen(&w), Some(([3000, 2000], [0.5, 0.5])));
+
+    // Dragging moves over the photo, pixel for pixel.
+    let spot = w.texts.iter().find(|(t, _)| t == "Choose a Spot").unwrap().1.left_top() + egui::vec2(80.0, -80.0);
+    w.drag(spot, spot - egui::vec2(60.0, 0.0));
+    let at = seen(&w).unwrap().1;
+    assert!(at[0] > 0.51 && at[0] < 0.53 && at[1] == 0.5, "{at:?}");
+    w.click_and_wait("Choose a Spot");
+    let photo = w.app.editor.as_ref().unwrap().drawn_at;
+    w.click_at(photo.lerp_inside(Vec2::new(0.25, 0.75)), 1);
+    w.frame(vec![]);
+    let at = seen(&w).unwrap().1;
+    assert!((at[0] - 0.25).abs() < 0.01 && (at[1] - 0.75).abs() < 0.01, "{at:?}");
+
+    // The slider is one edit, and the view stays open while it is in use.
+    let track = w.texts.iter().find(|(t, _)| t == "Noise Reduction").unwrap().1.left_bottom() + egui::vec2(85.0, 10.0);
+    w.click_at(track, 1);
+    w.edit_ready();
+    let noise = |w: &Window| w.app.editor.as_ref().unwrap().edits().tune.noise;
+    assert!((noise(&w) - 0.5).abs() < 0.1, "{}", noise(&w));
+    w.click_and_wait("Undo");
+    assert_eq!(noise(&w), 0.0);
+
+    w.click_and_wait("Close View");
+    assert!(!w.shows("Choose a Spot") && seen(&w).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Each effect is adjusted, reset and removed on its own, and the comparison views change nothing.
+#[test]
+fn effects_reset_on_their_own_and_the_split_can_be_dragged() {
+    use crate::ui::photo_editor::{compare_id, Split};
+    let dir = std::env::temp_dir().join(format!("piccraft_compare_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90]))
+        .save(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    let ready = |w: &mut Window| {
+        for _ in 0..600 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { w.frame(vec![]); return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    };
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    let compare = |w: &Window| w.app.editor.as_ref().unwrap().compare();
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    w.panel(Section::Effects);
+    w.click_and_wait("Color");
+    w.click_and_wait("Sepia");
+    w.click_and_wait("< Effects");
+    w.click_and_wait("Light");
+    w.click_and_wait("Sharpen");
+    let start = edits(&w).effects[0].expect("on");
+    // A slider's track is just under its name.
+    let slider = w.texts.iter().find(|(t, _)| t == "Radius").unwrap().1.left_bottom() + egui::vec2(80.0, 10.0);
+    w.frame(vec![Event::PointerMoved(slider)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: slider, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+    ready(&mut w);
+    let moved = edits(&w).effects[0].unwrap();
+    assert!(moved[1] != start[1] && moved[0] == start[0], "{moved:?}");
+    w.click_and_wait("Reset Effect");
+    assert_eq!(edits(&w).effects[0], Some(start));
+    assert!(edits(&w).effects[Effect::Sepia.index()].is_some());
+
+    // The line follows a drag, and the photo stays where it is.
+    for (label, split, to) in [("Vertical", Split::Vertical, egui::vec2(150.0, 0.0)), ("Horizontal", Split::Horizontal, egui::vec2(0.0, 100.0))] {
+        let icon = w.ctx.read_response(compare_id(split)).expect("above the photo").rect.center();
+        assert!(icon.y < 200.0);
+        w.frame(vec![Event::PointerMoved(icon)]);
+        for pressed in [true, false] {
+            w.frame(vec![Event::PointerButton { pos: icon, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+        }
+        ready(&mut w);
+        assert_eq!(compare(&w), (split, 0.5, false));
+        assert!(w.shows("Before") && w.shows("After"));
+        // The words are 15 across and 11 down from the corners of the two sides.
+        let word = |name: &str| w.texts.iter().find(|(t, _)| t == name).unwrap().1;
+        let (old, new) = (word("Before"), word("After"));
+        let from = if split == Split::Vertical {
+            Pos2::new((old.left() + new.right()) / 2.0, old.top() + 100.0)
+        } else {
+            Pos2::new(old.left() + 200.0, new.top() - 11.0)
+        };
+        let pan = w.app.viewer.pan_offset;
+        let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+        w.frame(vec![Event::PointerMoved(from)]);
+        w.frame(vec![button(from, true)]);
+        for i in 1..=5 { w.frame(vec![Event::PointerMoved(from + to * (i as f32 / 5.0))]); }
+        w.frame(vec![button(from + to, false)]);
+        assert!(compare(&w).1 > 0.55, "{label} {:?}", compare(&w));
+        assert_eq!(w.app.viewer.pan_offset, pan);
+    }
+    // A click on the one in use turns it off, and there is no third button.
+    assert!(w.ctx.read_response(compare_id(Split::Off)).is_none());
+    let icon = w.ctx.read_response(compare_id(Split::Horizontal)).unwrap().rect.center();
+    w.click_at(icon, 1);
+    w.frame(vec![]);
+    assert!(compare(&w).0 == Split::Off && !w.shows("Before"));
+    w.click_at(icon, 1);
+    ready(&mut w);
+    assert!(compare(&w).0 == Split::Horizontal && w.shows("Before"));
+
+    // The switch shows the original until it is used again, or something is changed.
+    let before = edits(&w);
+    w.key(egui::Key::Backslash);
+    w.frame(vec![]);
+    assert!(compare(&w).2 && w.shows("Showing Original") && !w.shows("Before"));
+    w.click_and_wait("Showing Original");
+    w.frame(vec![]);
+    assert!(!compare(&w).2);
+    assert_eq!(edits(&w), before);
+    w.key(egui::Key::Backslash);
+    w.click_and_wait("Remove Effect");
+    w.frame(vec![]);
+    assert!(!compare(&w).2 && edits(&w).effects[0].is_none() && edits(&w).effects[Effect::Sepia.index()].is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The sharp spot, the words on a frame and saved effects, worked by clicking and typing.
+#[test]
+fn a_spot_can_be_picked_words_typed_and_effects_saved() {
+    let dir = std::env::temp_dir().join(format!("piccraft_looks_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("settings")).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::from_fn(1200, 800, |x, y| image::Rgb([40 + (x / 8) as u8, 60 + (y / 8) as u8, 90]))
+        .save(&file).unwrap();
+    let mut w = viewing(&file);
+    assert!(w.app.effects_path.is_none(), "tests must never open the real list");
+    w.app.effects_path = Some(dir.join("settings").join("effects.json"));
+    for _ in 0..3 { w.frame(vec![]); }
+    let ready = |w: &mut Window| {
+        for _ in 0..600 {
+            w.frame(vec![]);
+            if w.app.editor.as_ref().is_some_and(|e| e.is_ready()) { w.frame(vec![]); return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the edit never appeared");
+    };
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    w.panel(Section::Effects);
+    w.click_and_wait("Soft Focus");
+    ready(&mut w);
+    w.click_and_wait("Pick the Sharp Spot");
+    let spot = Pos2::new(1300.0, 300.0);
+    w.frame(vec![Event::PointerMoved(spot)]);
+    for pressed in [true, false] {
+        w.frame(vec![Event::PointerButton { pos: spot, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+    let picked = edits(&w).focus.expect("picked");
+    assert!(picked[0] > 0.5 && picked[1] < 0.5, "{picked:?}");
+    w.click_and_wait("Reset Effect");
+    assert!(edits(&w).focus.is_none() && edits(&w).effects[1].is_some());
+    w.click_and_wait("< Effects");
+
+    // Letters that are shortcuts elsewhere (E, H, P, X, J and 5) must only be typed.
+    w.panel(Section::Frame);
+    w.click_and_wait("Instant");
+    ready(&mut w);
+    w.click_and_wait("First line");
+    for c in "exhjp5".chars() {
+        let key = egui::Key::from_name(&c.to_uppercase().to_string()).unwrap();
+        w.frame(vec![
+            Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() },
+            Event::Text(c.to_string()),
+        ]);
+    }
+    assert_eq!(edits(&w).frame.unwrap().caption.lines[0], "exhjp5");
+    assert!(w.app.editor.is_some() && w.app.tray.keys().is_empty());
+    ready(&mut w);
+    assert!(w.texts.iter().filter(|(t, _)| t == "exhjp5").count() >= 2, "in the box and on the frame: {:?}", w.texts);
+    // All of the typing is one step, even when Undo is clicked straight from the box.
+    w.click_and_wait("Undo");
+    assert_eq!(edits(&w).frame.unwrap().caption.lines[0], "");
+    w.click_and_wait("Redo");
+    assert_eq!(edits(&w).frame.unwrap().caption.lines[0], "exhjp5");
+
+    // Saved, then used again after everything was reset and the panel closed.
+    w.panel(Section::Saved);
+    w.click_and_wait("Name");
+    w.frame(vec![Event::Text("Dreamy".into())]);
+    w.click_and_wait("Save Effects");
+    assert!(w.shows("Saved Dreamy.") && w.shows("Dreamy"), "{:?}", w.texts);
+    w.click_and_wait("Done");
+    w.click_and_wait("Don't Save");
+    w.click_and_wait("Edit");
+    ready(&mut w);
+    assert!(edits(&w).is_none());
+    w.panel(Section::Saved);
+    w.click_and_wait("Dreamy");
+    ready(&mut w);
+    assert!(edits(&w).effects[1].is_some() && edits(&w).frame.is_none());
+    w.click_and_wait("x");
+    assert!(w.shows("Dreamy"), "deleting asks first");
+    w.click_and_wait("Delete");
+    assert!(!w.shows("Dreamy") && w.shows("None yet."));
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "nothing was written beside the photo");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Coming straight back to a photo must not leave the panel waiting.
+#[test]
+fn the_panel_opens_again_on_a_photo_it_just_left() {
+    let dir = std::env::temp_dir().join(format!("piccraft_back_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::new(600, 400).save(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    let item = w.app.photos.iter().find(|p| w.app.selected_photo_key.as_ref() == Some(&p.key)).unwrap().clone();
+    let ctx = w.ctx.clone();
+    let tags = &w.app.tag_store;
+    let editor = w.app.editor.as_mut().unwrap();
+    for _ in 0..3 {
+        // Turned and turned back before the worker can look: it only ever sees the last request.
+        editor.follow(&item, 1, tags, &ctx);
+        editor.follow(&item, 0, tags, &ctx);
+        let start = std::time::Instant::now();
+        while !editor.is_ready() {
+            assert!(start.elapsed() < Duration::from_secs(10), "still waiting");
+            editor.follow(&item, 0, tags, &ctx);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn e_edits_the_selected_photo_from_the_thumbnails() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    w.key(egui::Key::E);
+    assert!(w.app.editor.is_none(), "nothing is selected");
+    w.app.set_single_photo_selection(Some(photo("b.jpg").key));
+    w.key(egui::Key::E);
+    assert!(w.app.editor.is_some() && w.app.view_mode == ViewMode::Viewer);
+    assert_eq!(w.app.selected_photo_key.as_deref(), Some(photo("b.jpg").key.as_str()));
+    w.key(egui::Key::E);
+    assert!(w.app.editor.is_none() && w.app.view_mode == ViewMode::Viewer);
+}
+
+/// Another photo starts without the edits of the one before.
+#[test]
+fn edits_stay_with_their_photo() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    w.app.set_single_photo_selection(Some(photo("a.jpg").key));
+    w.app.view_mode = ViewMode::Viewer;
+    w.app.toggle_editor();
+    for _ in 0..3 { w.frame(vec![]); }
+    w.app.editor.as_mut().unwrap().show_for_demo("edit-effects");
+    w.frame(vec![]);
+    assert!(!w.app.editor.as_ref().unwrap().edits().is_none());
+    w.key(egui::Key::ArrowRight);
+    assert_eq!(w.app.selected_photo_key.as_deref(), Some(photo("b.jpg").key.as_str()));
+    w.click_and_wait("Don't Save");
+    assert!(w.app.editor.as_ref().unwrap().edits().is_none());
+    assert_eq!(w.app.editor.as_ref().unwrap().photo_key(), Some(photo("b.jpg").key.as_str()));
+}
+
+/// The viewer on the first of these files, in a new temporary folder. Each is made by the closure.
+fn viewing_files(name: &str, files: &[&str], make: impl Fn(&Path)) -> (Window, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("piccraft_{name}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in files { make(&dir.join(f)); }
+    let mut w = Window::new(&["x.jpg"], 0);
+    w.app.tag_store = TagStore::new(true);
+    w.app.photos = files.iter().map(|f| crate::scanner::scanned_photo(dir.join(f), std::fs::metadata(dir.join(f)).ok())).collect();
+    w.app.refresh_photo_canon_cache();
+    w.app.photos_generation += 1;
+    w.app.rebuild_tree_structures();
+    w.app.update_selected_folder(None);
+    w.app.set_single_photo_selection(Some(dir.join(files[0]).to_string_lossy().into_owned()));
+    w.app.view_mode = ViewMode::Viewer;
+    for _ in 0..3 { w.frame(vec![]); }
+    (w, dir)
+}
+
+fn dull_scene(file: &Path) {
+    image::RgbImage::from_fn(600, 400, |x, y| image::Rgb([(90 + x / 10) as u8, (90 + y / 8) as u8, 110])).save(file).unwrap();
+}
+
+impl Window {
+    fn saved(&mut self) {
+        for _ in 0..1000 {
+            self.frame(vec![]);
+            if self.app.save_run.is_none() { for _ in 0..4 { self.frame(vec![]); } return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the save never finished");
+    }
+
+    fn edits(&self) -> crate::photo_edit::Edits {
+        self.app.editor.as_ref().unwrap().edits().clone()
+    }
+
+    fn showing(&self) -> String {
+        Path::new(self.app.selected_photo_key.as_ref().unwrap()).file_name().unwrap().to_string_lossy().into_owned()
+    }
+}
+
+const ASKED: &str = "Save Your Edits?";
+
+#[test]
+fn a_saved_photo_opens_again_with_its_steps_and_can_go_back() {
+    let (mut w, dir) = viewing_files("save", &["a.jpg", "b.jpg"], dull_scene);
+    let file = dir.join("a.jpg");
+    let original = std::fs::read(&file).unwrap();
+    let kept = crate::saved_edits::kept_path(&file);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    assert!(!w.shows("Also save an edited JPEG"), "only for files that aren't written to");
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    // The crop makes the file another size.
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.0, 0.0, 0.5, 1.0]));
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    assert_eq!(std::fs::read(&kept).unwrap(), original);
+    assert_eq!(image::image_dimensions(&file).unwrap(), (300, 400));
+    assert_eq!(w.app.photos[0].file_size, std::fs::metadata(&file).unwrap().len(), "the library knows the new file");
+    w.edit_ready();
+    assert!(w.shows(crate::ui::photo_editor::SAVED), "{:?}", w.texts);
+
+    // Nothing is asked about a saved photo.
+    w.key(egui::Key::ArrowRight);
+    w.edit_ready();
+    // As after a restart: everything comes from the folder's own file.
+    w.app.tag_store = TagStore::new(true);
+    assert!(!w.shows(ASKED) && w.showing() == "b.jpg" && w.edits().is_none());
+    w.key(egui::Key::ArrowLeft);
+    w.edit_ready();
+    assert!(w.edits().auto_contrast && w.edits().crop.is_some());
+    w.panel(Section::History);
+    assert!(w.shows("Original") && w.shows("Auto Contrast") && w.shows("Crop  (saved)"), "{:?}", w.texts);
+
+    // Without the crop, the original is drawn and not the smaller file.
+    let shape = |w: &Window| { let r = w.app.editor.as_ref().unwrap().drawn_at; r.width() / r.height() };
+    assert!((shape(&w) - 0.75).abs() < 0.02, "{}", shape(&w));
+    w.click_and_wait("Original");
+    w.edit_ready();
+    assert!(w.edits().is_none() && (shape(&w) - 1.5).abs() < 0.02, "{}", shape(&w));
+    assert!(w.shows(crate::ui::photo_editor::UNSAVED));
+    w.click_and_wait("Crop  (saved)");
+    w.edit_ready();
+    assert!(!w.shows(crate::ui::photo_editor::UNSAVED));
+
+    // The steps can be watched again.
+    w.click_and_wait("Replay");
+    assert!(w.edits().is_none() && w.shows("Stop"));
+    for _ in 0..400 {
+        w.frame(vec![]);
+        if w.shows("Replay") { break; }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(w.shows("Replay") && w.edits().crop.is_some());
+
+    w.click("Revert to Original");
+    w.frame(vec![]);
+    w.saved();
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    // And the steps are still there.
+    w.edit_ready();
+    w.panel(Section::History);
+    w.click_and_wait("Crop");
+    w.edit_ready();
+    w.frame(vec![Event::Key { key: egui::Key::S, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+    w.saved();
+    assert_eq!((image::image_dimensions(&file).unwrap(), std::fs::read(&kept).unwrap()), ((300, 400), original));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn leaving_a_photo_asks_about_unsaved_edits() {
+    let (mut w, dir) = viewing_files("ask", &["a.jpg", "b.jpg"], dull_scene);
+    let originals = [std::fs::read(dir.join("a.jpg")).unwrap(), std::fs::read(dir.join("b.jpg")).unwrap()];
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    // Cancel goes back to the photo with its edits, and no key reaches what is behind.
+    w.key(egui::Key::ArrowRight);
+    assert!(w.shows(ASKED), "{:?}", w.texts);
+    w.key(egui::Key::ArrowRight);
+    w.key(egui::Key::Escape);
+    w.edit_ready();
+    assert!(!w.shows(ASKED) && w.showing() == "a.jpg" && w.edits().auto_contrast);
+
+    // The same from the Done button, closing PicCraft and going back to the thumbnails.
+    w.click_and_wait("Done");
+    assert!(w.shows(ASKED));
+    w.click_and_wait("Cancel");
+    assert!(!w.shows(ASKED) && w.edits().auto_contrast);
+    w.app.view_mode = ViewMode::Library;
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows(ASKED));
+    w.click_and_wait("Cancel");
+    assert!(w.app.view_mode == ViewMode::Viewer && w.edits().auto_contrast && w.showing() == "a.jpg");
+    assert!(w.close() == vec!["CancelClose"], "closing waits for the answer");
+    w.frame(vec![]);
+    assert!(w.shows(ASKED));
+    w.click_and_wait("Cancel");
+    assert!(!w.shows(ASKED) && w.edits().auto_contrast);
+    assert_eq!(std::fs::read(dir.join("a.jpg")).unwrap(), originals[0], "nothing is saved without asking");
+
+    // Save, and then on to the next photo.
+    w.key(egui::Key::ArrowRight);
+    w.click_in_front("Save");
+    w.saved();
+    w.edit_ready();
+    assert!(!w.shows(ASKED) && w.showing() == "b.jpg" && w.edits().is_none());
+    assert_ne!(std::fs::read(dir.join("a.jpg")).unwrap(), originals[0]);
+
+    // Another program changes this one meanwhile.
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    image::RgbImage::from_pixel(70, 50, image::Rgb([9, 200, 9])).save(dir.join("b.jpg")).unwrap();
+    let theirs = std::fs::read(dir.join("b.jpg")).unwrap();
+    w.click("Save");
+    w.saved();
+    assert!(w.shows("Replace the Changed Photo?") && !w.shows("Don't Save"), "{:?}", w.texts);
+    assert_eq!(std::fs::read(dir.join("b.jpg")).unwrap(), theirs);
+    w.click("Replace");
+    w.saved();
+    assert_eq!(std::fs::read(dir.join(".PicCraft").join("b.jpg")).unwrap(), theirs);
+
+    // Nothing is left to ask about, so PicCraft closes.
+    assert_eq!(w.close(), Vec::<String>::new());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_raw_is_saved_beside_and_shown_with_its_edits() {
+    let make = |file: &Path| std::fs::write(file, crate::export::tests::dng_with_camera_picture(1200, 800, (1200, 800))).unwrap();
+    let (mut w, dir) = viewing_files("save_raw", &["a.dng", "b.dng"], make);
+    let file = dir.join("a.dng");
+    let original = std::fs::read(&file).unwrap();
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Also save an edited JPEG");
+    assert!(!w.app.config.save_edited_jpeg, "greyed out with nothing to save");
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.0, 0.0, 0.5, 1.0]));
+    w.edit_ready();
+    w.click_and_wait("Also save an edited JPEG");
+    assert!(w.app.config.save_edited_jpeg);
+    // The pointer is still over it, which makes the box larger. All of it is drawn.
+    let label = w.texts.iter().find(|(t, _)| t == "Also save an edited JPEG").unwrap().1;
+    let (tick, clip) = *w.boxes.iter().find(|(r, _)| r.width() < 24.0 && r.right() <= label.left() && r.right() > label.left() - 12.0 && r.y_range().contains(label.center().y)).expect("the box");
+    assert!(clip.contains_rect(tick), "{tick:?} is cut off by {clip:?}");
+    w.click("Save");
+    w.saved();
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert_eq!(image::image_dimensions(dir.join("a_edited.jpg")).unwrap(), (400, 1200), "the RAW stands: 800 x 1200");
+    w.click_and_wait("Also save an edited JPEG");
+    assert!(w.app.config.save_edited_jpeg, "greyed out again once saved");
+    // The viewer and thumbnails, which read it as they do any photo.
+    let disk = w.app.image_cache.disk_cache_handle();
+    let item = crate::disk_cache::PhotoDescriptor::from_item(&w.app.photos[0]);
+    let shown = disk.load_or_generate(&item, crate::disk_cache::ImageTier::Preview, 0, true).unwrap();
+    assert_eq!(shown.original_dims, Some((400, 1200)));
+    // A turn afterwards turns the edits, and the panel still draws the whole RAW without them.
+    w.edit_ready();
+    w.key(egui::Key::ArrowRight);
+    w.edit_ready();
+    w.key(egui::Key::ArrowLeft);
+    w.app.rotate_current_photo(1);
+    w.edit_ready();
+    assert_eq!(w.edits().crop, Some([0.0, 0.0, 1.0, 0.5]));
+    w.panel(Section::History);
+    w.click_and_wait("Original");
+    w.edit_ready();
+    let r = w.app.editor.as_ref().unwrap().drawn_at;
+    assert!((r.width() / r.height() - 1.5).abs() < 0.02, "{r:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A photo renamed while it is open keeps its edits, saved or not.
+#[test]
+fn renaming_keeps_the_edits_open() {
+    let (mut w, dir) = viewing_files("rename_edited", &["a.jpg"], dull_scene);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    w.edit_ready();
+    w.click_and_wait("Auto Color");
+    w.edit_ready();
+    let (old, new) = (dir.join("a.jpg"), dir.join("c.jpg"));
+    let original = std::fs::read(crate::saved_edits::kept_path(&old)).unwrap();
+    let mv = crate::file_ops::MovePlan { destination_dir: dir.clone(), conflict_count: 0, same_folder_skipped: 0, items: vec![crate::file_ops::PlannedPhotoMove {
+        source_key: old.to_string_lossy().into_owned(), source_path: old.clone(), dest_path: new.clone(),
+        source_filename: "a.jpg".into(), dest_filename: "c.jpg".into(), was_renamed: true, conflict_skipped: false,
+    }] };
+    let report = w.app.run_photo_move_plan(&mv);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    w.app.apply_completed_moves_to_library(&report.succeeded, true);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.edit_ready();
+    assert!(!w.shows(ASKED) && w.showing() == "c.jpg", "{:?}", w.texts);
+    assert!(w.edits().auto_contrast && w.edits().auto_color);
+    assert_eq!(std::fs::read(crate::saved_edits::kept_path(&new)).unwrap(), original);
+    w.click("Save");
+    w.saved();
+    assert!(!old.exists() && w.shows(crate::ui::photo_editor::SAVED));
+    assert_eq!(std::fs::read(crate::saved_edits::kept_path(&new)).unwrap(), original);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Reads real pairs, only to look at them: `PICCRAFT_REVIEW_FOLDER=... cargo test --release real_pairs -- --ignored --nocapture`
 #[test]
 #[ignore]
@@ -804,16 +2377,17 @@ fn real_pairs_develop_in_the_background() {
     }
 }
 
-/// The biggest picture painted on the last frame: its width on screen and its texture's width.
+/// The biggest picture painted on the last frame: its width on screen, its texture's width and where
+/// it is.
 #[cfg(test)]
-fn big_picture(ctx: &egui::Context, app: &mut PicCraftApp, time: f64, events: Vec<Event>, dt: f32) -> Option<(f32, usize)> {
-    fn find(s: &Shape, ctx: &egui::Context, best: &mut Option<(f32, usize)>) {
+fn big_picture(ctx: &egui::Context, app: &mut PicCraftApp, time: f64, events: Vec<Event>, dt: f32) -> Option<(f32, usize, Rect)> {
+    fn find(s: &Shape, ctx: &egui::Context, best: &mut Option<(f32, usize, Rect)>) {
         match s {
             Shape::Vec(v) => v.iter().for_each(|s| find(s, ctx, best)),
             Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => {
                 let size = ctx.tex_manager().read().meta(m.texture_id).map_or(0, |t| t.size[0]);
                 let w = m.calc_bounds().width();
-                if best.is_none_or(|b| w > b.0) { *best = Some((w, size)); }
+                if best.is_none_or(|b| w > b.0) { *best = Some((w, size, m.calc_bounds())); }
             }
             _ => {}
         }
@@ -905,6 +2479,129 @@ fn wheel_zoom_through_100_percent_is_steady() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Zooming after moving to one side of the photo stays there, instead of sliding back to the middle.
+#[test]
+fn zooming_stays_on_the_part_being_looked_at() {
+    let dir = std::env::temp_dir().join(format!("piccraft_zoom_place_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("big.jpg");
+    image::RgbImage::from_pixel(3600, 2400, image::Rgb([90, 120, 90])).save(&file).unwrap();
+    let mut w = viewing(&file);
+    let mut time = 100.0;
+    let mut draw = |w: &mut Window, events: Vec<Event>| {
+        time += 0.016;
+        big_picture(&w.ctx.clone(), &mut w.app, time, events, 0.016)
+    };
+    let pointer = Pos2::new(1000.0, 400.0);
+    let start = Instant::now();
+    let fit = loop {
+        let shown = draw(&mut w, vec![Event::PointerMoved(pointer)]);
+        if let Some(shown) = shown.filter(|s| s.1 >= 2048) { break shown.2; }
+        assert!(start.elapsed() < Duration::from_secs(20), "the preview never came");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let middle = fit.center();
+    // Which part of the photo is at a place on screen, from 0 to 1 each way.
+    let part = |shown: Rect, at: Pos2| (at - shown.min) / shown.size();
+    let same = |a: Vec2, b: Vec2, what: &str| assert!((a - b).length() < 0.002, "{what}: {a:?} then {b:?}");
+
+    // The buttons, the keys and the slider zoom on the middle of the view.
+    w.app.viewer.step_zoom(0.25);
+    draw(&mut w, vec![]);
+    w.app.viewer.pan_offset = Vec2::new(-400.0, 60.0);
+    let looking_at = part(draw(&mut w, vec![]).unwrap().2, middle);
+    assert!(looking_at.x > 0.6, "{looking_at:?}");
+    for step in [0.125, 0.125, 0.25, -0.125] {
+        w.app.viewer.step_zoom(step);
+        same(looking_at, part(draw(&mut w, vec![]).unwrap().2, middle), "+ and -");
+    }
+    w.app.viewer.set_1to1();
+    same(looking_at, part(draw(&mut w, vec![]).unwrap().2, middle), "1:1");
+    w.app.viewer.zoom_slider = 0.7;
+    same(looking_at, part(draw(&mut w, vec![]).unwrap().2, middle), "slider");
+
+    // The wheel zooms on the pointer.
+    let under = part(draw(&mut w, vec![]).unwrap().2, pointer);
+    let before = w.app.viewer.zoom_slider;
+    for frame in 0..30 {
+        let events = if frame == 0 {
+            vec![Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: Vec2::new(0.0, 1.0), modifiers: Default::default() }]
+        } else { vec![] };
+        same(under, part(draw(&mut w, events).unwrap().2, pointer), "wheel");
+    }
+    assert!(w.app.viewer.zoom_slider > before);
+
+    // Zooming out from an edge never leaves a gap beside it, and ends with the whole photo.
+    let shown = draw(&mut w, vec![]).unwrap().2;
+    // The photo fits by its height, with 20 points to spare, so this is the bottom of the canvas.
+    let bottom = fit.bottom() + 20.0;
+    w.app.viewer.pan_offset.y += bottom - shown.bottom();
+    while !w.app.viewer.is_fit() {
+        w.app.viewer.step_zoom(-0.05);
+        let shown = draw(&mut w, vec![]).unwrap().2;
+        assert!(shown.bottom() >= bottom - 20.5, "{shown:?}");
+    }
+    let back = draw(&mut w, vec![]).unwrap().2;
+    assert!((back.center() - middle).length() < 1.0 && (back.width() - fit.width()).abs() < 1.0);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Showcase puts the photo's own camera settings on the frame, on screen and in a copy.
+#[test]
+fn a_showcase_frame_shows_the_camera_settings() {
+    use crate::ui::photo_editor::Section;
+    let dir = std::env::temp_dir().join(format!("piccraft_showcase_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("lake.jpg");
+    image::RgbImage::from_pixel(1200, 800, image::Rgb([40, 70, 120])).save(&file).unwrap();
+    let plain = std::fs::read(&file).unwrap();
+    let exif = craft_metadata::write_exif(&craft_metadata::Metadata {
+        f_number: Some(11.0), focal_length: Some(27.0), exposure_time: Some(1.0 / 30.0), iso: Some(800), ..Default::default()
+    });
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    bytes.extend_from_slice(&((exif.len() + 8) as u16).to_be_bytes());
+    bytes.extend_from_slice(b"Exif\0\0");
+    bytes.extend_from_slice(&exif);
+    bytes.extend_from_slice(&plain[2..]);
+    std::fs::write(&file, bytes).unwrap();
+
+    let line = "\u{192}11 | 27mm | 1/30 sec | ISO 800";
+    let mut w = viewing(&file);
+    w.app.effects_path = Some(dir.join("settings").join("effects.json"));
+    for _ in 0..3 { w.frame(vec![]); }
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.panel(Section::Frame);
+    w.click_and_wait("Showcase");
+    w.edit_ready();
+    assert!(w.shows(line) && w.shows("4 x 6"), "{:?}", w.texts);
+    let copy = w.app.editor.as_ref().unwrap().edits_for_copy().frame.unwrap();
+    assert_eq!(copy.caption.lines, [line.to_string(), String::new()]);
+
+    // A line of your own goes below it, with a little more room, or takes its place.
+    let part_of_height = |w: &Window| { let i = w.app.editor.as_ref().unwrap().shown_inner().unwrap(); i[3] - i[1] };
+    let one_line = part_of_height(&w);
+    w.click_and_wait("Your own line");
+    w.frame(vec![Event::Text("Coniston".into())]);
+    w.edit_ready();
+    assert!(part_of_height(&w) < one_line - 0.005, "{one_line} {}", part_of_height(&w));
+    let words = |w: &Window| w.app.editor.as_ref().unwrap().edits_for_copy().frame.unwrap().caption.lines;
+    assert_eq!(words(&w), [line.to_string(), "Coniston".into()]);
+    w.click_and_wait("Camera Settings");
+    w.edit_ready();
+    assert_eq!(words(&w), ["Coniston".to_string(), String::new()]);
+    assert!((part_of_height(&w) - one_line).abs() < 0.001);
+    assert!(!w.shows(line));
+
+    // The other frames can have the shape of a print too.
+    w.click_and_wait("Mat");
+    w.edit_ready();
+    assert!(w.shows("4 x 6"));
+    let shown = w.app.editor.as_ref().unwrap().drawn_at;
+    assert!((shown.width() / shown.height() - 1.5).abs() < 0.01, "{shown:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// Moved photos used to stay at their old paths in the list saved for the next start, which then
 /// waited for thumbnails of files that were not there.
 #[test]
@@ -991,4 +2688,597 @@ fn the_viewer_switches_between_the_jpeg_and_the_raw_of_a_pair() {
     assert!(!w.shows("RAW"));
     press(&mut w);
     assert!(!w.app.viewer.shows_raw_of(&alone));
+}
+
+/// Photos deleted from Compare must leave the thumbnails at once, however they are listed. While a
+/// large library was searched again, another photo used to stand in for the deleted one.
+#[test]
+fn a_deleted_photo_leaves_the_thumbnails_at_once() {
+    for what in ["folder", "search", "groups and pairs", "tray"] {
+        let mut w = Window::new(&["a1.jpg", "a2.jpg", "a3.jpg", "a4.jpg", "a4.dng"], 2500);
+        match what {
+            "search" => w.app.search_query = "a".into(),
+            "groups and pairs" => (w.app.config.group_by_folder, w.app.config.pair_raw_jpeg) = (true, true),
+            _ => {}
+        }
+        let list = |w: &Window| w.app.cached_filtered_indices.iter().map(|&i| w.app.photos[i].filename.clone()).collect::<Vec<_>>();
+        for _ in 0..200 {
+            w.frame(vec![]);
+            if w.app.pending_search_epoch.is_none() && list(&w).len() < 10 { break; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let keys: Vec<String> = ["a1.jpg", "a2.jpg", "a3.jpg"].map(|n| photo(n).key).into();
+        if what == "tray" { w.app.hold_photos(&keys); }
+        let ctx = w.ctx.clone();
+        w.app.open_compare(&ctx, &keys);
+        for (name, left) in [("a2.jpg", 2), ("a1.jpg", 1)] {
+            let expected: Vec<String> = list(&w).into_iter().filter(|n| n != name).collect();
+            let (tx, rx) = mpsc::channel();
+            w.app.trash_rx = Some(rx);
+            w.app.deleting_photo_keys = [photo(name).key].into();
+            w.frame(vec![]);
+            tx.send(TrashMsg::Done(vec![(photo(name).key, name.into(), Ok(()))], None)).unwrap();
+            for frame in 0..5 {
+                w.frame(vec![]);
+                assert_eq!(list(&w), expected, "{what}, frame {frame}");
+                assert!(!w.shows(name), "{what}, frame {frame}: {name} is still drawn");
+            }
+            if what == "tray" { assert_eq!(w.app.tray.keys().len(), left); }
+        }
+    }
+}
+
+impl Window {
+    fn listed(&self) -> Vec<String> {
+        self.app.cached_filtered_indices.iter().map(|&i| self.app.photos[i].filename.clone()).collect()
+    }
+
+    fn item(&self, name: &str) -> PhotoItem {
+        self.app.photos.iter().find(|p| p.filename == name).unwrap_or_else(|| panic!("{name} is not listed")).clone()
+    }
+
+    fn is_wide(&self, name: &str) -> bool {
+        let item = self.item(name);
+        let steps = self.app.tag_store.rotation_for_photo(&item);
+        let art = self.app.image_cache.disk_cache_handle()
+            .load_or_generate(&crate::disk_cache::PhotoDescriptor::from_item(&item), crate::disk_cache::ImageTier::Preview, steps, true).ok().unwrap();
+        let [width, height] = art.image.unwrap().size;
+        width > height
+    }
+
+    fn picture(&self, name: &str, tier: crate::disk_cache::ImageTier) -> (Option<(u32, u32)>, [u8; 4]) {
+        let item = self.item(name);
+        let steps = self.app.tag_store.rotation_for_photo(&item);
+        let art = self.app.image_cache.disk_cache_handle()
+            .load_or_generate(&crate::disk_cache::PhotoDescriptor::from_item(&item), tier, steps, true).unwrap_or_else(|_| panic!("{name} can't be drawn"));
+        let image = art.image.expect("pixels");
+        (art.original_dims, { let p = image.pixels[image.pixels.len() / 2]; p.to_array() })
+    }
+}
+
+fn watch(w: &mut Window, dir: &Path) {
+    w.app.config.watched_folders = vec![crate::model::WatchedFolder { path: dir.into(), mode: WatchMode::ScanAlways, excluded: vec![], hidden: false }];
+}
+
+/// Everything about a virtual version is its own except the file.
+#[test]
+fn a_version_has_its_own_edits_and_marks_and_no_file() {
+    let (mut w, dir) = viewing_files("version", &["a.jpg", "b.jpg"], dull_scene);
+    watch(&mut w, &dir);
+    let original = std::fs::read(dir.join("a.jpg")).unwrap();
+    let files = || { let mut f: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".jpg")).collect(); f.sort(); f };
+    let a = w.item("a.jpg");
+    let v2 = "a.jpg \u{b7} version 2";
+    w.app.mark_photos(&[a.key.clone()], Some(3), None);
+
+    // From the Edit panel: the photo stays as it was, and the version opens.
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.0, 0.0, 0.5, 1.0]));
+    w.edit_ready();
+    w.click_and_wait("Save as New Version");
+    w.edit_ready();
+    assert_eq!(w.listed(), ["a.jpg", v2, "b.jpg"]);
+    assert_eq!((w.showing(), w.edits().crop), (v2.into(), Some([0.0, 0.0, 0.5, 1.0])));
+    assert!(!w.shows(ASKED) && !w.shows(crate::ui::photo_editor::UNSAVED), "{:?}", w.texts);
+    assert_eq!((std::fs::read(dir.join("a.jpg")).unwrap(), files()), (original.clone(), vec!["a.jpg".to_string(), "b.jpg".into()]));
+
+    // Its picture is its own at every size, and the photo's is not touched.
+    use crate::disk_cache::ImageTier;
+    let whole = w.picture("a.jpg", ImageTier::Preview).0.unwrap();
+    for tier in [ImageTier::Thumbnail, ImageTier::Preview, ImageTier::Original] {
+        assert_eq!(w.picture(v2, tier).0, Some((whole.0 / 2, whole.1)), "{tier:?}");
+    }
+
+    // More edits are saved in the version only, and the photo is still not written to.
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.0, 0.0, 0.5, 0.5]));
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    w.edit_ready();
+    assert_eq!(w.picture(v2, ImageTier::Preview).0, Some((whole.0 / 2, whole.1 / 2)));
+    assert_eq!(w.picture("a.jpg", ImageTier::Preview).0, Some(whole));
+    assert_eq!(std::fs::read(dir.join("a.jpg")).unwrap(), original);
+    assert!(!dir.join(".PicCraft").exists());
+
+    // It starts with the photo's stars, and then they part.
+    let marks = |w: &Window, name: &str| w.app.tag_store.rating_and_flag(&w.item(name));
+    assert_eq!(marks(&w, v2).0, 3);
+    w.app.mark_photos(&[w.item(v2).key], Some(5), Some(PhotoFlag::Picked));
+    assert_eq!((marks(&w, v2), marks(&w, "a.jpg")), ((5, PhotoFlag::Picked), (3, PhotoFlag::None)));
+    // A turn is its own too.
+    w.app.rotate_current_photo(1);
+    w.edit_ready();
+    assert_eq!(w.app.tag_store.rotation_for_photo(&w.item("a.jpg")), 0);
+    assert!(!w.is_wide(v2) && w.is_wide("a.jpg"));
+
+    // A photo edited and saved later doesn't change what the version is drawn from.
+    let before = w.picture(v2, ImageTier::Preview);
+    w.key(egui::Key::ArrowLeft);
+    w.edit_ready();
+    assert_eq!(w.showing(), "a.jpg");
+    w.app.editor.as_mut().unwrap().change_for_test(|e| e.crop = Some([0.5, 0.5, 1.0, 1.0]));
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    w.settle();
+    assert_ne!(std::fs::read(dir.join("a.jpg")).unwrap(), original);
+    assert_eq!(w.picture(v2, ImageTier::Preview), before);
+    w.app.close_editor();
+
+    // In the library it is marked, and can be left out.
+    w.app.view_mode = ViewMode::Library;
+    w.settle();
+    assert!(w.shows("VERSION") && w.shows(v2), "{:?}", w.texts);
+    w.app.config.hide_versions = true;
+    w.settle();
+    assert_eq!(w.listed(), ["a.jpg", "b.jpg"]);
+    w.app.config.hide_versions = false;
+    w.settle();
+
+    // Scanning the folder again, or starting PicCraft again, finds it.
+    w.app.start_background_scan_folder(&dir);
+    w.wait_for_scan();
+    w.settle();
+    assert_eq!(w.listed(), ["a.jpg", v2, "b.jpg"]);
+    w.app.tag_store = TagStore::new(false);
+    w.settle();
+    let a = w.item("a.jpg");
+    w.app.tag_store.ensure_photo_sidecar_loaded(&a);
+    w.settle();
+    assert_eq!((w.listed(), marks(&w, v2).0), (vec!["a.jpg".into(), v2.into(), "b.jpg".into()], 5));
+
+    // An exported copy looks like it, and is named after it.
+    let job = w.app.picture_job(&w.item(v2));
+    let (copy, _) = crate::export::picture_for_page(&job, crate::export::FULL_SIZE).unwrap();
+    assert_eq!((copy.width(), copy.height()), (whole.1 / 2, whole.0 / 2));
+
+    // A name of its own.
+    let v = w.item(v2);
+    w.app.hold_photos(&[v.key.clone()]);
+    w.app.open_rename_dialog(&[v.key.clone()]);
+    assert!(w.app.rename_dialog.is_none() && w.app.name_version.is_some());
+    w.app.name_version = None;
+    w.app.rename_version(&v, "square").unwrap();
+    w.settle();
+    let square = "a.jpg \u{b7} square";
+    assert_eq!((w.listed(), marks(&w, square).0), (vec!["a.jpg".into(), square.into(), "b.jpg".into()], 5));
+    assert_eq!(w.app.tray.keys(), [w.item(square).key]);
+
+    // Moving and excluding are for files.
+    w.app.open_move_photos_dialog(vec![w.item(square).key], dir.join("Empty").to_string_lossy().into_owned());
+    w.app.exclude_photos_from_library(&[w.item(square).key]);
+    assert!(w.app.move_photos_dialog.is_none() && w.listed().len() == 3, "{}", w.app.status_message);
+
+    // Deleting it always asks, and never touches the photo.
+    let now = std::fs::read(dir.join("a.jpg")).unwrap();
+    w.app.config.confirm_delete = false;
+    let ctx = w.ctx.clone();
+    w.app.request_trash(vec![w.item(square).key], &ctx);
+    w.settle();
+    assert!(w.shows("Delete Version?") && !w.shows("Move to Recycle Bin"), "{:?}", w.texts);
+    w.click_in_front("Delete");
+    w.settle();
+    assert!(w.app.trash_rx.is_none(), "nothing may go to the bin");
+    assert_eq!((w.listed(), files()), (vec!["a.jpg".to_string(), "b.jpg".into()], vec!["a.jpg".to_string(), "b.jpg".into()]));
+    assert_eq!(std::fs::read(dir.join("a.jpg")).unwrap(), now);
+    assert_eq!(marks(&w, "a.jpg").0, 3);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Versions follow their photo when it is renamed, moved back, deleted and restored.
+#[test]
+fn versions_go_where_their_photo_goes() {
+    let (mut w, dir) = viewing_files("version_moves", &["a.jpg", "b.jpg"], dull_scene);
+    watch(&mut w, &dir);
+    w.app.view_mode = ViewMode::Library;
+    let a = w.item("a.jpg");
+    w.app.new_version(&a.key);
+    w.app.new_version(&a.key);
+    w.settle();
+    let v = |name: &str, n: u8| format!("{name} \u{b7} version {n}");
+    assert_eq!(w.listed(), ["a.jpg".to_string(), v("a.jpg", 2), v("a.jpg", 3), "b.jpg".into()]);
+    let album = w.app.album_store.create("Kept").unwrap();
+    w.app.album_store.add_photos(&album, &[w.item(&v("a.jpg", 2)).key]);
+
+    let (old, new) = (dir.join("a.jpg"), dir.join("c.jpg"));
+    let items = vec![crate::file_ops::PlannedPhotoMove {
+        source_key: old.to_string_lossy().into_owned(), source_path: old.clone(), dest_path: new.clone(),
+        source_filename: "a.jpg".into(), dest_filename: "c.jpg".into(), was_renamed: true, conflict_skipped: false,
+    }];
+    w.app.execute_photo_renames(items).unwrap();
+    w.settle();
+    assert_eq!(w.listed(), ["b.jpg".to_string(), "c.jpg".into(), v("c.jpg", 2), v("c.jpg", 3)]);
+    let moved = w.item(&v("c.jpg", 2));
+    assert!(w.app.album_store.photo_set(&album).unwrap().contains(moved.key.as_str()));
+    assert_eq!(moved.source, PhotoSource::Disk(new.clone()));
+    w.picture(&moved.filename, crate::disk_cache::ImageTier::Thumbnail);
+
+    // While they are hidden, too.
+    w.app.config.hide_versions = true;
+    w.settle();
+    w.app.undo_last_photo_move();
+    w.app.config.hide_versions = false;
+    w.settle();
+    assert_eq!(w.listed(), ["a.jpg".to_string(), v("a.jpg", 2), v("a.jpg", 3), "b.jpg".into()]);
+    assert!(w.app.album_store.photo_set(&album).unwrap().contains(w.item(&v("a.jpg", 2)).key.as_str()));
+
+    // The photo is deleted, and comes back from the bin.
+    let bytes = std::fs::read(&old).unwrap();
+    let ctx = w.ctx.clone();
+    w.app.config.confirm_delete = true;
+    w.app.request_trash(vec![w.item("a.jpg").key], &ctx);
+    w.settle();
+    assert!(w.texts.iter().any(|(t, _)| t.starts_with("2 virtual versions of it will go too")), "{:?}", w.texts);
+    w.app.pending_trash = None;
+    let key = w.item("a.jpg").key;
+    std::fs::remove_file(&old).unwrap();
+    let (tx, rx) = mpsc::channel();
+    w.app.trash_rx = Some(rx);
+    tx.send(TrashMsg::Done(vec![(key, "a.jpg".into(), Ok(()))], None)).unwrap();
+    w.settle();
+    assert_eq!(w.listed(), ["b.jpg"]);
+    std::fs::write(&old, bytes).unwrap();
+    w.app.start_background_scan_folder(&dir);
+    w.wait_for_scan();
+    w.settle();
+    assert_eq!(w.listed(), ["a.jpg".to_string(), v("a.jpg", 2), v("a.jpg", 3), "b.jpg".into()]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Stars, flags and `is:virtual` work in the search box, also in a library large enough for its
+/// words to be searched in the background.
+#[test]
+fn the_search_box_takes_stars_flags_and_versions() {
+    for filler in [0, 2_100] {
+        let mut w = Window::new(&["lake1.jpg", "lake2.jpg", "city.jpg"], filler);
+        w.app.mark_photos(&[photo("lake1.jpg").key], Some(5), Some(PhotoFlag::Picked));
+        w.app.mark_photos(&[photo("lake2.jpg").key], Some(3), None);
+        w.app.mark_photos(&[photo("city.jpg").key], Some(4), Some(PhotoFlag::Picked));
+        let search = |w: &mut Window, text: &str, wanted: &[&str]| {
+            w.app.search_query = text.into();
+            let mut names = Vec::new();
+            for _ in 0..400 {
+                w.frame(vec![]);
+                names = w.listed();
+                names.sort();
+                if names == wanted && w.app.pending_search_epoch.is_none() { break; }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(names, wanted, "{text} among {filler}");
+            for _ in 0..3 { w.frame(vec![]); }
+            assert_eq!(w.app.cached_search_counts.as_ref().map(|c| c.total_matches), Some(wanted.len()), "{text} in the sidebar");
+        };
+        search(&mut w, "rating:4", &["city.jpg", "lake1.jpg"]);
+        search(&mut w, "rating:=3", &["lake2.jpg"]);
+        search(&mut w, "lake rating:4", &["lake1.jpg"]);
+        search(&mut w, "file:city flag: picked", &["city.jpg"]);
+        search(&mut w, "lake rating:", &["lake1.jpg", "lake2.jpg"]);
+        search(&mut w, "is:virtual", &[]);
+        // A new rating counts at once.
+        search(&mut w, "rating:5", &["lake1.jpg"]);
+        w.app.mark_photos(&[photo("lake2.jpg").key], Some(5), None);
+        search(&mut w, "rating:5", &["lake1.jpg", "lake2.jpg"]);
+        // The Ratings & Flags button narrows it further.
+        w.app.marks_filter.flag = FlagFilter::Picked;
+        search(&mut w, "rating:5", &["lake1.jpg"]);
+    }
+}
+
+#[test]
+fn is_virtual_finds_versions_even_while_they_are_hidden() {
+    let (mut w, dir) = viewing_files("is_virtual", &["a.jpg", "b.jpg"], dull_scene);
+    watch(&mut w, &dir);
+    w.app.view_mode = ViewMode::Library;
+    let a = w.item("a.jpg").key;
+    w.app.new_version(&a);
+    for _ in 0..4 { w.frame(vec![]); }
+    let all = w.listed();
+    assert_eq!(all.len(), 3, "{all:?}");
+    let version = all.iter().find(|n| n.contains('\u{b7}')).unwrap().clone();
+    for hidden in [false, true] {
+        w.app.config.hide_versions = hidden;
+        w.app.search_query = "is: virtual".into();
+        for _ in 0..4 { w.frame(vec![]); }
+        assert_eq!(w.listed(), [version.clone()]);
+        w.app.search_query.clear();
+        for _ in 0..4 { w.frame(vec![]); }
+        assert_eq!(w.listed().len(), if hidden { 2 } else { 3 });
+    }
+    let id = w.app.album_store.create_smart("Looks", "is:virtual", None).unwrap();
+    w.app.selected_album_id = Some(id);
+    for _ in 0..5 { w.frame(vec![]); }
+    assert_eq!(w.listed(), [version]);
+    assert!(w.shows("Virtual versions"), "{:?}", w.texts);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_left_sidebar_collapses_and_a_photo_can_be_maximized() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    let sidebar = |w: &Window| w.shows("Simple");
+    let inspector = |w: &Window| w.texts.iter().filter(|(t, _)| t == "Inspector").count() == 2; // its button and its title
+    let settle = |w: &mut Window| for _ in 0..3 { w.frame(vec![]); };
+    assert!(sidebar(&w));
+    // Its button is at the right of the row with Tree, Flat and Simple. The strip opens it again.
+    let row = w.texts.iter().find(|(t, _)| t == "Simple").unwrap().1.center().y;
+    let edge = egui::containers::panel::PanelState::load(&w.ctx, egui::Id::new("folder_tree_panel")).unwrap().rect.right();
+    w.click_at(Pos2::new(edge - 20.0, row), 1);
+    settle(&mut w);
+    assert!(!sidebar(&w) && !w.app.config.left_panel_open, "{:?}", w.texts);
+    w.click_at(Pos2::new(12.0, 500.0), 1);
+    settle(&mut w);
+    assert!(sidebar(&w) && w.app.config.left_panel_open);
+
+    // Tab does nothing special to the thumbnails.
+    w.key(egui::Key::Tab);
+    assert!(!w.app.viewer.maximized && sidebar(&w));
+    w.ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id); });
+
+    w.app.config.right_panel_open = true;
+    w.app.set_single_photo_selection(Some(photo("a.jpg").key));
+    w.app.view_mode = ViewMode::Viewer;
+    settle(&mut w);
+    assert!(sidebar(&w) && inspector(&w), "{:?}", w.texts);
+    w.key(egui::Key::Tab);
+    assert!(w.app.viewer.maximized && !sidebar(&w) && !inspector(&w) && !w.app.viewer.filmstrip_shown());
+    assert_eq!(w.ctx.memory(|m| m.focused()), None, "the other keys still work");
+    assert!(w.app.config.left_panel_open && w.app.config.right_panel_open, "what was open is remembered");
+    w.key(egui::Key::ArrowRight);
+    assert_eq!(w.showing(), "b.jpg");
+    w.key(egui::Key::Tab);
+    assert!(sidebar(&w) && inspector(&w) && w.app.viewer.filmstrip_shown());
+
+    // Asking for one of them brings them back, and the thumbnails always have theirs.
+    w.click_and_wait("Maximize");
+    assert!(!sidebar(&w) && !inspector(&w));
+    w.click_and_wait("Inspector");
+    assert!(sidebar(&w) && inspector(&w));
+    w.click_and_wait("Maximize");
+    w.key(egui::Key::Escape);
+    assert!(w.app.view_mode == ViewMode::Library && sidebar(&w));
+}
+
+/// Programs that listen to other windows, such as dictation tools, must not have every change on
+/// screen sent to them one at a time. A screen reader still gets it.
+#[cfg(windows)]
+#[test]
+fn the_window_is_described_only_to_a_screen_reader() {
+    let mut w = Window::new(&["a.jpg", "b.jpg"], 0);
+    // What the window framework does when another program starts listening.
+    w.ctx.enable_accesskit();
+    let mut described = |running: bool| {
+        w.app.screen_reader = Some((Instant::now(), running));
+        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))), ..Default::default() };
+        eframe::App::raw_input_hook(&mut w.app, &w.ctx, &mut input);
+        let app = &mut w.app;
+        w.ctx.run(input, |ctx| app.update_window(ctx, Instant::now())).platform_output.accesskit_update.is_some()
+    };
+    assert!(described(true));
+    assert!(!described(false));
+}
+
+/// Run with `cargo test --release smart_album_speed -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing only"]
+fn smart_album_speed() {
+    let dir = std::env::temp_dir().join(format!("piccraft_album_speed_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let place = |folder: String, name: String| {
+        let path = Path::new(&folder).join(&name);
+        PhotoItem { key: path.to_string_lossy().into_owned(), source: PhotoSource::Disk(path), filename: name, folder_key: folder, ..photo("x.jpg") }
+    };
+    let mut photos: Vec<PhotoItem> = (0..230_000)
+        .map(|i| place(format!(r"D:\Pictures\{}\{:04} A day out", 2000 + i / 10_000, i / 40), format!("IMG_{i}.JPG"))).collect();
+    photos.push(place(dir.to_string_lossy().into_owned(), "rated.jpg".into()));
+    let canon: Vec<String> = photos.iter().map(|p| canonical_folder_key(&p.folder_key)).collect();
+    let mut store = TagStore::new(true);
+    store.set_rating_and_flag(photos.last().unwrap(), Some(5), None);
+    for _ in 0..4 {
+        let t = Instant::now();
+        let found = filter_and_sort_indices_fast(&photos, &canon, &None, true, &None, "tag:hills type:jpg",
+            SearchOptions::default(), None, SortField::Name, false, &store).len();
+        let rule = t.elapsed();
+        let t = Instant::now();
+        let rated = photos.iter().filter(|p| store.rating_and_flag(p).0 == 5).count();
+        println!("tag rule {rule:.0?} ({found}), star rule {:.0?} ({rated})", t.elapsed());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A double-click on the thumbnail slider leaves every photo on screen, whichever panels are open.
+#[test]
+fn double_clicking_the_slider_fits_every_photo() {
+    let mut wrong = Vec::new();
+    let names: Vec<String> = (0..160).map(|i| format!("p{i:03}.jpg")).collect();
+    let mut w = Window::new(&names.iter().map(String::as_str).collect::<Vec<_>>(), 0);
+    let all = w.app.photos.clone();
+    for panels in [true, false] {
+        w.app.config.left_panel_open = panels;
+        w.app.set_inspector_open(panels);
+        for count in (2..160).step_by(3) {
+            w.app.photos = all[..count].to_vec();
+            w.app.refresh_photo_canon_cache();
+            w.app.photos_generation += 1;
+            for _ in 0..2 { w.frame(vec![]); }
+            w.time += 2.0;
+            let label = w.texts.iter().find(|(t, _)| t == "Thumbnails").unwrap().1;
+            w.click_at(label.right_center() + egui::vec2(60.0, 0.0), 2);
+            for _ in 0..2 { w.frame(vec![]); }
+            let too_many = w.app.status_message.contains("too many to fit");
+            assert!(too_many || w.app.status_message.starts_with("Thumbnails sized to fit"), "{}", w.app.status_message);
+            let size = metrics::thumb_size_from_slider(w.app.thumb_slider);
+            let tiles: Vec<_> = w.boxes.iter().filter(|(r, _)| (r.width() - size).abs() < 0.1 && (r.height() - (size * 0.72).round()).abs() < 0.1).collect();
+            let shown = tiles.iter().filter(|(r, clip)| clip.expand(0.5).contains_rect(*r)).count();
+            if (shown < count) != too_many { wrong.push((panels, count, shown, tiles.len(), size, crate::ui::library_view::last_grid_viewport())); }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong: {:#?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+}
+
+/// A photo turned on its side in the viewer keeps its shape, at first and once it is saved.
+#[test]
+fn a_rotated_photo_is_not_squished() {
+    let dir = std::env::temp_dir().join(format!("piccraft_turned_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("wide.png");
+    image::RgbImage::from_pixel(1200, 800, image::Rgb([90, 120, 150])).save(&file).unwrap();
+    let mut w = viewing(&file);
+    // The shadow behind the photo has its shape.
+    let shape = |w: &Window| w.boxes.iter().map(|(r, _)| *r).find(|r| r.height() > 300.0
+        && [1.5, 1.0 / 1.5].iter().any(|a| (r.width() / r.height() - a).abs() < 0.002)).map(|r| r.width() > r.height());
+    for (turn, wide) in [(0, true), (1, false), (1, true), (3, false)] {
+        if turn > 0 { w.app.rotate_current_photo(turn); }
+        for _ in 0..1000 {
+            w.frame(vec![]);
+            if shape(&w).is_some() && !w.texts.iter().any(|(t, _)| t.contains("preview...") || t.contains("original...")) { break; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!w.app.image_cache.discovered_dims.is_empty(), "the file's own size is known");
+        assert_eq!(shape(&w), Some(wide), "after a turn of {turn}");
+    }
+    drop(w);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// With both sidebars open in a small window, the zoom buttons stay together on one row.
+#[test]
+fn fit_stays_beside_the_other_zoom_buttons() {
+    let mut w = Window::new(&["a.jpg"], 0);
+    w.size = Vec2::new(1240.0, 750.0);
+    w.app.view_mode = ViewMode::Viewer;
+    w.app.config.right_panel_open = true;
+    for _ in 0..5 { w.frame(vec![]); }
+    let row = |label: &str| w.texts.iter().find(|(t, _)| t == label).map(|(_, r)| r.center().y).unwrap();
+    for label in ["1:1", "Maximize", "Inspect Original"] { assert!((row("Fit") - row(label)).abs() < 3.0, "{label}"); }
+}
+
+/// The check after a quick start touches only what changed since last time, says so in the status
+/// bar, and ends up with the same library as building it all again.
+#[test]
+fn the_startup_check_applies_only_what_changed() {
+    let (mut w, dir, folder) = window_on_disk("startup_check", &["a.jpg", "b.jpg", "c.jpg"]);
+    std::fs::create_dir_all(dir.join("Later")).unwrap();
+    let check = |w: &mut Window, quick: bool| {
+        w.app.startup_inventory_loaded = true;
+        w.app.startup_hydration_done = quick;
+        (w.app.needs_hydration, w.app.hydration_in_flight) = (false, false);
+        w.app.start_startup_reconciliation(&[]);
+        assert!(w.app.startup_check && !w.app.scan_blocks_ui);
+        w.frame(vec![]);
+        if w.app.is_scanning { assert!(w.shows("Checking your folders for changes")); }
+        w.wait_for_scan();
+        w.frame(vec![]);
+        assert!(!w.shows("Checking your folders for changes"));
+    };
+    let library = |w: &Window| {
+        let mut photos: Vec<_> = w.app.photos.iter().map(|p| (p.key.clone(), p.file_size, p.modified_secs)).collect();
+        photos.sort();
+        let mut folders: Vec<_> = w.app.flat_folders.iter().map(|f| (f.key.clone(), f.photo_count)).collect();
+        folders.sort();
+        for (key, i) in &w.app.photo_index_by_key { assert_eq!(&w.app.photos[*i].key, key); }
+        (photos, folders, w.app.selected_disk_subfolders.clone(), tree_folder_order_of(&w.app.tree_roots))
+    };
+
+    // The photos listed elsewhere aren't on the disk. A new folder without photos is found too.
+    std::fs::write(dir.join("a.jpg"), b"another picture, of another size").unwrap();
+    std::fs::remove_file(dir.join("b.jpg")).unwrap();
+    std::fs::create_dir_all(dir.join("New")).unwrap();
+    std::fs::write(dir.join("New/d.jpg"), b"new").unwrap();
+    check(&mut w, true);
+    assert!(w.shows("Photos: 1 new, 1 changed, 52 removed"), "{:?}", w.app.status_note);
+    assert!(!w.app.needs_hydration && !w.app.hydration_in_flight, "the tags are not loaded again");
+    assert_eq!(w.app.photos.len(), 3);
+    assert_eq!(w.app.selected_disk_subfolders, ["Empty", "Later"].map(|n| PathBuf::from(&folder).join(n)));
+
+    // With nothing changed, nothing is worked out again.
+    let (generation, quick) = (w.app.photos_generation, library(&w));
+    check(&mut w, true);
+    assert!(w.shows("Your library is up to date"), "{:?}", w.app.status_note);
+    assert_eq!(w.app.photos_generation, generation);
+
+    // The long way round gives the same library.
+    check(&mut w, false);
+    assert!(w.app.photos_generation != generation);
+    assert_eq!(library(&w), quick);
+
+    // The note goes away by itself.
+    w.app.status_note.as_mut().unwrap().1 -= Duration::from_secs(9);
+    w.frame(vec![]);
+    assert!(w.app.status_note.is_none());
+
+    // Too many differences are left to the long way.
+    let many: Vec<PhotoItem> = (0..300).map(|i| photo(&format!("many{i}.jpg"))).collect();
+    assert!(w.app.few_differences(&many).is_none());
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+fn tree_folder_order_of(roots: &[FolderNode]) -> Vec<String> {
+    crate::model::tree_folder_order(roots)
+}
+
+/// While the files are being checked, the status bar shows how far it is.
+#[test]
+fn the_startup_check_shows_its_progress() {
+    let mut w = Window::new(&NAMES, 0);
+    let (tx, rx) = mpsc::channel();
+    w.app.scan_rx = Some(rx);
+    (w.app.is_scanning, w.app.startup_check, w.app.scan_blocks_ui) = (true, true, false);
+    let bar = |w: &Window| w.boxes.iter().any(|(r, _)| (r.height() - 10.0).abs() < 0.1 && (r.width() - 110.0).abs() < 0.1);
+    w.frame(vec![]);
+    assert!(w.shows("Checking your folders for changes") && !bar(&w), "the files are not counted yet");
+    tx.send(ScanMessage::Progress { stage: String::new(), processed: 1500, total: 3000, sampled_at: Instant::now(), remaining: None }).unwrap();
+    for _ in 0..2 { w.frame(vec![]); }
+    assert!(w.shows("Checking your folders for changes") && bar(&w));
+}
+
+/// Run with `cargo test --release startup_speed -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing only"]
+fn startup_speed() {
+    let mut w = Window::new(&NAMES, 0);
+    let photos: Vec<PhotoItem> = (0..230_000).map(|i| {
+        let folder = format!(r"D:\Pictures\{}\{:04} A day out", 2000 + i / 10_000, i / 40);
+        let path = Path::new(&folder).join(format!("IMG_{i}.JPG"));
+        PhotoItem { key: path.to_string_lossy().into_owned(), source: PhotoSource::Disk(path), filename: format!("IMG_{i}.JPG"), folder_key: folder, ..photo("x.jpg") }
+    }).collect();
+    w.app.photos = photos.clone();
+    let t = Instant::now();
+    w.app.refresh_photo_canon_cache();
+    w.app.photos_generation += 1;
+    w.app.rebuild_tree_structures();
+    println!("list and folders built again {:.0?}", t.elapsed());
+    for _ in 0..3 { w.frame(vec![]); }
+    let t = Instant::now();
+    let files = w.app.few_differences(&photos).unwrap();
+    println!("comparing {:.0?}", t.elapsed());
+    assert!(files.is_empty());
+    let mut found = photos;
+    for p in &mut found[..20] { p.file_size += 1; }
+    let files = w.app.few_differences(&found).unwrap();
+    let t = Instant::now();
+    w.app.finish_startup_check(files, Some(vec![]));
+    println!("applying 20 changes {:.0?}", t.elapsed());
 }

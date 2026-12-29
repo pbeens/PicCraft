@@ -45,6 +45,8 @@ pub enum TreeAction {
     NewAlbum,
     NewSmartAlbum,
     SyncSmartAlbum(String),
+    /// Make a collage or web page of an album.
+    CreateFromAlbum(String, crate::ui::library_view::Creation),
     EditSmartAlbum(String),
     TogglePinAlbum(String),
     RenameAlbum(String),
@@ -68,7 +70,12 @@ pub enum TreeAction {
     RequestRemoveFromWatchList(String),
     ExcludeFolderFromWatchList(String),
     SidebarLayoutChanged,
+    CollapseSidebar,
 }
+
+/// The scroll requests below are shared, so tests that draw the folder list take turns.
+#[cfg(test)]
+pub static ONE_WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 static SCROLL_TO_SELECTED_FOLDER: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
@@ -464,15 +471,22 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 palette::ALIST_CATEGORY_BG
             })
             .rounding(Rounding::same(3.0))
-            .min_size(Vec2::new(50.0, 21.0));
+            .min_size(Vec2::new(44.0, 21.0));
             if ui.add(btn).on_hover_text(tip).clicked() {
                 action = Some(TreeAction::SetTreeMode(mode));
             }
         }
 
-        if state.tree_mode != TreeViewMode::FlatFolderView && !state.roots.is_empty() {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(6.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(6.0);
+            let (rect, resp) = ui.allocate_exact_size(Vec2::new(20.0, 20.0), Sense::click());
+            let color = if resp.hovered() { palette::ALIST_SELECTED } else { palette::ALAYOUT_TITLE_TEXT };
+            if resp.hovered() { ui.painter().rect_filled(rect, Rounding::same(3.0), palette::ALIST_HOVER_SOFT); }
+            crate::ui::right_panel::chevrons(ui.painter(), rect.center(), crate::ui::right_panel::Side::Left, 3.5, color);
+            if resp.on_hover_text("Collapse the sidebar to the left edge").clicked() {
+                action = Some(TreeAction::CollapseSidebar);
+            }
+            if state.tree_mode != TreeViewMode::FlatFolderView && !state.roots.is_empty() {
                 // Expand all subfolders button (compact double-down chevron)
                 let (exp_rect, exp_resp) =
                     ui.allocate_exact_size(Vec2::new(20.0, 20.0), Sense::click());
@@ -536,8 +550,8 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 {
                     action = Some(TreeAction::CollapseAllSubfolders);
                 }
-            });
-        }
+            }
+        });
     });
     ui.add_space(6.0);
 
@@ -580,7 +594,8 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
     let min_needed = (if folders_open { MIN_FOLDERS_H } else { 0.0 })
         + (if tags_open { MIN_TAGS_H } else { 0.0 })
         + (if watch_open { MIN_WATCH_H } else { 0.0 });
-    let distributable = (ui.available_height() - fixed_chrome).max(min_needed);
+    let sidebar_h = ui.available_height();
+    let distributable = (sidebar_h - fixed_chrome).max(min_needed);
 
     let (folders_h, tags_h, watch_h, max_tags_h, max_watch_h) = match (folders_open, tags_open, watch_open) {
         (true, true, true) => {
@@ -651,6 +666,11 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
     if draw_minimizable_category_header(ui, "FOLDERS", header_count, *state.folders_expanded)
     {
         *state.folders_expanded = !*state.folders_expanded;
+        if *state.folders_expanded {
+            // The others may have grown while it was closed.
+            *state.tags_height = state.tags_height.min(sidebar_h / 4.0);
+            *state.watch_list_height = state.watch_list_height.min(sidebar_h / 4.0);
+        }
         action = Some(TreeAction::SidebarLayoutChanged);
     }
 
@@ -930,6 +950,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
     let header_width = ui.available_width();
     if draw_minimizable_category_header(ui, "TAGS", state.tags.len(), *state.tags_expanded) {
         *state.tags_expanded = !*state.tags_expanded;
+        if *state.tags_expanded { ask_to_fit(ui, "sidebar_tags"); }
         action = Some(TreeAction::SidebarLayoutChanged);
     }
     // The sort choice sits on the header itself, so it takes no room from the list.
@@ -1050,6 +1071,10 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 }
             });
         update_tag_list_active(ui, list.inner_rect);
+        if tags_open && take_fit(ui, "sidebar_tags") {
+            *state.tags_height = opened_height(list.content_size.y, tags_h, folders_open.then_some(folders_h), sidebar_h);
+            action = action.or(Some(TreeAction::SidebarLayoutChanged));
+        }
     }
 
     // Draggable splitter above the ALBUMS section: drag up for more albums, down for fewer.
@@ -1069,9 +1094,10 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
     // ALBUMS section
     if draw_minimizable_category_header(ui, "ALBUMS", state.albums.len(), albums_open) {
         ui.ctx().data_mut(|d| d.insert_persisted(albums_open_id, !albums_open));
+        if !albums_open { ask_to_fit(ui, "sidebar_albums"); }
     }
     if albums_open {
-        egui::ScrollArea::vertical()
+        let list = egui::ScrollArea::vertical()
             .id_salt("sidebar_albums_scroll")
             .min_scrolled_height(albums_list_h)
             .max_height(albums_list_h)
@@ -1152,6 +1178,9 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                                 ui.close_menu();
                             }
                         }
+                        if let Some(what) = crate::ui::library_view::create_menu(ui, album.count) {
+                            action = Some(TreeAction::CreateFromAlbum(album.id.clone(), what));
+                        }
                         ui.separator();
                         if ui.button("Rename Album...").clicked() {
                             action = Some(TreeAction::RenameAlbum(album.id.clone()));
@@ -1164,6 +1193,10 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                     });
                 }
             });
+        if take_fit(ui, "sidebar_albums") {
+            *state.albums_height = opened_height(list.content_size.y, albums_list_h, folders_open.then_some(folders_h), sidebar_h);
+            action = action.or(Some(TreeAction::SidebarLayoutChanged));
+        }
     }
 
     // Draggable vertical splitter above WATCH LIST section
@@ -1194,6 +1227,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
         *state.watch_list_expanded,
     ) {
         *state.watch_list_expanded = !*state.watch_list_expanded;
+        if *state.watch_list_expanded { ask_to_fit(ui, "sidebar_watch"); }
         action = Some(TreeAction::SidebarLayoutChanged);
     }
 
@@ -1218,7 +1252,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
         }
         let list_h = if show_filter { (watch_h - 24.0).max(40.0) } else { watch_h };
         let filter_text = state.watch_filter.clone();
-        egui::ScrollArea::vertical()
+        let list = egui::ScrollArea::vertical()
             .id_salt("watch_list_mini_scroll")
             .min_scrolled_height(list_h)
             .max_height(list_h)
@@ -1324,6 +1358,11 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                     }
                 }
             });
+        if watch_open && take_fit(ui, "sidebar_watch") {
+            let content = list.content_size.y + watch_h - list_h;
+            *state.watch_list_height = opened_height(content, watch_h, folders_open.then_some(folders_h), sidebar_h);
+            action = action.take().or(Some(TreeAction::SidebarLayoutChanged));
+        }
 
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -1384,6 +1423,26 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
     }
 
     action
+}
+
+/// Asks for a section that is being opened to be made as tall as what is in it. That is only known
+/// once it has been drawn, when `take_fit` answers.
+pub(crate) fn ask_to_fit(ui: &Ui, section: &str) {
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("fit_section", section)), true));
+}
+
+pub(crate) fn take_fit(ui: &Ui, section: &str) -> bool {
+    let asked = ui.ctx().data_mut(|d| d.remove_temp::<bool>(egui::Id::new(("fit_section", section)))).is_some();
+    if asked { ui.ctx().request_repaint(); }
+    asked
+}
+
+/// The height for a sidebar section that was just opened: all of it, if that leaves the folders a
+/// third of the sidebar. `folders` is their height now, if they are open.
+fn opened_height(content: f32, own: f32, folders: Option<f32>, sidebar: f32) -> f32 {
+    const A_FEW_ROWS: f32 = 100.0;
+    let room = folders.map_or(sidebar, |f| f + own - sidebar / 3.0);
+    content.min(room.max(A_FEW_ROWS))
 }
 
 pub(crate) fn draw_vertical_splitter(ui: &mut Ui, id_salt: &str, tooltip: &str) -> (f32, bool) {
@@ -1516,7 +1575,9 @@ pub(crate) fn draw_minimizable_section_header(
     } else {
         palette::ALAYOUT_TITLE_TEXT
     };
-    if expanded {
+    if title == crate::ui::map_pane::NO_GPS_TITLE {
+        // Nothing to open.
+    } else if expanded {
         // Classic horizontal underscore minimize bar (`_`)
         let y = icon_rect.bottom() - 4.0;
         painter.line_segment(
@@ -1552,6 +1613,7 @@ pub(crate) fn draw_minimizable_section_header(
     } else {
         format!("Click to restore {}", title)
     };
+    if title == crate::ui::map_pane::NO_GPS_TITLE { tip = crate::ui::map_pane::NO_GPS.into(); }
     if title == "ADD TO ALBUMS" {
         tip.push_str(
             "\n\nTo put an album in this panel, right-click it in the Albums list on the left and choose \"Show in Add to Albums panel\".",
@@ -2440,6 +2502,7 @@ mod tests {
             })
             .collect();
         let ctx = egui::Context::default();
+        let _turn = super::ONE_WINDOW.lock().unwrap_or_else(|e| e.into_inner());
         // Draws the list, optionally scrolled to `start`, and returns where it ends up.
         let draw = |selected: Option<String>, start: Option<f32>| -> f32 {
             let mut offset = 0.0;

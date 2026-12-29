@@ -67,8 +67,18 @@ pub enum LibraryAction {
     TrashPhotos(Vec<String>),
     /// Open the Compare window for these photos.
     ComparePhotos(Vec<String>),
+    /// Make a collage or web page of these photos.
+    Create(Vec<String>, Creation),
+    /// Open this photo with the Edit panel.
+    EditPhoto(String),
+    /// Hold these photos in the Photo Tray.
+    HoldPhotos(Vec<String>),
+    /// Review the RAW/JPEG pairs among these photos.
+    ReviewPairs(Vec<String>),
     /// Ask for a new name for these photos.
     RenamePhotos(Vec<String>),
+    /// Make a virtual version of this photo.
+    NewVersion(String),
     /// Save copies of these photos with the longest side at most `edge` pixels.
     ExportPhotos { keys: Vec<String>, edge: u32 },
     /// Ask for a size, then save copies of these photos at it.
@@ -83,12 +93,18 @@ pub enum LibraryAction {
     RemoveFromAlbum(Vec<String>),
 }
 
+pub const VERSION_HINT: &str = "Adds another look of this photo to edit, without another picture file. A version has its own stars, flag and tags.";
+pub const VERSION_COLOR: Color32 = Color32::from_rgb(0x6B, 0x3F, 0x8F);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FilterChipKind {
     Search,
     Marks,
     Tag(String),
     Dates,
+    /// Part of the open smart album's rule. It belongs to the album, so a click edits the rule
+    /// and doesn't remove it.
+    AlbumRule,
 }
 
 pub struct FilterChip {
@@ -372,6 +388,40 @@ pub fn export_folder_menu(ui: &mut Ui, folders: &crate::export::ExportFolders) -
 }
 
 /// A submenu of export sizes, with the export folder choice above them.
+/// Something new made from several photos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Creation {
+    Collage,
+    WebPage,
+}
+
+/// The Create menu. `photos` is how many it would use.
+pub fn create_menu(ui: &mut Ui, photos: usize) -> Option<Creation> {
+    let mut choice = None;
+    ui.add_enabled_ui(photos > 0, |ui| {
+        let menu = ui.menu_button("Create", |ui| {
+            let most = crate::collage::MOST_PHOTOS;
+            if ui.add_enabled(photos <= most, egui::Button::new("Collage..."))
+                .on_hover_text("Put the photos together in one picture. You see it before it is saved.")
+                .on_disabled_hover_text(format!("A collage holds up to {most} photos. Choose fewer."))
+                .clicked()
+            {
+                choice = Some(Creation::Collage);
+                ui.close_menu();
+            }
+            if ui.button("Web Page...")
+                .on_hover_text("Make a folder with a page that shows the photos, for a website or a memory stick.")
+                .clicked()
+            {
+                choice = Some(Creation::WebPage);
+                ui.close_menu();
+            }
+        });
+        menu.response.on_disabled_hover_text("Select one or more photos first.");
+    });
+    choice
+}
+
 pub fn export_size_menu(
     ui: &mut Ui,
     label: String,
@@ -404,7 +454,7 @@ pub fn export_size_menu(
         }
         if ui
             .button("100% (full size)")
-            .on_hover_text("Saves each photo at its own size. With no rotation to apply, the copy is the original file, unchanged.")
+            .on_hover_text("Saves each photo at its own size. With no edits or rotation to apply, the copy is the original file, unchanged.")
             .clicked()
         {
             choice = Some(ExportChoice::Size(crate::export::FULL_SIZE));
@@ -536,19 +586,22 @@ pub fn show_library_view(
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for chip in params.filter_chips {
-                            let pill = egui::Button::new(
-                                egui::RichText::new(format!("\u{00D7} {}", chip.label))
-                                    .size(11.5)
-                                    .strong()
-                                    .color(Color32::from_rgb(0x2D, 0x21, 0x00)),
-                            )
-                            .fill(Color32::from_rgb(0xFF, 0xC1, 0x07))
-                            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xC4, 0x8C, 0x00)))
+                            let rule = chip.kind == FilterChipKind::AlbumRule;
+                            let (label, hint, words, fill, edge) = if rule {
+                                (chip.label.clone(), "This smart album's rule. Click to change it.".to_string(),
+                                    Color32::from_rgb(0x12, 0x3A, 0x55), Color32::from_rgb(0xD3, 0xE8, 0xF6), Color32::from_rgb(0x5B, 0x9A, 0xC4))
+                            } else {
+                                (format!("\u{00D7} {}", chip.label), format!("Remove {} filter", chip.label),
+                                    Color32::from_rgb(0x2D, 0x21, 0x00), Color32::from_rgb(0xFF, 0xC1, 0x07), Color32::from_rgb(0xC4, 0x8C, 0x00))
+                            };
+                            let pill = egui::Button::new(egui::RichText::new(label).size(11.5).strong().color(words))
+                            .fill(fill)
+                            .stroke(Stroke::new(1.0_f32, edge))
                             .rounding(Rounding::same(11.0))
                             .wrap_mode(egui::TextWrapMode::Truncate);
                             if ui
                                 .add(pill)
-                                .on_hover_text(format!("Remove {} filter", chip.label))
+                                .on_hover_text(hint)
                                 .clicked()
                             {
                                 action = Some(LibraryAction::ClearFilter(chip.kind.clone()));
@@ -1238,6 +1291,11 @@ pub fn show_library_view(
                             painter.rect_filled(badge, Rounding::same(3.0), Color32::from_rgb(28, 83, 109));
                             painter.text(badge.center(), egui::Align2::CENTER_CENTER, "J+RAW",
                                 egui::FontId::proportional(10.0), Color32::WHITE);
+                        } else if photo.is_version() {
+                            let badge = pair_badge_rect(img_area, marks_end);
+                            painter.rect_filled(badge, Rounding::same(3.0), VERSION_COLOR);
+                            painter.text(badge.center(), egui::Align2::CENTER_CENTER, "VERSION",
+                                egui::FontId::proportional(9.0), Color32::WHITE);
                         }
 
                         // Subtle unobtrusive tag count badge on tagged thumbnails
@@ -1277,10 +1335,14 @@ pub fn show_library_view(
                                 Pos2::new(cell_rect.left() + 2.0, img_area.bottom() + 2.0),
                                 Pos2::new(cell_rect.right() - 2.0, cell_rect.bottom()),
                             );
+                            // Where there isn't room for both names, a version's own says more.
+                            let font = egui::FontId::proportional(11.5);
+                            let wide = |name: &str| painter.layout_no_wrap(name.to_string(), font.clone(), Color32::WHITE).size().x > cap_rect.width();
+                            let caption = photo.version().filter(|_| wide(&photo.filename)).unwrap_or(&photo.filename);
                             painter.with_clip_rect(cap_rect).text(
                                 Pos2::new(cap_rect.center().x, cap_rect.center().y),
                                 egui::Align2::CENTER_CENTER,
-                                &photo.filename,
+                                caption,
                                 egui::FontId::proportional(11.5),
                                 if is_selected {
                                     palette::ALIST_SELECTED
@@ -1317,8 +1379,11 @@ pub fn show_library_view(
                         };
                         let hover_text = if let Some(raw) = params.pairs.get(&photo.key) {
                             format!("{hover_text}\nPaired with {raw}\nTags, ratings, flags, moving, renaming and deleting apply to both files.")
+                        } else if photo.is_version() {
+                            format!("{hover_text}\nA virtual version of {}. It has no picture file of its own.", photo.file_name())
                         } else { hover_text };
-                        let resp = resp.on_hover_text(hover_text);
+                        // Not while a window covers it: egui would keep a tip that was already up.
+                        let resp = if resp.contains_pointer() { resp.on_hover_text(hover_text) } else { resp };
 
                         photo_interaction(ui, params, photo, is_selected, &resp, room, most_photos, &mut action);
                     }
@@ -1479,9 +1544,37 @@ fn photo_interaction(
             }
         });
 
+        if ui.add(egui::Button::new("Edit").shortcut_text("E"))
+            .on_hover_text("Opens this photo with the Edit panel beside it. Nothing is changed until you save, and the original is kept.")
+            .clicked()
+        {
+            *action = Some(LibraryAction::EditPhoto(photo_key.clone()));
+            ui.close_menu();
+        }
+
+        if is_disk && !multi_selected && ui.button("New Version").on_hover_text(VERSION_HINT).clicked() {
+            *action = Some(LibraryAction::NewVersion(photo_key.clone()));
+            ui.close_menu();
+        }
+
+        let label = if marks_keys.len() > 1 {
+            format!("Hold {} Photos in the Photo Tray", marks_keys.len())
+        } else {
+            "Hold in the Photo Tray".to_string()
+        };
+        if ui.add(egui::Button::new(label).shortcut_text("H"))
+            .on_hover_text("The tray, in the bottom-left corner, keeps photos from any folders together so you can export them or add them to an album.")
+            .clicked()
+        {
+            *action = Some(LibraryAction::HoldPhotos(marks_keys.clone()));
+            ui.close_menu();
+        }
+
         if is_disk {
             let label = if marks_keys.len() > 1 {
                 format!("Rename {} Photos...", marks_keys.len())
+            } else if photo.is_version() {
+                "Name Version...".to_string()
             } else {
                 "Rename...".to_string()
             };
@@ -1508,6 +1601,9 @@ fn photo_interaction(
                     *action = Some(LibraryAction::ChangeExportFolder(change));
                 }
                 None => {}
+            }
+            if let Some(what) = create_menu(ui, marks_keys.len()) {
+                *action = Some(LibraryAction::Create(marks_keys.clone(), what));
             }
         }
 
@@ -1578,6 +1674,18 @@ fn photo_interaction(
                 *action = Some(LibraryAction::ComparePhotos(
                     params.selected_photo_keys.iter().cloned().collect(),
                 ));
+                ui.close_menu();
+            }
+        }
+        use crate::raw_probe::RawControl;
+        if matches!(params.raw_control, RawControl::Pair | RawControl::PairAndScan) {
+            let (label, hint) = if multi_selected {
+                (format!("Review RAW/JPEG Pairs in {selected_count} Selected Photos..."), crate::ui::raw_review::SELECTED_HINT)
+            } else {
+                ("Review This RAW/JPEG Pair...".to_string(), "Compare the RAW with its JPEG, and delete the RAW if you don't need it.")
+            };
+            if ui.button(label).on_hover_text(hint).clicked() {
+                *action = Some(LibraryAction::ReviewPairs(marks_keys.clone()));
                 ui.close_menu();
             }
         }
@@ -1653,12 +1761,18 @@ fn photo_interaction(
             }
             let trash_lbl = if multi_selected {
                 format!("Delete {} Photos (Move to {})...", selected_count, platform::trash_name())
+            } else if photo.is_version() {
+                "Delete Version...".to_string()
             } else {
                 format!("Delete (Move to {})...", platform::trash_name())
             };
             if ui
                 .button(trash_lbl)
-                .on_hover_text("Asks first, then moves the file off your drive into the system bin. You can restore it from there.")
+                .on_hover_text(if photo.is_version() && !multi_selected {
+                    "Asks first, then removes this version. The photo it was made from stays."
+                } else {
+                    "Asks first, then moves the file off your drive into the system bin. You can restore it from there."
+                })
                 .clicked()
             {
                 *action = Some(LibraryAction::TrashPhotos(keys));
@@ -1993,6 +2107,8 @@ fn show_list_view(
                     let primary = if is_selected { palette::ALIST_SELECTED } else { palette::TEXT_PRIMARY };
                     if params.pairs.contains_key(&photo.key) {
                         text(cols.x[0], cols.w[0], &format!("[J+RAW] {}", photo.filename), primary);
+                    } else if photo.is_version() {
+                        text(cols.x[0], cols.w[0], &format!("[VERSION] {}", photo.filename), primary);
                     } else {
                         text(cols.x[0], cols.w[0], &photo.filename, primary);
                     }
@@ -2494,7 +2610,8 @@ pub fn thumb_size_to_fit_all(
             hi = mid;
         }
     }
-    lo
+    // The slider's position rounds the size a little, and a hair more would lose a whole column.
+    (lo - 0.05).max(min_px)
 }
 
 pub fn fit_rect_inside(bounds: Rect, content_size: Vec2) -> Rect {

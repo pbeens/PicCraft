@@ -213,6 +213,12 @@ impl Pairs {
         pair_name(&photo.filename, self.visible.get(&photo.key).map(String::as_str))
     }
 
+    /// The other file of the pair that `key`, a JPEG or a RAW, belongs to.
+    pub fn partner_of(&self, key: &str) -> Option<&str> {
+        self.visible.get(key).map(String::as_str)
+            .or_else(|| self.visible.iter().find(|(_, raw)| *raw == key).map(|(jpeg, _)| jpeg.as_str()))
+    }
+
     pub fn trash_targets(&self, keys: &[String]) -> (Vec<String>, bool) {
         (
             self.targets(keys),

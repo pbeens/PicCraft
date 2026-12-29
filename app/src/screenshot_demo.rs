@@ -28,6 +28,12 @@ impl PicCraftApp {
         if self.frame_count == 2 {
             ctx.set_zoom_factor(ZOOM);
         }
+        // Once the photo has been opened for editing.
+        if self.frame_count as usize == CLICK_FRAME {
+            if let Some(editor) = self.editor.as_mut() { editor.show_for_demo(&shot); }
+            if shot == "edit-choice" { self.edit_shown_photo(); }
+            if shot == "edit-unsaved" { self.unsaved = Some(Unsaved { after: After::ClosePanel, problem: None, changed: false }); }
+        }
         if self.frame_count as usize != SETUP_FRAME {
             return;
         }
@@ -114,6 +120,96 @@ impl PicCraftApp {
                     self.viewer.raw_shown_for = self.selected_photo_key.clone();
                 }
             }
+            "collage" | "collage-scattered" | "web-page" => {
+                use crate::ui::library_view::Creation;
+                let chosen = keys(&["Alpine_Sunrise", "Autumn", "Coastal", "Desert", "Lighthouse_03", "Orange", "Purple", "Fireworks_02", "Skyline"], &self.photos);
+                let what = if shot == "web-page" { Creation::WebPage } else { Creation::Collage };
+                self.start_creation(&chosen, "Best of 2024", what);
+                if let Some(maker) = self.collage.as_mut().filter(|_| shot == "collage-scattered") {
+                    maker.design = crate::collage::Design { layout: crate::collage::Layout::Scattered, page: 1.5, spacing: 0.25, background: [0x24, 0x3B, 0x55], seed: 4 };
+                }
+            }
+            "edit-choice" => {
+                self.demo_add_raws(&gallery);
+                self.config.pair_raw_jpeg = true;
+                self.selected_photo_key = self.photos.iter()
+                    .find(|p| p.filename.eq_ignore_ascii_case("Alpine_Sunrise.jpg")).map(|p| p.key.clone());
+                self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
+            }
+            "edit-raw" | "edit-denoise" => {
+                self.demo_add_raws(&gallery);
+                self.selected_photo_key = self.photos.iter()
+                    .find(|p| p.filename.eq_ignore_ascii_case(if shot == "edit-raw" { "Alpine_Sunrise.dng" } else { "Evening_Fjord.dng" })).map(|p| p.key.clone());
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
+                self.toggle_editor();
+            }
+            "smart-album" => {
+                self.selected_album_id = self.album_store.create_smart("Four Stars and Up", "rating:4+", None).ok();
+            }
+            "smart-album-tag" => {
+                self.selected_album_id = self.album_store.create_smart("Mountain JPEGs", "tag:mountains type:jpg", None).ok();
+            }
+            "smart-album-flag" | "smart-album-rule" => {
+                self.selected_album_id = self.album_store.create_smart("Best Night Picks", "tag:night rating:4 flag:picked", None).ok();
+                if shot.ends_with("rule") { if let Some(id) = self.selected_album_id.clone() { self.edit_smart_album(&id); } }
+            }
+            "search-stars" => self.search_query = "tag:night rating:4 flag:picked".into(),
+            "startup-check" => {
+                self.is_scanning = true;
+                self.scan_progress = Some(ScanProgressState {
+                    stage: String::new(), processed: 2900, total: 4600, sampled_at: Instant::now(), remaining: None,
+                });
+            }
+            "sidebar-collapsed" => self.config.left_panel_open = false,
+            "viewer-maximized" => {
+                self.selected_photo_key = keys(&["Alpine_Sunrise"], &self.photos).pop();
+                self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
+                self.viewer.maximized = true;
+            }
+            "diagnostics" => self.diagnostics.enabled = true,
+            "versions" | "version-viewer" => {
+                self.update_selected_folder(Some(normalize_folder_key(&gallery.join("Landscapes"))));
+                let Some(photo) = keys(&["Alpine_Sunrise"], &self.photos).first().and_then(|k| self.photos.iter().find(|p| p.key == *k)).cloned() else { return };
+                let crate::model::PhotoSource::Disk(path) = &photo.source;
+                let square = crate::photo_edit::Edits { crop: Some([0.0, 0.0, 0.6, 1.0]), auto_contrast: true, ..Default::default() };
+                let mut gray = crate::photo_edit::Edits::default();
+                let effect = crate::photo_edit::Effect::BlackWhite;
+                gray.effects[effect.index()] = Some(effect.start());
+                for (name, edits) in [("black and white", gray), ("square", square)] {
+                    let history = crate::saved_edits::History { states: vec![Default::default(), edits], at: 1 };
+                    if let Ok(value) = crate::saved_edits::version_value(path, 0, 0, history, None) {
+                        // The picture is drawn from the file, which this window's own tags are never saved in.
+                        let _ = crate::tags::TagStore::new(true).add_version(&photo, Some(name), value.clone());
+                        let _ = self.tag_store.add_version(&photo, Some(name), value);
+                    }
+                }
+                self.sync_versions();
+                self.ensure_filtered_cache();
+                self.selected_photo_key = self.photos.iter().find(|p| p.version() == Some("square")).map(|p| p.key.clone());
+                self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
+                if shot == "version-viewer" {
+                    self.view_mode = ViewMode::Viewer;
+                    self.viewer.reset_view();
+                    self.toggle_editor();
+                }
+            }
+            "photo-tray" => {
+                let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
+                self.hold_photos(&held);
+            }
+            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-showcase" | "edit-showcase-two" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-toy" | "edit-lines" | "edit-clipping" | "edit-noise" | "edit-history" | "edit-unsaved" => {
+                let folder = gallery.join("Landscapes");
+                self.update_selected_folder(Some(normalize_folder_key(&folder)));
+                self.selected_photo_key = keys(&[if shot == "edit-noise" { "Autumn_Hills" } else { "Alpine_Sunrise" }], &self.photos).first().cloned();
+                self.view_mode = ViewMode::Viewer;
+                self.viewer.reset_view();
+                self.toggle_editor();
+            }
             "tagging" => {
                 self.selected_album_id = night;
                 let chosen = keys(
@@ -124,8 +220,14 @@ impl PicCraftApp {
                 self.selected_photo_keys = chosen.into_iter().collect();
                 self.config.right_panel_open = true;
             }
-            "viewer" | "photo-details" => {
-                if shot == "photo-details" {
+            "viewer" | "photo-details" | "map" | "map-large" => {
+                if shot.starts_with("map") {
+                    // Squares saved beforehand, so that taking the picture asks the map server for nothing.
+                    self.map = crate::ui::map_pane::MapPane::new(std::env::var_os("PICCRAFT_MAP_FOLDER").map(Into::into));
+                    self.config.show_map = true;
+                    self.map.large = shot == "map-large";
+                }
+                if shot != "viewer" {
                     // The Inspector's camera details and GPS row need a photo that has them: put
                     // made-up EXIF into the demo copy of Alpine_Sunrise.png first.
                     self.config.right_panel_open = true;

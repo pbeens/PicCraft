@@ -10,7 +10,7 @@ description: "See your RAW files, show each RAW and its JPEG as one photo, delet
 
 [See your RAW files, keep each one with its JPEG, and make albums that fill themselves.]{.lead-line}
 
-[0.11.0 · {{< var released >}} · Click a picture to enlarge it.]{.revision-date}
+[0.11.0 · December 25, 2026 · Click a picture to enlarge it.]{.revision-date}
 
 ::: {.jump}
 [RAW files](#raw) [Pairs](#pair) [Delete RAWs](#review) [Smart albums](#smart-albums) [Quicker starts](#startup) [Filters](#filters) [Fixes](#fixes)
@@ -20,6 +20,8 @@ description: "See your RAW files, show each RAW and its JPEG as one photo, delet
 ::: {.panel}
 **Adding RAW files takes time, like importing into Lightroom.** PicCraft has to read every RAW file and make its preview. A folder with thousands can take a long time, and you can't use PicCraft until the scan ends. Start with one shoot. You wait once, because PicCraft remembers the result.
 :::
+
+{{< video https://youtu.be/mIgH-n461ZM title="What's new in PicCraft betas 10 and 11" >}}
 
 ## See your RAW files {#raw}
 

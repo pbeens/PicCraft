@@ -7,7 +7,6 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -15,12 +14,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::tags::PhotoFlag;
 
-/// As much of a photo as is read: metadata sits at the start.
+/// As much of a photo as is read: metadata sits at the start, except in some TIFFs, DNGs and RAWs
+/// (see `tiff_head`).
 const HEADER_BYTES: u64 = 2 * 1024 * 1024;
 /// Sidecars larger than this are left alone.
 const MAX_SIDECAR_BYTES: u64 = 4 * 1024 * 1024;
 pub const STORE_NAME: &str = "file-metadata.json";
-const STORE_VERSION: u32 = 2;
+/// Version 3 has the DNGs of version 2 read again: it missed what some keep at the end of the file.
+const STORE_VERSION: u32 = 3;
 const RAW_EXTENSIONS: &[&str] =
     &["dng", "nef", "nrw", "cr2", "cr3", "arw", "orf", "rw2", "raf", "pef", "srw"];
 const DYNAMIC_MEDIA_NS: &str = "http://ns.adobe.com/xmp/1.0/DynamicMedia/";
@@ -149,8 +150,13 @@ impl Store {
         let path = cache_dir.join(STORE_NAME);
         if let Ok(text) = fs::read_to_string(&path) {
             if let Ok(saved) = serde_json::from_str::<StoreFile>(&text) {
-                if saved.version == STORE_VERSION {
-                    for (key, record) in saved.files {
+                if saved.version == STORE_VERSION || saved.version == 2 {
+                    for (key, mut record) in saved.files {
+                        if saved.version == 2 && crate::disk_cache::is_dng(&key) {
+                            // What was already dealt with is kept, so nothing is asked twice.
+                            record.photo = Stamp::default();
+                            self.dirty = true;
+                        }
                         self.files.entry(key).or_insert(record);
                     }
                 }
@@ -161,6 +167,11 @@ impl Store {
 
     pub fn get(&self, key: &str) -> Option<&Record> {
         self.files.get(key)
+    }
+
+    /// Whether the photo was read by a version that could miss things, and not since.
+    pub fn needs_reread(&self, key: &str) -> bool {
+        self.files.get(key).is_some_and(|r| r.photo == Stamp::default())
     }
 
     pub fn set(&mut self, key: String, record: Record) {
@@ -334,8 +345,7 @@ pub fn read(photo: &Path) -> Option<Record> {
 
     // A Snagit capture is a zip archive; only a sidecar can say anything about it.
     if !crate::snagit::is_snagx(photo) {
-        let mut bytes = Vec::new();
-        File::open(photo).ok()?.take(HEADER_BYTES).read_to_end(&mut bytes).ok()?;
+        let bytes = crate::tiff_head::read(&mut File::open(photo).ok()?, HEADER_BYTES)?;
         // Read as thumbnails do: a TIFF can keep its keywords far from the start.
         record.keywords = crate::embedded_keywords::extract_embedded_metadata(photo).keywords;
         if let Some(data) = craft_metadata::embedded(&bytes).xmp.as_deref().and_then(parse) {

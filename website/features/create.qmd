@@ -1,0 +1,54 @@
+---
+pagetitle: "Collages and web pages in PicCraft"
+description: "Put up to 100 photos in one picture, or make a web page of your photos that opens in any browser."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Collages and web pages
+
+[Turn a group of photos into one picture, or a page to share.]{.lead-line}
+
+[New in [Beta 12](../revisions/beta-12.qmd#create). Click a picture to enlarge it.]{.revision-date}
+:::
+
+Both are in the **Create** menu. You'll find it:
+
+- When you right-click selected photos, or an album.
+- In the **File** menu.
+- In the [Photo Tray](photo-tray.qmd), for photos from several folders.
+
+## Make a collage {#collage}
+
+1. Select up to 100 photos and choose **Create → Collage...**.
+2. Pick a layout: **Rows**, **Even Grid**, **One Large** or **Scattered**.
+3. Choose the shape, spacing, background and size.
+4. Click **Save Collage...**.
+
+![A collage in rows.](../assets/images/features/collage-rows.webp){fig-alt="The collage window with ten photos in three neat rows, and choices for layout, shape, spacing, background and size on the left."}
+
+**To change the order,** click **Shuffle**, or drag one photo onto another to swap them.
+
+**Scattered** looks like prints on a table.
+
+![A scattered collage.](../assets/images/revisions/beta-12/collage.webp){fig-alt="The collage window with ten photos scattered like prints on a dark blue background."}
+
+The collage is saved as a new JPEG or PNG. It never replaces a file, and your photos aren't changed.
+
+## Make a web page {#web-page}
+
+1. Select photos and choose **Create → Web Page...**.
+2. Type a title, and choose a size and a light or dark background.
+3. Tick whether to show captions and file names.
+4. Click **Choose Folder...**.
+
+![The settings for a web page.](../assets/images/revisions/beta-12/web-page.webp){fig-alt="The Export as Web Page window, with a title, sizes from 1200 to 2560 px, a light or dark background, and boxes to show captions and file names. A callout reads: Location, tags and camera details are left out."}
+
+PicCraft makes a folder with the page and copies of the photos. Open it on your computer, or upload the whole folder to any web host. Visitors click a photo to enlarge it, and use the arrow keys to go to the next.
+
+- **For privacy,** the copies leave out the location, tags and camera details, and the page loads nothing from other sites.
+- Your [alt text](captions.qmd#what) is included, for people who use a screen reader.
+- RAW files become JPEGs.
+
+See also: [Export smaller copies](export.qmd) and [Albums](albums.qmd).

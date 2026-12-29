@@ -1,0 +1,48 @@
+---
+pagetitle: "Versions of a photo in PicCraft"
+description: "Keep several looks of one photo, such as a black and white one and a square one, without extra picture files."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Versions of a photo
+
+[Keep several looks of one photo, without making another picture file.]{.lead-line}
+
+[New in [Beta 12](../revisions/beta-12.qmd#versions). Click a picture to enlarge it.]{.revision-date}
+:::
+
+You may want a photo in color, in black and white, and cropped to a square. With versions you can have all three. Lightroom calls these virtual copies.
+
+![A photo and two versions of it.](../assets/images/revisions/beta-12/versions.webp){fig-alt="Thumbnails of a mountain sunrise and, beside it, a black and white version and a square one, each marked with a purple VERSION label. A callout reads: Two looks, no extra picture files."}
+
+## Make a version {#new}
+
+- Right-click a photo and choose **New Version**, then [edit](edit.qmd) it.
+- Or, if you've already made some edits, click **Save as New Version** in the Edit panel. The photo itself stays as it was.
+
+A version appears beside its photo with a purple **VERSION** label. To give it a name, right-click it and choose **Name Version...**.
+
+## Each version is separate {#separate}
+
+A version starts with a copy of the photo's edits, stars, flag, tags and captions. After that, changing one doesn't change the other. A version can be in its own albums too.
+
+Export, copy, collages and web pages use the version's look. Only an export makes a new picture file.
+
+## Find or hide versions {#find}
+
+- Type `is:virtual` in the search box to see only versions.
+- **View → Show Versions** hides them or brings them back.
+
+## Delete a version {#delete}
+
+Right-click it and choose **Delete Version...**. The photo isn't touched. PicCraft always asks first, because a deleted version can't be brought back from the Recycle Bin or Trash.
+
+## Good to know {#notes}
+
+- Moving, renaming or deleting the photo in PicCraft takes its versions along.
+- Versions are kept in the folder's `.piccraft.json` file, so other programs don't see them. Export a version to use it somewhere else.
+- Don't use **Clean Up .piccraft.json Files** in Beta 11 on folders with versions. It takes them for leftovers. Beta 12 leaves them alone.
+
+See also: [Edit photos](edit.qmd) and [Export smaller copies](export.qmd).

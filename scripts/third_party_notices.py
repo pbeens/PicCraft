@@ -63,7 +63,7 @@ def shipped_crates():
                     pending.append(dep["pkg"])
         for package_id in seen - {root}:
             crates[package_id] = packages[package_id]
-    return sorted(crates.values(), key=lambda c: (c["name"], c["version"]))
+    return sorted(crates.values(), key=lambda c: (c["name"], c["version"], c["id"]))
 
 
 def licence_files(crate):

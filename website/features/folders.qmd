@@ -20,7 +20,7 @@ description: "Choose which folders PicCraft shows, when it looks for new photos,
 
 PicCraft includes the folders inside it, so you only need to add the top one. For most people, that's **Pictures**.
 
-The first scan can take a while if you have a lot of photos, but you can start browsing right away. A bar at the top shows progress; when it finishes, it counts down 10 seconds and hides. Later, small updates show only a pulsing dot at the bottom.
+The first scan can take a while if you have a lot of photos, but you can start browsing right away. A bar at the top shows progress; when it finishes, it counts down 10 seconds and hides. Later, small updates show only a short message at the bottom.
 
 [Watch the tutorial on adding folders](../tutorials/add-folders.qmd).
 

@@ -1,0 +1,46 @@
+---
+pagetitle: "Photo Tray in PicCraft"
+description: "Hold photos from any folders in the Photo Tray, then export them or add them to an album together."
+---
+
+::: {.page-head}
+[[All features](index.qmd)]{.back}
+
+# Photo Tray
+
+[Collect photos from any folders, then do something with all of them at once.]{.lead-line}
+
+[New in [Beta 12](../revisions/beta-12.qmd#tray). Click a picture to enlarge it.]{.revision-date}
+:::
+
+The tray is at the bottom left, as it was in Picasa. Photos stay in it while you move from folder to folder.
+
+![The Photo Tray.](../assets/images/revisions/beta-12/photo-tray.webp){fig-alt="The Photo Tray at the bottom left with seven photos in it, and the buttons Hold, Clear, Add to Album, Export and Create. A callout reads: Photos from any folder, ready to use together."}
+
+## Hold photos {#hold}
+
+Select one or more photos, then do any of these:
+
+- Press `H`.
+- Click **Hold** in the tray.
+- Drag them onto the tray.
+
+Holding a photo never moves or changes it.
+
+## Use what's in the tray {#use}
+
+| Button | What it does |
+| --- | ------ |
+| **Add to Album** | Puts them all in an album you have, or a new one |
+| **Export** | Makes copies at the size you pick, in each photo's own export folder. Choose **All to one folder** to put them together |
+| **Create** | Makes a [collage or a web page](create.qmd) |
+| **Clear** | Empties the tray |
+
+**All to one folder** asks where to save the copies. Nothing in that folder is replaced.
+
+## Good to know {#notes}
+
+- The tray is empty when PicCraft starts. To keep a group of photos, put them in an [album](albums.qmd).
+- A photo you delete leaves the tray too.
+
+See also: [Albums](albums.qmd) and [Export smaller copies](export.qmd).

@@ -225,7 +225,8 @@ fn is_dependency_dir_name(name: &str) -> bool {
 
 /// Whether folders called `name` are ignored, wherever they are in a watched folder.
 pub fn is_excluded_dir(name: &str) -> bool {
-    IGNORE_RULES.read().unwrap_or_else(|e| e.into_inner()).ignores(name)
+    // Originals of edited photos, whatever the person's own list says.
+    name.eq_ignore_ascii_case(crate::saved_edits::FOLDER) || IGNORE_RULES.read().unwrap_or_else(|e| e.into_inner()).ignores(name)
 }
 
 /// Incremental messages sent by background folder scans so Tree View counts update
@@ -239,6 +240,8 @@ pub enum ScanMessage {
         sampled_at: Instant,
         remaining: Option<std::time::Duration>,
     },
+    /// Sent just before `Finished`: the folders on disk that hold no photos.
+    EmptyFolders(Vec<PathBuf>),
     Finished(Vec<PhotoItem>),
     /// A scan of one folder: its photos, how many RAW files are on disk, and its empty subfolders.
     FolderFinished { photos: Vec<PhotoItem>, raw_files: usize, empty_folders: Vec<PathBuf> },
@@ -316,7 +319,7 @@ where
     photos
 }
 
-fn scanned_photo(path: PathBuf, meta: Option<std::fs::Metadata>) -> PhotoItem {
+pub(crate) fn scanned_photo(path: PathBuf, meta: Option<std::fs::Metadata>) -> PhotoItem {
     let filename = path.file_name().map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "Untitled".to_string());
     let parent = path.parent().unwrap_or(Path::new(""));
@@ -491,7 +494,7 @@ pub fn is_relevant_watch_event(event: &Event, scopes: &[WatchScope]) -> bool {
         if path.components().any(|c| {
             c.as_os_str()
                 .to_str()
-                .map(|n| (is_dependency_dir_name(n) && is_excluded_dir(n)) || is_skipped_app_bundle(n))
+                .map(|n| n.eq_ignore_ascii_case(crate::saved_edits::FOLDER) || (is_dependency_dir_name(n) && is_excluded_dir(n)) || is_skipped_app_bundle(n))
                 .unwrap_or(false)
         }) {
             return false;

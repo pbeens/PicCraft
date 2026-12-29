@@ -13,7 +13,7 @@ description: "Write captions for your photos, and alt text that screen readers r
 [Alt text is new in [beta 6](../revisions/beta-6.qmd#alt-text). Click a picture to enlarge it.]{.revision-date}
 :::
 
-Both are in the **Inspector**, under **Photo Info**. Select one photo to see them. They do different jobs:
+Both are in the **Inspector**, under **Caption & Alt Text**. Select one photo to see them. They do different jobs:
 
 | | Caption | Alt text |
 | -- | ------ | -------- |

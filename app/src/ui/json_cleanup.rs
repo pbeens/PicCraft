@@ -53,10 +53,14 @@ fn stale_in(folder: &Path) -> Option<(Value, Vec<String>)> {
     let names: Vec<String> = json
         .get("photos")?
         .as_object()?
-        .keys()
-        // Only a photo known to be gone: a file that can't be checked is kept.
-        .filter(|name| matches!(folder.join(name).try_exists(), Ok(false)))
-        .cloned()
+        .iter()
+        // Only a photo known to be gone: a file that can't be checked is kept. A virtual version
+        // has no file of its own, and goes when its photo has gone.
+        .filter(|(name, entry)| {
+            let file = entry.get(crate::versions::ENTRY_FIELD).and_then(Value::as_str).unwrap_or(name);
+            matches!(folder.join(file).try_exists(), Ok(false))
+        })
+        .map(|(name, _)| name.clone())
         .collect();
     (!names.is_empty()).then_some((json, names))
 }

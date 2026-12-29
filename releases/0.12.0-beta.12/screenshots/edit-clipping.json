@@ -1,0 +1,33 @@
+{
+  "source": "edit-clipping-raw.webp",
+  "output": "edit-clipping.webp",
+  "crop": [
+    0,
+    122,
+    1920,
+    1158
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "label",
+      "text": "Red and yellow spots\nhave lost detail",
+      "at": [
+        1060,
+        880
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1190,
+        870
+      ],
+      "to": [
+        1470,
+        560
+      ],
+      "bend": 0.15
+    }
+  ]
+}

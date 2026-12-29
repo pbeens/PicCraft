@@ -23,6 +23,9 @@ const SEARCH_PREFIXES: &[(&str, &str, &str)] = &[
     ("missing:alt", "Photos without alt text", "missing:alt"),
     ("type:", "File type or extension", "type:jpg"),
     ("date:", "Year, month, or day", "date:2024-07"),
+    ("rating:", "That many stars or more, =3 for exactly 3, or none", "rating:4"),
+    ("flag:", "picked, rejected, none, or not-rejected", "flag:picked"),
+    ("is:virtual", "Virtual versions", "is:virtual"),
 ];
 
 /// Multi-term and quoting examples for Help → Search Shortcuts...
@@ -31,6 +34,7 @@ const SEARCH_EXAMPLES: &[(&str, &str)] = &[
     ("caption:\"golden gate\"", "Captions containing the phrase \"golden gate\""),
     ("alt:\"red motorcycle\"", "Alt text containing \"red motorcycle\""),
     ("has:alt tag:trip", "Photos tagged trip that have alt text"),
+    ("rating:4 flag:picked tag:trip", "Picked photos tagged trip with 4 or more stars"),
     ("missing:alt folder:2024", "Photos in a 2024 folder with no alt text"),
     ("people:andy date:2024-07", "Photos of Andy from July 2024"),
 ];
@@ -65,6 +69,8 @@ const SECTIONS: &[Section] = &[
             ("P", "Pick"),
             ("X", "Reject"),
             ("U", "Remove the pick or reject flag"),
+            ("H", "Hold in the Photo Tray"),
+            ("E", "Edit the photo"),
             ("F2", "Rename"),
             ("Delete, or Ctrl+Backspace", "Move to the Trash or Recycle Bin"),
             ("Ctrl+Z", "Undo the last photo move"),
@@ -86,8 +92,22 @@ const SECTIONS: &[Section] = &[
             ("Z, or Ctrl+1", "Full size (1:1)"),
             ("Double-click", "Switch between fit and full size"),
             ("J", "Switch between the JPEG and the RAW of a pair"),
+            ("E", "Open or close the Edit panel"),
+            ("Tab", "Maximize the photo: hide the sidebars and filmstrip, or bring them back"),
             ("Drag", "Move around a zoomed photo"),
             ("Esc", "Back to the thumbnails"),
+        ],
+    ),
+    (
+        "Edit panel",
+        &[
+            ("Ctrl+Z, Ctrl+Y", "Undo or redo an edit"),
+            ("Ctrl+S", "Save the edited photo"),
+            ("Alt at a Light slider", "Show clipping, where detail is lost"),
+            ("Double-click a slider", "Put it back where it starts"),
+            ("Enter", "Apply the crop"),
+            ("\\", "Switch between the original and the edited photo"),
+            ("Esc", "Leave the tool, effect or frame, then the panel"),
         ],
     ),
     (

@@ -1,0 +1,62 @@
+{
+  "source": "edit-history-raw.webp",
+  "output": "edit-history.webp",
+  "crop": [
+    0,
+    122,
+    1500,
+    1118
+  ],
+  "size": 1,
+  "marks": [
+    {
+      "type": "label",
+      "text": "Click a step to\ngo back to it",
+      "at": [
+        640,
+        600
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        630,
+        650
+      ],
+      "to": [
+        200,
+        690
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "box",
+      "rect": [
+        108,
+        842,
+        192,
+        46
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Bring back\nthe original",
+      "at": [
+        640,
+        860
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        630,
+        900
+      ],
+      "to": [
+        308,
+        868
+      ],
+      "bend": 0.12
+    }
+  ]
+}

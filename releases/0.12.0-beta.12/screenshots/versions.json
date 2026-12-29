@@ -1,0 +1,33 @@
+{
+  "source": "versions-raw.webp",
+  "output": "versions.webp",
+  "crop": [
+    455,
+    230,
+    1580,
+    560
+  ],
+  "size": 0.9,
+  "marks": [
+    {
+      "type": "label",
+      "text": "Two looks, no extra picture files",
+      "at": [
+        1010,
+        600
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1090,
+        592
+      ],
+      "to": [
+        985,
+        500
+      ],
+      "bend": 0.15
+    }
+  ]
+}

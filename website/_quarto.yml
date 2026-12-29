@@ -9,7 +9,7 @@ project:
 
 website:
   title: "PicCraft"
-  description: "A free photo organizer and viewer for Windows and Mac, inspired by Picasa."
+  description: "A free photo organizer, editor and viewer for Windows and Mac, inspired by Picasa."
   site-url: https://piccraft.dev/
   favicon: assets/images/piccraft-icon.png
   open-graph:

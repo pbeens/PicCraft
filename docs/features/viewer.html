@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Make thumbnails any size, then zoom, pan and rotate photos in the viewer.">
+<meta name="description" content="Make thumbnails any size, zoom, pan and rotate photos in the viewer, and see where they were taken on a map.">
 
 <title>Thumbnails and the Photo Viewer in PicCraft – PicCraft</title>
 <style>
@@ -48,9 +48,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-48798ad5fe4ae7c254a69253d625fba2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-a49e164ee92cb98ba2dd09df52a6fe7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-48798ad5fe4ae7c254a69253d625fba2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-a4501d7d881325fe7c0ee6564480f5e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-f492208b10e25cbb3a96ecc245fbb691.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-a4501d7d881325fe7c0ee6564480f5e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -82,12 +82,12 @@ ul.task-list li input[type="checkbox"] {
 
 <link rel="stylesheet" href="../styles.css">
 <meta property="og:title" content="Thumbnails and the Photo Viewer in PicCraft">
-<meta property="og:description" content="Make thumbnails any size, then zoom, pan and rotate photos in the viewer.">
+<meta property="og:description" content="Make thumbnails any size, zoom, pan and rotate photos in the viewer, and see where they were taken on a map.">
 <meta property="og:image" content="https://piccraft.dev/features/assets/images/social-card.png">
 <meta property="og:site_name" content="PicCraft">
 <meta property="og:image:alt" content="The PicCraft library view with folders, tags and photo thumbnails">
 <meta name="twitter:title" content="Thumbnails and the Photo Viewer in PicCraft">
-<meta name="twitter:description" content="Make thumbnails any size, then zoom, pan and rotate photos in the viewer.">
+<meta name="twitter:description" content="Make thumbnails any size, zoom, pan and rotate photos in the viewer, and see where they were taken on a map.">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 
@@ -427,10 +427,6 @@ ul.task-list li input[type="checkbox"] {
 </figure>
 </div>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 50%">
-<col style="width: 50%">
-</colgroup>
 <thead>
 <tr class="header">
 <th>To</th>
@@ -470,13 +466,43 @@ ul.task-list li input[type="checkbox"] {
 <td>Turn it</td>
 <td><strong>Rot L</strong> or <strong>Rot R</strong></td>
 </tr>
+<tr class="odd">
+<td>Hide the sidebars and filmstrip, or bring them back</td>
+<td><code>Tab</code>, or <strong>Maximize</strong></td>
+</tr>
+<tr class="even">
+<td><a href="../features/edit.html">Edit it</a></td>
+<td><code>E</code>, or <strong>Edit</strong></td>
+</tr>
 </tbody>
 </table>
+<p>Turning a photo is remembered, and the file itself isn’t changed until you save an <a href="../features/edit.html">edit</a>. Stars and flags are along the bottom; see <a href="../features/ratings.html#viewer">Ratings and flags</a>.</p>
+</section>
+<section id="maximize" class="level2">
+<h2 data-anchor-id="maximize">Give the photo more room</h2>
+<p>Press <code>Tab</code> or click <strong>Maximize</strong>. The sidebars and the filmstrip go away, and come back when you press it again. If the Edit panel is open, it stays.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="../assets/images/revisions/beta-12/viewer-maximized.webp" class="img-fluid figure-img" alt="The Photo Viewer with a photo filling the space where the sidebars and filmstrip were. The Maximize button is outlined, and a callout reads: Or press Tab."></p>
+<figcaption>A photo with the panels hidden.</figcaption>
+</figure>
+</div>
+<p>You can also collapse only the left sidebar, with the arrows at its top right. Click the narrow strip at the edge to open it again.</p>
+</section>
+<section id="map" class="level2">
+<h2 data-anchor-id="map">See where a photo was taken</h2>
+<p>If a photo has a GPS position, the <strong>Map</strong> section of the Inspector has a green tick. Click <strong>Show the Map</strong> the first time. Then drag the map, zoom in, or click <strong>Enlarge</strong>.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="../assets/images/revisions/beta-12/map.webp" class="img-fluid figure-img" alt="The Map section of the Inspector, with a green tick beside its title and a red pin on a street map."></p>
+<figcaption>The map in the Inspector.</figcaption>
+</figure>
+</div>
+<p><strong>Why it’s off to begin with:</strong> the map comes from OpenStreetMap over the internet, so OpenStreetMap learns roughly which area you’re looking at. The photo itself is never sent.</p>
 </section>
 <section id="interface-size" class="level2">
 <h2 data-anchor-id="interface-size">Make everything larger or smaller</h2>
 <p>Choose <strong>View &gt; Interface Size</strong>, or press <code>Ctrl</code> and <code>+</code> or <code>-</code> (<code>Command</code> on a Mac). <code>Ctrl</code> and <code>0</code> goes back to 100%. PicCraft remembers the size you choose. This changes the whole window; <code>+</code> and <code>-</code> on their own zoom the photo.</p>
-<p>Turning a photo is remembered, and the file itself isn’t changed. Stars and flags are along the bottom; see <a href="../features/ratings.html#viewer">Ratings and flags</a>.</p>
 </section>
 <section id="original" class="level2">
 <h2 data-anchor-id="original">Full quality</h2>
@@ -485,7 +511,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="notes" class="level2">
 <h2 data-anchor-id="notes">Good to know</h2>
 <ul>
-<li>With <strong>Pair RAW/JPEG</strong> on, a pair’s name shows both types, such as <code>IMG_1.jpg / NEF</code>, and what you do applies to both files. See <a href="../features/raw.html#pair">RAW files</a>.</li>
+<li>With <strong>Pair RAW/JPEG</strong> on, a pair is shown as one photo. The name and details are those of the file on screen, and tags, stars, flags and deleting apply to both files. See <a href="../features/raw.html#pair">RAW files</a>.</li>
 <li><strong>Inspector</strong> shows tags, caption, alt text, date taken, camera, lens, exposure (shutter speed, aperture and ISO), focal length, flash, and GPS location. Click the GPS coordinates to open them on OpenStreetMap or Google Maps (<strong>Tools → Show GPS Locations On</strong>).</li>
 <li>The filmstrip shows each photo’s stars and its Pick or Reject flag. Drag its top edge to make it taller.</li>
 <li>Press Delete to move a photo to the Recycle Bin or Trash. PicCraft asks first.</li>

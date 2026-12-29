@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them.">
+<meta name="description" content="Search by name, folder, tag, person, caption, alt text, stars, flag, file type or date, or just one of them.">
 
 <title>Search your photos in PicCraft – PicCraft</title>
 <style>
@@ -48,9 +48,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-48798ad5fe4ae7c254a69253d625fba2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-a49e164ee92cb98ba2dd09df52a6fe7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-48798ad5fe4ae7c254a69253d625fba2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-a4501d7d881325fe7c0ee6564480f5e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-f492208b10e25cbb3a96ecc245fbb691.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-a4501d7d881325fe7c0ee6564480f5e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -82,12 +82,12 @@ ul.task-list li input[type="checkbox"] {
 
 <link rel="stylesheet" href="../styles.css">
 <meta property="og:title" content="Search your photos in PicCraft">
-<meta property="og:description" content="Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them.">
+<meta property="og:description" content="Search by name, folder, tag, person, caption, alt text, stars, flag, file type or date, or just one of them.">
 <meta property="og:image" content="https://piccraft.dev/features/assets/images/social-card.png">
 <meta property="og:site_name" content="PicCraft">
 <meta property="og:image:alt" content="The PicCraft library view with folders, tags and photo thumbnails">
 <meta name="twitter:title" content="Search your photos in PicCraft">
-<meta name="twitter:description" content="Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them.">
+<meta name="twitter:description" content="Search by name, folder, tag, person, caption, alt text, stars, flag, file type or date, or just one of them.">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 
@@ -406,16 +406,28 @@ ul.task-list li input[type="checkbox"] {
 <td>Photos without alt text</td>
 </tr>
 <tr class="even">
+<td><code>rating:</code></td>
+<td>Stars. <code>rating:4</code> is 4 or more, <code>rating:=3</code> exactly 3, and <code>rating:none</code> no stars</td>
+</tr>
+<tr class="odd">
+<td><code>flag:</code></td>
+<td><code>flag:picked</code>, <code>flag:rejected</code>, <code>flag:none</code> or <code>flag:not-rejected</code></td>
+</tr>
+<tr class="even">
+<td><code>is:virtual</code></td>
+<td><a href="../features/versions.html">Versions</a> of photos</td>
+</tr>
+<tr class="odd">
 <td><code>type:</code></td>
 <td>The kind of file, such as <code>jpg</code> or <code>png</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>date:</code></td>
 <td>Dates, written as year, month and day</td>
 </tr>
 </tbody>
 </table>
-<p>You can combine them, and a photo has to match them all. For example, <code>tag:waterfall type:jpg</code> finds only JPEG photos tagged <em>waterfall</em>. Use quotation marks when there’s a space: <code>caption:"golden gate"</code> or <code>alt:"red bridge"</code>.</p>
+<p>You can combine them, and a photo has to match them all. For example, <code>tag:waterfall type:jpg</code> finds only JPEG photos tagged <em>waterfall</em>, and <code>tag:trip rating:4</code> finds your best photos of a trip. Use quotation marks when there’s a space: <code>caption:"golden gate"</code> or <code>alt:"red bridge"</code>.</p>
 <p><code>date:2024</code> finds a year, <code>date:2024-07</code> a month and <code>date:2024-07-01</code> a day.</p>
 </section>
 <section id="options" class="level2">

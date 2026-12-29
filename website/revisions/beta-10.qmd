@@ -15,6 +15,10 @@ description: "Search alt text, open photos in other apps, see camera details and
 Trying this beta? [Tell us how it went on GitHub](https://github.com/pbeens/PicCraft/issues).
 :::
 
+{{< video https://youtu.be/mIgH-n461ZM title="What's new in PicCraft betas 10 and 11" >}}
+
+There is also a short video about [opening photos in other apps](https://youtu.be/N-ubp3ZzgnU).
+
 ## New version numbers {#version}
 
 Beta 10 is version **0.10.0**. Betas 1 to 9 were numbered 0.1.0-beta.1 to 0.1.0-beta.9, which never moved past 0.1.0. Now the middle number is the beta number, so Beta 11 will be 0.11.0. A quick fix to Beta 10 would be 0.10.1, and 1.0.0 will be the first finished release.

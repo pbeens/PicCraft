@@ -2,6 +2,330 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-29T09:43:12-05:00 - Build the Mac installer and set the release date
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build and sign the Beta 12 Mac installer. Set the release date to December 29, 2026. Don't commit yet.
+
+## 2026-12-29T09:34:24-05:00 - More collage settings, later
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Add a task for a future version: more settings for the collage, such as the gap around the outside.
+
+## 2026-12-29T09:34:24-05:00 - Prepare the Beta 12 release
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Beta 12 is tested on the Mac and the PC. Start preparing its release notes and release versions, and first check that the whole website is up to date.
+
+## 2026-12-28T14:11:58-05:00 - Wrap up Beta 12 and the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Finish this version. Bring the whole website up to date, including the list of revisions, the Beta 12 page and the feature pages.
+
+## 2026-12-28T13:02:27-05:00 - Progress at startup
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show progress in the status bar while PicCraft checks the folders after starting, and shorten the pauses during that time.
+
+## 2026-12-28T11:52:25-05:00 - Rotated photo looks squished
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Rotating a photo in the Photo Viewer squishes it, because its width and height are not swapped. Fix it.
+
+## 2026-12-28T11:49:52-05:00 - Fit-all thumbnail size
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why double-clicking the thumbnail size slider, with the panels hidden, leaves some thumbnails off the screen.
+
+## 2026-12-28T11:02:51-05:00 - Community links, one control fewer, and window freezes
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Link the PicCraft subreddit and YouTube playlist from the website. Remove the Noise & Texture section from the Edit panel, since Detail already has both sliders. Find out why the program keeps locking up briefly, most noticeably when changing folders.
+
+## 2026-12-28T10:51:38-05:00 - Color Noise Reduction does nothing visible
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why Color Noise Reduction makes no visible difference on a photo with a lot of color noise, and fix it.
+
+## 2026-12-28T09:50:15-05:00 - Shadows, a maximized photo and more search terms
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the Shadows slider affect only shadows. Let the sidebars and thumbnails be hidden to give the photo viewer the most room, as in Lightroom, and let the left sidebar collapse on its own like the right one. Add `rating:` and `is:virtual` to the search.
+
+## 2026-12-27T10:36:09-05:00 - Deleted photos keep their thumbnails
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix photos deleted while comparing keeping their thumbnails, which the owner calls entirely unacceptable. PicCraft also stopped responding for about 3 seconds after each delete.
+
+## 2026-12-27T10:24:05-05:00 - Virtual versions of a photo
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep several edited versions of one photo without saving more picture files, and mark the virtual ones among the thumbnails. Include it in Beta 12. Each version gets its own stars, flags, tags and so on.
+
+## 2026-12-27T10:22:35-05:00 - More margin for two lines on a Showcase frame
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Widen the margin of a Showcase frame a little when a second line of text is added, because the words sat almost on the bottom edge.
+
+## 2026-12-27T10:17:56-05:00 - Check a reminder about teaching advanced search
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out whether choosing fields in Search Options already fills the search box with the matching advanced syntax, while several fields keep matching with OR. It doesn't, so it was added to the task list.
+
+## 2026-12-27T10:13:22-05:00 - Add a toy camera effect
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add an effect like Picasa's Holga-ish, if it raises no copyright or trademark problem. The look is used under a plain name, Toy Camera.
+
+## 2026-12-27T10:10:26-05:00 - Linux file windows, and unreadable diagnostics buttons
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make file and folder windows open in front of PicCraft on Linux instead of behind it. Make the two white buttons in Performance Diagnostics readable.
+
+## 2026-12-27T09:54:26-05:00 - Reread DNGs once, and plan video
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Have Beta 12 reread, once and in the background, the DNGs that Beta 11 read incompletely. Add video playback to the roadmap, with tags for videos kept only in PicCraft's JSON files.
+
+## 2026-12-27T09:47:07-05:00 - Add a decisions record
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Keep a record of the project's lasting decisions in `DECISIONS.md`, filled in from earlier conversations and project records. Leave Beta 11 as released, and deliver the outstanding fixes in Beta 12.
+
+## 2026-12-27T09:37:56-05:00 - Record Linux feedback and a support email task
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add the feedback from an Ubuntu Studio user to the task list: file windows opening behind PicCraft, choosing a program for Open With, a withdrawn font library, and Linux install page changes. Also add a task to show peter@piccraft.dev as the support contact.
+
+## 2026-12-26T12:57:12-05:00 - Name only the file on screen, and record the rescan notes
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record the Rescan Folder and Refresh Thumbnails discussion in the task list without building it. For a RAW/JPEG pair, open the JPEG first, and make the Photo Viewer's title and the Inspector name and describe only the file on screen, following the J / RAW switch.
+
+## 2026-12-26T12:50:48-05:00 - Note the Beta 11 fix, and discuss rescanning
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Record in the task list that the DNG details fix must go into the Beta 11 branch before its release, and discuss whether Rescan Folder, rather than Refresh Thumbnails, should reread what is inside the files. No automatic rereading.
+
+## 2026-12-26T12:28:10-05:00 - Camera settings missing for a Pixel DNG
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix the frame saying that a DNG doesn't say how it was taken, although the Inspector shows its camera details.
+
+## 2026-12-26T12:05:58-05:00 - Review and consolidate the task lists
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Review and update the task list, and consolidate it into finished and outstanding sections.
+
+## 2026-12-26T08:48:04-05:00 - Panels open at the size of their contents
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make a panel that is opened size itself to its contents.
+
+## 2026-12-26T08:45:04-05:00 - Caption and alt text in their own panel
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Move the caption and alt text out of Photo Info into an Inspector section of their own.
+
+## 2026-12-26T08:42:46-05:00 - Highlight a smart album's stars in the menu
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: When a smart album about ratings is open, highlight its rating in the Ratings & Flags menu, not only in the chip and button.
+
+## 2026-12-26T08:17:57-05:00 - Flags in smart album rules
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let smart album rules use Picked and Rejected flags, and combine stars with tags and other conditions.
+
+## 2026-12-26T08:04:01-05:00 - Feedback on saving edits, and smart album rules
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix the partly hidden "Also save an edited JPEG" checkbox, and grey it out when there is nothing to save. Drop Remove Lines, and let a double-click on the Straighten slider undo the straightening. Stress in the documentation that editing a RAW doesn't change the RAW file, and that an edited copy has to be exported or saved as a JPEG. Show an open smart album's conditions as chips, and highlight Ratings & Flags when it depends on them.
+
+## 2026-12-26T00:42:32-05:00 - RAW saving approved, and a task to rethink RAW
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Go ahead with the proposal for saving edits to RAW files. Offer "Also save an edited JPEG" only for RAWs, because a JPEG is saved in place with its original in the hidden folder. Add a task to reconsider how RAW files are treated, perhaps converting NEFs to DNG, to be talked through first.
+
+## 2026-12-26T00:39:42-05:00 - Edits inside a DNG
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out whether edits can be saved in a DNG file and undone later.
+
+## 2026-12-26T00:38:35-05:00 - How saving should work
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show a RAW's edits in its thumbnail, and perhaps save an edited JPEG beside it. Add a Save button and a File menu command, ask before leaving unsaved edits, keep the edits in the folder's JSON file, add a history panel of up to 100 steps, and take the original along when a photo is moved, renamed or deleted.
+
+## 2026-12-26T00:33:28-05:00 - Save edited photos
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: On a new branch, save edits to the photo and make its thumbnail again. Keep the original in a hidden `.PicCraft` folder, as Picasa did, and the edits in the JSON file, so a saved photo can be edited again from its original and its edits replayed.
+
+## 2026-12-26T00:23:00-05:00 - Showcase details for a NEF
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix the Showcase frame not showing the camera settings of a NEF.
+
+## 2026-12-26T00:15:00-05:00 - Showcase frame and print sizes
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add a frame like those seen in photography videos: a thin white line around the photo, a dark gray background lighter in the middle, and the aperture, focal length, shutter speed and ISO below with pipes between them. Offer common print sizes (3 x 5, 3.5 x 5, 4 x 6, 5 x 7, 8 x 10, 8 x 12), so exported copies have the right shape for a picture frame.
+
+## 2026-12-25T23:56:00-05:00 - Zoom keeps the panned position
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Fix zooming after panning to the right side of a photo, which slid back to the center instead of staying on that side.
+
+## 2026-12-25T09:26:00-05:00 - Gentler Light sliders, clipping indicator, Noise & Texture
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make Highlights and Exposure less touchy. Fix the Alt clipping view, which missed highlights blown out by Whites when Highlights was lowered. Add a control, perhaps in its own section, whose amount is the sum of Noise Reduction and Texture, so that 100% makes the two add up to 100.
+
+## 2026-12-25T08:55:00-05:00 - Denoise RAW and a gentler Exposure
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make the Exposure slider less touchy, and add LightCraft's denoise code to PicCraft as a new library.
+
+## 2026-12-25T08:27:00-05:00 - RAW starting point, Straighten angle and Warm
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Let a RAW being edited start from the camera's own look without changing RAW Settings, and add or list starting profiles. Show the angle of a drawn line on the Straighten slider. Have Warm, and similar effects, move the Color sliders. Add AI noise reduction like LightCraft's if possible. Make clear what the Color Noise slider does.
+
+## 2026-12-25T08:04:00-05:00 - AI Denoise in LightCraft
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Consider LightCraft's AI Denoise as well when choosing how PicCraft reduces noise.
+
+## 2026-12-25T08:02:00-05:00 - Noise reduction and simpler Compare icons
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Drop the third Compare icon, so that clicking the one in use turns it off. Add noise reduction, after checking how LightCraft and PhotoCraft do it and whether an ArtCraft shared library covers it.
+
+## 2026-12-25T07:42:00-05:00 - Edit panel, seventh round
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: When a JPEG and RAW are paired, ask which one to edit. Make the Highlights slider less touchy. Let a frame color be picked from the photo, perhaps from the existing color picker. In the color picker, have the F button's hint also say what a click changes it to.
+
+## 2026-12-25T06:59:00-05:00 - Edit panel, sixth round
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Show clipping while Alt is held at the Light sliders, as Lightroom does. Make the Fit and 1:1 buttons do what they say. Keep the edits when the photo is rotated. Let the ends of straightening lines be moved, double-clicks reset sliders, and frames be saved and loaded. Say "or white" on the neutral gray picker. Close the map section and mark its title when a photo has no GPS data. While cropping, allow dragging either the crop or the photo.
+
+## 2026-12-25T06:26:00-05:00 - Edit panel sections and new sliders
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add Vibrance, Clarity and Tint, and arrange the sliders like LightCraft's: Light (Exposure of 5 stops each way, Contrast, Highlights, Shadows, Whites, Blacks), Color (Temperature, Tint, Vibrance, Saturation), and Texture, Clarity and Dehaze. Put each group, and the basic fixes with Crop, in collapsible panels like those on the right. Turn the Compare choices into small icons above the picture. Asked whether Temperature is in Kelvin.
+
+## 2026-12-25T06:18:00-05:00 - Export in the Edit panel
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make Export easy to find in the Edit panel, and stop an ordinary export from leaving out the edits.
+
+## 2026-12-24T23:20:00-05:00 - Frame names, export of edits, and lines for Straighten
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Call the two borders the inner frame and the outer frame, and explain how Mat differs from Border. Close up the gap between the two lines of frame text. Allow edited photos to be exported although they can't be saved yet, with RAW files exported as JPEG and perhaps a choice of format later. Let Straighten work from drawn lines: one line turns the photo, two lines deskew it.
+
+## 2026-12-24T23:12:00-05:00 - E for Edit
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Use the E key to open the Edit panel.
+
+## 2026-12-24T23:10:00-05:00 - Effect tabs, map, collage and web page
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Sort the effects into tabs, with a dot on those in use, plain names and a look that isn't Picasa's. Add a map to the Inspector, greyed out for photos without a GPS position, that can be enlarged for a moment. Add a picture collage. Export a web page from the Photo Tray, an album or the selected photos.
+
+## 2026-12-24T23:05:00-05:00 - Edit panel, third round
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Start the Highlights slider in the middle; let people pick the sharp spot for Soft Focus; add two lines of text to the Instant frame with a choice of font, size and color; allow two borders, each with its own size and color; save and load effects; add Contrast and Dehaze sliders; and suggest other suitable sliders.
+
+## 2026-12-24T22:42:00-05:00 - Beta 12 build says Beta 11
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Correct the version number, as the Beta 12 build still calls itself Beta 11. Preliminary builds should always show the time they were made as well.
+
+## 2026-12-24T21:57:00-05:00 - Edit panel feedback
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Improve the Edit panel after trying it: a Shadows slider that starts in the middle and works both ways, a live histogram, before/after comparison like Topaz Photo's (vertical and horizontal split with a draggable divider, and a quick toggle), and a compact panel of suitable controls for each effect, with its own reset. Keep editing non-destructive and previewed in real time.
+
+## 2026-12-24T20:46:00-05:00 - Build the six Beta 12 features
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Build all six agreed features on the Beta 12 branch, with local commits: the selected-pairs review, the Photo Tray, and demonstration versions of frames, basic fixes, light and color, and effects.
+
+## 2026-12-24T20:42:00-05:00 - Libraries needed for Beta 12
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out which additional libraries the six Beta 12 features would need.
+
+## 2026-12-24T20:39:00-05:00 - Scope of one Beta 12 build
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: After listing the outstanding major features, ask whether the selected-pairs review, Photo Tray, frames, basic fixes, light and colour, and effects could be built in one pass, with the editing tools as demonstrations that save nothing.
+
+## 2026-12-24T20:35:00-05:00 - Start Beta 12
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Start a new branch for Beta 12 work, now that the Beta 11 changes are committed and pushed.
+
 ## 2026-12-24T15:19:00-05:00 - Switch between a pair's JPEG and RAW in the viewer
 
 Environment: XPS-8950 | Agent: Claude Code

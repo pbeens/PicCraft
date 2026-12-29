@@ -1,6 +1,6 @@
 ---
 pagetitle: "Search your photos in PicCraft"
-description: "Search by name, folder, tag, person, caption, alt text, file type or date, or just one of them."
+description: "Search by name, folder, tag, person, caption, alt text, stars, flag, file type or date, or just one of them."
 ---
 
 ::: {.page-head}
@@ -36,10 +36,13 @@ Put one of these in front of a word, with no space (also listed in PicCraft unde
 | `alt:` | Alt text |
 | `has:alt` | Photos with alt text |
 | `missing:alt` | Photos without alt text |
+| `rating:` | Stars. `rating:4` is 4 or more, `rating:=3` exactly 3, and `rating:none` no stars |
+| `flag:` | `flag:picked`, `flag:rejected`, `flag:none` or `flag:not-rejected` |
+| `is:virtual` | [Versions](versions.qmd) of photos |
 | `type:` | The kind of file, such as `jpg` or `png` |
 | `date:` | Dates, written as year, month and day |
 
-You can combine them, and a photo has to match them all. For example, `tag:waterfall type:jpg` finds only JPEG photos tagged *waterfall*. Use quotation marks when there's a space: `caption:"golden gate"` or `alt:"red bridge"`.
+You can combine them, and a photo has to match them all. For example, `tag:waterfall type:jpg` finds only JPEG photos tagged *waterfall*, and `tag:trip rating:4` finds your best photos of a trip. Use quotation marks when there's a space: `caption:"golden gate"` or `alt:"red bridge"`.
 
 `date:2024` finds a year, `date:2024-07` a month and `date:2024-07-01` a day.
 

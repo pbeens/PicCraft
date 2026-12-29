@@ -8,7 +8,7 @@ pub(super) const WATCH: Intro = (
     &[
         ("Add folders", "Click + Watch Folders in the toolbar, or + Add Folders under the folder list, and choose one or more folders. Your photos stay where they are."),
         ("The first time", "PicCraft reads the folder and makes small preview pictures, called thumbnails. A bar at the top shows progress, which can take a while for a large folder. You can keep working, or pause it. When it finishes, the bar counts down from 10 seconds and hides. Dismiss closes it at once."),
-        ("Later updates", "When only a little has changed, the bar stays away. A small pulsing dot at the bottom shows that PicCraft is updating. A large batch of new photos brings the bar back."),
+        ("Later updates", "When only a little has changed, the bar stays away. A short message at the bottom shows that PicCraft is checking your folders. A large batch of new photos brings the bar back."),
         ("Scan Always", "PicCraft watches the folder, so photos you add or remove show up while it is open. This is the usual choice, and suits folders you add to often."),
         ("Scan Once", "PicCraft looks at the folder when it starts, or when you rescan, and does not watch it in between. This suits folders that rarely change, such as old scans."),
         ("Hide and Show", "Hide keeps a folder and its photos out of the folder list, the grid and search. PicCraft still keeps it up to date, so Show brings it back at once."),
@@ -150,7 +150,7 @@ pub(super) const ADD_RAW: Intro = (
         ("Start small", "Try one shoot before a whole library. The bar shows how many files are done and about how long is left. You can't use PicCraft or pause until the scan ends, so start a big folder when you can leave it."),
         ("Next time", "PicCraft remembers the folder and keeps the previews it made. After that it reads only RAW files that are new or have changed."),
         ("Pair them", "Tick Pair RAW/JPEG above the photos to show a RAW and the JPEG with the same name as one photo, marked J+RAW. A RAW or JPEG on its own still shows."),
-        ("Both files", "While they are paired, tags, stars, flags and deleting apply to both files. The Photo Viewer shows both types beside the name, such as Lake_1.JPG / NEF. PicCraft always asks before it deletes a pair."),
+        ("Both files", "While they are paired, tags, stars, flags and deleting apply to both files. In the Photo Viewer, the J / RAW switch by the name shows one file or the other. PicCraft always asks before it deletes a pair."),
         ("Changed your mind?", "Right-click the folder and choose Stop Including RAW. The RAW files leave PicCraft but stay on your drive, and their tags and stars are kept."),
     ],
 );

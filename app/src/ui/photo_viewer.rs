@@ -47,6 +47,8 @@ pub struct ViewerState {
     pub pan_offset: Vec2,
     pub rotation_steps: u8,
     pub show_filmstrip: bool,
+    /// The sidebars and the filmstrip are hidden for now, to give the photo their room.
+    pub maximized: bool,
     pub filmstrip_height: f32,
     /// When false (default browsing mode), Photo Viewer strictly renders the medium-resolution
     /// cached `Preview` tier and never loads the full-resolution original.
@@ -60,6 +62,9 @@ pub struct ViewerState {
     pub auto_advance: bool,
     /// Scale that "Fit" resolved to on the last drawn frame (used to label the zoom button).
     pub last_fit_scale: f32,
+    /// Scale of the last drawn frame, to keep the same part of the photo in view when it changes.
+    /// `None` until the photo has been drawn.
+    pub drawn_scale: Option<f32>,
     /// Small photos (Fit >= 100%) show exactly 100% after the 1:1 button/key, because the slider
     /// itself only grows from Fit upward for them.
     pub exact_one_to_one: bool,
@@ -75,12 +80,14 @@ impl Default for ViewerState {
             pan_offset: Vec2::ZERO,
             rotation_steps: 0,
             show_filmstrip: true,
+            maximized: false,
             filmstrip_height: DEFAULT_FILMSTRIP_HEIGHT,
             inspect_original: false,
             full_size_shown: false,
             raw_shown_for: None,
             auto_advance: false,
             last_fit_scale: 1.0,
+            drawn_scale: None,
             exact_one_to_one: false,
             last_auto_scrolled_idx: None,
         }
@@ -88,9 +95,14 @@ impl Default for ViewerState {
 }
 
 impl ViewerState {
+    pub fn filmstrip_shown(&self) -> bool {
+        self.show_filmstrip && !self.maximized
+    }
+
     pub fn reset_view(&mut self) {
         self.zoom_slider = 0.0;
         self.pan_offset = Vec2::ZERO;
+        self.drawn_scale = None;
         self.rotation_steps = 0;
         self.inspect_original = false;
         self.raw_shown_for = None;
@@ -133,7 +145,25 @@ impl ViewerState {
         self.inspect_original = true;
         self.exact_one_to_one = true;
         self.zoom_slider = 0.5;
-        self.pan_offset = Vec2::ZERO;
+    }
+
+    /// Notes that the photo is about to be drawn at `scale`. If that is a new size, moves it so the
+    /// part `around` (measured from the centre of the canvas) stays where it is. Zooming out
+    /// never opens a wider gap beside an edge of the photo than there was.
+    fn keep_place(&mut self, scale: f32, around: Vec2, photo: Vec2, canvas: Vec2) {
+        let before = self.drawn_scale.replace(scale).unwrap_or(scale);
+        if before == scale || before <= 0.0 {
+            return;
+        }
+        let ratio = scale / before;
+        // How far the photo can move each way before an edge comes into the canvas.
+        let room = |scale: f32| ((photo * scale - canvas) * 0.5).max(Vec2::ZERO);
+        let past_edge = (self.pan_offset.abs() - room(before)).max(Vec2::ZERO);
+        let mut limit = room(scale) + past_edge;
+        if ratio > 1.0 {
+            limit = limit.max(self.pan_offset.abs() * ratio);
+        }
+        self.pan_offset = (around - (around - self.pan_offset) * ratio).clamp(-limit, limit);
     }
 
     pub fn step_zoom(&mut self, delta_slider: f32) {
@@ -228,6 +258,8 @@ pub enum ViewerAction {
     CopyImage(String),
     /// Ask for a new name for this photo.
     RenamePhoto(String),
+    /// Make a virtual version of this photo.
+    NewVersion(String),
     /// Ask to move this photo to the Trash / Recycle Bin.
     TrashPhoto(String),
     /// Save a copy of this photo with the longest side at most `edge` pixels.
@@ -249,6 +281,10 @@ pub enum ViewerAction {
     AddToAlbum(String),
     /// Ask for a name, create an album, and put the current photo in it.
     NewAlbumForCurrent,
+    /// Open or close the Edit panel.
+    ToggleEditor,
+    /// Hold the current photo in the Photo Tray.
+    HoldCurrent,
 }
 
 /// Height of the rating / flag bar along the bottom of the Photo Viewer.
@@ -425,10 +461,12 @@ fn raw_switch(ui: &mut Ui, raw_shown: bool) -> bool {
     resp.clicked()
 }
 
+pub const MAXIMIZE_HINT: &str = "Hide the sidebars and the filmstrip, to give the photo more room (Tab). Do it again to bring them back.";
+
 #[allow(clippy::too_many_arguments)]
 /// Room the top bar's left and right groups need, not counting the filename.
 const NAVIGATION_WIDTH: f32 = 390.0;
-const VIEW_CONTROLS_WIDTH: f32 = 640.0;
+const VIEW_CONTROLS_WIDTH: f32 = 805.0;
 const RAW_SWITCH_WIDTH: f32 = 70.0;
 
 pub fn show_photo_viewer(
@@ -444,6 +482,7 @@ pub fn show_photo_viewer(
     export_folders: &crate::export::ExportFolders,
     pairs: &crate::pairing::Pairs,
     raw: Option<&PhotoItem>,
+    mut editor: Option<&mut crate::ui::photo_editor::PhotoEditor>,
 ) -> Option<ViewerAction> {
     let mut action: Option<ViewerAction> = None;
 
@@ -461,6 +500,7 @@ pub fn show_photo_viewer(
     let idx = current_idx.min(photos.len() - 1);
     let photo = photos[idx];
     let mut switch_raw = false;
+    let editing = editor.is_some();
 
     // Top Viewer Control Bar
     egui::Frame::none()
@@ -469,7 +509,9 @@ pub fn show_photo_viewer(
         .show(ui, |ui| {
             // One row when everything fits; otherwise the view controls move to their own row
             // (and wrap again if they must), so buttons never sit on top of each other.
-            let name = pairs.name_of(photo);
+            // The name of the file on screen; the switch beside it says that there are two.
+            let raw_shown = viewer.shows_raw_of(&photo.key);
+            let name = raw.filter(|_| raw_shown).unwrap_or(photo).filename.clone();
             let name_width = ui.fonts(|f| {
                 f.layout_no_wrap(name.clone(), egui::FontId::proportional(13.0), Color32::WHITE)
                     .size()
@@ -477,8 +519,7 @@ pub fn show_photo_viewer(
             });
             let switch_width = if raw.is_some() { RAW_SWITCH_WIDTH + 8.0 } else { 0.0 };
             let one_row = ui.available_width()
-                >= NAVIGATION_WIDTH + switch_width + name_width + VIEW_CONTROLS_WIDTH;
-            let raw_shown = viewer.shows_raw_of(&photo.key);
+                >= NAVIGATION_WIDTH + switch_width + name_width + VIEW_CONTROLS_WIDTH + if editing { crate::ui::photo_editor::COMPARE_WIDTH } else { 0.0 };
 
             let mut navigation = |ui: &mut Ui, action: &mut Option<ViewerAction>| {
                 let back_btn = egui::Button::new(
@@ -551,7 +592,7 @@ pub fn show_photo_viewer(
                 }
 
             };
-            let view_controls = |ui: &mut Ui, viewer: &mut ViewerState, action: &mut Option<ViewerAction>| {
+            let mut view_controls = |ui: &mut Ui, viewer: &mut ViewerState, action: &mut Option<ViewerAction>| {
                     // Explicit Full-Resolution Original toggle (never enabled during ordinary browsing)
                     let orig_lbl = if viewer.inspect_original {
                         "Original (Full)"
@@ -580,6 +621,15 @@ pub fn show_photo_viewer(
 
                     ui.add_space(6.0);
 
+                    let edit_btn = egui::Button::new(egui::RichText::new("Edit").color(Color32::WHITE).size(12.0))
+                        .fill(if editing { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
+                    if ui.add(edit_btn)
+                        .on_hover_text("Crop, light, color, effects and frames (E). Nothing is changed until you save, and the original is kept.")
+                        .clicked()
+                    {
+                        *action = Some(ViewerAction::ToggleEditor);
+                    }
+
                     // Right Inspector Panel toggle
                     let info_btn = egui::Button::new(
                         egui::RichText::new("Inspector").color(Color32::WHITE).size(12.0),
@@ -603,13 +653,21 @@ pub fn show_photo_viewer(
                             .color(Color32::WHITE)
                             .size(12.0),
                     )
-                    .fill(if viewer.show_filmstrip {
+                    .fill(if viewer.filmstrip_shown() {
                         palette::ALIST_SELECTED
                     } else {
                         Color32::from_rgb(0x3B, 0x3F, 0x46)
                     });
                     if ui.add(strip_btn).clicked() {
-                        viewer.show_filmstrip = !viewer.show_filmstrip;
+                        viewer.show_filmstrip = !viewer.filmstrip_shown();
+                        viewer.maximized = false;
+                    }
+
+                    let max_btn = egui::Button::new(egui::RichText::new("Maximize").color(Color32::WHITE).size(12.0))
+                        .fill(if viewer.maximized { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
+                    if ui.add(max_btn).on_hover_text(MAXIMIZE_HINT).clicked() {
+                        viewer.maximized = !viewer.maximized;
+                        ui.ctx().request_repaint();
                     }
 
                     ui.add_space(8.0);
@@ -654,6 +712,9 @@ pub fn show_photo_viewer(
                         viewer.step_zoom(0.125);
                     }
 
+                    // Shorter when the row is tight, so that Fit doesn't end up on a line by itself.
+                    let after_slider = if editor.is_some() { 245.0 } else { 165.0 };
+                    ui.spacing_mut().slider_width = (ui.available_size_before_wrap().x - after_slider).clamp(50.0, 100.0);
                     if ui
                         .add(
                             egui::Slider::new(&mut viewer.zoom_slider, 0.0..=1.0)
@@ -667,6 +728,9 @@ pub fn show_photo_viewer(
                         // Above Fit scale, request the Original tier so 1:1 and higher zooms
                         // use the best available source instead of scaling the medium preview.
                         viewer.inspect_original = viewer.zoom_slider >= 0.5;
+                        if viewer.is_fit() {
+                            viewer.set_fit();
+                        }
                     }
 
                     if ui
@@ -680,36 +744,25 @@ pub fn show_photo_viewer(
                         viewer.step_zoom(-0.125);
                     }
 
-                    let zoom_lbl = if viewer.is_fit() {
-                        "Fit".to_string()
-                    } else {
-                        let pct = viewer.effective_scale(viewer.last_fit_scale) * 100.0;
-                        if (pct - 100.0).abs() < 1.0 {
-                            "1:1 (100%)".to_string()
-                        } else {
-                            format!("{:.0}%", pct)
-                        }
-                    };
-                    if ui
-                        .add_sized(
-                            Vec2::new(86.0, 22.0),
-                            egui::Button::new(
-                                egui::RichText::new(zoom_lbl)
-                                    .color(Color32::WHITE)
-                                    .size(12.0),
-                            )
-                            .fill(Color32::from_rgb(0x3B, 0x3F, 0x46)),
-                        )
-                        .on_hover_text("Toggle Fit / 1:1 (100%). Keys: F = fit, Z = 1:1")
-                        .clicked()
-                    {
-                        if viewer.is_fit() {
-                            viewer.set_1to1();
-                            viewer.inspect_original = true;
-                        } else {
-                            viewer.set_fit();
-                            viewer.inspect_original = false;
-                        }
+                    // Each button does what it says, and is lit while the photo is shown that way.
+                    let scale = viewer.effective_scale(viewer.last_fit_scale);
+                    let full = !viewer.is_fit() && (scale - 1.0).abs() < 0.01;
+                    let zoom_btn = |label: &str, on: bool| egui::Button::new(egui::RichText::new(label).color(Color32::WHITE).size(12.0))
+                        .fill(if on { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
+                    ui.add_sized(Vec2::new(40.0, 22.0), egui::Label::new(
+                        egui::RichText::new(format!("{:.0}%", scale * 100.0)).size(12.0).color(Color32::from_rgb(0xD5, 0xD8, 0xDC))))
+                        .on_hover_text("How large the photo is shown. 100% is one screen dot for each of its own.");
+                    if ui.add(zoom_btn("1:1", full)).on_hover_text("Show the photo at full size, 100% (Z)").clicked() {
+                        viewer.set_1to1();
+                        viewer.inspect_original = true;
+                    }
+                    if ui.add(zoom_btn("Fit", viewer.is_fit())).on_hover_text("Fit the whole photo in the window (F)").clicked() {
+                        viewer.set_fit();
+                        viewer.inspect_original = false;
+                    }
+                    if let Some(editor) = editor.as_deref_mut() {
+                        ui.add_space(8.0);
+                        editor.compare_icons(ui);
                     }
             };
 
@@ -738,6 +791,13 @@ pub fn show_photo_viewer(
     let pair_photo = photo;
     let photo = raw.filter(|_| viewer.shows_raw_of(&pair_photo.key)).unwrap_or(pair_photo);
 
+    let turned = (cache.user_rotation(&photo.key) + viewer.rotation_steps) % 4;
+    if let Some(editor) = editor.as_deref_mut() {
+        editor.follow(photo, turned, tag_store, ui.ctx());
+    }
+    // A tool of the Edit panel uses clicks and drags on the photo itself.
+    let tool_in_use = editor.as_ref().is_some_and(|e| e.takes_pointer());
+
     let full_rect = ui.available_rect_before_wrap();
     let mark_bar_top = (full_rect.bottom() - MARK_BAR_H).max(full_rect.top() + 120.0);
     let mark_bar_rect = Rect::from_min_max(
@@ -748,7 +808,7 @@ pub fn show_photo_viewer(
         full_rect.min,
         Pos2::new(full_rect.right(), mark_bar_top),
     );
-    let filmstrip_h = if viewer.show_filmstrip {
+    let filmstrip_h = if viewer.filmstrip_shown() {
         clamp_filmstrip_height(viewer.filmstrip_height, total_rect.height())
     } else {
         0.0
@@ -827,8 +887,17 @@ pub fn show_photo_viewer(
                 });
                 ui.close_menu();
             }
+            if ui.add(egui::Button::new("Hold in the Photo Tray").shortcut_text("H")).clicked() {
+                action = Some(ViewerAction::HoldCurrent);
+                ui.close_menu();
+            }
             if is_disk {
-                if ui.button("Rename...").clicked() {
+                if ui.button("New Version").on_hover_text(crate::ui::library_view::VERSION_HINT).clicked() {
+                    action = Some(ViewerAction::NewVersion(cur_key.clone()));
+                    ui.close_menu();
+                }
+                let version = pair_photo.is_version();
+                if ui.button(if version { "Name Version..." } else { "Rename..." }).clicked() {
                     action = Some(ViewerAction::RenamePhoto(pair_key.clone()));
                     ui.close_menu();
                 }
@@ -906,21 +975,25 @@ pub fn show_photo_viewer(
         let painter = ui.painter().with_clip_rect(canvas_rect);
         painter.rect_filled(canvas_rect, Rounding::ZERO, palette::VIEWER_CANVAS_BG);
 
-        // Mouse wheel zoom when pointer hovers canvas
+        // The wheel and a double-click zoom on the pointer. Everything else zooms on the middle.
+        let mut zoom_around = Vec2::ZERO;
+        let from_middle = |at: Option<Pos2>| at.map_or(Vec2::ZERO, |at| at - canvas_rect.center());
         if canvas_resp.hovered() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
             if scroll != 0.0 {
                 viewer.wheel_zoom(scroll);
+                zoom_around = from_middle(canvas_resp.hover_pos());
             }
         }
 
         // Click-drag pan (suppressed while pointer is over the Prev/Next overlay arrow buttons)
-        if canvas_resp.dragged() && !pointer_on_arrows {
+        if canvas_resp.dragged() && !pointer_on_arrows && !tool_in_use {
             viewer.pan_offset += canvas_resp.drag_delta();
         }
-        if canvas_resp.double_clicked() && !pointer_on_arrows {
+        if canvas_resp.double_clicked() && !pointer_on_arrows && !tool_in_use {
             if viewer.is_fit() {
                 viewer.set_1to1();
+                zoom_around = from_middle(canvas_resp.interact_pointer_pos());
             } else {
                 viewer.set_fit();
             }
@@ -929,13 +1002,14 @@ pub fn show_photo_viewer(
         // Keep zoom geometry tied to the source image's dimensions, not the current texture
         // tier. Preview textures are much smaller than Originals; using each texture's size
         // makes the image jump in size when the Original becomes ready at 1:1.
+        // The file's dimensions don't include a turn made in PicCraft.
         let source_size = cache
             .discovered_dims
             .get(&photo.key)
             .copied()
             .or(photo.dimensions)
             .map(|(w, h)| {
-                if viewer.rotation_steps % 2 == 1 {
+                if turned % 2 == 1 {
                     Vec2::new(h as f32, w as f32)
                 } else {
                     Vec2::new(w as f32, h as f32)
@@ -954,7 +1028,7 @@ pub fn show_photo_viewer(
         });
         let original_ready = cache.peek_cached_texture(photo, ImageTier::Original, steps).is_some();
         let tier = viewer.tier_to_draw(long_side_drawn, cache.preview_max_edge(), original_ready);
-        let (mut texture, loading, failure) =
+        let (mut texture, mut loading, failure) =
             match cache.request_photo(photo, tier, steps, LoadPriority::Visible) {
                 TextureLookup::Ready(tex) => (Some((tex.id(), tex.size_vec2())), false, None),
                 TextureLookup::Loading => (None, true, None),
@@ -969,16 +1043,23 @@ pub fn show_photo_viewer(
                 .find_map(|t| cache.peek_cached_texture(photo, t, steps))
                 .map(|tex| (tex.id(), tex.size_vec2()));
         }
+        let edited = editor.as_ref().and_then(|e| e.picture(source_size));
+        if let Some(picture) = &edited {
+            texture = Some((picture.texture, picture.size));
+            loading = false;
+        }
         if let Some((id, texture_size)) = texture {
-            let image_size = source_size.unwrap_or(texture_size);
+            let image_size = if edited.is_some() { texture_size } else { source_size.unwrap_or(texture_size) };
             let fit_scale = fit_for(image_size);
             viewer.last_fit_scale = fit_scale;
+            let scale = viewer.effective_scale(fit_scale);
+            viewer.keep_place(scale, zoom_around, image_size, canvas_rect.size());
             let draw_rect = if viewer.is_fit() {
                 Rect::from_center_size(fit_bounds.center() + viewer.pan_offset, image_size * fit_scale)
             } else {
-                let scale = viewer.effective_scale(fit_scale);
                 Rect::from_center_size(canvas_rect.center() + viewer.pan_offset, image_size * scale)
             };
+            let draw_rect = draw_rect.translate(editor.as_ref().map_or(Vec2::ZERO, |e| e.crop_shift()) * draw_rect.size());
             painter.rect_filled(
                 draw_rect.translate(Vec2::new(3.0, 4.0)),
                 Rounding::ZERO,
@@ -990,6 +1071,9 @@ pub fn show_photo_viewer(
                 Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                 Color32::WHITE,
             );
+            if let Some(editor) = editor.as_deref_mut() {
+                editor.on_canvas(ui, &painter, draw_rect, &canvas_resp);
+            }
         } else if let Some(reason) = &failure {
             painter.text(
                 canvas_rect.center() - Vec2::new(0.0, 10.0),
@@ -1113,7 +1197,7 @@ pub fn show_photo_viewer(
     // Bottom Resizable, Horizontally Virtualized Filmstrip:
     // Dragging its top boundary resizes height and scales thumbnails proportionally while
     // rendering only thumbnails overlapping the horizontal viewport.
-    if viewer.show_filmstrip {
+    if viewer.filmstrip_shown() {
         const HANDLE_H: f32 = 8.0;
         const GAP_X: f32 = 8.0;
         let (thumb_w, thumb_h) = filmstrip_thumb_dimensions(filmstrip_h);
@@ -1243,6 +1327,11 @@ pub fn show_photo_viewer(
                         }
                         let (rating, flag) = tag_store.rating_and_flag(item);
                         crate::ui::draw_photo_marks(p, thumb_rect, rating, flag);
+                        if item.is_version() {
+                            let badge = Rect::from_min_size(thumb_rect.right_bottom() - Vec2::new(18.0, 18.0), Vec2::splat(14.0));
+                            p.rect_filled(badge, Rounding::same(3.0), crate::ui::library_view::VERSION_COLOR);
+                            p.text(badge.center(), egui::Align2::CENTER_CENTER, "V", egui::FontId::proportional(10.0), Color32::WHITE);
+                        }
                         if is_cur {
                             p.rect_stroke(
                                 thumb_rect,
@@ -1276,7 +1365,8 @@ pub fn show_photo_viewer(
         });
     }
 
-    if !caption.trim().is_empty() {
+    // The caption would cover the bottom of a frame or a crop.
+    if !caption.trim().is_empty() && !editing {
         paint_caption_overlay(ui, canvas_rect, caption.trim());
     }
 

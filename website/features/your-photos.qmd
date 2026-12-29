@@ -1,14 +1,14 @@
 ---
-pagetitle: "Your photos stay as they are with PicCraft"
-description: "For now, PicCraft doesn't change your pictures. Your tags and ratings go in one small file in each folder."
+pagetitle: "Your photos and files in PicCraft"
+description: "PicCraft changes a picture only when you save an edit, and always keeps the original. Your tags and ratings go in one small file in each folder."
 ---
 
 ::: {.page-head}
 [[All features](index.qmd)]{.back}
 
-# Your photos stay as they are
+# Your photos and files
 
-[At this stage of the beta, PicCraft never changes the pictures themselves.]{.lead-line}
+[PicCraft changes a picture only when you save an edit, and it always keeps the original.]{.lead-line}
 :::
 
 ## One small file per folder {#file}
@@ -18,10 +18,18 @@ When you tag, rate, flag, caption, describe or turn a photo, PicCraft writes it 
 That means:
 
 - Copying or backing up a folder takes its tags and captions along.
-- Deleting that file loses PicCraft's notes, but your photos are untouched.
+- Deleting that file loses PicCraft's notes, including the settings of your edits and any [versions](versions.qmd), but not your photos.
 - If the file is damaged, PicCraft keeps a copy of it instead of writing over it.
 
 Your watch list, albums and settings are kept separately, in PicCraft's own folder on your computer.
+
+## Your originals {#originals}
+
+When you save an [edited photo](edit.qmd#save), PicCraft first puts the original in a hidden folder called `.PicCraft`, beside the photo. **Revert to Original** brings it back at any time.
+
+RAW files are never changed at all. PicCraft shows them with your edits, and other programs still show them as they were.
+
+**Don't delete the `.PicCraft` folder.** If you copy or move photos in another program, take it along with `.piccraft.json`.
 
 ## When files do change {#changes}
 
@@ -31,6 +39,7 @@ PicCraft changes what's on your drive only when you ask:
 | --- | --- |
 | [Rename](rename.qmd) a photo | The file gets the new name. You can undo it |
 | Drag photos to another folder | The files move. You can undo it |
+| Save an [edit](edit.qmd#save) | The photo is saved with your edits, and the original is kept. You can go back to it |
 | Delete a photo | It goes to the Recycle Bin or Trash, after you confirm |
 | [Export](export.qmd) a smaller copy | A new file is made. The original stays |
 
@@ -40,10 +49,7 @@ To remove entries left in `.piccraft.json` for photos that are no longer in thei
 
 ## What's coming {#coming}
 
-This won't always be so. Both of these are plans, and neither is in PicCraft yet:
-
-- **Saving details in your photos.** PicCraft will write information such as captions and tags inside the photo files, so other programs can see it. That changes the file, and no separate copy of the original is kept just for that.
-- **Editing.** Before saving an edited photo, PicCraft will move your original to a safe place, just like Picasa did.
+PicCraft will also save details such as captions and tags inside the photo files, so other programs can see them. That changes the file, and no separate copy of the original is kept just for that. This is a plan, and isn't in PicCraft yet.
 
 ## Good to know {#notes}
 

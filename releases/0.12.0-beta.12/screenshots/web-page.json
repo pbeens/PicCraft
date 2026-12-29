@@ -1,0 +1,30 @@
+{
+  "source": "web-page-raw.webp",
+  "output": "web-page.webp",
+  "crop": [
+    700,
+    420,
+    830,
+    512
+  ],
+  "size": 0.6,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        730,
+        800,
+        722,
+        54
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Location, tags and camera\ndetails are left out",
+      "at": [
+        1160,
+        712
+      ]
+    }
+  ]
+}

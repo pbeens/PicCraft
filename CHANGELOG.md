@@ -4,13 +4,97 @@ This changelog records user-visible behavior, architectural decisions, and signi
 
 This changelog follows the principles of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.12.0] - 2026-12-29
 
-### Planned for Beta 12
+### Added (Beta 12)
 
-- A Photo Tray, like Picasa's, to hold photos from several folders and then export them or add them to an album.
-- Review RAW/JPEG Pairs will cover only the selected photos when some are selected.
-- Planned the first non-destructive frame edit: frame parameters will be kept as edit metadata, originals will remain untouched, thumbnails/previews will reflect the pending frame, and exports will apply it automatically to a newly encoded copy. Storage format and the initial frame controls remain design decisions for Beta 12 implementation.
+- **See when PicCraft is checking your folders.** After it starts, the status bar shows a progress bar and **Checking your folders for changes**, then what it found, such as "Photos: 3 new, 1 removed". You can keep working. This replaces the small blinking dot.
+- **Review only the pairs you select.** Select two or more photos, then choose **Folder → Review RAW/JPEG Pairs in N Selected Photos**, or right-click them. Either file of a pair will do. With one photo or none selected, the Folder menu still reviews the whole folder; right-clicking a folder always does.
+- **Photo Tray.** Like Picasa's, it sits in the bottom-left corner and holds photos from any folders. Select photos and press **H** or **Hold**, or drag them onto it. Then add them all to an album or export them, either to each photo's own export folder or all to one folder. **Clear** empties it. Holding never moves or changes a file, and the tray is empty when PicCraft starts.
+
+- **Picture collage.** **Create → Collage** makes one picture from up to 100 photos: in rows, an even grid, one large photo with smaller ones around it, or scattered like prints on a table. Choose the shape, spacing, background and size. **Shuffle** changes the order, and dragging one photo onto another swaps them. It saves a new JPEG or PNG and never replaces a file.
+- **Export as a web page.** **Create → Web Page** makes a folder with a page of photos that opens in any browser or goes on any web host. Clicking a photo enlarges it, and the arrow keys move on. Captions and file names are optional. The copies leave out camera details, tags and location, and the page loads nothing from other sites.
+- **Create** is in the Photo Tray and File menu, and in the right-click menus of photos and albums, so both work from held photos, an album or a selection.
+- **Map in the Inspector.** It shows where a photo was taken. Its title has a green tick when the photo has a GPS position. Without one, the title says so with a red cross and the map closes. Drag, zoom, or **Enlarge** it for a closer look. It is off until you click **Show the Map**, because the map pictures come from OpenStreetMap, which then learns roughly which area you are viewing. The photo itself is never sent. Map pictures are kept in PicCraft's cache.
+- **Save your edits, and change them later.** **Save** in the Edit panel, **File → Save Edited Photo** or `Ctrl+S` saves the photo with its edits, and its thumbnail is made again.
+  - **The original is kept**, untouched, in a hidden `.PicCraft` folder beside the photo. PicCraft checks that copy before it changes the photo. Later saves never replace it, and each one starts from it again, so quality isn't lost from one save to the next.
+  - **Open a saved photo in the Edit panel** and every setting is where you left it. **History** lists up to 100 steps. Click one to go back to it, or **Replay** them one after another. **Revert to Original** puts the photo back.
+  - **RAW files are never edited.** PicCraft shows a RAW with your edits in its thumbnails and at full size, but **the RAW file itself is not edited**, so other programs still show it as it was. What you see is a separate picture that PicCraft makes and keeps in the hidden folder, and the edits are in PicCraft's notes for the folder. **For an edited copy to share, print or open elsewhere**, tick **Also save an edited JPEG** before you save, which puts one beside the RAW, such as `IMG_1234_edited.jpg`, or use **Export Edited Photo** at any time. Later saves update that copy, but never replace a JPEG that PicCraft didn't make. GIF, WebP and other photos PicCraft can't write back to work the same way.
+  - Leaving a photo with unsaved edits, or closing PicCraft, asks whether to **Save**, **Don't Save** or **Cancel**.
+  - Moving, renaming or deleting a photo in PicCraft takes its original and its edits along. In another program or in the file manager, move the `.PicCraft` folder and `.piccraft.json` with your photos.
+  - If another program has changed a photo since it was opened, PicCraft asks before replacing it, and keeps that version too.
+- **Stars, flags and versions in the search box.** `rating:4` finds photos with 4 or more stars, `rating:=3` exactly 3, and `rating:none` those without any. `flag:picked`, `flag:rejected`, `flag:none` and `flag:not-rejected` work too. `is:virtual` finds virtual versions, even while **View → Show Versions** is off. Combine them with anything else, such as `tag:trip rating:4`. `is:virtual` also works in smart album rules.
+- **Maximize the photo.** In the Photo Viewer, press **Tab** or click **Maximize** to hide the sidebars and the filmstrip, and again to bring them back. The Edit panel stays.
+- **The left sidebar can be collapsed,** like the Inspector. Click the arrows at its top right, and the narrow strip at the edge to open it again. It is also under **View → Show Left Sidebar**, and PicCraft remembers it.
+- **Virtual versions.** Keep several looks of one photo, such as a black and white one and a square crop, without another picture file. Right-click a photo and choose **New Version**, or click **Save as New Version** in the Edit panel, which leaves the photo itself as it was.
+  - A version has its own edits, stars, flag, tags, captions and albums. It starts with a copy of the photo's, and changing one doesn't change the other.
+  - It is listed beside its photo with a purple **VERSION** label, and a **V** in the filmstrip. **Name Version** gives it a name. **View → Show Versions** hides or shows them all.
+  - Exporting, copying, collages and web pages use the version's look. Only an export makes a picture file.
+  - Versions go along when their photo is moved, renamed or deleted in PicCraft, and return if you restore the photo. **Deleting a version** never touches the photo. It always asks first, because it can't be undone.
+  - Other programs don't see versions. They are kept in the folder's `.piccraft.json`. Don't use Beta 11's **Clean Up JSON** on these folders: it takes versions for leftovers.
+- **Edit panel.** **Edit** in the Photo Viewer, or the `E` key there or in the library, opens a panel for editing the photo. Nothing is changed until you save.
+  - **Export Edited Photo**, at the bottom of the panel, makes an edited copy, at 100% or a smaller size, in the photo's usual export folder. RAW files become JPEGs. While the panel is open, the ordinary Export commands include that photo's edits too. Copy Photo still uses the original.
+  - **Basic Fixes:** crop to a shape, straighten, red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color. **Straighten with Lines:** draw one line along something that should be level or upright to turn the photo, or two to correct leaning walls and other skew. Drag the end of a line to adjust it. With one line, the Straighten slider shows its angle and can fine-tune it. Double-click the slider to undo all straightening, lines included. While cropping, a drag can move the crop over the photo or the photo under the crop.
+  - Everything is in sections that open and close like the Inspector's: Basic Fixes, Light, Color, Detail, Effects, Frame, Saved Effects and History. An orange dot marks a section in use, and PicCraft remembers which are open until it closes.
+  - **Light:** Exposure (3 stops each way), Contrast, Highlights, Shadows, Whites and Blacks. Hold `Alt` at any of them but Contrast to see clipping: the places where highlights or shadows have lost their detail.
+  - Exposure and Highlights start gently and get stronger toward the ends of their sliders. Halfway along, Exposure is half a stop.
+  - Shadows changes only the tones darker than middle gray, both ways.
+  - Highlights brings back detail that Exposure or Whites pushed past white, and `Alt` marks whatever is still lost.
+  - Double-clicking a slider puts it back where it starts.
+  - For a RAW, **Start from** chooses between **Camera Look**, the picture the camera made and stored in the file, and **Plain RAW**, made from the sensor data. It affects only the photos being edited, not RAW Settings or the library, and is remembered until PicCraft closes. A copy started from the camera's picture can't be larger than that picture.
+  - For a RAW/JPEG pair, **Edit** asks which file to edit. `J` and `R` answer too, and `Enter` takes the one on screen.
+  - In the color picker, pointing at **U8** or **F** says what it means and what a click changes it to.
+  - **Color:** Temperature, Tint, Vibrance and Saturation. **Pick a Neutral Gray or White** sets Temperature and Tint from something in the photo that should be gray or white.
+  - **Detail:** Noise Reduction, Color Noise Reduction, Texture, Clarity and Dehaze. A small view shows part of the photo at its actual size, because noise hardly shows when the whole photo is on screen. Drag in it, or use **Choose a Spot**, to look elsewhere. Noise reduction works on any photo, uses the same shared library as LightCraft's sliders, and is included in exports. Color Noise Reduction also clears the wide blotches in JPEGs from small cameras and phones, more so at higher amounts.
+  - **Denoise RAW**, under Detail, takes the noise out of a RAW's sensor data before its colors are made, with LightCraft's own built-in method. It measures the noise in each photo, works in the background with a progress bar, and has a strength slider afterwards. It needs a RAW with the common Bayer sensor pattern, which leaves out Fujifilm X-Trans and RAWs already converted to color, and works with Plain RAW rather than Camera Look. Exports include it.
+  - **Effects:** twenty, on Light, Color and Art tabs, with a dot on each tab and effect in use. Each opens its own controls, except **Warm**, which sets the Temperature slider under Color. **Reset Effect** and **Remove Effect** leave other edits alone. Soft Focus can stay sharp at a spot you pick on the photo. **Toy Camera** gives the look of a cheap plastic film camera: dark corners, blurry edges, grain, and black and white unless you turn up **Color**.
+  - **Showcase frame:** a thin white line around the photo on a dark gray background that is softly lit in the middle, with the aperture, focal length, shutter speed and ISO below, read from the photo. Add a line of your own, or use only that. The background, glow, line and text can all be changed. With a second line of text the margin is a little wider, so the words stay clear of the edge.
+  - **Print Size**, for every frame: 3 x 5, 3.5 x 5, 4 x 6, 5 x 7, 8 x 10, 8 x 12, or a 16 x 9 screen. The frame gets wider or taller until the exported copy has that shape. The photo itself isn't cropped. The print stands or lies like the photo, and **Turn** turns it the other way.
+  - **Frames:** Border, with an inner and an outer frame; Mat; Showcase; and Instant, with two lines of text in a font, size and color you choose. The fonts are ones already on your computer. Frames can be saved under a name for other photos. **Pick from the Photo**, in the color picker, takes a frame color from the photo itself.
+  - **Saved effects:** keep a set of effects under a name and use it on other photos, with the sliders and the frame if you like. They are kept in `effects.json` beside PicCraft's settings, not in your photo folders.
+  - **Histogram** of red, green and blue that follows the edits.
+  - **Compare**, from two icons above the photo: a vertical or horizontal line to drag across the photo, with before on one side and after on the other. Click the icon again to turn it off. **Show Original**, or the `\` key, switches the whole photo; hold the button for a quick look.
+  - Undo, Redo and Reset All.
+
+### Fixed (Beta 12)
+
+- **Fewer and shorter pauses while PicCraft starts with a large library.** The check of the folders now applies only what changed. Before, it built the whole library again and loaded every tag a second time. Counts for tags and smart albums are updated a little at a time.
+- **PicCraft no longer freezes for seconds when another program is listening to its window.** Some programs ask Windows to tell them about everything that changes on screen. PicCraft then described each change to Windows one at a time, which took up to 13 seconds after changing folders in a large library. On Windows it now does this only while a screen reader, such as Narrator, NVDA or JAWS, is running.
+- In a small window, **Fit** no longer drops onto a line by itself above the photo. The zoom slider gets shorter instead.
+- **Rotating a photo in the Photo Viewer no longer squishes it.** The picture turned, but its width and height didn't swap.
+- **Double-clicking the thumbnail slider fits every photo again.** At some window widths a rounding error lost a column, so the last photos went off the bottom. When there are too many to fit even at the smallest size, PicCraft now says so.
+- **Shorter pauses when files change in a large library.** Finding the photos in smart albums is about five times faster.
+- **Deleting a photo no longer freezes PicCraft for seconds in a large library.** After each delete, from Compare or anywhere else, it worked out the whole folder list again and saved the whole thumbnail index before it drew anything, so the deleted photo stayed on screen.
+- While a search was open in a large library, another photo could stand in a deleted photo's place for a moment.
+- A deleted photo also leaves the Photo Tray.
+- **File and folder windows open in front of PicCraft on Linux.** They could open behind it, which made PicCraft look frozen. On Windows, they now stay in front too.
+- The **Reset** and **Copy** buttons in **Performance Diagnostics** can be read again. They had white text on a white background.
+- **DNGs added in Beta 11 are read once more after updating,** quietly in the background, so details that Beta 11 missed appear without a rescan. Only DNGs are read. Stars, flags and captions you set are kept, and PicCraft asks as usual where they differ from the file's.
+- **Camera details, date taken and location are read from DNGs that keep them at the end of the file,** as Pixel phones do. Before, the Showcase frame said the photo didn't say how it was taken. Keywords, stars and captions stored that way are read too, and with RAW Settings on **Camera**, photos taken upright no longer lie on their side.
+- A frame on the RAW of a pair uses the camera settings of its JPEG, as the Inspector shows, if the RAW has none.
+- Fast shutter speeds always show as a fraction, such as 1/192 instead of 0.005198.
+- An open smart album about stars updates as soon as a rating changes in the library.
+- A tag in quotes, such as `tag:"golden gate"`, now finds photos when it is the whole search or album rule.
+
+### Changed (Beta 12)
+
+- **For a RAW/JPEG pair, the Photo Viewer, its Inspector and the status bar name and describe only the file on screen:** the JPEG first, then the RAW when you switch. The format, dimensions, size, dates, folder and camera details change with it. Tags, ratings, flags and deleting still apply to both files. Captions belong to the JPEG. In the library, a pair is still named like `IMG_1.JPG / NEF`.
+- **Caption & Alt Text** is its own section at the top of the Inspector, so it can be open while **Photo Info** is closed, or the other way around.
+- Sections of the Inspector and the left sidebar open at the height of what is in them, as far as there is room, instead of the height they last had. Dragging the lines between them still works.
+- **Smart album rules can use flags, and combine stars and flags with anything else.** For example, `tag:family rating:4 flag:picked` holds your picked family photos with 4 or more stars.
+  - **Stars:** `rating:4` (4 or more), `rating:=3` (exactly 3) or `rating:none`. **Flags:** `flag:picked`, `flag:rejected`, `flag:none` or `flag:not-rejected`.
+  - The album window says in words what the rule will show, and explains a rule it can't use.
+- An open smart album shows its rule beside its title, such as **Tag: family**. Click it to change the rule. A rule about stars or flags also lights up the **Ratings & Flags** button, and is highlighted in its menu.
+- PicCraft can now change photo files, but only when you save edits to them. A saved photo gets a new file date, so photos sorted by date can move. A PNG with see-through areas is saved without them; the original keeps them.
+- Zooming in the Photo Viewer and the Edit panel keeps the part you are looking at, instead of sliding back toward the middle. The wheel and a double-click zoom on the pointer. The buttons, slider and keys zoom on the middle of the view, and **1:1** no longer recenters the photo.
+- **Fit** and **1:1** in the Photo Viewer are separate buttons that do what they say, and the one in use is lit. The size is shown beside them. Before, one button named the current view and switched to the other.
+- The version number is 0.12.0. Test builds also show when they were made.
+- Automated tests and `--screenshot` runs no longer open the saved albums list, so they can't show or change it.
+
+### Documentation (Beta 12)
+
+- The website has new pages for editing, versions, the Photo Tray, and collages and web pages, and its Beta 12 page. It no longer says that PicCraft never changes photos. The About box and README are up to date too.
+- The Picasa comparison was scored again: about 69% of its features. Its web page export was added as a row, so there are 144.
 
 ## [0.11.0] - 2026-12-25
 

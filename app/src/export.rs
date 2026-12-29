@@ -1,7 +1,7 @@
 //! Saves resized copies of photos. Originals and existing files are never changed or replaced.
 
 use crate::tags::{canonical_tag_key, PhotoSidecarEntry};
-use crate::disk_cache::{apply_rotation, decode_source_for_export, flatten_onto_light_background};
+use crate::disk_cache::{apply_rotation, decode_original_for_export, decode_source_for_export, flatten_onto_light_background, ExportSource};
 use image::codecs::{jpeg::JpegEncoder, png::PngEncoder};
 use image::{imageops::FilterType, DynamicImage, ImageEncoder, ImageFormat};
 use std::collections::{HashMap, HashSet};
@@ -138,6 +138,9 @@ const MAX_JPEG_BLOCK_BYTES: usize = 65_000;
 
 pub struct ExportJob {
     pub path: PathBuf,
+    /// What the edits are drawn on, when that isn't the photo's own file, and how many quarter turns
+    /// bring it to the way the photo is shown.
+    pub original: Option<(PathBuf, u8)>,
     /// Rotation saved in PicCraft, in 90-degree clockwise steps.
     pub rotation: u8,
     /// Tags, rating, caption and so on saved in PicCraft, to give to the copy.
@@ -148,7 +151,79 @@ pub struct ExportJob {
     pub remove_location: bool,
     /// Which RAW formats are shown with the camera's own picture, so the copy looks the same.
     pub camera_previews: crate::raw_settings::CameraPreviews,
+    /// The photo is this virtual version, whose edits and original are above.
+    pub version: Option<ExportVersion>,
+    /// Made in the Edit panel. The copy gets them, and the original never does.
+    pub edits: Option<Box<crate::photo_edit::Edits>>,
 }
+
+/// What an exported copy of a virtual version needs besides the edits.
+pub struct ExportVersion {
+    pub name: String,
+    /// Quarter turns clockwise for the finished picture.
+    pub after: u8,
+    /// Why it can't be drawn, if its edits can't be read. The plain photo must not go out instead.
+    pub problem: Option<String>,
+}
+
+impl ExportJob {
+    /// Makes the copy look like a version of the photo.
+    pub fn as_version(mut self, name: &str, look: Result<crate::saved_edits::Look, String>) -> Self {
+        let name = name.to_string();
+        match look {
+            Ok(look) => {
+                self.version = Some(ExportVersion { name, after: look.after, problem: None });
+                self.original = Some((look.original, look.turn));
+                self.edits = Some(Box::new(look.edits));
+            }
+            Err(problem) => {
+                self.version = Some(ExportVersion { name, after: 0, problem: Some(problem) });
+                self.edits = Some(Box::default());
+            }
+        }
+        self
+    }
+
+    /// The photo upright, with its longest side about `edge`, or as large as it is.
+    fn picture(&self, edge: u32, turned: u8) -> Result<ExportSource, String> {
+        if let Some(problem) = self.version.as_ref().and_then(|v| v.problem.clone()) { return Err(problem); }
+        let mut source = match (&self.edits, &self.original) {
+            (Some(edits), Some((original, turn))) => edited(original, *turn, edits, edge, &self.camera_previews)?,
+            (Some(edits), None) => edited(&self.path, turned, edits, edge, &self.camera_previews)?,
+            (None, _) => {
+                let mut source = decode_source_for_export(&self.path, edge, &self.camera_previews).map_err(|e| e.message().to_string())?;
+                source.image = apply_rotation(source.image, turned);
+                source
+            }
+        };
+        if let Some(version) = &self.version { source.image = apply_rotation(source.image, version.after); }
+        Ok(source)
+    }
+}
+
+/// Draws a version for the screen, with its longest side about `edge`. Also returns the size it has
+/// when it isn't made smaller.
+pub(crate) fn version_picture(
+    look: &crate::saved_edits::Look,
+    edge: u32,
+    previews: &crate::raw_settings::CameraPreviews,
+) -> Result<(DynamicImage, (u32, u32)), String> {
+    let source = edited(&look.original, look.turn, &look.edits, edge, previews)?;
+    let turn = |(w, h): (u32, u32), quarters: u8| if quarters % 2 == 1 { (h, w) } else { (w, h) };
+    let (w, h) = edited_size(turn(source.full_size, look.turn), &look.edits);
+    Ok((apply_rotation(source.image, look.after), turn((w as u32, h as u32), look.after)))
+}
+
+/// The size a photo of this size comes out at, with its crop and frame.
+fn edited_size((w, h): (u32, u32), edits: &crate::photo_edit::Edits) -> (usize, usize) {
+    let [x0, y0, x1, y1] = edits.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]);
+    let part = |share: f32, side: u32| ((share * side as f32) as usize).max(1);
+    let (w, h) = (part(x1 - x0, w), part(y1 - y0, h));
+    edits.frame.as_ref().map_or((w, h), |f| crate::photo_edit::framed_size(w, h, f))
+}
+
+/// The most pixels that can be edited at full size. Each one needs about 50 bytes while it is worked on.
+const MOST_EDITED_PIXELS: u64 = 64_000_000;
 
 /// A saved copy and the data PicCraft should store for it.
 pub type ExportedCopy = (PathBuf, PhotoSidecarEntry);
@@ -281,31 +356,37 @@ fn export_one(
     };
     let label = size_label(edge);
 
+    // A photo with saved edits that its own file doesn't have is copied from the finished picture.
+    let finished = if job.edits.is_none() { crate::saved_edits::stand_in(&job.path) } else { None };
+    let read = finished.as_deref().unwrap_or(&job.path);
+
     // Full size with nothing to bake in (no rotation, no edits): the copy is the original file,
     // byte for byte, so nothing is lost. Snagit captures are archives and must be drawn out.
     // Removing the location needs a fresh copy too: the original bytes can hold it in places
     // PicCraft doesn't edit, such as a phone's motion-photo video.
     let untouched = edge == FULL_SIZE
+        && job.edits.is_none()
         && !job.remove_location
         && job.rotation % 4 == 0
         && picasa_steps % 4 == 0
-        && !crate::snagit::is_snagx(&job.path)
+        && !crate::snagit::is_snagx(read)
         // A copy is for sharing, and few programs open a RAW.
-        && !crate::scanner::is_raw_extension(&job.path);
+        && !crate::scanner::is_raw_extension(read);
     if untouched {
-        let bytes = fs::read(&job.path).map_err(|e| format!("Could not read the photo: {e}"))?;
+        let bytes = fs::read(read).map_err(|e| format!("Could not read the photo: {e}"))?;
         let mut data = job.data.clone();
         keep_unembedded_tags(&mut data, job.imported.iter(), &bytes);
         fs::create_dir_all(&dest).map_err(|e| format!("Could not create {}: {}", dest.display(), e))?;
         let stem = job.path.file_stem().unwrap_or_default().to_string_lossy();
-        let ext = job.path.extension().unwrap_or_default().to_string_lossy();
+        let ext = read.extension().unwrap_or_default().to_string_lossy();
         let path = write_new_file(&dest, &format!("{stem}_{label}"), &ext, &bytes)
             .map_err(|e| format!("Could not save the file: {e}"))?;
         return Ok((path, data, true));
     }
 
-    let source = decode_source_for_export(&job.path, edge, &job.camera_previews).map_err(|e| e.message().to_string())?;
-    let mut img = apply_rotation(source.image, (picasa_steps % 4) + (job.rotation % 4));
+    let turned = (picasa_steps % 4) + (job.rotation % 4);
+    let source = job.picture(edge, turned)?;
+    let mut img = source.image;
     let resized = edge != FULL_SIZE && img.width().max(img.height()) > edge;
     if resized {
         img = img.resize(edge, edge, FilterType::Lanczos3);
@@ -330,28 +411,131 @@ fn export_one(
     keep_unembedded_tags(&mut data, imported, &bytes);
 
     fs::create_dir_all(&dest).map_err(|e| format!("Could not create {}: {}", dest.display(), e))?;
-    let (stem, ext) = export_name(&job.path, edge, as_png);
+    let (mut stem, ext) = export_name(&job.path, edge, as_png);
+    if job.edits.is_some() {
+        let name = job.path.file_stem().unwrap_or_default().to_string_lossy();
+        stem = match &job.version {
+            Some(version) => format!("{name} - {}_{}", version.name, size_label(edge)),
+            None => format!("{name}_edited_{}", size_label(edge)),
+        };
+    }
     let path = write_new_file(&dest, &stem, &ext, &bytes)
         .map_err(|e| format!("Could not save the file: {e}"))?;
     // A full-size copy was never "kept small", so it is not counted as one.
     Ok((path, data, resized || edge == FULL_SIZE))
 }
 
-/// Puts the photo itself on the clipboard, turned the way PicCraft shows it, ready to paste into
-/// a document, email or editor.
-pub fn copy_image_to_clipboard(
-    path: &Path,
-    rotation: u8,
-    camera_previews: &crate::raw_settings::CameraPreviews,
-) -> Result<(), String> {
-    let folder = path.parent().ok_or("The photo has no folder")?;
+/// A photo as PicCraft shows it, for a collage or a web page: upright, with its longest side at most
+/// `edge`. Its color profile comes with it, and nothing else about the photo.
+pub(crate) fn picture_for_page(job: &ExportJob, edge: u32) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
+    let folder = job.path.parent().ok_or("The photo has no folder")?;
     let picasa_steps = crate::embedded_keywords::load_picasa_ini_folder(folder)
         .rotations
-        .get(&path.file_name().unwrap_or_default().to_string_lossy().to_lowercase())
+        .get(&job.path.file_name().unwrap_or_default().to_string_lossy().to_lowercase())
         .copied()
         .unwrap_or(0);
-    let source = decode_source_for_export(path, FULL_SIZE, camera_previews).map_err(|e| e.message().to_string())?;
-    let img = apply_rotation(source.image, (picasa_steps % 4) + (rotation % 4)).to_rgba8();
+    let source = job.picture(edge, (picasa_steps % 4) + (job.rotation % 4))?;
+    let mut img = source.image;
+    if edge != FULL_SIZE && img.width().max(img.height()) > edge {
+        img = img.resize(edge, edge, FilterType::Lanczos3);
+    }
+    Ok((img, source.icc_profile))
+}
+
+/// The original turned as it is shown, with the edits drawn at the size it is saved at.
+fn edited(
+    original: &Path,
+    turn: u8,
+    edits: &crate::photo_edit::Edits,
+    edge: u32,
+    previews: &crate::raw_settings::CameraPreviews,
+) -> Result<ExportSource, String> {
+    let denoise = edits.raw_denoise;
+    // Cleaned at full size, so it is needed at that size to mix with.
+    let read_edge = if denoise > 0.0 { FULL_SIZE } else { edge };
+    let mut source = decode_original_for_export(original, read_edge, &previews.starting_from(edits.camera_start))
+        .map_err(|e| e.message().to_string())?;
+    if denoise > 0.0 && !source.from_camera && crate::scanner::is_raw_extension(original) {
+        let clean = crate::raw_denoise::clean(original, &Default::default())?;
+        source.image = DynamicImage::ImageRgb8(crate::raw_denoise::mix(source.image.into_rgb8(), &clean.image, denoise));
+    }
+    source.image = apply_edits(apply_rotation(source.image, turn), edits, edge)?;
+    Ok(source)
+}
+
+/// Files with the edits in them, at full size and with what the original says about the photo. One
+/// is made for each of `backs`, turned back by that many quarters. A PNG stays one if `png_too`.
+pub(crate) fn edited_files(
+    original: &Path,
+    turn: u8,
+    edits: &crate::photo_edit::Edits,
+    previews: &crate::raw_settings::CameraPreviews,
+    png_too: bool,
+    backs: &[u8],
+) -> Result<Vec<Vec<u8>>, String> {
+    let source = edited(original, turn, edits, FULL_SIZE, previews)?;
+    let as_png = png_too && source.format == Some(ImageFormat::Png);
+    let exif = source.exif.and_then(upright_exif);
+    let xmp = source.xmp.map(upright_xmp);
+    let mut made: Vec<(u8, Vec<u8>)> = Vec::new();
+    for back in backs {
+        let back = back % 4;
+        if made.iter().any(|(b, _)| *b == back) { continue; }
+        let img = apply_rotation(source.image.clone(), (4 - back) % 4);
+        let bytes = encode(&img, as_png, FULL_SIZE_JPEG_QUALITY, source.icc_profile.clone(), exif.clone())?;
+        made.push((back, embed_text_metadata(bytes, as_png, xmp.clone(), source.iptc.as_deref())));
+    }
+    Ok(backs.iter().filter_map(|b| made.iter().find(|(m, _)| *m == b % 4)).map(|(_, bytes)| bytes.clone()).collect())
+}
+
+/// The whole edited picture, drawn again at the size it is saved at. It can come out a little larger
+/// than `edge`, when a frame goes round it.
+fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -> Result<DynamicImage, String> {
+    use crate::photo_edit::Pixels;
+    const TOO_LARGE: &str = "This photo is too large to edit at full size. Choose a size in pixels instead";
+    let mut img = flatten_onto_light_background(&img);
+    let [x0, y0, x1, y1] = edits.crop.unwrap_or([0.0, 0.0, 1.0, 1.0]);
+    let kept = ((x1 - x0) * img.width() as f32).max((y1 - y0) * img.height() as f32);
+    let mut scale = 1.0;
+    if edge != FULL_SIZE && kept > edge as f32 {
+        // Made smaller first, which is much faster and gives the same look.
+        let part = edge as f32 / kept;
+        scale = part;
+        let size = [img.width(), img.height()].map(|v| ((v as f32 * part).round() as u32).max(1));
+        img = image::imageops::resize(&img, size[0], size[1], FilterType::Lanczos3);
+    }
+    if u64::from(img.width()) * u64::from(img.height()) > MOST_EDITED_PIXELS {
+        return Err(TOO_LARGE.into());
+    }
+    // A print of another shape can be much larger than the photo on it.
+    let (w, h) = edited_size((img.width(), img.height()), edits);
+    if (w * h) as u64 > 2 * MOST_EDITED_PIXELS {
+        return Err(TOO_LARGE.into());
+    }
+    let mut pixels = Pixels::from_image(&img);
+    drop(img);
+    if crate::noise_reduction::in_use(&edits.tune) {
+        pixels = crate::noise_reduction::reduce(&pixels, &edits.tune, scale, None);
+    }
+    let out = crate::photo_edit::render(&pixels, edits);
+    drop(pixels);
+    let mut picture = out.pixels;
+    if let Some(frame) = &edits.frame {
+        let all = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(picture.w as f32, picture.h as f32));
+        if let Some(spot) = crate::ui::caption_fonts::Spot::on(frame, all, out.inner) {
+            crate::ui::caption_fonts::stamp(&mut picture, spot, &frame.caption);
+        }
+    }
+    let bytes = picture.to_rgb8().into_flattened();
+    image::RgbImage::from_raw(picture.w as u32, picture.h as u32, bytes)
+        .map(DynamicImage::ImageRgb8)
+        .ok_or_else(|| "The edited picture could not be made".into())
+}
+
+/// Puts the photo itself on the clipboard, turned the way PicCraft shows it, ready to paste into
+/// a document, email or editor.
+pub fn copy_image_to_clipboard(job: &ExportJob) -> Result<(), String> {
+    let img = picture_for_page(job, FULL_SIZE)?.0.to_rgba8();
     let (width, height) = (img.width() as usize, img.height() as usize);
     let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("Could not open the clipboard: {e}"))?;
     clipboard
@@ -390,7 +574,7 @@ fn export_name(source: &Path, edge: u32, as_png: bool) -> (String, String) {
 
 /// Writes to the first free name (`name.jpg`, `name (1).jpg`, ...). `create_new` makes the check
 /// and the creation one step, so an existing file can never be replaced.
-fn write_new_file(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+pub(crate) fn write_new_file(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
     for n in 0..10_000 {
         let name = if n == 0 {
             format!("{stem}.{ext}")
@@ -417,7 +601,7 @@ fn write_new_file(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::R
     ))
 }
 
-fn encode(
+pub(crate) fn encode(
     img: &DynamicImage,
     as_png: bool,
     quality: u8,
@@ -735,7 +919,7 @@ fn upright_exif(mut exif: Vec<u8>) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use image::{metadata::Orientation, ImageDecoder, ImageReader, Rgb, RgbImage};
 
@@ -756,9 +940,35 @@ mod tests {
         }
     }
 
+    /// `small_dng` with a plain red picture of this size, like the one a camera stores in a RAW.
+    pub(crate) fn dng_with_camera_picture(width: u16, height: u16, picture: (u32, u32)) -> Vec<u8> {
+        let mut out = small_dng(width, height);
+        let mut jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpg).encode_image(&RgbImage::from_pixel(picture.0, picture.1, Rgb([200, 40, 40]))).unwrap();
+        while out.len() % 2 == 1 { out.push(0); }
+        let (at, count) = (out.len() as u32, u16::from_le_bytes([out[8], out[9]]) as usize);
+        let next = 10 + count * 12;
+        out[next..next + 4].copy_from_slice(&at.to_le_bytes());
+        out.extend(2u16.to_le_bytes());
+        for (tag, value) in [(513u16, at + 30), (514, jpg.len() as u32)] {
+            out.extend(tag.to_le_bytes());
+            out.extend(4u16.to_le_bytes());
+            out.extend(1u32.to_le_bytes());
+            out.extend(value.to_le_bytes());
+        }
+        out.extend([0; 4]);
+        out.extend(jpg);
+        out
+    }
+
     /// A small DNG: grey sensor data, stored sideways (orientation 6).
     fn small_dng(width: u16, height: u16) -> Vec<u8> {
-        let pixels: Vec<u8> = (0..width as usize * height as usize).flat_map(|_| 20_000u16.to_le_bytes()).collect();
+        dng_of(width, height, &vec![20_000; width as usize * height as usize], 6)
+    }
+
+    /// A DNG from a Bayer sensor (RGGB) that saw this.
+    pub(crate) fn dng_of(width: u16, height: u16, sensor: &[u16], orientation: u16) -> Vec<u8> {
+        let pixels: Vec<u8> = sensor.iter().flat_map(|v| v.to_le_bytes()).collect();
         let short = |v: u16| (3u16, 1u32, [v.to_le_bytes(), [0, 0]].concat());
         let mut matrix = Vec::new();
         for n in [1i32, 0, 0, 0, 1, 0, 0, 0, 1] {
@@ -776,7 +986,7 @@ mod tests {
             (271, (2, 6, b"Nikon\0".to_vec())),
             (272, (2, 6, b"Zcam1\0".to_vec())),
             (273, (4, 1, Vec::new())), // where the pixels start, filled in below
-            (274, short(6)),
+            (274, short(orientation)),
             (277, short(1)),
             (278, short(height)),
             (279, (4, 1, (pixels.len() as u32).to_le_bytes().to_vec())),
@@ -815,6 +1025,48 @@ mod tests {
 
     /// The ordinary decoder sees only the thumbnail inside a RAW, so exports were 160 px wide.
     #[test]
+    fn a_raw_can_start_from_the_cameras_picture() {
+        use crate::photo_edit::Edits;
+        let dir = TempDir::new("raw_start");
+        let raw = dir.0.join("IMG_1.DNG");
+        let original = dng_with_camera_picture(96, 64, (1200, 800));
+        fs::write(&raw, &original).unwrap();
+        let color = |camera: Option<bool>| {
+            let edits = Edits { camera_start: camera, crop: Some([0.0, 0.0, 0.5, 1.0]), ..Default::default() };
+            let report = export_photos_to_directory(&[ExportJob { edits: Some(Box::new(edits)), ..job(&raw, 0) }], FULL_SIZE, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            let copy = image::open(&report.saved[0]).unwrap().to_rgb8();
+            let p = copy.get_pixel(5, 5).0;
+            (copy.dimensions(), p[0] > p[1].saturating_add(100))
+        };
+        assert_eq!(color(Some(true)), ((400, 1200), true), "upright, at the camera picture's size");
+        assert_eq!(color(Some(false)), ((32, 96), false));
+        assert_eq!(color(None), color(Some(false)), "as RAW Settings says");
+        // Without a picture inside, the sensor data does.
+        fs::write(&raw, small_dng(96, 64)).unwrap();
+        assert_eq!(color(Some(true)), ((32, 96), false));
+        assert_ne!(fs::read(&raw).unwrap(), original);
+    }
+
+    #[test]
+    fn denoise_raw_reaches_the_copy() {
+        use crate::photo_edit::Edits;
+        use crate::raw_denoise::tests::{noisy_sensor, roughness};
+        let dir = TempDir::new("raw_denoise");
+        let raw = dir.0.join("IMG_1.DNG");
+        fs::write(&raw, dng_of(400, 300, &noisy_sensor(400, 300), 1)).unwrap();
+        let copy = |amount: f32, edge: u32| {
+            let edits = Edits { raw_denoise: amount, auto_contrast: false, straighten: 0.0, crop: Some([0.0, 0.0, 1.0, 0.99]), ..Default::default() };
+            let report = export_photos_to_directory(&[ExportJob { edits: Some(Box::new(edits)), ..job(&raw, 0) }], edge, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            image::open(&report.saved[0]).unwrap().to_rgb8()
+        };
+        let [none, half, all] = [0.0, 0.5, 1.0].map(|a| roughness(&copy(a, FULL_SIZE)));
+        assert!(all < half * 0.7 && half < none * 0.7, "{none} {half} {all}");
+        assert_eq!(copy(1.0, 200).width(), 200);
+    }
+
+    #[test]
     fn a_raw_is_developed_for_its_copy() {
         let dir = TempDir::new("raw_export");
         let raw = dir.0.join("IMG_1.DNG");
@@ -831,6 +1083,13 @@ mod tests {
             assert!(read.capture_time.is_some());
             assert_eq!(read.orientation.map_or(1, |o| o.to_exif()), 1, "not turned a second time");
         }
+        // An edited RAW is a JPEG too.
+        let edits = crate::photo_edit::Edits { auto_contrast: true, crop: Some([0.0, 0.0, 0.5, 1.0]), ..Default::default() };
+        let edited = ExportJob { edits: Some(Box::new(edits)), ..job(&raw, 0) };
+        let report = export_photos_to_directory(&[edited], FULL_SIZE, &dir.0.join("edited"), |_, _| {});
+        let name = report.saved[0].file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.ends_with("_edited_full size.jpg"), "{name}");
+        assert!(craft_metadata::extract(&fs::read(&report.saved[0]).unwrap()).model.is_some());
         assert_eq!(fs::read(&raw).unwrap(), original, "the RAW is untouched");
     }
 
@@ -861,6 +1120,125 @@ mod tests {
     }
 
     #[test]
+    fn an_edited_copy_has_the_edits_at_every_size() {
+        use crate::photo_edit::{Caption, Edits, Effect, Frame, FrameStyle};
+        let dir = TempDir::new("edited");
+        let path = dir.0.join("p.jpg");
+        RgbImage::from_fn(1200, 800, |x, y| Rgb([(40 + x / 8) as u8, (60 + y / 8) as u8, 90])).save(&path).unwrap();
+        let original = fs::read(&path).unwrap();
+        let caption = Caption { lines: ["Hello".into(), "There".into()], font: "Plain".into(), size: 0.5, color: [200, 0, 0] };
+        let mut edits = Edits {
+            crop: Some([0.25, 0.0, 0.75, 1.0]),
+            frame: Some(Frame { style: FrameStyle::Instant, width: 0.6, color: [255; 3], caption, ..Default::default() }),
+            ..Default::default()
+        };
+        edits.effects[Effect::BlackWhite.index()] = Some(Effect::BlackWhite.start());
+        for edge in [FULL_SIZE, 640, 300] {
+            // Turned in PicCraft as well, which the edits were made on top of.
+            for rotation in [0, 1] {
+                let wanted = ExportJob { edits: Some(Box::new(edits.clone())), ..job(&path, rotation) };
+                let report = export_photos_to_directory(&[wanted], edge, &dir.0.join("out"), |_, _| {});
+                assert!(report.failed.is_empty(), "{:?}", report.failed);
+                let picture = image::open(&report.saved[0]).unwrap().to_rgb8();
+                let (w, h) = picture.dimensions();
+                if edge != FULL_SIZE { assert_eq!(w.max(h), edge); }
+                let photo = *picture.get_pixel(w / 2, h / 3);
+                assert!(photo.0.iter().max().unwrap() - photo.0.iter().min().unwrap() < 12, "black and white: {photo:?}");
+                assert!(picture.get_pixel(1, 1).0.iter().all(|v| *v > 245), "the frame");
+                let red = |y0: u32, y1: u32| (y0..y1).flat_map(|y| (0..w).map(move |x| (x, y)))
+                    .filter(|(x, y)| { let p = picture.get_pixel(*x, *y).0; p[0] > 150 && p[1] < 110 }).count();
+                assert!(red(h * 3 / 4, h) as u32 > w * h / 2000, "the words: {}", red(0, h));
+                assert_eq!(red(0, h / 2), 0);
+            }
+        }
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn a_copy_framed_for_a_print_has_its_shape_and_its_words() {
+        use crate::photo_edit::{Caption, Edits, Frame, FrameStyle};
+        let dir = TempDir::new("print");
+        let path = dir.0.join("p.jpg");
+        RgbImage::from_pixel(1500, 560, Rgb([30, 60, 120])).save(&path).unwrap();
+        let caption = Caption { lines: ["\u{192}11 | 27mm | 1/30 sec | ISO 800".into(), String::new()], font: "Plain".into(), size: 0.25, color: [255; 3] };
+        for (edge, size) in [(FULL_SIZE, [4.0, 6.0]), (900, [5.0, 7.0]), (640, [8.0, 10.0])] {
+            let frame = Frame { style: FrameStyle::Showcase, width: 0.4, color: [41; 3], outer_width: 0.3, outer_color: [255; 3], glow: 0.5,
+                size: Some(size), caption: caption.clone(), ..Default::default() };
+            let edits = Some(Box::new(Edits { frame: Some(frame), ..Default::default() }));
+            let report = export_photos_to_directory(&[ExportJob { edits, ..job(&path, 0) }], edge, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            let picture = image::open(&report.saved[0]).unwrap().to_rgb8();
+            let (w, h) = picture.dimensions();
+            assert!((w as f32 - h as f32 * size[1] / size[0]).abs() <= 1.5, "{w} x {h}");
+            // The words are below the left end of the photo, and nowhere on the right.
+            let photo_bottom = (0..h).rev().find(|y| { let p = picture.get_pixel(w / 2, *y).0; i32::from(p[2]) > i32::from(p[0]) + 50 }).unwrap();
+            let white = |x0: u32, x1: u32| (photo_bottom + w / 80..h).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|(x, y)| picture.get_pixel(*x, *y).0[0] > 170).count();
+            assert!(white(0, w / 2) > 40 && white(w / 2, w) == 0, "{} {}", white(0, w / 2), white(w / 2, w));
+        }
+        // A second line stays clear of the bottom edge, and the photo in the middle.
+        for size in [None, Some([4.0, 6.0])] {
+            let two = Caption { lines: [caption.lines[0].clone(), "Toronto, spring 2019".into()], ..caption.clone() };
+            let frame = Frame { style: FrameStyle::Showcase, color: [41; 3], size, caption: two, ..Default::default() };
+            let edits = Some(Box::new(Edits { frame: Some(frame), ..Default::default() }));
+            let report = export_photos_to_directory(&[ExportJob { edits, ..job(&path, 0) }], FULL_SIZE, &dir.0.join("out"), |_, _| {});
+            let picture = image::open(&report.saved[0]).unwrap().to_rgb8();
+            let (w, h) = picture.dimensions();
+            let blue = |y: &u32| { let p = picture.get_pixel(w / 2, *y).0; i32::from(p[2]) > i32::from(p[0]) + 50 };
+            let (top, bottom) = ((0..h).find(blue).unwrap(), (0..h).rev().find(blue).unwrap());
+            assert!(top.abs_diff(h - 1 - bottom) <= 2, "{top} {bottom} {h}");
+            let last = (0..h).rev().find(|y| (0..w).any(|x| picture.get_pixel(x, *y).0[0] > 170)).unwrap();
+            let letters = crate::photo_edit::showcase_letters(0.25, 1500.0);
+            assert!((h - 1 - last) as f32 > letters * 0.9, "{} {letters}", h - 1 - last);
+        }
+    }
+
+    #[test]
+    fn noise_reduction_reaches_the_exported_copy() {
+        use crate::photo_edit::{Edits, Tuning};
+        let dir = TempDir::new("noise");
+        let path = dir.0.join("p.png");
+        let grain = |x: u32, y: u32, c: u32| ((x * 7919) ^ (y * 104_729) ^ (c * 611_953)).wrapping_mul(2_654_435_761) >> 27;
+        RgbImage::from_fn(900, 600, |x, y| Rgb([0, 1, 2].map(|c| (100 + grain(x, y, c)) as u8))).save(&path).unwrap();
+        let rough = |edge: u32, tune: Tuning| {
+            let edits = Edits { tune, ..Default::default() };
+            let report = export_photos_to_directory(&[ExportJob { edits: Some(Box::new(edits)), ..job(&path, 0) }], edge, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            let p = image::open(&report.saved[0]).unwrap().to_rgb8();
+            let green: Vec<f32> = p.pixels().map(|p| f32::from(p.0[1])).collect();
+            let mean = green.iter().sum::<f32>() / green.len() as f32;
+            (green.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / green.len() as f32).sqrt()
+        };
+        let clean = Tuning { noise: 0.7, color_noise: 0.7, ..Default::default() };
+        let almost_none = Tuning { exposure: 0.001, ..Default::default() };
+        for (edge, most) in [(FULL_SIZE, 0.5), (600, 0.8)] {
+            let (before, after) = (rough(edge, almost_none), rough(edge, clean));
+            assert!(after < most * before, "{edge}: {before} to {after}");
+        }
+    }
+
+    /// How long a large photo takes: `cargo test --release edited_export_speed -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn edited_export_speed() {
+        use crate::photo_edit::{Edits, Effect};
+        let dir = TempDir::new("edited_speed");
+        let path = dir.0.join("p.jpg");
+        RgbImage::from_fn(6000, 4000, |x, y| Rgb([(x / 24) as u8, (y / 16) as u8, (x ^ y) as u8])).save(&path).unwrap();
+        let time = |name: &str, edits: Edits| {
+            let t = std::time::Instant::now();
+            let wanted = ExportJob { edits: Some(Box::new(edits)), ..job(&path, 0) };
+            let report = export_photos_to_directory(&[wanted], FULL_SIZE, &dir.0.join("out"), |_, _| {});
+            println!("{name}: {:?} {:?}", t.elapsed(), report.failed);
+        };
+        time("contrast", Edits { auto_contrast: true, ..Default::default() });
+        for effect in Effect::ALL {
+            let mut edits = Edits::default();
+            edits.effects[effect.index()] = Some(effect.start());
+            time(effect.label(), edits);
+        }
+    }
+
+    #[test]
     fn reads_a_typed_size_and_refuses_anything_else() {
         assert_eq!(parse_edge("1500"), Some(1500));
         assert_eq!(parse_edge(" 1500 PX "), Some(1500));
@@ -879,6 +1257,9 @@ mod tests {
             imported: Vec::new(),
             remove_location: false,
             camera_previews: Default::default(),
+            version: None,
+            edits: None,
+            original: None,
         }
     }
 
@@ -1361,6 +1742,9 @@ mod clipboard_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a.png");
         image::RgbaImage::from_pixel(8, 4, image::Rgba([200, 30, 30, 255])).save(&path).unwrap();
-        super::copy_image_to_clipboard(&path, 0, &Default::default()).unwrap();
+        super::copy_image_to_clipboard(&super::ExportJob {
+            path, rotation: 0, data: Default::default(), imported: Vec::new(), remove_location: false,
+            camera_previews: Default::default(), edits: None, original: None, version: None,
+        }).unwrap();
     }
 }

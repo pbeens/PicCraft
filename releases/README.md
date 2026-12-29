@@ -46,7 +46,7 @@ xcrun notarytool store-credentials "notary" --apple-id "<Apple Account email>" -
 
 Without a certificate, or with `SIGN_IDENTITY=-`, the app is ad-hoc signed and not notarized, so release notes must include the first-launch "Open Anyway" instructions. To make a test build without touching the release folder, set `OUT_DIR` to another folder. `scripts/macos-entitlements.plist` lets the signed app ask Finder to show Get Info.
 
-Builds show the time they were compiled beside the version number, except releases. The script treats a signed, notarized build as a release. A local test build made with `SIGN_IDENTITY=-` shows the time. For the Windows installer, set `PICCRAFT_RELEASE=1` when running `cargo build --release` (in PowerShell, `$env:PICCRAFT_RELEASE=1`).
+Builds show the time they were compiled beside the version number, except releases. Any build made to be tried before a release must show it, so leave `PICCRAFT_RELEASE` unset, and set the coming version in `app/Cargo.toml` when a beta's branch starts. The script treats a signed, notarized build as a release. A local test build made with `SIGN_IDENTITY=-` shows the time. For the Windows installer, set `PICCRAFT_RELEASE=1` when running `cargo build --release` (in PowerShell, `$env:PICCRAFT_RELEASE=1`).
 
 Application data stays outside the app bundle (`~/Library/Application Support/com.PicCraft.PicCraft` and `~/Library/Caches/com.PicCraft.PicCraft`), so deleting the app never removes user data or photos.
 

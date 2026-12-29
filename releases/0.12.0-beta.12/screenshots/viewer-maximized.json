@@ -1,0 +1,42 @@
+{
+  "source": "viewer-maximized-raw.webp",
+  "output": "viewer-maximized.webp",
+  "crop": [
+    0,
+    130,
+    2232,
+    1180
+  ],
+  "size": 1.1,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        1624,
+        166,
+        126,
+        44
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Or press Tab",
+      "at": [
+        1390,
+        330
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1540,
+        322
+      ],
+      "to": [
+        1660,
+        220
+      ],
+      "bend": 0.15
+    }
+  ]
+}

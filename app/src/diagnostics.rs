@@ -967,6 +967,13 @@ impl DiagnosticsCollector {
         let mut reset_clicked = false;
         let mut copy_clicked = false;
 
+        // The panel is dark, so its title, close button and buttons need the dark theme's colors too.
+        let app_style = ctx.style();
+        let mut dark = (*app_style).clone();
+        dark.visuals = egui::Visuals::dark();
+        dark.visuals.override_text_color = Some(Color32::from_rgb(232, 238, 244));
+        ctx.set_style(dark);
+
         egui::Window::new("Performance Diagnostics")
             .open(&mut open)
             .resizable(true)
@@ -978,7 +985,6 @@ impl DiagnosticsCollector {
                     .rounding(Rounding::same(6.0)),
             )
             .show(ctx, |ui| {
-                ui.style_mut().visuals.override_text_color = Some(Color32::from_rgb(232, 238, 244));
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new(format!(
@@ -1160,6 +1166,8 @@ impl DiagnosticsCollector {
                 }
                 ui.allocate_space(Vec2::new(1.0, 1.0));
             });
+
+        ctx.set_style(app_style);
 
         self.enabled = open;
         if copy_clicked {

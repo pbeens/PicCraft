@@ -1,6 +1,6 @@
 ---
 pagetitle: "Thumbnails and the Photo Viewer in PicCraft"
-description: "Make thumbnails any size, then zoom, pan and rotate photos in the viewer."
+description: "Make thumbnails any size, zoom, pan and rotate photos in the viewer, and see where they were taken on a map."
 ---
 
 ::: {.page-head}
@@ -80,12 +80,30 @@ Double-click a photo, or select it and press Enter. Press Esc to go back.
 | Move around a zoomed photo | Drag it |
 | Switch between a pair's JPEG and RAW | `J`, or the **J / RAW** switch beside the name |
 | Turn it | **Rot L** or **Rot R** |
+| Hide the sidebars and filmstrip, or bring them back | `Tab`, or **Maximize** |
+| [Edit it](edit.qmd) | `E`, or **Edit** |
+
+Turning a photo is remembered, and the file itself isn't changed until you save an [edit](edit.qmd). Stars and flags are along the bottom; see [Ratings and flags](ratings.qmd#viewer).
+
+## Give the photo more room {#maximize}
+
+Press `Tab` or click **Maximize**. The sidebars and the filmstrip go away, and come back when you press it again. If the Edit panel is open, it stays.
+
+![A photo with the panels hidden.](../assets/images/revisions/beta-12/viewer-maximized.webp){fig-alt="The Photo Viewer with a photo filling the space where the sidebars and filmstrip were. The Maximize button is outlined, and a callout reads: Or press Tab."}
+
+You can also collapse only the left sidebar, with the arrows at its top right. Click the narrow strip at the edge to open it again.
+
+## See where a photo was taken {#map}
+
+If a photo has a GPS position, the **Map** section of the Inspector has a green tick. Click **Show the Map** the first time. Then drag the map, zoom in, or click **Enlarge**.
+
+![The map in the Inspector.](../assets/images/revisions/beta-12/map.webp){fig-alt="The Map section of the Inspector, with a green tick beside its title and a red pin on a street map."}
+
+**Why it's off to begin with:** the map comes from OpenStreetMap over the internet, so OpenStreetMap learns roughly which area you're looking at. The photo itself is never sent.
 
 ## Make everything larger or smaller {#interface-size}
 
 Choose **View > Interface Size**, or press `Ctrl` and `+` or `-` (`Command` on a Mac). `Ctrl` and `0` goes back to 100%. PicCraft remembers the size you choose. This changes the whole window; `+` and `-` on their own zoom the photo.
-
-Turning a photo is remembered, and the file itself isn't changed. Stars and flags are along the bottom; see [Ratings and flags](ratings.qmd#viewer).
 
 ## Full quality {#original}
 
@@ -93,7 +111,7 @@ To open quickly, the viewer shows a prepared copy of each photo. Click **Inspect
 
 ## Good to know {#notes}
 
-- With **Pair RAW/JPEG** on, a pair's name shows both types, such as `IMG_1.jpg / NEF`, and what you do applies to both files. See [RAW files](raw.qmd#pair).
+- With **Pair RAW/JPEG** on, a pair is shown as one photo. The name and details are those of the file on screen, and tags, stars, flags and deleting apply to both files. See [RAW files](raw.qmd#pair).
 - **Inspector** shows tags, caption, alt text, date taken, camera, lens, exposure (shutter speed, aperture and ISO), focal length, flash, and GPS location. Click the GPS coordinates to open them on OpenStreetMap or Google Maps (**Tools → Show GPS Locations On**).
 - The filmstrip shows each photo's stars and its Pick or Reject flag. Drag its top edge to make it taller.
 - Press Delete to move a photo to the Recycle Bin or Trash. PicCraft asks first.

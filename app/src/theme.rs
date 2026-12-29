@@ -51,7 +51,7 @@ pub mod metrics {
     pub const ALAYOUT_THUMB_GUTTER_Y: f32 = 22.0; // constants.ui: alayout_thumbGutterY=22
     pub const ALAYOUT_TITLE_SIZE: f32 = 19.0; // constants.ui: alayout_titleSize=20
     pub const SIDEBAR_DEFAULT_WIDTH: f32 = 250.0;
-    pub const SIDEBAR_MIN_WIDTH: f32 = 190.0;
+    pub const SIDEBAR_MIN_WIDTH: f32 = 222.0;
     pub const SIDEBAR_MAX_WIDTH: f32 = 420.0;
     pub const THUMB_BASE_PX: f32 = 72.0; // Base width at s=0.0; 4:1 range (72..288 px) via 2^(2*s) from 0x005D1E20
     pub const THUMB_SLIDER_DEFAULT: f32 = 0.57; // ~158 px default
@@ -124,6 +124,15 @@ pub fn apply_piccraft_style(ctx: &egui::Context) {
 /// Draws the coloured title bar used by PicCraft pop-ups and dialogs, with a "Done" button on the
 /// right. Returns true when Done was clicked. Call it first inside a frame with no inner margin.
 pub fn window_title_bar(ui: &mut egui::Ui, title: &str) -> bool {
+    title_bar(ui, title, true)
+}
+
+/// The same without "Done", for a question that has to be answered with its own buttons.
+pub fn question_title_bar(ui: &mut egui::Ui, title: &str) {
+    title_bar(ui, title, false);
+}
+
+fn title_bar(ui: &mut egui::Ui, title: &str, done: bool) -> bool {
     let mut closed = false;
     egui::Frame::none()
         .fill(palette::ALIST_SELECTED)
@@ -138,7 +147,7 @@ pub fn window_title_bar(ui: &mut egui::Ui, title: &str) -> bool {
                         .color(egui::Color32::WHITE),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
+                    if done && ui
                         .add(
                             egui::Button::new(
                                 egui::RichText::new("Done").size(11.5).color(egui::Color32::WHITE),

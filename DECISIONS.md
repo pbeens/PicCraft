@@ -1,0 +1,108 @@
+# PicCraft Decisions
+
+The lasting decisions behind PicCraft, and why they were made. Read this before changing how something important works.
+
+- **What belongs here:** choices that shape the program, its files, its releases or how the project is run, and that someone could otherwise undo by accident.
+- **What doesn't:** finished work ([CHANGELOG.md](CHANGELOG.md)), open questions ([tasks.md](tasks.md), "Decisions for the owner"), file formats in detail ([app/STORAGE_DESIGN.md](app/STORAGE_DESIGN.md)) and design rules for the website ([DESIGN.md](DESIGN.md)).
+- **Changing one:** add the new decision with its date, and mark the old one as replaced instead of deleting it.
+- **Dates** are when it was decided. Entries before 2026-12-27 were gathered on that day from the prompt log, task lists, changelog and earlier conversations. Where no reason was written down, the entry says so.
+
+## Photos and safety
+
+- **Adding tags, stars, flags and captions never changes a photo file (2026-12-09).** They go in PicCraft's own files. *Why:* people must be able to try PicCraft without risk.
+- **This describes PicCraft today, not a promise forever (2026-12-12, 2026-12-18).** Don't call PicCraft "not an editor", or say that it will never change photos. *Why:* editing and writing into files were always planned.
+- **A photo can have virtual versions, each with its own stars, flag, tags and captions (2026-12-27).** A version is only an entry in `.piccraft.json`, drawn from the photo's untouched original. *Why:* several looks of a photo shouldn't need more picture files.
+- **Deleting a virtual version always asks, whatever Confirm Before Delete says (2026-12-27).** *Why:* it has no file, so it can't be restored from the bin.
+- **Saving edits changes a JPEG or PNG in place, and keeps the original (2026-12-26).** The untouched original goes in a hidden `.PicCraft` folder beside the photo, and every later save starts from it. *Why:* it is how Picasa worked, edits can be changed or undone later, and quality isn't lost from save to save.
+- **RAW files are never written to (2026-12-26).** Edits to a RAW are kept in `.piccraft.json`, with a finished picture in `.PicCraft`. An edited JPEG beside the RAW is optional, and offered only for RAWs. The text must say clearly that the RAW itself isn't edited. *Why:* a RAW can't be saved with edits the way a JPEG can, and rebuilding the picture each time would be slow. *May change:* see "Reconsider how PicCraft treats RAW files" in `tasks.md`.
+- **Deleting both files of a pair always asks first (2026-12-24),** whatever the **Confirm Before Delete** setting is.
+- **Deleted photos go to the Recycle Bin or Trash,** never straight to permanent deletion. *Reason and date not recorded.*
+- **Snagit `.snagx` files are view-only (2026-12-13).** Only the marked-up picture inside is shown, never the original capture. *Why:* the original can show things that were blurred out on purpose.
+- **Photos with signed Content Credentials (C2PA) are left unchanged when details are written to files (2026-12-21).** Their details belong in a sidecar. *Why:* writing into the file would break its signature. If such a photo is edited, its signed original is kept.
+
+## PicCraft's own files
+
+- **Versioned JSON for everything PicCraft saves (2026-12-09).** This replaced a plan for Picasa-style `.ini` files. *Why:* it suits nested data such as edits and albums, and the version number lets the format change safely.
+- **Changes to a saved format need the owner's approval.**
+- **Settings stay in `watchedfolders.json` (2026-12-09).** The file isn't renamed or moved. *Why:* no benefit is worth a migration.
+- **One `.piccraft.json` per folder (2026-12-09).** It is called a "folder sidecar file", because a sidecar usually means one file per photo.
+- **`.piccraft.json` is always written and is the master record (2026-12-21).** Writing XMP will be an optional extra, not a replacement.
+- **A damaged `.piccraft.json` is kept, not overwritten (2026-12-13).** *Why:* the tags in it might be recovered.
+- **Moving or renaming a photo always takes its PicCraft data along (2026-12-13),** and its `.xmp` file too (2026-12-21). There is no option to leave them behind. If two photos share an `.xmp`, moving one makes a copy, and deleting one keeps the file.
+- **Tags for videos will be kept only in `.piccraft.json` (2026-12-27).** Videos aren't supported yet; see item 18 in `app/tasks.md`.
+- **Entries stay in `.piccraft.json` after a photo is deleted (2026-12-21).** *Why:* a photo restored from the Trash gets its tags back. **Clean Up .piccraft.json Files** removes old entries on request.
+
+## Details from other programs
+
+- **When a fix lets PicCraft read more from files, photos already read are read again once (2026-12-27).** It covers only the types affected, and runs quietly in the background. Beta 12 does this for DNGs. *Why:* people who used the earlier version would otherwise keep missing details, because unchanged files are skipped.
+- **Read first, write later (2026-12-12).** Tags, stars and captions are written into photo files only once the owner is comfortable with how PicCraft works. *Note:* editing was planned as the step after this, but was built first.
+- **Stars, flags, captions and keywords from other programs are read from photos and `.xmp` files (2026-12-21).** Photos are checked again when they or their folder are opened. *Why:* people also use programs such as Lightroom, and checking everything all the time would be slow.
+- **PicCraft asks when a caption, star rating or flag differs from the file's (2026-12-21).** Keywords are always merged. *Replaces:* the file's caption always winning (2026-12-20).
+- **A RAW and its JPEG keep their file details apart (2026-12-21).** *Why:* they can really differ, such as a film recipe keyword that belongs only to the JPEG. While they are paired in PicCraft, tagging and rating apply to both.
+- **When PicCraft writes tags into files, it writes the cleaned-up ones (2026-12-13).** *Why:* faulty copies of a tag would otherwise come back.
+
+## RAW files
+
+- **RAW files are added only on request, one folder at a time (2026-12-24).** Ordinary scans leave them out. *Why:* reading them takes time, and first scans should stay quick.
+- **Always say that adding RAWs takes time, like a Lightroom import (2026-12-24),** on the website, in the README and in the release notes.
+- **Each RAW type can be developed from the sensor data or shown as the camera's own picture (2026-12-23).** Sensor data is the default. *Why:* the pictures inside many DNGs are too small to look sharp, and a Ricoh's has the film recipe baked in. Nikon High Efficiency NEFs can only use the camera's picture.
+- **Pair RAW/JPEG is for display and selection only (2026-12-24).** Pairing never changes a file. A RAW or JPEG with no partner is always shown. *Replaces:* the **Include RAWs** checkbox planned on 2026-12-21.
+- **Marks in Review RAW/JPEG Pairs are separate from the Reject flag (2026-12-24).** They last for one review, and only the RAWs marked there are deleted. *Why:* photos rejected elsewhere must not be deleted by surprise.
+- **The Photo Viewer opens a pair as its JPEG, and describes only the file on screen (2026-12-26).** *Replaces:* showing both types beside the name in the viewer (Beta 11). The library still names both.
+
+## Editing
+
+- **The Edit panel opens inside the Photo Viewer, on the left (settled 2026-12-24).** *Why:* editing should feel close to Picasa, without a separate editor.
+- **More control than Picasa, but not as complex as the Nik software (2026-12-20).**
+- **PicCraft uses its own names and look (2026-12-24).** No proprietary terms, and no copy of Picasa's interface.
+- **History keeps the last 100 steps (2026-12-26).** *Reason not recorded.*
+- **Editing a RAW can start from the camera's look or the plain sensor data (2026-12-25),** for that photo only. *Why:* changing one photo must not change RAW Settings for the whole program.
+
+## Library, search and speed
+
+- **The window opens at once, and scanning and thumbnails run in the background (2026-12-11).** *Why:* large libraries froze PicCraft for more than 5 seconds at startup.
+- **One change must not rescan the whole library (2026-12-21).** Later starts use a saved list of the library (2026-12-23).
+- **Thumbnails are never deleted to save space (2026-12-12).** Only the larger previews are trimmed, with a 1 GB limit by default. Thumbnails of photos no longer in the library can still be removed.
+- **Smart albums can't have photos added by hand (2026-12-23).** *Why:* their rule decides what is in them.
+- **Choosing more than one tag shows only photos that have them all (2026-12-23).**
+- **Ignored folder names apply to the whole application, and allow wildcards (2026-12-19).**
+- **`originals` folders are ignored unless you choose otherwise (2026-12-20).** *Why:* in the owner's library they held almost only old Picasa copies. *Replaces:* showing them (2026-12-19).
+- **Very large pictures have a size limit (2026-12),** based on the computer's memory. *Why:* unpacking them could use it all up.
+
+## Exporting and privacy
+
+- **Exports go in a folder inside the photo's own folder (2026-12-15).** *Replaces:* a separate folder for each size (Beta 6).
+- **RAW, TIFF and JPEG export as JPEG, PNG as PNG and GIF as GIF (2026-12-18).** *Why:* a resized TIFF stayed too large.
+- **Exported copies keep their tags and other details (2026-12-13),** and **Remove location** is a choice, off by default (2026-12-21).
+- **The map is off until you turn it on (2026-12-24).** *Why:* its pictures come from OpenStreetMap's public server.
+- **Nothing is looked up online from a photo's location unless you ask (2026-12-21).**
+
+## Libraries and code
+
+- **Use the shared ArtCraft libraries where they fit (2026-12-19).** *Why:* to standardize on them, with a view to being included in ArtCraft's installer.
+- **All `craft-libs` parts use one fixed commit, and move together (2026-12-19).** They come from `storytold/craft-libs`, not crates.io, where the same names are published from a different repository.
+- **New libraries need the owner's approval.** LightCraft's noise reduction was approved on 2026-12-25.
+- **PicCraft keeps its own keyword reader beside `craft-metadata` (2026-12-20).** *Why:* in a test on 1,500 photos, the library found fewer keywords in 37 of them.
+- **PicCraft stays on egui 0.29 for now (2026-12-09).** ArtCraft's interface library is postponed. *Why:* it needs a much newer egui, and moving is a project of its own.
+- **AI-related menus are hidden unless you turn them on (2026-12-09).** *Why:* the normal interface should stay close to Picasa's.
+
+## Releases
+
+- **Free and open source, under the MIT licence (2026-12-09),** and intended to stay free (2026-12-11).
+- **Beta N is version `0.N.0` (2026-12-20).** Fixes are `0.N.1`, and `1.0.0` is the first finished release. In public it is still "Beta N". *Why:* the old numbers never moved past 0.1.0.
+- **Test builds always show when they were made, and the coming version (2026-12-24).** *Why:* to tell them apart from each other and from releases.
+- **Windows gets a setup program, not a portable copy (2026-12-11).** It installs for one user by default. *Why:* no administrator approval is needed.
+- **The Mac version is signed and notarized (2026-12-16).** The Windows one isn't signed yet.
+- **On the Mac, menus stay inside the window (date not recorded).** *Why:* the Buy Me a Coffee button can stay there.
+- **Linux is built from source for now.** There is no Linux installer yet.
+- **Installers aren't kept in Git (2026-12-11).** They are uploaded to GitHub Releases by hand.
+- **Both installers include the licences of everything PicCraft uses (2026-12-14).**
+- **Beta 11 stays as released, without the fix for Pixel DNG details (2026-12-27).** The fix comes with Beta 12, not in a 0.11.1.
+
+## Website and documentation
+
+- **The website is made with Quarto and hosted on GitHub Pages (2026-12-09).** `docs/` is made from `website/` and never edited by hand.
+- **The address is `piccraft.dev` (2026-12-22).** *Replaces:* `peter.beens.ca/PicCraft`.
+- **Every release has its own page with annotated screenshots (2026-12-14).** A release isn't ready until that page is done.
+- **Demonstrations and screenshots use only the Sample Gallery (2026-12-12).** *Why:* no private photos, folders or paths can show.
+- **Work is recorded in fixed places:** requests in `prompts.md`, changes in `CHANGELOG.md`, tasks in `tasks.md` and `app/tasks.md`, and, from 2026-12-27, lasting decisions here.

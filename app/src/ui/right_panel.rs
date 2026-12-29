@@ -5,7 +5,7 @@ use crate::ui::tag_editor::{
     show_more_tags_line, show_recommended_tags_body, show_tag_chips, show_tag_inputs,
     MORE_TAGS_HEIGHT, MoreTagsClick, TagEditAction, TagEditorUiState,
 };
-use crate::ui::tree_panel::{draw_minimizable_section_header, draw_vertical_splitter};
+use crate::ui::tree_panel::{ask_to_fit, take_fit, draw_minimizable_section_header, draw_vertical_splitter};
 use egui::{Color32, Pos2, Rounding, Sense, Stroke, Ui, Vec2};
 
 pub const RIGHT_PANEL_MIN_WIDTH: f32 = 220.0;
@@ -14,8 +14,11 @@ pub const RIGHT_PANEL_MAX_WIDTH: f32 = 420.0;
 const DOCKED_RAIL_WIDTH: f32 = 24.0;
 
 pub struct SinglePhotoInfo<'a> {
+    /// The photo, or the JPEG of a pair, which its caption, alt text and tags are kept under.
     pub photo: &'a PhotoItem,
-    /// The file name, with the RAW's type added for a RAW/JPEG pair.
+    /// The file described: `photo`, or its RAW while the Photo Viewer shows that.
+    pub file: &'a PhotoItem,
+    /// The file's name. In the library, a RAW/JPEG pair adds the RAW's type.
     pub name: String,
     pub dimensions_label: String,
     pub date_taken: Option<String>,
@@ -56,6 +59,14 @@ impl AltTextEditState {
     /// Takes the unsaved text, if any, as `(photo key, text)`.
     pub fn take_unsaved(&mut self) -> Option<(String, String)> {
         std::mem::take(&mut self.dirty).then(|| (self.key.clone(), self.text.clone()))
+    }
+}
+
+/// Keeps how tall a section's contents are, and draws again if that changed.
+fn remember_content(ui: &Ui, id: egui::Id, height: f32) {
+    if ui.ctx().data(|d| d.get_temp::<f32>(id)).is_none_or(|h| (h - height).abs() > 0.5) {
+        ui.ctx().data_mut(|d| d.insert_temp(id, height));
+        ui.ctx().request_repaint();
     }
 }
 
@@ -108,6 +119,9 @@ pub struct RightPanelState<'a> {
     pub alt_text_edit: &'a mut AltTextEditState,
     /// Pinned albums (newest first) for the one-click "Add to Albums" section.
     pub pinned_albums: &'a [crate::albums::AlbumSummary],
+    pub map: &'a mut crate::ui::map_pane::MapPane,
+    /// Maps may be loaded.
+    pub map_on: bool,
 }
 
 #[derive(Debug, Default)]
@@ -124,8 +138,61 @@ pub struct RightPanelOutcome {
     pub reveal_photo: Option<String>,
     /// Map address to open in the browser, when the GPS position was clicked.
     pub open_map: Option<String>,
+    /// The person agreed to load maps.
+    pub turn_on_map: bool,
     /// Album id the user clicked in the "Add to Albums" section.
     pub add_to_album: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// Two arrowheads pointing to one side, as on the buttons that collapse and expand a sidebar.
+pub fn chevrons(p: &egui::Painter, center: Pos2, to: Side, half_height: f32, color: Color32) {
+    let tip = if to == Side::Right { 2.0 } else { -2.0 };
+    for dx in [-2.75_f32, 2.75] {
+        let at = |x: f32, y: f32| Pos2::new(center.x + dx + x, center.y + y);
+        for y in [-half_height, half_height] {
+            p.line_segment([at(-tip, y), at(tip, 0.0)], Stroke::new(1.5_f32, color));
+        }
+    }
+}
+
+/// The slim strip left at the edge of the window by a collapsed sidebar. True when it is clicked.
+pub fn docked_rail(ctx: &egui::Context, side: Side, hint: &str) -> bool {
+    let (panel, into_window) = match side {
+        Side::Left => (egui::SidePanel::left("left_sidebar_rail"), Side::Right),
+        Side::Right => (egui::SidePanel::right("right_inspector_rail"), Side::Left),
+    };
+    panel
+        .resizable(false)
+        .exact_width(DOCKED_RAIL_WIDTH)
+        .frame(
+            egui::Frame::none()
+                .fill(palette::ALIST_BG)
+                .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT)),
+        )
+        .show(ctx, |ui| {
+            let rail_rect = ui.available_rect_before_wrap();
+            let resp = ui.allocate_rect(rail_rect, Sense::click());
+            let hovered = resp.hovered();
+            let painter = ui.painter();
+            if hovered {
+                painter.rect_filled(rail_rect, Rounding::ZERO, palette::ALIST_HOVER_SOFT);
+            }
+            let icon_col = if hovered { palette::ALIST_SELECTED } else { palette::ALAYOUT_TITLE_TEXT };
+            chevrons(painter, Pos2::new(rail_rect.center().x, rail_rect.top() + 18.0), into_window, 4.0, icon_col);
+            // Dots in the middle, like a grip.
+            for dy in [-8.0_f32, 0.0, 8.0] {
+                let dot = if hovered { palette::ALIST_SELECTED } else { Color32::from_rgb(0xB4, 0xB0, 0xA8) };
+                painter.circle_filled(rail_rect.center() + Vec2::new(0.0, dy), 1.5, dot);
+            }
+            resp.on_hover_text(hint).clicked()
+        })
+        .inner
 }
 
 /// Renders the collapsible, dockable right inspector panel shared across Library View and Photo
@@ -140,64 +207,10 @@ pub fn show_right_panel(
 
     if !*state.panel_open {
         // Slim docked rail pinned all the way to the right edge so the user can reopen in one click.
-        egui::SidePanel::right("right_inspector_rail")
-            .resizable(false)
-            .exact_width(DOCKED_RAIL_WIDTH)
-            .frame(
-                egui::Frame::none()
-                    .fill(palette::ALIST_BG)
-                    .stroke(Stroke::new(1.0_f32, palette::BORDER_LIGHT)),
-            )
-            .show(ctx, |ui| {
-                let rail_rect = ui.available_rect_before_wrap();
-                let resp = ui.allocate_rect(rail_rect, Sense::click());
-                let hovered = resp.hovered();
-                let painter = ui.painter();
-                if hovered {
-                    painter.rect_filled(rail_rect, Rounding::ZERO, palette::ALIST_HOVER_SOFT);
-                }
-
-                // Draw crisp vector `<<` restore chevron icon near the top of the docked rail
-                let icon_col = if hovered {
-                    palette::ALIST_SELECTED
-                } else {
-                    palette::ALAYOUT_TITLE_TEXT
-                };
-                let cx = rail_rect.center().x;
-                let cy = rail_rect.top() + 18.0;
-                for dx in [-3.0_f32, 2.5_f32] {
-                    painter.line_segment(
-                        [Pos2::new(cx + dx + 3.0, cy - 4.0), Pos2::new(cx + dx - 1.5, cy)],
-                        Stroke::new(1.6_f32, icon_col),
-                    );
-                    painter.line_segment(
-                        [Pos2::new(cx + dx - 1.5, cy), Pos2::new(cx + dx + 3.0, cy + 4.0)],
-                        Stroke::new(1.6_f32, icon_col),
-                    );
-                }
-
-                // Subtle vertical dots grip indicator in the middle of the rail
-                let mid_y = rail_rect.center().y;
-                for dy in [-8.0_f32, 0.0, 8.0] {
-                    painter.circle_filled(
-                        Pos2::new(cx, mid_y + dy),
-                        1.5,
-                        if hovered {
-                            palette::ALIST_SELECTED
-                        } else {
-                            Color32::from_rgb(0xB4, 0xB0, 0xA8)
-                        },
-                    );
-                }
-
-                if resp
-                    .on_hover_text("Expand Right Panel (Photo Info & Tags)")
-                    .clicked()
-                {
-                    *state.panel_open = true;
-                    outcome.layout_changed = true;
-                }
-            });
+        if docked_rail(ctx, Side::Right, "Expand Right Panel (Photo Info & Tags)") {
+            *state.panel_open = true;
+            outcome.layout_changed = true;
+        }
         return outcome;
     }
 
@@ -244,23 +257,7 @@ pub fn show_right_panel(
                                 } else {
                                     palette::ALAYOUT_TITLE_TEXT
                                 };
-                                let c = collapse_rect.center();
-                                for dx in [-3.0_f32, 2.5_f32] {
-                                    p.line_segment(
-                                        [
-                                            Pos2::new(c.x + dx - 1.5, c.y - 3.5),
-                                            Pos2::new(c.x + dx + 2.5, c.y),
-                                        ],
-                                        Stroke::new(1.5_f32, col),
-                                    );
-                                    p.line_segment(
-                                        [
-                                            Pos2::new(c.x + dx + 2.5, c.y),
-                                            Pos2::new(c.x + dx - 1.5, c.y + 3.5),
-                                        ],
-                                        Stroke::new(1.5_f32, col),
-                                    );
-                                }
+                                chevrons(p, collapse_rect.center(), Side::Right, 3.5, col);
                             }
                             if collapse_resp
                                 .on_hover_text("Collapse panel and dock to right edge")
@@ -297,9 +294,42 @@ pub fn show_right_panel(
             let album_rows = state.pinned_albums.len().clamp(1, 6) as f32;
             let albums_list_h = album_rows * 24.0 + 12.0;
             let albums_chrome = 23.0 + if albums_open { albums_list_h } else { 0.0 };
-            let chrome_h = 3.0 * 23.0 + 2.0 * 8.0 + 14.0 + albums_chrome;
             let avail_h = ui.available_height();
+            let map_open_id = egui::Id::new((state.id_prefix, "right_map_open"));
+            let mut map_open: bool = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(map_open_id, true));
+            // Closed without a position. Until the photo has been read, it stays as it was for the last one.
+            let gps = state.single_info.as_ref().and_then(|i| i.details.as_ref()).map(|d| d.gps.is_some());
+            let gps_id = egui::Id::new((state.id_prefix, "right_map_gps"));
+            if let Some(gps) = gps { ui.ctx().data_mut(|d| d.insert_temp(gps_id, gps)); }
+            let map_wanted = map_open;
+            map_open &= gps.or_else(|| ui.ctx().data(|d| d.get_temp(gps_id))).unwrap_or(false);
+            let map_h = (avail_h * 0.22).clamp(110.0, 200.0);
+            let map_chrome = 23.0 + if map_open { map_h + 2.0 } else { 0.0 };
+            let chrome_h = 3.0 * 23.0 + 2.0 * 8.0 + 14.0 + albums_chrome + map_chrome;
+
+            // CAPTION & ALT TEXT is as tall as its text, as measured in the last frame, and scrolls
+            // when the other open sections would be left without room.
+            let words_open_id = egui::Id::new((state.id_prefix, "right_words_open"));
+            let words_open: bool = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(words_open_id, true));
+            let words_height_id = egui::Id::new((state.id_prefix, "right_words_height"));
+            let words_h = if words_open {
+                let wanted: f32 = ui.ctx().data(|d| d.get_temp(words_height_id)).unwrap_or(140.0);
+                let others = [(info_open, MIN_INFO_H), (tags_open, MIN_TAGS_H), (recs_open, MIN_RECS_H)]
+                    .iter().filter(|(open, _)| *open).map(|(_, h)| h).sum::<f32>();
+                wanted.min((avail_h - chrome_h - 23.0 - others).max(MIN_INFO_H))
+            } else {
+                0.0
+            };
+            let chrome_h = chrome_h + 23.0 + words_h;
             let distributable = (avail_h - chrome_h).max(60.0);
+
+            // How tall their contents were when last drawn. With Tags closed nothing else fills the
+            // Inspector, so neither is made taller than that.
+            let info_content_id = egui::Id::new((state.id_prefix, "right_info_content"));
+            let recs_content_id = egui::Id::new((state.id_prefix, "right_recs_content"));
+            let content = |id| ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(f32::INFINITY);
+            let info_all = content(info_content_id).max(MIN_INFO_H);
+            let recs_all = content(recs_content_id).max(MIN_RECS_H);
 
             let (info_h, tags_h, recs_h, max_info_h, max_recs_h) =
                 match (info_open, tags_open, recs_open) {
@@ -319,8 +349,8 @@ pub fn show_right_panel(
                     }
                     (true, false, true) => {
                         let max_i = (distributable - MIN_RECS_H).max(MIN_INFO_H);
-                        let i = state.info_height.clamp(MIN_INFO_H, max_i);
-                        let r = (distributable - i).max(MIN_RECS_H);
+                        let i = if info_all + recs_all <= distributable { info_all } else { state.info_height.clamp(MIN_INFO_H, max_i).min(info_all) };
+                        let r = (distributable - i).max(MIN_RECS_H).min(recs_all);
                         (i, 0.0, r, max_i, (distributable - MIN_INFO_H).max(MIN_RECS_H))
                     }
                     (false, true, true) => {
@@ -330,12 +360,12 @@ pub fn show_right_panel(
                         (0.0, t, r, MIN_INFO_H, max_r)
                     }
                     (true, false, false) => {
-                        let i = distributable.max(MIN_INFO_H);
+                        let i = distributable.max(MIN_INFO_H).min(info_all);
                         (i, 0.0, 0.0, i, MIN_RECS_H)
                     }
                     (false, true, false) => (0.0, distributable.max(MIN_TAGS_H), 0.0, MIN_INFO_H, MIN_RECS_H),
                     (false, false, true) => {
-                        let r = distributable.max(MIN_RECS_H);
+                        let r = distributable.max(MIN_RECS_H).min(recs_all);
                         (0.0, 0.0, r, MIN_INFO_H, r)
                     }
                     (false, false, false) => (0.0, 0.0, 0.0, MIN_INFO_H, MIN_RECS_H),
@@ -371,6 +401,36 @@ pub fn show_right_panel(
                 (info_h, tags_h, recs_h)
             };
 
+            // Showing every tag is worth more than the map for the moment.
+            let map_hidden = opened && map_open && tags_h < tags_need;
+            let tags_h = if map_hidden { tags_h + map_h + 2.0 } else { tags_h };
+            map_open &= !map_hidden;
+            // And then more than the caption and alt text.
+            let words_hidden = opened && words_open && tags_h < tags_need;
+            let tags_h = if words_hidden { tags_h + words_h } else { tags_h };
+            let words_shown = words_open && !words_hidden;
+
+            // CAPTION & ALT TEXT collapsible section
+            if draw_minimizable_section_header(ui, "CAPTION & ALT TEXT", None, words_shown) {
+                if words_hidden { state.tag_editor_ui.opened_for = None; }
+                else { ui.ctx().data_mut(|d| d.insert_persisted(words_open_id, !words_open)); }
+            }
+            if words_shown {
+                let drawn = egui::ScrollArea::vertical()
+                    .id_salt((state.id_prefix, "right_words_scroll"))
+                    .min_scrolled_height(words_h)
+                    .max_height(words_h)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        egui::Frame::none()
+                            .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+                            .show(ui, |ui| words_body(ui, state.single_info.as_ref(), state.caption_edit, state.alt_text_edit, &mut outcome));
+                    });
+                remember_content(ui, words_height_id, drawn.content_size.y);
+            } else if let Some(typed) = state.alt_text_edit.take_unsaved() {
+                outcome.alt_text_commit = Some(typed);
+            }
+
             // 1. PHOTO INFO collapsible section
             let info_badge = if state.selected_count > 1 {
                 Some(format!("{}", state.selected_count))
@@ -388,12 +448,16 @@ pub fn show_right_panel(
                     state.tag_editor_ui.opened_for = None;
                 } else {
                     *state.info_expanded = !*state.info_expanded;
+                    if *state.info_expanded {
+                        state.tag_editor_ui.opened_for = None;
+                        ask_to_fit(ui, "right_info");
+                    }
                 }
                 outcome.layout_changed = true;
             }
 
             if *state.info_expanded && info_h > 0.0 {
-                egui::ScrollArea::vertical()
+                let drawn = egui::ScrollArea::vertical()
                     .id_salt((state.id_prefix, "right_info_scroll"))
                     .min_scrolled_height(info_h)
                     .max_height(info_h)
@@ -407,12 +471,15 @@ pub fn show_right_panel(
                                     state.selected_count,
                                     state.selected_total_bytes,
                                     state.single_info.as_ref(),
-                                    state.caption_edit,
-                                    state.alt_text_edit,
                                     &mut outcome,
                                 );
                             });
                     });
+                remember_content(ui, info_content_id, drawn.content_size.y);
+                if take_fit(ui, "right_info") {
+                    *state.info_height = drawn.content_size.y;
+                    outcome.layout_changed = true;
+                }
             }
 
             // Draggable vertical splitter between PHOTO INFO and TAGS
@@ -445,6 +512,7 @@ pub fn show_right_panel(
                 *state.tags_expanded,
             ) {
                 *state.tags_expanded = !*state.tags_expanded;
+                if *state.tags_expanded { ask_to_fit(ui, "right_tags"); }
                 outcome.layout_changed = true;
             }
 
@@ -530,6 +598,12 @@ pub fn show_right_panel(
                 }
             }
 
+            // Just opened: like "n more below", it takes the room it needs for this photo.
+            if tags_open && take_fit(ui, "right_tags") {
+                state.tag_editor_ui.opened_for = Some(selection.clone());
+                state.tag_editor_ui.resized_at = Some(ui.input(|i| i.time));
+            }
+
             // Draggable vertical splitter between TAGS and RECOMMENDED TAGS
             let (recs_drag_y, recs_drag_stopped) = draw_vertical_splitter(
                 ui,
@@ -563,12 +637,16 @@ pub fn show_right_panel(
                     state.tag_editor_ui.opened_for = None;
                 } else {
                     *state.recs_expanded = !*state.recs_expanded;
+                    if *state.recs_expanded {
+                        state.tag_editor_ui.opened_for = None;
+                        ask_to_fit(ui, "right_recs");
+                    }
                 }
                 outcome.layout_changed = true;
             }
 
             if *state.recs_expanded && recs_h > 0.0 {
-                egui::ScrollArea::vertical()
+                let drawn = egui::ScrollArea::vertical()
                     .id_salt((state.id_prefix, "right_recs_scroll"))
                     .min_scrolled_height(recs_h)
                     .max_height(recs_h)
@@ -587,9 +665,32 @@ pub fn show_right_panel(
                                 }
                             });
                     });
+                remember_content(ui, recs_content_id, drawn.content_size.y);
+                if take_fit(ui, "right_recs") {
+                    *state.recs_height = drawn.content_size.y;
+                    outcome.layout_changed = true;
+                }
             }
 
-            // 4. ADD TO ALBUMS: one click adds the selected photo(s) to a pinned album.
+            // 4. MAP: where the photo was taken.
+            let map_top = ui.cursor().min;
+            let map_title = if gps == Some(false) { crate::ui::map_pane::NO_GPS_TITLE } else { "MAP" };
+            let map_clicked = draw_minimizable_section_header(ui, map_title, None, map_open);
+            if let Some(gps) = gps { crate::ui::map_pane::gps_mark(ui, map_top, map_title, gps); }
+            if map_clicked && gps != Some(false) {
+                if map_hidden { state.tag_editor_ui.opened_for = None; }
+                else { ui.ctx().data_mut(|d| d.insert_persisted(map_open_id, !map_wanted)); }
+            }
+            if map_open {
+                let info = state.single_info.as_ref();
+                let at = info.and_then(|i| i.details.as_ref()?.gps);
+                let key = info.map_or("", |i| i.photo.key.as_str());
+                let map = state.map.show_small(ui, map_h, key, at, state.map_on);
+                outcome.turn_on_map |= map.turn_on;
+                if map.open_url.is_some() { outcome.open_map = map.open_url; }
+            }
+
+            // 5. ADD TO ALBUMS: one click adds the selected photo(s) to a pinned album.
             let albums_badge = state.pinned_albums.len().to_string();
             if draw_minimizable_section_header(
                 ui,
@@ -723,10 +824,9 @@ fn alt_text_box(
         });
 }
 
-fn render_photo_info_body(
+/// The caption and alt text of the one photo selected.
+fn words_body(
     ui: &mut Ui,
-    selected_count: usize,
-    selected_total_bytes: u64,
     single_info: Option<&SinglePhotoInfo<'_>>,
     caption_edit: &mut CaptionEditState,
     alt_text_edit: &mut AltTextEditState,
@@ -760,9 +860,20 @@ fn render_photo_info_body(
         }
         ui.add_space(4.0);
         alt_text_box(ui, &info.photo.key, &info.alt_text, alt_text_edit, outcome);
-        ui.add_space(6.0);
+    } else {
+        ui.label(egui::RichText::new("Select one photo to write its caption and alt text.").size(11.0).color(palette::TEXT_MUTED));
+    }
+}
 
-        let location = match &info.photo.source {
+fn render_photo_info_body(
+    ui: &mut Ui,
+    selected_count: usize,
+    selected_total_bytes: u64,
+    single_info: Option<&SinglePhotoInfo<'_>>,
+    outcome: &mut RightPanelOutcome,
+) {
+    if let Some(info) = single_info {
+        let location = match &info.file.source {
             PhotoSource::Disk(p) => p
                 .parent()
                 .map(|par| par.display().to_string())
@@ -774,12 +885,12 @@ fn render_photo_info_body(
             .spacing([8.0, 5.0])
             .show(ui, |ui| {
                 info_row(ui, "Filename", &info.name);
-                info_row(ui, "Format", &info.photo.format_label);
+                info_row(ui, "Format", &info.file.format_label);
                 info_row(ui, "Dimensions", &info.dimensions_label);
                 if let Some(tier) = &info.display_tier_label {
                     info_row(ui, "Display Tier", tier);
                 }
-                info_row(ui, "File Size", &info.photo.display_size());
+                info_row(ui, "File Size", &info.file.display_size());
                 if let Some(dt) = &info.date_taken {
                     info_row(ui, "Date Taken", dt);
                 }
@@ -806,11 +917,11 @@ fn render_photo_info_body(
                         }
                     }
                 }
-                info_row(ui, "Modified", &info.photo.display_date());
-                info_row(ui, "Folder", &info.photo.folder_name);
+                info_row(ui, "Modified", &info.file.display_date());
+                info_row(ui, "Folder", &info.file.folder_name);
                 if !info.hide_location {
                     if link_row(ui, "Location", &location, crate::platform::reveal_file_label()) {
-                        outcome.reveal_photo = Some(info.photo.key.clone());
+                        outcome.reveal_photo = Some(info.file.key.clone());
                     }
                 }
             });
@@ -973,6 +1084,7 @@ mod tests {
                     selected_total_bytes: 1,
                     single_info: Some(SinglePhotoInfo {
                         photo: &self.photo,
+                        file: &self.photo,
                         name: self.photo.filename.clone(),
                         dimensions_label: "1600 × 1200 px".into(),
                         date_taken: None,
@@ -991,6 +1103,8 @@ mod tests {
                     caption_edit: &mut CaptionEditState::default(),
                     alt_text_edit: &mut AltTextEditState::default(),
                     pinned_albums: &[],
+                    map: &mut crate::ui::map_pane::MapPane::new(None),
+                    map_on: false,
                 };
                 let out = show_right_panel(ctx, &mut state);
                 if out.tag_action.is_some() {
@@ -1197,6 +1311,27 @@ mod tests {
             "{:?}",
             h.tag_action
         );
+    }
+
+    #[test]
+    fn caption_and_alt_text_close_apart_from_photo_info() {
+        let input = egui::Id::new(("test", "add_tag_input"));
+        let mut h = Harness::new(300.0);
+        let caption = egui::Id::new(("caption_editor", &h.photo.key));
+        let open = h.ctx.read_response(caption).expect("the caption box").rect;
+        let tags = h.ctx.read_response(input).unwrap().rect;
+        // The header is just above the "Caption" label.
+        let header = Pos2::new(open.left() + 40.0, open.top() - 32.0);
+        h.press(header, true);
+        h.press(header, false);
+        for _ in 0..3 { h.frame(vec![]); }
+        assert!(h.ctx.read_response(caption).is_none(), "closed");
+        let now = h.ctx.read_response(input).unwrap().rect;
+        assert!(now.bottom() <= SCREEN.y && (now.bottom() - tags.bottom()).abs() < 4.0, "the tags get the room: {tags:?} {now:?}");
+        h.press(header, true);
+        h.press(header, false);
+        for _ in 0..3 { h.frame(vec![]); }
+        assert_eq!(h.ctx.read_response(caption).unwrap().rect, open);
     }
 
     #[test]

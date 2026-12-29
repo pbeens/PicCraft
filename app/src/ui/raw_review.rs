@@ -18,6 +18,9 @@ use std::path::Path;
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 
 pub const TITLE: &str = "Review RAW/JPEG Pairs";
+pub const TITLE_SELECTED: &str = "Review RAW/JPEG Pairs: Selected Photos";
+pub const SELECTED_HINT: &str = "Compare each RAW with its JPEG and delete the RAWs you don't need. Only the pairs among the selected photos.";
+pub const NONE_SELECTED: &str = "There are no RAW/JPEG pairs among the selected photos. Selecting either file of a pair is enough.";
 const NOTE: &str = "The JPEG always stays. Left and Right change pairs. X marks the RAW, and Delete \
 deletes it now. Scroll to zoom, and drag to look around.";
 const RED: Color32 = Color32::from_rgb(0xB8, 0x3D, 0x35);
@@ -60,6 +63,7 @@ pub enum ReviewAction {
 
 pub struct RawReview {
     folder: String,
+    title: &'static str,
     pairs: Vec<Pair>,
     current: usize,
     compare: CompareState,
@@ -82,7 +86,7 @@ fn jpeg_is_safe(photo: &PhotoItem) -> bool {
 
 impl RawReview {
     /// `pairs` holds each RAW with its JPEG.
-    pub fn open(folder: &str, pairs: Vec<(PhotoItem, PhotoItem)>, disk: Arc<DiskCache>, ctx: &egui::Context) -> Self {
+    pub fn open(folder: &str, title: &'static str, pairs: Vec<(PhotoItem, PhotoItem)>, disk: Arc<DiskCache>, ctx: &egui::Context) -> Self {
         let mut pairs: Vec<Pair> = pairs
             .into_iter()
             .map(|(raw, jpeg)| Pair {
@@ -101,6 +105,7 @@ impl RawReview {
         pairs.sort_by_cached_key(|p| (p.jpeg.folder_key.to_lowercase(), p.jpeg.filename.to_lowercase()));
         Self {
             folder: folder.to_owned(),
+            title,
             pairs,
             current: 0,
             compare: CompareState::for_review(),
@@ -375,7 +380,7 @@ pub fn show(
             // Nothing behind a question reacts until it is answered.
             if state.question.is_some() { ui.disable(); }
             ui.set_width(width + 2.0 * compare::BODY_MARGIN);
-            if crate::theme::window_title_bar(ui, TITLE) {
+            if crate::theme::window_title_bar(ui, state.title) {
                 action = state.close();
             }
             crate::theme::window_body(ui, |ui| {

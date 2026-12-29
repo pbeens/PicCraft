@@ -1,15 +1,15 @@
 //! Camera details and the GPS position stored inside a photo, read with `craft-metadata` (EXIF,
 //! IPTC and XMP) for the Inspector.
 //!
-//! They are read in the background when a photo is selected, from the first part of the file only,
-//! and kept in memory until PicCraft closes. Nothing is written to the cache or to the photo.
+//! They are read in the background when a photo is selected, from the first part of the file and,
+//! for a DNG, TIFF or RAW, from wherever its index points. They are kept in memory until PicCraft closes. Nothing is written to the cache or to the photo.
 
 use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 
 /// How much of a file is read. Camera details, captions and positions sit near the start of JPEG,
-/// PNG, WebP and most TIFF files (a JPEG's EXIF block is at most 64 KB). Measured on a 200,000
+/// PNG and WebP files (a JPEG's EXIF block is at most 64 KB); `tiff_head` finds them elsewhere in a
+/// TIFF, DNG or RAW. Measured on a 200,000
 /// photo library: opening the file costs far more than reading this much of it.
 const HEADER_BYTES: u64 = 256 * 1024;
 
@@ -23,6 +23,8 @@ pub struct PhotoDetails {
     pub exposure: Option<String>,
     /// Focal length, with the full-frame equivalent when the camera records a different one.
     pub focal_length: Option<String>,
+    /// Aperture, focal length, shutter speed and ISO for a frame: `ƒ11 | 27mm | 1/30 sec | ISO 800`.
+    pub camera_line: Option<String>,
     /// `Fired` or `Did not fire`; `None` when the camera has no flash or doesn't say.
     pub flash: Option<String>,
     /// Where the photo was taken.
@@ -74,6 +76,12 @@ pub fn read(path: &Path) -> PhotoDetails {
 
 /// Reads what the cache index keeps about the file at `path`: `None` when it can't be read.
 /// A Snagit capture has no camera details, so it has nothing to keep but still counts as read.
+/// The camera settings in one line, read from the file.
+pub fn read_camera_line(path: &Path) -> Option<String> {
+    if crate::snagit::is_snagx(path) { return None; }
+    camera_line(&read_metadata(path)?)
+}
+
 pub fn read_stored(path: &Path) -> Option<StoredDetails> {
     if crate::snagit::is_snagx(path) {
         return Some(StoredDetails::default());
@@ -85,9 +93,7 @@ fn read_metadata(path: &Path) -> Option<craft_metadata::Metadata> {
     if crate::snagit::is_snagx(path) {
         return None;
     }
-    let file = File::open(path).ok()?;
-    let mut bytes = Vec::new();
-    file.take(HEADER_BYTES).read_to_end(&mut bytes).ok()?;
+    let bytes = crate::tiff_head::read(&mut File::open(path).ok()?, HEADER_BYTES)?;
     Some(craft_metadata::extract(&bytes))
 }
 
@@ -206,6 +212,7 @@ pub fn from_metadata(m: &craft_metadata::Metadata) -> PhotoDetails {
         lens: lens_name(m),
         exposure: exposure(m),
         focal_length: focal_length(m),
+        camera_line: camera_line(m),
         flash: m.flash.and_then(|f| {
             // Bit 0x20 means the camera has no flash.
             if f.raw & 0x20 != 0 {
@@ -242,7 +249,7 @@ fn lens_name(m: &craft_metadata::Metadata) -> Option<String> {
 
 fn exposure(m: &craft_metadata::Metadata) -> Option<String> {
     let mut parts = Vec::new();
-    if let Some(shutter) = m.exposure_time.and_then(craft_metadata::format_exposure_time) {
+    if let Some(shutter) = m.exposure_time.and_then(shutter_speed) {
         parts.push(format!("{shutter} s"));
     }
     if let Some(f) = m.f_number.filter(|f| f.is_finite() && *f > 0.0) {
@@ -252,6 +259,26 @@ fn exposure(m: &craft_metadata::Metadata) -> Option<String> {
         parts.push(format!("ISO {iso}"));
     }
     (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
+/// `1/250`, `0.5` or `30`. Phones store times such as 0.005198 s, which people know as 1/192.
+fn shutter_speed(seconds: f64) -> Option<String> {
+    let nearest = (1.0 / seconds).round();
+    if nearest.is_finite() && nearest >= 10.0 {
+        return Some(format!("1/{nearest}"));
+    }
+    craft_metadata::format_exposure_time(seconds)
+}
+
+fn camera_line(m: &craft_metadata::Metadata) -> Option<String> {
+    let real = |v: Option<f64>| v.filter(|v| v.is_finite() && *v > 0.0);
+    let parts: Vec<String> = [
+        real(m.f_number).map(|f| format!("\u{192}{}", number(f))),
+        real(m.focal_length).map(|f| format!("{}mm", number(f))),
+        m.exposure_time.and_then(shutter_speed).map(|t| format!("{t} sec")),
+        m.iso.filter(|iso| *iso > 0).map(|iso| format!("ISO {iso}")),
+    ].into_iter().flatten().collect();
+    (!parts.is_empty()).then(|| parts.join(" | "))
 }
 
 fn focal_length(m: &craft_metadata::Metadata) -> Option<String> {
@@ -303,6 +330,14 @@ mod tests {
     }
 
     #[test]
+    fn shutter_speeds_read_as_photographers_write_them() {
+        for (seconds, text) in [(0.005198, "1/192"), (1.0 / 250.0, "1/250"), (1.0 / 3.0, "1/3"), (0.4, "0.4"), (30.0, "30")] {
+            assert_eq!(shutter_speed(seconds).as_deref(), Some(text));
+        }
+        assert_eq!(shutter_speed(0.0), None);
+    }
+
+    #[test]
     fn a_snagit_capture_counts_as_read_with_no_details() {
         let stored = read_stored(Path::new("does-not-need-to-exist.snagx"));
         assert_eq!(stored, Some(StoredDetails::default()));
@@ -314,6 +349,7 @@ mod tests {
         assert_eq!(d.lens.as_deref(), Some("RF24-105mm F4 L IS USM"));
         assert_eq!(d.exposure.as_deref(), Some("1/250 s · f/4 · ISO 400"));
         assert_eq!(d.focal_length.as_deref(), Some("35 mm"));
+        assert_eq!(d.camera_line.as_deref(), Some("\u{192}4 | 35mm | 1/250 sec | ISO 400"));
         let gps = d.gps.expect("position");
         assert_eq!(gps.label(), "43.65320° N, 79.38320° W");
         let osm = gps.map_url(crate::model::MapService::OpenStreetMap);
