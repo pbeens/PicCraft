@@ -45,6 +45,8 @@ To keep the saved copies somewhere else, for example on a larger drive, choose *
 
 In the thumbnails, such a photo says why, for example **Empty file**, **Damaged or unsupported file** or **Too large to preview**. Point at it for the details.
 
+**Empty file** means the file has a name but no picture in it, for example after a copy was interrupted. Trying again won't help. Restore that photo from a backup if you have one.
+
 Extremely large images are skipped, so they can't use up your computer's memory. The limit is an eighth of the memory, but at least 512 MB and at most 4 GB: on a computer with 16 GB, one picture can use 2 GB once opened. That isn't the size of the file, so a smaller scan file can reach it.
 
 PicCraft never changes or deletes the files in that list.

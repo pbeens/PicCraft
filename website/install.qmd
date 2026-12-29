@@ -86,5 +86,5 @@ PicCraft looks for a new version when it starts, but never downloads or installs
 - **Windows:** go to **Settings → Apps → Installed apps**, find PicCraft and choose **Uninstall**.
 - **Mac:** drag PicCraft from **Applications** to the Trash.
 
-Your photos aren't touched. The small `.piccraft.json` files in your photo folders stay too, so your tags and ratings are there if you come back.
+Your photos aren't touched. The small `.piccraft.json` files in your photo folders stay too, so your tags and ratings are there if you come back. So do the hidden `.PicCraft` folders, which hold the originals of photos you edited. Keep them if you might want those originals.
 

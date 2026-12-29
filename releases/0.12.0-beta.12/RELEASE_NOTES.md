@@ -1,13 +1,14 @@
 # PicCraft 0.12.0 (Beta 12)
 
-**Release date:** December 2026 (set the day when publishing, here and in `website/_variables.yml` and `CHANGELOG.md`)
+**Release date:** December 29, 2026
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source
-**Status:** Draft. Not built for release or published.
+**Status:** Not published. The Mac installer is built; the Windows one isn't yet.
 
 > **Build status**
 >
 > - **Windows:** not built for release yet. A trial installer made from a test build was about 10 MB.
-> - **macOS:** not built. Use `scripts/package-macos.sh`, then check the size on the website's home page.
+> - **macOS:** built with `scripts/package-macos.sh` (universal Apple Silicon + Intel), signed with Developer ID Application, notarized by Apple, and stapled.
+> - **macOS DMG:** 26.63 MiB (`27,921,461` bytes), SHA-256 `e9728059afa2c8ce17ec64cbe249237027c11909eb8b2ce6b2c0f2366b9016c2`.
 
 ## GitHub Release form values
 
@@ -93,7 +94,10 @@ This is a beta, so keep your normal backups.
 - `python scripts/third_party_notices.py --check` reports 312 crates and an up-to-date notice file.
 - `PicCraft-0.12.0.iss` compiles with Inno Setup 6.
 - The Rust test suite: 492 tests pass and 24 are skipped (2026-12-28).
-- **Not checked yet:** the owner's tests under **To test: Beta 12** in `tasks.md`, installing over Beta 11, the macOS build, and Linux.
+- The owner tested Beta 12 on Windows and the Mac (2026-12-29).
+- On the Mac, 489 tests pass and 1 fails (2026-12-29). The test uses Windows paths. `main` has the fix, so run the tests again after bringing it in.
+- Universal macOS DMG built, signed, notarized (`status: Accepted`), stapled, and verified (`spctl`: `source=Notarized Developer ID`). The app inside it starts and shows the Sample Gallery.
+- **Not checked yet:** installing over Beta 11, the Windows installer, and Linux.
 
 ## Tester email draft
 

@@ -2,6 +2,24 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-29T09:43:12-05:00 - Build the Mac installer and set the release date
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build and sign the Beta 12 Mac installer. Set the release date to December 29, 2026. Don't commit yet.
+
+## 2026-12-29T09:34:24-05:00 - More collage settings, later
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Add a task for a future version: more settings for the collage, such as the gap around the outside.
+
+## 2026-12-29T09:34:24-05:00 - Prepare the Beta 12 release
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Beta 12 is tested on the Mac and the PC. Start preparing its release notes and release versions, and first check that the whole website is up to date.
+
 ## 2026-12-28T14:11:58-05:00 - Wrap up Beta 12 and the website
 
 Environment: XPS-8950 | Agent: Claude Code

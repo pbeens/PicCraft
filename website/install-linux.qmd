@@ -16,7 +16,7 @@ description: "How to build and install PicCraft on Linux from its source code, o
 You need a 64-bit desktop version of Linux, an internet connection and a few gigabytes of free space. The first build can take several minutes or more.
 
 ::: {.panel}
-**Linux has had little testing.** PicCraft is made and checked on Windows and Mac. One user has built it on Fedora 45 without trouble, using Fedora's own Rust packages. The other steps follow what PicCraft's code and libraries need, but haven't been confirmed. If something goes wrong, or everything works, please [say so on GitHub](https://github.com/pbeens/PicCraft/issues).
+**Linux has had little testing.** PicCraft is made and checked on Windows and Mac. One user has built it on Fedora 45 without trouble, using Fedora's own Rust packages, and another has built and run it on Ubuntu Studio. The other steps follow what PicCraft's code and libraries need, but haven't been confirmed. If something goes wrong, or everything works, please [say so on GitHub](https://github.com/pbeens/PicCraft/issues).
 :::
 
 ## 1. Install the packages {#packages}
@@ -70,7 +70,9 @@ cd PicCraft
 cargo install --path app --locked
 ```
 
-When it finishes, start PicCraft by typing:
+The first download is about 175 MB. A warning that `owned_ttf_parser` was "yanked" is harmless.
+
+When it finishes, open a new terminal and start PicCraft by typing:
 
 ```bash
 piccraft
@@ -102,6 +104,10 @@ PicCraft should then appear with your other apps. If it doesn't, sign out and ba
 
 The entry also lets you right-click a photo in your file manager and choose **Open With → PicCraft**, from Beta 9 on. If you added PicCraft to the menu before, paste the lines above again.
 
+## Open photos in another program {#open-with}
+
+In PicCraft, choose **Tools → Open With Options...** and add the program's name and location. Most programs are in `/usr/bin`, such as `/usr/bin/darktable`. To find one, type `which` and its name in a terminal: `which darktable`.
+
 ## Update to a newer version {#update}
 
 The newest version is {{< var version >}}. From your `PicCraft` folder:
@@ -121,7 +127,7 @@ cargo uninstall piccraft
 rm -f ~/.local/share/applications/piccraft.desktop ~/.local/share/icons/piccraft.png
 ```
 
-You can then delete the `PicCraft` folder. Your photos aren't touched.
+You can then delete the `PicCraft` folder. Your photos aren't touched. The `.piccraft.json` files and hidden `.PicCraft` folders beside them stay too. They hold your tags, and the originals of photos you edited.
 
 ## If something goes wrong {#problems}
 

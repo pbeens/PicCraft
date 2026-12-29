@@ -119,7 +119,7 @@ For an edited copy to share, tick **Also save an edited JPEG** before you save, 
 
 [Export](export.qmd) saves a RAW as a JPEG at any size, including 100%, with the date and camera details. The copy looks the way PicCraft shows the RAW. The RAW file isn't changed.
 
-If you export a pair, the copy is made from the JPEG.
+If you export a pair, the copy is made from the JPEG. To export the RAW instead, switch to it in the Photo Viewer first.
 
 ## Which RAW files work {#compatibility}
 

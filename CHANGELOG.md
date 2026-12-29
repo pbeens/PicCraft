@@ -4,7 +4,7 @@ This changelog records user-visible behavior, architectural decisions, and signi
 
 This changelog follows the principles of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.12.0] - 2026-12-29
 
 ### Added (Beta 12)
 
@@ -78,7 +78,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Changed (Beta 12)
 
-- **For a RAW/JPEG pair, the Photo Viewer, its Inspector and the status bar name and describe only the file on screen:** the JPEG first, then the RAW when you switch. The format, dimensions, size, dates, folder and camera details change with it. Tags, captions, ratings, flags and deleting still apply to both files. In the library, a pair is still named like `IMG_1.JPG / NEF`.
+- **For a RAW/JPEG pair, the Photo Viewer, its Inspector and the status bar name and describe only the file on screen:** the JPEG first, then the RAW when you switch. The format, dimensions, size, dates, folder and camera details change with it. Tags, ratings, flags and deleting still apply to both files. Captions belong to the JPEG. In the library, a pair is still named like `IMG_1.JPG / NEF`.
 - **Caption & Alt Text** is its own section at the top of the Inspector, so it can be open while **Photo Info** is closed, or the other way around.
 - Sections of the Inspector and the left sidebar open at the height of what is in them, as far as there is room, instead of the height they last had. Dragging the lines between them still works.
 - **Smart album rules can use flags, and combine stars and flags with anything else.** For example, `tag:family rating:4 flag:picked` holds your picked family photos with 4 or more stars.

@@ -21,6 +21,8 @@ description: "See your RAW files, show each RAW and its JPEG as one photo, delet
 **Adding RAW files takes time, like importing into Lightroom.** PicCraft has to read every RAW file and make its preview. A folder with thousands can take a long time, and you can't use PicCraft until the scan ends. Start with one shoot. You wait once, because PicCraft remembers the result.
 :::
 
+{{< video https://youtu.be/mIgH-n461ZM title="What's new in PicCraft betas 10 and 11" >}}
+
 ## See your RAW files {#raw}
 
 PicCraft now shows RAW files from most cameras, including CR2, CR3, NEF, ARW, RAF and DNG. [See which files work](../features/raw.qmd#compatibility).

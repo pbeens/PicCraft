@@ -14,7 +14,7 @@ pub(super) const HEADING: &str = "Watch folders: what the choices mean";
 pub(super) const TIPS: &[(&str, &str)] = &[
     ("Add folders", "Click + Watch Folders. Your photos stay where they are."),
     ("The first time", "A bar shows progress while thumbnails are made, then counts down and hides."),
-    ("Later updates", "Small changes show only a pulsing dot at the bottom."),
+    ("Later updates", "Small changes show only a short message at the bottom."),
     ("Scan Always", "New photos appear while PicCraft is open."),
     ("Scan Once", "Looks when PicCraft starts, or when you rescan."),
     ("Hide and Show", "Hide keeps a folder out of sight without removing it. Show brings it back."),
@@ -147,7 +147,7 @@ pub(super) fn notes() -> Vec<Callout> {
         c(24.5, 25.8, "Show brought it back", FOLDER_ROW, Pos2::new(330.0, 320.0)),
         c(26.6, 28.3, "A photo was added with another program", middle, Pos2::new(470.0, 340.0)),
         c(28.6, 29.9, "Rescan Folder", RESCAN_ROW, Pos2::new(380.0, 200.0)),
-        c(30.2, 31.5, "A pulsing dot shows a quiet update", Pos2::new(12.0, STAGE.y - 11.0), Pos2::new(350.0, 370.0)),
+        c(30.2, 31.5, "A message shows a quiet update", Pos2::new(225.0, STAGE.y - 19.0), Pos2::new(350.0, 370.0)),
         c(31.8, 33.4, "There it is", Pos2::new(250.0, 360.0), Pos2::new(440.0, 340.0)),
         c(33.6, DURATION, "Or rescan everything here", SCAN_BTN, Pos2::new(370.0, 360.0)),
     ]
@@ -227,8 +227,11 @@ fn draw_screen(painter: &egui::Painter, rect: Rect, s: &Screen, t: f32) {
     // Status bar.
     painter.rect_filled(area(0.0, STAGE.y - STATUS_H, STAGE.x, STATUS_H), Rounding::ZERO, palette::TOOLBAR_BG);
     if s.updating {
-        let pulse = 0.55 + 0.45 * (t * 4.0).sin().abs();
-        painter.circle_filled(at(Pos2::new(12.0, STAGE.y - 11.0)), 4.5, palette::ALIST_SELECTED.gamma_multiply(pulse));
+        let bar = area(10.0, STAGE.y - 15.0, 70.0, 8.0);
+        painter.rect_filled(bar, Rounding::same(4.0), palette::ALIST_SELECTED.gamma_multiply(0.25));
+        let done = ((t - 30.0) / 2.4).clamp(0.0, 1.0);
+        painter.rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * done, bar.height())), Rounding::same(4.0), palette::ALIST_SELECTED);
+        painter.text(at(Pos2::new(88.0, STAGE.y - 11.0)), Align2::LEFT_CENTER, "Checking your folders for changes", FontId::proportional(11.0), palette::TEXT_PRIMARY);
     }
 
     // Banner.

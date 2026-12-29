@@ -4,7 +4,7 @@ This is PicCraft's main task list: releases, decisions, planned features, docume
 
 Both lists have two parts, **Outstanding** and **Finished**. Move a task to **Finished** when it is built. If the owner still has to try it, also list it under **To test**.
 
-Last reviewed: 2026-12-28.
+Last reviewed: 2026-12-29.
 
 ---
 
@@ -16,7 +16,7 @@ Nothing is planned for Beta 11 itself. The fix for Pixel DNG details comes with 
 
 ## 2. Finish and release Beta 12
 
-- [ ] **Bring the Beta 11 release commits from `main` into the Beta 12 branch,** such as the release date and the signed Mac download. The task lists will conflict: keep this version, not the older one on `main`.
+- [ ] **Bring the Beta 11 release commits from `main` into the Beta 12 branch,** such as the release date and the signed Mac download. They also fix `multiple_tag_filters_intersect_instead_of_replacing_each_other`, a test that fails only on a Mac because it uses Windows paths. The task lists will conflict: keep this version, not the older one on `main`.
 - [ ] **Library header overlap (found 2026-12-26).** In a narrow window with the Inspector open and several photos selected, **Include subfolders** and **Group by folder** cover the folder or album title.
 - [ ] **Linux: make it easier to add a program under Tools → Open With Options (same user, 2026-12-27).** They couldn't tell which of Darktable's files to choose. Linux programs have no ending such as `.exe` to filter by.
   - Start **Browse...** in `/usr/bin` on Linux, and add a hint that typing the program's name, such as `darktable`, is enough. Test that first: the code allows it, but it hasn't been tried on Linux.
@@ -24,9 +24,9 @@ Nothing is planned for Beta 11 itself. The fix for Pixel DNG details comes with 
 - [ ] **Replace the withdrawn font library `owned_ttf_parser` 0.25.1 (found 2026-12-26).** Its author withdrew ("yanked") that version, so building from source shows a warning. The build still works. Find out why it was withdrawn, move to 0.25.2 or later in `Cargo.lock`, and run the tests.
 - [ ] **Memory while editing.** PicCraft was seen using about 2 GB with the Edit panel in use (2026-12-25). Find out how much of it is the full-size view and Denoise RAW, and free what can be freed.
 - [ ] **Publish Beta 12**, after the tests below. The website, release notes, README and installer definition are ready (2026-12-28). Still to do:
-  - Set the release date in `website/_variables.yml`, `releases/0.12.0-beta.12/RELEASE_NOTES.md` and `CHANGELOG.md`.
+  - The release date is set to December 29, 2026, in `website/_variables.yml`, `releases/0.12.0-beta.12/RELEASE_NOTES.md` and `CHANGELOG.md`. Change all three if it slips.
   - Bring in `main` (above), then run `quarto render` again, because `docs/` will conflict.
-  - Build the installer and the Mac disk image, and check the file sizes on the website's home page.
+  - Build the Windows installer, add its size and checksum to the release notes, and check its size on the website's home page. The Mac disk image is built and notarized (2026-12-29); build it again if the app's code changes.
   - Push `main` only when both downloads are ready: the website's download buttons already point to 0.12.0.
   - The estimated scores in `PICASA_PARITY.md` (typical user 59%, organizer 70%) are the agent's judgment. Check that you agree.
 
@@ -34,6 +34,8 @@ Nothing is planned for Beta 11 itself. The fix for Pixel DNG details comes with 
 ### To test: Beta 12 (owner)
 
 Everything here is built and passes the automated tests.
+
+**The owner has tested Beta 12 on the Mac and the PC (2026-12-29).** The list stays until Beta 12 is out. Still not tried: the Linux item.
 
 - [ ] **Deleting from Compare in your own library.** The thumbnail should go within a second or two and the window should not freeze. If a thumbnail ever stays, note the view it was in: folder, grouped, search, album or tray.
 - [ ] **No more freezes when changing folders.** Use the new build as usual for a while. Any freeze of a second or more is still written to `freeze.log`; there should be no more "while painting the window" lines.
@@ -105,6 +107,7 @@ Everything here is built and passes the automated tests.
 - [ ] **Apply a frame or saved effects to several photos at once (idea).**
 - [ ] **Signed photos (C2PA):** a signed photo keeps a valid signature in its saved original. Decide whether the edited copy drops the old signed record or is signed again.
 - [ ] **Write rotation into the file (later):** today a rotation made in the viewer (Rot L / Rot R) is saved only in the folder's `.piccraft.json` (`rotation`, quarter turns clockwise) and applied on top of the photo's own EXIF/Picasa orientation when drawing thumbnails, previews, and the viewer; originals and the cached thumbnail files are untouched. When PicCraft starts writing files, set the standard EXIF Orientation tag (and the matching XMP `tiff:Orientation`) so other programs agree, fold the saved rotation into it, then clear the JSON value, and regenerate the cached thumbnail and preview rotated instead of rotating at draw time. Decide first whether lossless JPEG rotation or tag-only is acceptable.
+- [ ] **More collage settings (owner, 2026-12-29; for a later version).** Such as the gap around the outside, on its own. Today one Spacing slider sets both that and the gaps between photos (`gap` in `spots`, `app/src/collage.rs`). Ask the owner which other settings they want.
 
 ## 5. RAW files
 
@@ -180,15 +183,9 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
   - **Zero-byte (empty) files:** the name is still there but the file holds no picture data, for example after disk corruption or an interrupted copy. PicCraft lists these as "Empty file (0 bytes)" (from 0.1.0-beta.5), and Retry won't help; the fix is to restore the file from a backup. Suggest checking for a size of 0 bytes in File Explorer or Finder.
   - **Images too large to process:** the usual case is big TIFF scans. PicCraft skips images that unpack to more than an eighth of the computer's memory (512 MB to 4 GB), or over 1,000 megapixels. Make clear that this is not the file size: a compressed TIFF can unpack to far more than it takes on disk, and 16-bit images reach the limit at fewer megapixels. Mention the **Ignore images that are too large to process** checkbox.
   - Say that PicCraft never changes or deletes the files in this list.
-- [ ] **For the Beta 12 website: retake the Edit panel pictures** that show the Noise & Texture heading, which is gone.
-- [ ] **For the Beta 12 website: the Photo Viewer names one file of a pair.** Correct `features/raw.qmd`, `features/viewer.qmd` and `tutorials/add-raw-files.qmd`, which say that it shows both, and retake pictures that show it.
 - [ ] **Add peter@piccraft.dev as the support email contact (owner, 2026-12-27).** Suggested places: the website's footer and install pages, the README, and PicCraft's Help menu. First send a test message to check that the address receives mail.
-- [ ] **Linux install page (`website/install-linux.qmd`), from an Ubuntu Studio user's feedback (2026-12-26):**
-  - Say that Beta 10 has been built and run on Ubuntu Studio too, not only Fedora 45. Ask which version of Ubuntu Studio it was.
-  - In step 3, tell people to open a new terminal before typing `piccraft`. This user had to use `~/.cargo/bin/piccraft`.
-  - Say that the first download is about 175 MB, and that the `owned_ttf_parser` warning is harmless to the build, if it is still there.
-  - Explain how to add a program such as Darktable under **Open With Options**.
-- [ ] **Beta 10 video:** add https://youtu.be/N-ubp3ZzgnU at the top of `website/revisions/beta-10.qmd`, and a **Watch the video** link to its entry in `website/revisions/index.qmd`. Consider a link from `website/install.qmd` too.
+- [ ] **Linux install page:** ask the Ubuntu Studio user which version they have, and add it.
+- [ ] **Retake `website/assets/images/tagging.webp`** (home page and README), which still shows the Beta 7 window. Fix the library header overlap in section 2 first: the new picture shows it.
 - [ ] **Keep real paths out of `--screenshot` runs** (real albums are kept out since 2026-12-24): the folder tree shows the temporary folder's full path, including the user name.
 - [ ] **Missing pictures on older release pages:** Beta 7 (dates, compare, export folder), zoom in Compare for Beta 8, and Beta 10's export with **Remove location**.
 - [ ] **Picture of the camera details:** `PICCRAFT_SHOT=photo-details` needs made-up EXIF in the demo copy of `Alpine_Sunrise.png`, because the Sample Gallery has no camera details. Use a drive letter mapped to the demo folder, so no user path shows.
@@ -223,6 +220,7 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 12 (in progress)
 
+- [x] **Website checked against the app for the release (owner, 2026-12-29).** Added the Beta 10 and 11 video, the Linux user's feedback and what stays after uninstalling. Corrected the **Add your photo folders** tutorial, which still showed the old pulsing dot, and exporting a RAW/JPEG pair. The Edit panel pictures no longer show the Noise & Texture heading.
 - [x] **Startup progress and shorter pauses (owner, 2026-12-28; awaiting the owner's test).** `show_background_check` draws the status bar part. `few_differences` compares the finished scan with the list on screen, and up to 200 differences go through `apply_watch_changes`; more than that, or tags still loading, takes the old way. Folders without photos are now looked for on the scan's own thread. After the tags load, the search index, tag counts and smart album counts are worked out in separate frames.
 - [x] **Rotated photos looked squished in the Photo Viewer (reported by the owner, 2026-12-28; fixed the same day, awaiting the owner's test).** The viewer swapped width and height only for its own `rotation_steps`, which is always 0, and not for the rotation saved with the photo.
 - [x] **Double-clicking the thumbnail slider could leave photos off screen (reported by the owner, 2026-12-28; fixed the same day, awaiting the owner's test).** The size sat exactly where a column just fits, and the slider's rounding pushed it over. `thumb_size_to_fit_all` now stays 0.05 px under.

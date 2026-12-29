@@ -1,6 +1,6 @@
 # PicCraft
 
-PicCraft is a cross-platform Rust photo organizer and viewer for Windows and macOS (Linux builds from source) inspired by Google Picasa and the broader ArtCraft family of open-source creative tools.
+PicCraft is a cross-platform Rust photo organizer, editor and viewer for Windows and macOS (Linux builds from source) inspired by Google Picasa and the broader ArtCraft family of open-source creative tools.
 
 **Website: [piccraft.dev](https://piccraft.dev/)**, with [screenshots](https://piccraft.dev/#screenshots), [features](https://piccraft.dev/features/), [install help](https://piccraft.dev/install.html) and [what's new in each version](https://piccraft.dev/revisions/).
 
@@ -103,7 +103,6 @@ After selecting **More info**, confirm that the displayed application matches th
 - Use current, portable technology and versioned JSON persistence rather than legacy INI storage.
 - Browse large libraries through persistent thumbnails and medium-resolution viewer previews.
 - Reserve original-resolution loading for explicit inspection, editing, and export.
-- Eventually provide a public project website and downloads.
 
 ## Current implementation
 

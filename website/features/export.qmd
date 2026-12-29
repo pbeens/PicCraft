@@ -68,6 +68,6 @@ Photos that are already smaller than the size you pick aren't enlarged.
 - PicCraft never replaces a file. If the name is taken, the copy is numbered, such as `Beach_1200 px (1).jpg`.
 - Exporting a photo that's already in the export folder saves the copy beside it, not in a folder inside the folder.
 - PNG files, Snagit captures and pictures with see-through areas are saved as PNG. Everything else is saved as JPEG.
-- [RAW files](raw.qmd#export) are saved as JPEG at every size, so other people can open them. If you export a RAW/JPEG pair, the copy is made from the JPEG.
+- [RAW files](raw.qmd#export) are saved as JPEG at every size, so other people can open them. If you export a RAW/JPEG pair, the copy is made from the JPEG, unless you're looking at the RAW in the Photo Viewer.
 
 See also: [Collages and web pages](create.qmd), [Rename photos](rename.qmd) and [Tags and suggestions](tags.qmd).

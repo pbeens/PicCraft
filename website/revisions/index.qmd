@@ -40,6 +40,8 @@ description: "Every version of PicCraft, newest first, with the main changes and
 
 [0.11.0 · December 25, 2026]{.revision-date}
 
+[Watch the video](https://youtu.be/mIgH-n461ZM) (it covers beta 10 too)
+
 **New**
 
 - See RAW files from most cameras. Right-click a folder and choose **Scan for RAW**. **This takes time, like importing into Lightroom.** [Which files work](../features/raw.qmd#compatibility).
@@ -60,6 +62,8 @@ description: "Every version of PicCraft, newest first, with the main changes and
 ## [Beta 10](beta-10.qmd) {#beta-10}
 
 [0.10.0 · December 23, 2026]{.revision-date}
+
+[Watch the video](https://youtu.be/mIgH-n461ZM) (it covers beta 11 too), or see [how to open photos in other apps](https://youtu.be/N-ubp3ZzgnU)
 
 **New**
 

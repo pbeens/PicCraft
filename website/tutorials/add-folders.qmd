@@ -25,7 +25,7 @@ description: "Choose your folders, watch PicCraft get them ready, and rescan."
 
 - **Add folders:** Click + Watch Folders in the toolbar, or + Add Folders under the folder list, and choose one or more folders. Your photos stay where they are.
 - **The first time:** PicCraft reads the folder and makes small preview pictures, called thumbnails. A bar at the top shows progress, which can take a while for a large folder. You can keep working, or pause it. When it finishes, the bar counts down from 10 seconds and hides. Dismiss closes it at once.
-- **Later updates:** When only a little has changed, the bar stays away. A small pulsing dot at the bottom shows that PicCraft is updating. A large batch of new photos brings the bar back.
+- **Later updates:** When only a little has changed, the bar stays away. A short message at the bottom shows that PicCraft is checking your folders. A large batch of new photos brings the bar back.
 - **Scan Always:** PicCraft watches the folder, so photos you add or remove show up while it is open. This is the usual choice, and suits folders you add to often.
 - **Scan Once:** PicCraft looks at the folder when it starts, or when you rescan, and does not watch it in between. This suits folders that rarely change, such as old scans.
 - **Hide and Show:** Hide keeps a folder and its photos out of the folder list, the grid and search. PicCraft still keeps it up to date, so Show brings it back at once.
