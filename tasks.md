@@ -41,6 +41,20 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 - [ ] **One Settings window (owner, 2026-12-30).** (#25) Do this first in Beta 14, because it touches many menus. The pages and what stays in the menus are in the issue.
   - Keep the settings file as it is. Only where the settings are shown changes.
   - Then update everything that says "Tools → ...": 16 pages in `website/`, the tutorials and the screenshots.
+- [ ] **Several libraries with one shared set of tags (owner, 2026-12-30; first raised 2026-12-24).** (#26) A library is a named list of watched folders, and people choose which ones to open.
+  - **Decided** (see `DECISIONS.md`): several can be open at once, such as 2025 and 2026; a folder can be in more than one; tags and albums are shared by all; renaming a tag renames it in every library.
+  - Albums show all their photos, with the ones from closed libraries marked. Smart albums look only in the open libraries.
+  - **To decide:** whether search can also look in closed libraries (the 2026-12-24 request mentioned searching everywhere).
+  - A photo in two open libraries must be listed once.
+  - The settings, saved photo list and tag renaming now assume one library: a rename reaches only folders that are loaded. Changing how settings are saved needs the owner's approval.
+- [ ] **Work with photos on drives that aren't connected (owner, 2026-12-30).** (#27) Browse them by their thumbnails, and still tag, rate, flag and caption them. Useful with or without several libraries, and renaming a tag everywhere (#26) depends on it.
+  - **Now (from the code, not tried with a real drive):** if a drive is missing when PicCraft checks the folders, its photos leave the library. Their thumbnails are kept. PicCraft can't save tags to a missing drive, and in many places that failure isn't shown.
+  - **Needed:** keep the photos listed and marked as not connected; keep changes on this computer until the drive is back, then add them to each folder's `.piccraft.json`.
+  - Add only what changed, and never replace the file on the drive: it may have been changed on another computer. Tags from both are combined. If both changed the stars, flag or caption, PicCraft asks which to keep.
+  - Recognize the drive itself, because Windows can give it another letter.
+  - Editing, exporting, moving, renaming and deleting need the photo, so they stay off, with the reason shown.
+  - Tell a missing drive from a deleted folder, so that photos really deleted don't stay listed.
+  - Keeping waiting changes needs a new file, so it needs the owner's approval.
 
 ## 2. To test
 

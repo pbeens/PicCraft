@@ -2,6 +2,24 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-30T17:28:20-05:00 - Issues for libraries and disconnected drives
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Draft the two GitHub issues. Albums show all their photos and mark those from closed libraries. When a drive returns, PicCraft asks which stars, flag or caption to keep if both sides changed them.
+
+## 2026-12-30T17:14:45-05:00 - How several libraries work, and disconnected drives
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: A library is a list of watched folders, and several can be open at once. Folders can be in more than one, albums are shared, and renaming a tag changes it everywhere. Work out how albums show photos from closed libraries. Let people tag and rate photos on external drives that aren't connected.
+
+## 2026-12-30T17:08:26-05:00 - Several libraries with shared tags
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: For Beta 14, let people have and open several libraries instead of one. Unlike Lightroom catalogs, they share a common set of tags. Find out whether this was already documented.
+
 ## 2026-12-30T16:47:00-05:00 - Settings window planned
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
@@ -133,6 +151,12 @@ Goal: Consider, for Beta 13, whether PicCraft should recognize and use the hidde
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
 
 Goal: Review the weekly library check (issue 4) for anything of concern, and add what it needs to the tasks for Beta 13.
+
+## 2026-12-29T09:52:11-05:00 - Windows installer for Beta 12
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Build the release version of the Beta 12 Windows installer, for release today.
 
 ## 2026-12-29T09:43:12-05:00 - Build the Mac installer and set the release date
 
