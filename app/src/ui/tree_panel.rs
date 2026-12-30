@@ -55,6 +55,8 @@ pub enum TreeAction {
     OpenFolderInFileManager(String),
     OpenFolderInTerminal(String),
     CopyFolderPath(String),
+    /// Save the picture on the clipboard in this folder.
+    PastePicture(String),
     OpenFolderOsProperties(String),
     RefreshFolderThumbnails(String),
     /// Restore the Sample Gallery's tags, ratings, flags, captions and rotation to how they ship.
@@ -2011,6 +2013,13 @@ fn attach_folder_context_menu(
         }
         if ui.button("Copy Folder Path").clicked() {
             *action = Some(TreeAction::CopyFolderPath(key.clone()));
+            ui.close_menu();
+        }
+        if ui.button("Paste Picture")
+            .on_hover_text("Save the picture you copied in this folder, named with the date and time. Photos become JPEG files, and screenshots and drawings PNG.")
+            .clicked()
+        {
+            *action = Some(TreeAction::PastePicture(key.clone()));
             ui.close_menu();
         }
 

@@ -2,6 +2,36 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-29T21:38:30-05:00 - Shorter website footer
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Take Craft Anything out of the footer's statement of independence.
+
+## 2026-12-29T21:34:30-05:00 - Tutorial on correcting colors
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Draft an issue for a tutorial, in the program and on the website, that shows how to correct a photo's colors by clicking something white or neutral gray.
+
+## 2026-12-29T21:33:00-05:00 - Issues before code
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Write the GitHub issue for a feature before building it, starting with pasting pictures.
+
+## 2026-12-29T21:31:00-05:00 - Paste a picture into a folder
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Let the user right-click a folder and paste a picture as a new file named with the ISO date and time, with PicCraft choosing between PNG and JPEG.
+
+## 2026-12-29T21:15:00-05:00 - Three Beta 13 fixes
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Fix the wrong photo that can appear after a delete during a search, then the header buttons that cover the title, then the Sample Gallery reset that removes a kept original.
+
 ## 2026-12-29T21:01:09-05:00 - Replace chrono with jiff
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

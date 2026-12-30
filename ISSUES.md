@@ -4,7 +4,7 @@ From Beta 13 on, every bug fix and improvement has its own [GitHub issue](https:
 
 ## How it works
 
-1. **Draft.** When a task is added or built, the agent writes its issue below: one issue for each change.
+1. **Draft, before any code.** When a fix or improvement is asked for or found, the agent first writes its issue below and gives the owner the wording, and only then starts building. One issue for each change. The owner can post it while the work goes on.
 2. **Post.** The owner posts it. `python3 scripts/open_issues.py` lists the drafts, and `python3 scripts/open_issues.py 2 5` or `--all` opens them on GitHub with everything filled in. Or copy the title and text by hand.
 3. **Number.** The issue's number goes after the task in [tasks.md](tasks.md) or [app/tasks.md](app/tasks.md), and after its line in [CHANGELOG.md](CHANGELOG.md), such as `(#12)`. The draft is then removed from here.
 4. **Close.** The commit message says `Fixes #12`. GitHub closes the issue when that commit reaches `main`, which is when the beta is released. For an issue that was posted before it was built, the agent also writes a short comment that says what changed.
@@ -13,22 +13,22 @@ From Beta 13 on, every bug fix and improvement has its own [GitHub issue](https:
 
 ## Drafts
 
-Issues 5 to 15 were posted on 2026-12-29.
+Issues 5 to 19 were posted on 2026-12-29.
 
-### After deleting a photo from search results, a wrong photo can appear for a moment
+### In a narrow window, the top toolbar's buttons cover each other
 
 Label: bug
 
 ```markdown
 **What happens**
 
-In a large library, search for something and delete one of the photos found. If the computer is busy, a photo that doesn't match the search can appear among the results for a moment. No other photo is deleted.
+When PicCraft's window is close to its smallest width, **Sort**, **Dates** and **Ratings & Flags** in the top toolbar are drawn over **+ Watch Folders** and **Folder Manager**.
 
 **What should happen**
 
-The deleted photo disappears, and the rest of the results stay as they were.
+Every button in the toolbar can be read and clicked at any window size.
 
-**Found in:** Beta 12 (0.12.0), by an automated test
+**Found in:** Beta 13, in development
 ```
 
 ## Layout of a draft

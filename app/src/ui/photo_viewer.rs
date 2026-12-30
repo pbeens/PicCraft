@@ -593,6 +593,8 @@ pub fn show_photo_viewer(
 
             };
             let mut view_controls = |ui: &mut Ui, viewer: &mut ViewerState, action: &mut Option<ViewerAction>| {
+                    // In a small window the gaps go first, so that everything stays on one line.
+                    let gap = if ui.available_width() < 700.0 { 0.0 } else { 1.0 };
                     // Explicit Full-Resolution Original toggle (never enabled during ordinary browsing)
                     let orig_lbl = if viewer.inspect_original {
                         "Original (Full)"
@@ -619,7 +621,7 @@ pub fn show_photo_viewer(
                         viewer.inspect_original = !viewer.inspect_original;
                     }
 
-                    ui.add_space(6.0);
+                    ui.add_space(6.0 * gap);
 
                     let edit_btn = egui::Button::new(egui::RichText::new("Edit").color(Color32::WHITE).size(12.0))
                         .fill(if editing { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
@@ -670,7 +672,7 @@ pub fn show_photo_viewer(
                         ui.ctx().request_repaint();
                     }
 
-                    ui.add_space(8.0);
+                    ui.add_space(8.0 * gap);
 
                     // Rotate CW / CCW (saved in the folder's .piccraft.json; the original is never changed)
                     if ui
@@ -698,7 +700,7 @@ pub fn show_photo_viewer(
                         *action = Some(ViewerAction::RotateBy(3));
                     }
 
-                    ui.add_space(8.0);
+                    ui.add_space(8.0 * gap);
 
                     // Zoom controls matching Picasa 3 (`0x005D1C70` & `0x00A601BC`: Fit / 1:1 / 400%)
                     if ui
@@ -714,7 +716,7 @@ pub fn show_photo_viewer(
 
                     // Shorter when the row is tight, so that Fit doesn't end up on a line by itself.
                     let after_slider = if editor.is_some() { 245.0 } else { 165.0 };
-                    ui.spacing_mut().slider_width = (ui.available_size_before_wrap().x - after_slider).clamp(50.0, 100.0);
+                    ui.spacing_mut().slider_width = (ui.available_size_before_wrap().x - after_slider).clamp(40.0, 100.0);
                     if ui
                         .add(
                             egui::Slider::new(&mut viewer.zoom_slider, 0.0..=1.0)
@@ -749,6 +751,8 @@ pub fn show_photo_viewer(
                     let full = !viewer.is_fit() && (scale - 1.0).abs() < 0.01;
                     let zoom_btn = |label: &str, on: bool| egui::Button::new(egui::RichText::new(label).color(Color32::WHITE).size(12.0))
                         .fill(if on { palette::ALIST_SELECTED } else { Color32::from_rgb(0x3B, 0x3F, 0x46) });
+                    // These stay together, on the next line when this one is full.
+                    if !one_row && ui.available_size_before_wrap().x < after_slider - 47.0 { ui.end_row(); }
                     ui.add_sized(Vec2::new(40.0, 22.0), egui::Label::new(
                         egui::RichText::new(format!("{:.0}%", scale * 100.0)).size(12.0).color(Color32::from_rgb(0xD5, 0xD8, 0xDC))))
                         .on_hover_text("How large the photo is shown. 100% is one screen dot for each of its own.");

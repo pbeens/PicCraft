@@ -8,6 +8,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added (Beta 13)
 
+- **Paste a picture into a folder.** Copy a picture in another program, then right-click a folder and choose **Paste Picture**. The new file is named with the date and time, such as `2026-12-29T21-30-05.png`. Photos are saved as JPEG; screenshots, drawings and anything with transparency as PNG. Picture files copied in the file manager keep their names and are copied unchanged. Nothing is ever replaced. (#18)
 - **Compressed Samsung RAW files.** SRW files from cameras such as the NX300 and NX500 now open, and can be developed and exported. Before, PicCraft read only uncompressed ones. (#7)
 
 ### Changed (Beta 13)
@@ -19,6 +20,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 ### Fixed (Beta 13)
 
 - **Reset Sample Gallery removes virtual versions of the sample photos,** also from albums and the Photo Tray. Versions of your own photos in the gallery stay. (#5)
+- **Reset Sample Gallery keeps the original of a sample you edited and moved,** so the edited photo can still go back to it. Before, the original was deleted and the edited photo stayed. (#10)
+- **The buttons above the thumbnails no longer cover the folder or album title** in a narrow window. When there isn't room beside the title, they go on their own line below it. (#12)
+- **Deleting a photo from search results no longer shows a wrong photo for a moment** in a large library. (#16)
+- **Fit stays with the other zoom buttons** in the Photo Viewer when the window is small. (#19)
 
 ## [0.12.0] - 2026-12-29
 

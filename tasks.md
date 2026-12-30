@@ -25,14 +25,6 @@ Each task has a GitHub issue, whose number is after its title. How that works is
   - **Check first, on copies of real Picasa folders:** the file names, whether a same-named file is always the right original, and what Picasa writes in the `.picasa.ini` files. An ordinary folder that happens to be called `Originals` must not be mistaken for Picasa's.
   - **Separate, larger question:** edits made in Picasa but never saved are only in `.picasa.ini`, so PicCraft shows those photos unedited. Cropping and straightening might be carried over; the effects would not match exactly.
 
-### Sample Gallery
-
-- [ ] **Resetting can remove the kept original of a sample that was edited and then moved or renamed (found in the code 2026-12-29, not tried yet).** (#10) `restore` deletes every exact copy of a sample outside its own place, and the original in `.PicCraft` is one. The edited photo stays, but can no longer go back. Either keep that original, or remove the edited sample too.
-
-### Deleting
-
-- [ ] **After a delete during a search, another photo can stand in for the deleted one (found 2026-12-29; also in Beta 12).** For a frame or a few, the list shows a photo that doesn't match the search. It happens only in a large library on a busy computer: the test `a_deleted_photo_leaves_the_thumbnails_at_once` fails now and then when several copies of it run at once (2 of 18 with Beta 12's code, 4 of 18 now). Likely cause, not confirmed: a search result from before the delete is used after it, when the photos have moved up one place.
-
 ### Libraries
 
 - [ ] **Use the ArtCraft shared libraries as much as possible, and say so (owner, 2026-12-29).** (#15) The owner believes in libraries that are well supported and fixed in one place, because one fix then helps many programs. Being included in ArtCraft's installer would be welcome, but isn't the main reason.
@@ -40,9 +32,16 @@ Each task has a GitHub issue, whose number is after its title. How that works is
   - **Add a page to the website** that names the libraries PicCraft uses, says in plain words what each does, and why sharing them matters. Used today: `craft-atomic` (safe saving), `craft-metadata` (camera details), `craft-raw` and `craft-develop` with `craft-develop-model` (RAW files and noise reduction), and LightCraft's `lightcraft-denoise-core` (Denoise RAW). Keep the footer's words that PicCraft isn't affiliated with ArtCraft.
 - **Nothing to do yet: `ttf-parser` (RUSTSEC-2026-0192) and `paste` (RUSTSEC-2024-0436).** Both are no longer maintained and come in through egui, so they wait for an egui upgrade.
 
+### Toolbar
+
+- [ ] **Buttons cover each other in a narrow window (found 2026-12-29, not fixed yet).** At about 840 wide, **Sort**, **Dates** and **Ratings & Flags** in the top toolbar are drawn over **+ Watch Folders** and **Folder Manager**.
+
+### Tutorials
+
+- [ ] **A tutorial on correcting colors by clicking something white or gray (owner, 2026-12-29).** (#17) In the app and on the website, for **Color → Pick a Neutral Gray or White**. Show what to click and what to avoid, and link to it from `website/features/edit.qmd`. The issue lists the steps.
+
 ### Carried over from Beta 12
 
-- [ ] **Library header overlap (found 2026-12-26).** (#12) In a narrow window with the Inspector open and several photos selected, **Include subfolders** and **Group by folder** cover the folder or album title.
 - [ ] **Linux: make it easier to add a program under Tools → Open With Options (same user, 2026-12-27).** (#13) They couldn't tell which of Darktable's files to choose. Linux programs have no ending such as `.exe` to filter by.
   - Start **Browse...** in `/usr/bin` on Linux, and add a hint that typing the program's name, such as `darktable`, is enough. Test that first: the code allows it, but it hasn't been tried on Linux.
   - A list of installed programs to choose from is a separate, later task in section 10.
@@ -54,6 +53,9 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 
 Everything here is built and passes the automated tests.
 
+- [ ] **Paste Picture:** right-click a folder after copying a photo from a web page, a screenshot, a picture with transparency, and a file in Finder. Try it on Windows and Linux too. The automated tests don't use the real clipboard.
+- [ ] **Buttons above the thumbnails:** make the window narrow with the Inspector open, then select several photos. The title stays readable, and the thumbnails don't move when the selection changes.
+- [ ] **Photo Viewer in a small window:** **Fit** stays beside **1:1**, also with the Edit panel open.
 - [ ] **Reset Sample Gallery:** make versions of a sample photo and of a photo of your own in the gallery, put them in an album and the Photo Tray, then reset. Only the sample's versions should go.
 - [ ] **Showcase frame:** a GR IV photo says 28mm, and a Zf photo is as before. Open a photo saved with a frame in Beta 12, and save it again to get the new line.
 - [ ] **Build on Windows,** and use PicCraft for a while. The library updates also changed small Windows parts under saving files and windows, and have only been built and tested on a Mac. Check that dates in the list view, the Inspector and the **Dates** panel are the same as in Beta 12: Windows now uses a time zone list inside PicCraft.
@@ -166,7 +168,7 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
   - `tag:` also finds people, but ticking only **Tags** doesn't, so that case needs an exact equivalent too.
 - [ ] **Search by camera details:** prefixes such as `camera:`, `lens:`, `iso:` and `has:gps`, and possibly sidebar filters. The details are already saved. Agree on the prefixes with the owner.
 - [ ] **Delete Tag from Library** has no confirmation or undo (found 2026-12-14).
-- [ ] **Paste photos (owner, 2026-12-21):** there is Copy Photo but no Paste. To decide: pasting a copied file into a folder, with its tags and `.xmp`, and whether to also paste a picture from the clipboard as a new file.
+- [ ] **Paste copied photo files with their tags (owner, 2026-12-21):** **Paste Picture** (Beta 13) copies picture files into a folder unchanged, but not their PicCraft tags, stars or `.xmp`. To decide: whether those should come along, and a menu command and `Ctrl+V` besides the right-click menu.
 - [ ] **Idea: keep a log of photo moves,** so a move that seems to have vanished can be traced (2026-12-19).
 - [ ] **Inspector: say where a photo's date came from** (file name, inside the photo, folder name or the file's date).
 - [ ] **Include subfolders checkbox missing after an export (reported 2026-12-15, not reproduced).** The owner saw the new `exports` subfolder in the sidebar but no checkbox for showing subfolders. In the code the checkbox shows whenever a folder is selected (`include_subfolders` is `None` only with no folder selected, such as All Photos or an album); need the exact view where it was missing.
@@ -223,6 +225,11 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 13 (in progress)
 
+- [x] **Paste Picture in a folder's right-click menu (owner, 2026-12-29; built the same day, awaiting the owner's test).** (#18) `app/src/paste.rs`. A picture is saved as PNG when it has transparency, or when 2% or more of it is blocks of one exact color; otherwise as JPEG at quality 95. Tried on 9 pictures from cameras and 37 screenshots, all judged correctly. Doubtful ones become PNG, because that loses nothing. The time has hyphens because Windows doesn't allow colons in names.
+- [x] **Fit no longer on a line by itself in the Photo Viewer (found and fixed 2026-12-29).** (#19) The Beta 12 test for it never used its small window, because the test helper ignored the size.
+- [x] **Wrong photo for a moment after a delete during a search (found and fixed 2026-12-29).** (#16) A search result from an older list of photos is now thrown away and the search is run again (`poll_async_search_results`).
+- [x] **Buttons over the folder title in a narrow window (found 2026-12-26; fixed 2026-12-29, awaiting the owner's test).** (#12) `library_view.rs` works out the width of the buttons first, and puts them below the title when both don't fit. Room for **Compare** is always kept, so selecting photos doesn't move the thumbnails.
+- [x] **Reset Sample Gallery keeps the original of a moved, edited sample (found and fixed 2026-12-29).** (#10) The edited photo and its original both stay. Originals of samples edited in their own place still go, because the reset puts those back.
 - [x] **`chrono` replaced by `jiff` (approved by the owner and done 2026-12-29).** (#11) `craft-libs` already used `jiff`, so there is one date library instead of two. Compared before the switch: 1.2 million times from 1900 to 2100 in each of six time zones read the same, and so did 4,600 written dates. `local_time` in `model.rs` turns a file's time into local time. Windows gets its time zone list built in, because it has none that `jiff` can read.
 - [x] **Reset Sample Gallery also removes versions of the samples (found and fixed 2026-12-29).** (#5) `restore` in `app/src/sample_gallery.rs` returns the versions it removed, and `restore_sample_gallery` takes them out of albums and the Photo Tray. Versions of the user's own photos stay.
 - [x] **Showcase frame: full-frame focal length (owner, 2026-12-29; built the same day).** (#6) `camera_line` in `photo_details.rs`. Tried on a GR IV JPEG and DNG (28mm) and a Zf NEF (210mm, as before). A virtual version reads the line with the same code. A photo saved with a frame gets the new line at its next save.

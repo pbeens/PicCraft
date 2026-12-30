@@ -26,6 +26,12 @@ pub fn kept_path(photo: &Path) -> PathBuf {
     photo.with_file_name(FOLDER).join(photo.file_name().unwrap_or_default())
 }
 
+/// The photo that a file in `.PicCraft` is the untouched original of.
+pub fn photo_of_kept(kept: &Path) -> Option<PathBuf> {
+    let folder = kept.parent().filter(|dir| dir.file_name().is_some_and(|name| name == FOLDER))?;
+    Some(folder.with_file_name(kept.file_name()?))
+}
+
 /// Where the finished picture of a photo that isn't written to is kept.
 pub fn finished_path(photo: &Path) -> PathBuf {
     let name = photo.file_name().unwrap_or_default().to_string_lossy();

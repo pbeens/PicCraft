@@ -85,7 +85,7 @@ impl Window {
         }).unwrap_or(egui::Modifiers { alt: self.alt, ..Default::default() });
         let mut input = RawInput {
             modifiers,
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.time),
             events,
             ..Default::default()
@@ -2690,6 +2690,34 @@ fn the_viewer_switches_between_the_jpeg_and_the_raw_of_a_pair() {
     assert!(!w.app.viewer.shows_raw_of(&alone));
 }
 
+/// Taking a photo out of the list puts another in its place. The result of a search that was still
+/// running then pointed at that one, and showed it.
+#[test]
+fn a_search_from_before_a_delete_is_not_shown_after_it() {
+    let mut w = Window::new(&["a1.jpg", "a2.jpg", "a3.jpg"], 2500);
+    let list = |w: &Window| w.app.cached_filtered_indices.iter().map(|&i| w.app.photos[i].filename.clone()).collect::<Vec<_>>();
+    let find = |w: &mut Window, query: &str, wanted: &[&str]| {
+        w.app.search_query = query.into();
+        for _ in 0..400 {
+            w.frame(vec![]);
+            if list(w) == wanted { return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("{query}: {:?}", list(w));
+    };
+    find(&mut w, "a1", &["a1.jpg"]);
+    w.app.search_query = "a".into();
+    w.app.ensure_filtered_cache();
+    assert!(w.app.pending_search_epoch.is_some());
+    w.app.apply_watch_changes(crate::scanner::WatchChanges { files: [(photo("a2.jpg").key, None)].into(), ..Default::default() });
+    std::thread::sleep(Duration::from_millis(300)); // The search is done, but its result hasn't been looked at.
+    for _ in 0..20 {
+        w.frame(vec![]);
+        assert!(!list(&w).iter().any(|n| n.starts_with("other")), "{:?}", list(&w));
+    }
+    find(&mut w, "a", &["a1.jpg", "a3.jpg"]);
+}
+
 /// Photos deleted from Compare must leave the thumbnails at once, however they are listed. While a
 /// large library was searched again, another photo used to stand in for the deleted one.
 #[test]
@@ -2758,6 +2786,80 @@ impl Window {
 
 fn watch(w: &mut Window, dir: &Path) {
     w.app.config.watched_folders = vec![crate::model::WatchedFolder { path: dir.into(), mode: WatchMode::ScanAlways, excluded: vec![], hidden: false }];
+}
+
+/// The checkboxes were drawn over the title when the window was narrow, the Inspector was open and
+/// several photos were selected.
+#[test]
+fn the_header_buttons_never_cover_the_title() {
+    let (mut w, dir) = viewing_files("header", &["a.jpg", "b.jpg", "c.jpg"], dull_scene);
+    w.app.view_mode = ViewMode::Library;
+    w.app.selected_folder_key = Some(dir.to_string_lossy().into_owned());
+    w.app.config.right_panel_open = true;
+    let buttons = ["Open Viewer", "Refresh", "List", "Pair RAW/JPEG", "Include subfolders", "Group by folder"];
+    let keys: Vec<String> = w.app.photos.iter().map(|p| p.key.clone()).collect();
+    let mut problems = Vec::new();
+    for width in [840.0, 900.0, 1000.0, 1100.0, 1200.0, 1300.0, 1440.0, 1800.0] {
+        w.size.x = width;
+        let mut tops = Vec::new();
+        for selected in [0, 1, 3] {
+            w.app.selected_photo_keys = keys[..selected].iter().cloned().collect();
+            for _ in 0..4 { w.frame(vec![]); }
+            let mut placed: Vec<(String, Rect)> = w.texts.iter()
+                .filter(|(t, _)| buttons.contains(&t.as_str()) || t.starts_with("Compare ") || t.starts_with("Inspector")).cloned().collect();
+            let count = w.texts.iter().find(|(t, _)| t.contains("  \u{2022}  3 photos")).expect("no photo count").clone();
+            let title = w.texts.iter().find(|(t, r)| t.starts_with("picc") && r.height() > 17.0)
+                .unwrap_or_else(|| panic!("no title at {width}: {:?}", w.texts)).clone();
+            let wanted = buttons.len() + 1 + usize::from(selected > 1);
+            if placed.len() < wanted { problems.push(format!("{width}/{selected}: only {placed:?}")); }
+            placed.extend([title.clone(), count]);
+            for (i, a) in placed.iter().enumerate() {
+                if a.1.right() > width || a.1.left() < title.1.left() - 6.0 { problems.push(format!("{width}/{selected}: {a:?} sticks out")); }
+                for b in &placed[..i] {
+                    if a.1.shrink(1.0).intersects(b.1.shrink(1.0)) { problems.push(format!("{width}/{selected}: {a:?} over {b:?}")); }
+                }
+            }
+            tops.push(w.texts.iter().rfind(|(t, _)| t == "b.jpg").map(|(_, r)| r.top() as i32));
+        }
+        if tops[0].is_none() || tops.iter().any(|t| *t != tops[0]) { problems.push(format!("{width}: the thumbnails moved {tops:?}")); }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A pasted picture is listed at once, in its folder, selected and ready to be renamed.
+#[test]
+fn a_pasted_picture_appears_selected_in_its_folder() {
+    let (mut w, dir) = viewing_files("paste", &["a.jpg"], dull_scene);
+    let into = dir.join("Clippings");
+    std::fs::create_dir(&into).unwrap();
+    watch(&mut w, &dir);
+    w.app.view_mode = ViewMode::Library;
+    let ctx = w.ctx.clone();
+    let folder = into.to_string_lossy().into_owned();
+    let wait = |w: &mut Window| {
+        for _ in 0..400 {
+            w.frame(vec![]);
+            if w.app.pasting.is_empty() { break; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        w.settle();
+    };
+    w.app.paste_into(crate::paste::Pasted::Picture(image::RgbaImage::from_pixel(300, 200, image::Rgba([9, 9, 9, 255]))), folder.clone(), &ctx);
+    wait(&mut w);
+    let new: Vec<_> = w.app.photos.iter().filter(|p| p.filename != "a.jpg").cloned().collect();
+    assert_eq!(new.len(), 1);
+    assert!(new[0].filename.starts_with("20") && new[0].filename.ends_with(".png"), "{}", new[0].filename);
+    assert_eq!(w.app.selected_photo_key.as_ref(), Some(&new[0].key));
+    assert_eq!(w.app.selected_folder_key.as_deref().map(canonical_folder_key), Some(canonical_folder_key(&folder)));
+    assert!(w.texts.iter().any(|(t, _)| *t == format!("Pasted as {}", new[0].filename)), "{:?}", w.texts);
+
+    // A folder that is gone gives a reason, and nothing else changes.
+    w.app.paste_into(crate::paste::Pasted::Files(vec![dir.join("a.jpg")]), dir.join("Gone").to_string_lossy().into_owned(), &ctx);
+    wait(&mut w);
+    assert!(w.texts.iter().any(|(t, _)| t.starts_with("Could not paste into")), "{:?}", w.texts);
+    assert_eq!((w.app.photos.len(), w.app.selected_photo_key.as_ref()), (2, Some(&new[0].key)));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// Versions of the samples used to stay in the library, in albums and in the tray after a reset.
@@ -3203,6 +3305,13 @@ fn fit_stays_beside_the_other_zoom_buttons() {
     for _ in 0..5 { w.frame(vec![]); }
     let row = |label: &str| w.texts.iter().find(|(t, _)| t == label).map(|(_, r)| r.center().y).unwrap();
     for label in ["1:1", "Maximize", "Inspect Original"] { assert!((row("Fit") - row(label)).abs() < 3.0, "{label}"); }
+    // Where there is no room for that, they still move together.
+    for width in [1000.0, 1080.0, 1160.0, 1200.0, 1240.0, 1300.0, 1400.0, 1600.0] {
+        w.size.x = width;
+        for _ in 0..5 { w.frame(vec![]); }
+        let row = |label: &str| w.texts.iter().find(|(t, _)| t == label).map(|(_, r)| r.center().y).unwrap();
+        for label in ["1:1", "100%"] { assert!((row("Fit") - row(label)).abs() < 3.0, "{label} at {width}"); }
+    }
 }
 
 /// The check after a quick start touches only what changed since last time, says so in the status

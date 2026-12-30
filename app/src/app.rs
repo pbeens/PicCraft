@@ -671,6 +671,8 @@ pub struct PicCraftApp {
     tray: crate::ui::photo_tray::PhotoTray,
     map: crate::ui::map_pane::MapPane,
     collage: Option<crate::ui::collage::CollageMaker>,
+    /// Pictures being pasted: the folder, and the new files.
+    pasting: Vec<(String, Receiver<Result<Vec<PathBuf>, String>>)>,
     web_page: Option<crate::ui::web_page_dialog::WebPageDialog>,
     /// Asking which file of a pair to edit.
     edit_choice: Option<crate::ui::edit_choice::EditChoice>,
@@ -1249,6 +1251,7 @@ impl PicCraftApp {
             tray: Default::default(),
             map: crate::ui::map_pane::MapPane::new(map_folder),
             collage: None,
+            pasting: Vec::new(),
             web_page: None,
             edit_choice: None,
             save_run: None,
@@ -3205,6 +3208,47 @@ impl PicCraftApp {
             version: None,
         };
         as_shown(job, photo, &self.tag_store, &self.image_cache.disk_cache_handle())
+    }
+
+    /// Saves what was copied in the folder, on its own thread because a large picture takes a while.
+    fn paste_into(&mut self, pasted: crate::paste::Pasted, folder_key: String, ctx: &egui::Context) {
+        let (tx, rx) = mpsc::channel();
+        let folder = PathBuf::from(&folder_key);
+        self.pasting.push((folder_key, rx));
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(crate::paste::save(pasted, &folder, &jiff::ZonedDateTime::now()));
+            repaint.request_repaint();
+        });
+    }
+
+    /// Lists the pasted pictures at once, and opens their folder with the first one selected.
+    fn poll_pasting(&mut self) {
+        for (folder_key, rx) in std::mem::take(&mut self.pasting) {
+            let paths = match rx.try_recv() {
+                Ok(Ok(paths)) => paths,
+                Ok(Err(reason)) => { self.status_note = Some((reason, Instant::now())); continue; }
+                Err(mpsc::TryRecvError::Empty) => { self.pasting.push((folder_key, rx)); continue; }
+                Err(mpsc::TryRecvError::Disconnected) => continue,
+            };
+            // RAW files are listed only where they are asked for, which the check below knows.
+            let files: HashMap<String, Option<PhotoItem>> = paths.iter().filter(|p| !crate::scanner::is_raw_extension(p))
+                .map(|p| crate::scanner::scanned_photo(p.clone(), std::fs::metadata(p).ok()))
+                .map(|photo| (photo.key.clone(), Some(photo))).collect();
+            self.apply_watch_changes(crate::scanner::WatchChanges { files, ..Default::default() });
+            self.watch_paths.extend(paths.iter().cloned());
+            self.pending_watch_changes = Some(Instant::now());
+
+            let name = paths[0].file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let note = if paths.len() == 1 { format!("Pasted as {name}") } else { format!("Pasted {} pictures", paths.len()) };
+            self.status_note = Some((note, Instant::now()));
+            let key = paths[0].to_string_lossy().into_owned();
+            if self.photo_index_by_key.contains_key(&key) {
+                self.selected_album_id = None;
+                self.update_selected_folder(Some(folder_key));
+                self.set_single_photo_selection(Some(key));
+            }
+        }
     }
 
     fn run_collage(&mut self, ctx: &egui::Context) {
@@ -5838,6 +5882,15 @@ impl PicCraftApp {
             return false;
         };
         if self.pending_search_epoch != Some(bundle.epoch) {
+            return false;
+        }
+        // The result holds places in the photo list. When photos came or went since the search
+        // started, those places can hold other photos, so it is thrown away and asked for again.
+        if self.pending_search_key.as_ref().map(|k| k.photos_generation) != Some(self.photos_generation) {
+            self.pending_search_epoch = None;
+            self.pending_search_submitted_at = None;
+            self.pending_search_key = None;
+            ctx.request_repaint();
             return false;
         }
         let query_to_complete_ms = self
@@ -10379,6 +10432,10 @@ impl PicCraftApp {
                     ctx.copy_text(folder_key.clone());
                     self.status_message = format!("Copied path: {}", folder_key);
                 }
+                TreeAction::PastePicture(folder_key) => match crate::paste::from_clipboard() {
+                    Ok(pasted) => self.paste_into(pasted, folder_key, ctx),
+                    Err(reason) => self.status_note = Some((reason, Instant::now())),
+                },
                 TreeAction::OpenFolderOsProperties(folder_key) => {
                     let path = PathBuf::from(&folder_key);
                     if let Err(err) = platform::open_os_properties(&path) {
@@ -12792,6 +12849,7 @@ impl PicCraftApp {
 
         self.run_raw_review(ctx);
         self.run_collage(ctx);
+        self.poll_pasting();
         self.run_web_page_dialog(ctx);
         self.run_edit_choice(ctx);
         self.run_unsaved(ctx);

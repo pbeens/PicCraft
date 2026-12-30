@@ -571,11 +571,21 @@ fn create_empty_folders(root: &Path) -> io::Result<()> {
 
 /// Puts the gallery back the way it shipped: every sample returns to its own folder with its
 /// preset tags, rating, flag, caption and rotation, and copies of samples elsewhere inside the
-/// gallery (from moving or renaming) are removed. Any other file is left alone.
+/// gallery (from moving or renaming) are removed. Any other file is left alone, and so is a moved
+/// sample that was edited, together with its original in `.PicCraft`.
 pub fn restore(root: &Path) -> io::Result<HashSet<String>> {
     let ids: Vec<usize> = (0..SAMPLES.len()).collect();
     let encoded = encode_samples(&ids)?;
     let homes: HashSet<PathBuf> = SAMPLES.iter().map(|s| s.path_in(root)).collect();
+
+    let is_sample = |path: &Path| -> io::Result<bool> {
+        let length = std::fs::metadata(path)?.len();
+        if !encoded.iter().any(|(_, b)| b.len() as u64 == length) {
+            return Ok(false);
+        }
+        let found = std::fs::read(path)?;
+        Ok(encoded.iter().any(|(_, b)| *b == found))
+    };
 
     let mut touched: HashSet<PathBuf> = HashSet::new();
     let mut versions = HashSet::new();
@@ -584,14 +594,14 @@ pub fn restore(root: &Path) -> io::Result<HashSet<String>> {
         if !entry.file_type().is_file() || homes.contains(path) {
             continue;
         }
-        let length = entry.metadata().map(|m| m.len()).unwrap_or(0);
-        let same_length = encoded.iter().filter(|(_, b)| b.len() as u64 == length);
-        let is_copy = same_length.peekable().peek().is_some() && {
-            let found = std::fs::read(path)?;
-            encoded.iter().any(|(_, b)| *b == found)
-        };
-        if !is_copy {
+        if !is_sample(path)? {
             continue;
+        }
+        // The original of a photo that stays, because it was moved here and edited.
+        if let Some(photo) = crate::saved_edits::photo_of_kept(path) {
+            if photo.is_file() && !homes.contains(&photo) && !is_sample(&photo)? {
+                continue;
+            }
         }
         std::fs::remove_file(path)?;
         if let (Some(dir), Some(name)) = (path.parent(), path.file_name()) {
@@ -603,7 +613,10 @@ pub fn restore(root: &Path) -> io::Result<HashSet<String>> {
             touched.insert(dir.to_path_buf());
         }
     }
-    // Folders that only held copies (for example a renamed sample folder) are now empty.
+    // Folders that only held copies (for example a renamed sample folder) are now empty. A folder
+    // goes after the ones inside it.
+    let mut touched: Vec<PathBuf> = touched.into_iter().collect();
+    touched.sort_by_key(|dir| std::cmp::Reverse(dir.components().count()));
     for dir in touched {
         let _ = std::fs::remove_file(dir.join(".DS_Store"));
         if dir != root {
@@ -1109,6 +1122,24 @@ mod tests {
             edit_sidecar(dir, |s| { s.photos.insert(name.clone(), entry); }).unwrap();
             name
         };
+        // A sample that was edited and then moved, one that was edited in its own place, and one
+        // that was edited and undone, each with its original in the hidden folder.
+        let keep = |photo: &Path, sample: usize| {
+            let kept = crate::saved_edits::kept_path(photo);
+            std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+            std::fs::copy(SAMPLES[sample].path_in(&root), &kept).unwrap();
+            kept
+        };
+        let edited = root.join("Edited").join("mine too.png");
+        let edited_original = keep(&edited, 2);
+        std::fs::write(&edited, b"an edited sample").unwrap();
+        let home_original = keep(&SAMPLES[3].path_in(&root), 3);
+        std::fs::write(SAMPLES[3].path_in(&root), b"edited here").unwrap();
+        let undone = root.join("Undone").join("a.png");
+        let undone_original = keep(&undone, 4);
+        std::fs::copy(&undone_original, &undone).unwrap();
+        let sample_bytes = std::fs::read(&edited_original).unwrap();
+
         let of_sample = add_version(&home_dir, first.file);
         let of_moved = add_version(moved.parent().unwrap(), "renamed.png");
         let of_mine = add_version(&root, "mine.png");
@@ -1127,6 +1158,11 @@ mod tests {
         assert!(SAMPLES.iter().all(|s| s.path_in(&root).is_file()));
         assert!(!moved.exists() && !moved.parent().unwrap().exists());
         assert!(EMPTY_FOLDERS.iter().all(|f| root.join(f).is_dir()));
+        // The edited one stays, and can still go back to its original.
+        assert_eq!(std::fs::read(&edited).unwrap(), b"an edited sample");
+        assert_eq!(std::fs::read(&edited_original).expect("its original was deleted"), sample_bytes);
+        assert!(!home_original.exists() && !undone_original.exists());
+        assert!(!undone.parent().unwrap().exists(), "an empty folder stayed");
         assert_eq!(std::fs::read(&mine).unwrap(), b"not a sample");
         assert_eq!(preset(&home_dir, first.file).unwrap().rating, 5);
         let _ = std::fs::remove_dir_all(&temp);
