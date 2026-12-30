@@ -366,6 +366,10 @@ struct OpenWithDialog {
     editing: Option<usize>,
     name: String,
     path: String,
+    /// Which system's hints to show.
+    system: platform::PlatformKind,
+    /// The hint, and the location it was made for, so the folders aren't searched for every frame.
+    hint: Option<(String, Option<String>)>,
 }
 
 /// Draws the alt text window. Returns `Some(true)` to save and close, `Some(false)` to discard.
@@ -3514,6 +3518,8 @@ impl PicCraftApp {
             editing: None,
             name: String::new(),
             path: String::new(),
+            system: platform::PlatformKind::current(),
+            hint: None,
         });
     }
 
@@ -3527,6 +3533,11 @@ impl PicCraftApp {
         let mut new_entry = false;
         let mut edit = None;
         let mut remove = None;
+        // Used if no name is typed.
+        let usual_name = platform::program_name(Path::new(dialog.path.trim()));
+        if dialog.hint.as_ref().is_none_or(|(path, _)| *path != dialog.path) {
+            dialog.hint = Some((dialog.path.clone(), platform::program_hint(dialog.system, &dialog.path)));
+        }
 
         egui::Window::new("Open With Applications")
             .title_bar(false)
@@ -3565,7 +3576,7 @@ impl PicCraftApp {
                     });
                     ui.add_space(4.0);
                     ui.label("Application name:");
-                    ui.text_edit_singleline(&mut dialog.name);
+                    ui.add(egui::TextEdit::singleline(&mut dialog.name).hint_text(&usual_name));
                     ui.label("Application or executable path:");
                     ui.horizontal(|ui| {
                         ui.text_edit_singleline(&mut dialog.path);
@@ -3573,6 +3584,9 @@ impl PicCraftApp {
                             browse = true;
                         }
                     });
+                    if let Some((_, Some(hint))) = &dialog.hint {
+                        ui.label(hint);
+                    }
                     ui.label(
                         egui::RichText::new("PicCraft passes each selected photo as a separate command-line argument.")
                             .size(10.5)
@@ -3580,7 +3594,7 @@ impl PicCraftApp {
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        let ready = !dialog.name.trim().is_empty() && !dialog.path.trim().is_empty();
+                        let ready = !usual_name.is_empty();
                         if ui.add_enabled(ready, egui::Button::new("Save application")).clicked() {
                             save = true;
                         }
@@ -3616,22 +3630,24 @@ impl PicCraftApp {
         }
         if browse {
             if let Some(path) =
-                crate::freeze_log::while_waiting(|| crate::file_dialog::new().pick_file())
+                crate::freeze_log::while_waiting(|| {
+                    let window = crate::file_dialog::new();
+                    match platform::programs_folder(dialog.system) {
+                        Some(folder) => window.set_directory(folder),
+                        None => window,
+                    }.pick_file()
+                })
             {
                 dialog.path = path.display().to_string();
                 if dialog.name.trim().is_empty() {
-                    dialog.name = path
-                        .file_stem()
-                        .or_else(|| path.file_name())
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_string();
+                    dialog.name = platform::program_name(&path);
                 }
             }
         }
         if save {
+            let name = dialog.name.trim();
             let app = OpenWithApp {
-                name: dialog.name.trim().to_string(),
+                name: if name.is_empty() { usual_name } else { name.to_string() },
                 path: PathBuf::from(dialog.path.trim()),
             };
             if let Some(index) = dialog.editing {
@@ -11104,6 +11120,7 @@ impl PicCraftApp {
                         .filter_map(|key| self.photo_disk_path(key))
                         .collect();
                     if let Err(err) = platform::open_with_application(&app.path, &paths) {
+                        self.status_note = Some((err.clone(), Instant::now()));
                         self.status_message = err;
                     }
                 }

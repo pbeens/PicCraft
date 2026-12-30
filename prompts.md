@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-30T08:31:00-05:00 - Open With on Linux
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Make it easier to add a program under Open With Options on Linux, where it is hard to tell which file to choose.
+
 ## 2026-12-30T07:49:00-05:00 - Memory while editing
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

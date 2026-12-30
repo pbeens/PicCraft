@@ -3451,3 +3451,34 @@ fn startup_speed() {
     w.app.finish_startup_check(files, Some(vec![]));
     println!("applying 20 changes {:.0?}", t.elapsed());
 }
+
+/// On Linux, a program's name is all that has to be typed.
+#[cfg(unix)]
+#[test]
+fn a_linux_program_is_added_by_typing_its_name() {
+    let mut w = Window::new(&NAMES, 0);
+    assert!(w.app.config.open_with_apps.is_empty());
+    w.app.open_with_options();
+    w.app.open_with_dialog.as_mut().unwrap().system = crate::platform::PlatformKind::Linux;
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("You can type just the program's name, such as darktable."));
+    let typed = |w: &mut Window, path: &str| {
+        w.app.open_with_dialog.as_mut().unwrap().path = path.into();
+        for _ in 0..2 { w.frame(vec![]); }
+    };
+    typed(&mut w, "no-such-program");
+    assert!(w.shows("PicCraft can't find a program called no-such-program. Check the spelling, or click Browse..."));
+    typed(&mut w, "sh");
+    assert!(w.texts.iter().any(|(t, _)| t.starts_with("Found: /") && t.ends_with("/sh")), "{:?}", w.texts);
+    w.click("Save application");
+    w.frame(vec![]);
+    let saved = &w.app.config.open_with_apps;
+    assert_eq!(saved.len(), 1);
+    assert_eq!((saved[0].name.as_str(), saved[0].path.as_path()), ("sh", Path::new("sh")));
+
+    // Other systems get no hint.
+    w.app.open_with_dialog.as_mut().unwrap().system = crate::platform::PlatformKind::Windows;
+    w.app.open_with_dialog.as_mut().unwrap().hint = None;
+    for _ in 0..2 { w.frame(vec![]); }
+    assert!(!w.texts.iter().any(|(t, _)| t.contains("just the program's name")));
+}

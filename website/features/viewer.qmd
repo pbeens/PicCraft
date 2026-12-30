@@ -32,7 +32,7 @@ Only one copy of PicCraft runs at a time, so another photo opens in the window y
 
 ### Open photos in another app {#open-with}
 
-Choose **Tools → Open With Options...** and add the app's name and location. Then select photos, right-click and choose the app under **Open with**.
+Choose **Tools → Open With Options...** and add the app's location. The name is optional. On Linux, typing the program's name, such as `darktable`, is enough for the location. Then select photos, right-click and choose the app under **Open with**.
 
 ## Set the thumbnail size {#size}
 

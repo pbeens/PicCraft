@@ -15,7 +15,17 @@ From Beta 13 on, every bug fix and improvement has its own [GitHub issue](https:
 
 Issues 5 to 22 were posted on 2026-12-29.
 
-None at the moment.
+### Show Original can show the edited photo right after saving
+
+Label: bug
+
+```markdown
+Right after you save an edited photo, **Show Original** in the Edit panel sometimes shows the edited photo instead of the original. It stays that way until you open another photo and come back. It happens now and then, mostly when the computer is busy.
+
+The original itself is safe, and **Revert to Original** isn't affected.
+
+**Expected:** Show Original always shows the original, also right after saving.
+```
 
 ## Layout of a draft
 

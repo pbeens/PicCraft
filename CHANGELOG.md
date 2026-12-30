@@ -17,6 +17,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 - **The Showcase frame shows the full-frame focal length,** such as 28mm for a Ricoh GR IV instead of 18.3mm, when the camera recorded it. Otherwise it shows the real one. A photo saved with a frame keeps its old line until it is saved again. (#6)
 - **Libraries:** the ArtCraft shared libraries moved to a newer version. `owned_ttf_parser` 0.25.1, which its author withdrew, is replaced, so building from source no longer warns about it. `zip` is updated too. (#7, #8)
+- **Adding a program to Open With is easier on Linux.** Under **Tools → Open With Options**, typing the program's name, such as `darktable`, is enough, and PicCraft says whether it found it. **Browse...** starts in `/usr/bin`. On every system, you can leave the name empty, and the status bar tells you when a program can't be started. (#13)
 - **Dates are handled by `jiff`** instead of `chrono`, which is no longer maintained. Nothing looks different. (#11)
 
 ### Fixed (Beta 13)

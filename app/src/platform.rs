@@ -74,6 +74,50 @@ pub fn open_folder_label() -> &'static str {
     PlatformKind::current().open_folder_label()
 }
 
+/// The program that starts when this is typed: a path as it is, or a name alone looked for in the
+/// folders of `search`, the `PATH` variable. This is how Linux finds it too.
+fn find_program(typed: &Path, search: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+    let can_run = |path: &Path| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        }
+        #[cfg(not(unix))]
+        path.is_file()
+    };
+    if typed.components().count() != 1 || typed.is_absolute() {
+        return can_run(typed).then(|| typed.to_path_buf());
+    }
+    std::env::split_paths(search?).map(|folder| folder.join(typed)).find(|path| can_run(path))
+}
+
+/// What to say under the box for a program's location. Only Linux needs it: its programs have no
+/// ending such as `.exe` to know them by, but a name alone is enough to start them.
+pub fn program_hint(system: PlatformKind, typed: &str) -> Option<String> {
+    if system != PlatformKind::Linux { return None; }
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return Some("You can type just the program's name, such as darktable.".into());
+    }
+    Some(match find_program(Path::new(typed), std::env::var_os("PATH").as_deref()) {
+        Some(found) => format!("Found: {}", found.display()),
+        None => format!("PicCraft can't find a program called {typed}. Check the spelling, or click Browse..."),
+    })
+}
+
+/// Where to start looking for a program, if the system's own choice is no help.
+pub fn programs_folder(system: PlatformKind) -> Option<&'static Path> {
+    (system == PlatformKind::Linux).then(|| Path::new("/usr/bin"))
+}
+
+/// A name for the program at this path: `gimp-2.10` for `/usr/bin/gimp-2.10`, `Affinity` for `Affinity.app`.
+pub fn program_name(path: &Path) -> String {
+    let ending = path.extension().is_some_and(|e| ["exe", "app", "bat", "cmd", "com", "appimage"].iter().any(|known| e.eq_ignore_ascii_case(known)));
+    let name = if ending { path.file_stem() } else { path.file_name() };
+    name.unwrap_or_default().to_string_lossy().into_owned()
+}
+
 /// Opens one or more photo files with a user-configured application.
 ///
 /// The configured application receives each photo as a separate argument, so paths containing
@@ -821,6 +865,55 @@ mod tests {
         assert_eq!(PlatformKind::Linux.open_folder_label(), "Open in File Manager");
         assert_eq!(PlatformKind::Linux.reveal_file_label(), "Show in File Manager");
         assert_eq!(PlatformKind::Linux.os_properties_label(), None);
+    }
+
+    #[test]
+    fn a_program_is_named_after_its_file() {
+        for (path, name) in [("/usr/bin/darktable", "darktable"), ("/usr/bin/gimp-2.10", "gimp-2.10"), ("/Applications/Affinity.app", "Affinity"), ("RawTherapee.AppImage", "RawTherapee"), ("photo.EXE", "photo")] {
+            assert_eq!(program_name(Path::new(path)), name);
+        }
+    }
+
+    #[test]
+    fn only_linux_gets_a_hint_and_starts_in_usr_bin() {
+        for system in [PlatformKind::Windows, PlatformKind::MacOs] {
+            assert!(program_hint(system, "").is_none() && programs_folder(system).is_none());
+        }
+        assert!(program_hint(PlatformKind::Linux, " ").unwrap().contains("just the program's name"));
+        assert_eq!(programs_folder(PlatformKind::Linux), Some(Path::new("/usr/bin")));
+    }
+
+    /// Linux and macOS start programs the same way, so this holds for both.
+    #[cfg(unix)]
+    #[test]
+    fn a_name_alone_finds_and_starts_a_program() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("piccraft_program_{}", std::process::id()));
+        let (first, second) = (dir.join("a"), dir.join("b"));
+        std::fs::create_dir_all(first.join("tool")).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        for (path, mode) in [(second.join("tool"), 0o755), (first.join("notes"), 0o644)] {
+            std::fs::write(&path, "").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        let search = std::env::join_paths([&first, &second]).unwrap();
+        let find = |typed: &str| find_program(Path::new(typed), Some(&search));
+        // Not the folder of that name, nor a file that isn't a program.
+        assert_eq!(find("tool"), Some(second.join("tool")));
+        assert_eq!((find("notes"), find("missing")), (None, None));
+        assert_eq!(find(second.join("tool").to_str().unwrap()), Some(second.join("tool")));
+        assert_eq!(find_program(Path::new("tool"), None), None);
+
+        // `touch` makes the files it is given, each from its own argument.
+        let photos = [dir.join("one photo.jpg"), dir.join("two.jpg")];
+        open_with_application(Path::new("touch"), &photos).unwrap();
+        let began = std::time::Instant::now();
+        while !photos.iter().all(|p| p.exists()) {
+            assert!(began.elapsed().as_secs() < 10, "the program was not started");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(open_with_application(Path::new("no-such-program-here"), &photos).unwrap_err().contains("no-such-program-here"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

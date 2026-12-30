@@ -106,7 +106,7 @@ The entry also lets you right-click a photo in your file manager and choose **Op
 
 ## Open photos in another program {#open-with}
 
-In PicCraft, choose **Tools → Open With Options...** and add the program's name and location. Most programs are in `/usr/bin`, such as `/usr/bin/darktable`. To find one, type `which` and its name in a terminal: `which darktable`.
+In PicCraft, choose **Tools → Open With Options...** type the program's name, such as `darktable`, in the box for its path, and click **Save application**. PicCraft tells you whether it found the program. Or click **Browse...**, which starts in `/usr/bin`, where most programs are.
 
 ## Update to a newer version {#update}
 

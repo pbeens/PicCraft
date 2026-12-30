@@ -32,15 +32,13 @@ Each task has a GitHub issue, whose number is after its title. How that works is
   - **Next: replace PicCraft's own readers with `craft-metadata`** (`app/tasks.md`, section 3). On all 171,761 photos on the owner's Mac only 34 values differ, and in 31 of those the library finds something PicCraft misses. The PC still has to be compared, because few of the Mac's photos have tags. In `app`, run `cargo test --release --locked compare_with_craft_metadata -- --ignored --nocapture`. It only reads, and prints only counts.
 - **Nothing to do yet: `ttf-parser` (RUSTSEC-2026-0192) and `paste` (RUSTSEC-2024-0436).** Both are no longer maintained and come in through egui, so they wait for an egui upgrade.
 
+### Editing
+
+- [ ] **Show Original can show the edited photo right after saving (found 2026-12-30; issue drafted, not posted).** In `ui/photo_editor.rs`, `Worker::ask` keeps only the newest request, so the one that loads the original after a save can be replaced before it is picked up. It is older than Beta 13's memory work. Under load, `a_saved_photo_opens_again_with_its_steps_and_can_go_back` fails because of it.
+
 ### Installers
 
 - [ ] **Windows installer: add `.heic` and `.heif`** to the **Open with** lines and to `Types` in the `[Code]` section when Beta 13's `.iss` file is made. The Mac script already has them.
-
-### Carried over from Beta 12
-
-- [ ] **Linux: make it easier to add a program under Tools → Open With Options (same user, 2026-12-27).** (#13) They couldn't tell which of Darktable's files to choose. Linux programs have no ending such as `.exe` to filter by.
-  - Start **Browse...** in `/usr/bin` on Linux, and add a hint that typing the program's name, such as `darktable`, is enough. Test that first: the code allows it, but it hasn't been tried on Linux.
-  - A list of installed programs to choose from is a separate, later task in section 10.
 
 ## 2. To test
 
@@ -52,6 +50,7 @@ Everything here is built and passes the automated tests.
 - [ ] **Buttons above the thumbnails:** make the window narrow with the Inspector open, then select several photos. The title stays readable, and the thumbnails don't move when the selection changes.
 - [ ] **HEIC photos:** let PicCraft scan a folder of iPhone photos, on the Mac and on Windows. Check that they are the right way up, then edit one and export one. PicCraft finds them by itself the next time it checks your folders.
 - [ ] **Color profiles:** open an iPhone photo in PicCraft and in Preview, side by side on the same screen. The colors match, also in the thumbnail and in the Edit panel. Then edit one, save it and check it in Preview. If you can, try a Mac with a wide-color screen, such as a MacBook's own.
+- [ ] **Open With on Linux:** under **Tools → Open With Options**, type `darktable` without a name and save it, then open a photo with it. Check that **Browse...** starts in `/usr/bin`, on both X11 and Wayland. Ask the Ubuntu Studio user to try it. It has only been tested on a Mac, which starts programs the same way.
 - [ ] **Memory while editing:** open a RAW in the Edit panel, use **Denoise RAW** and the actual-size view, save, then close the panel. Watch PicCraft in Activity Monitor (Task Manager on Windows). It should go back down within a few seconds.
 - [ ] **Top toolbar in a narrow window:** its buttons go on two lines when they don't fit on one. Try it with **Sort**, **Dates** and **Ratings & Flags** in use.
 - [ ] **Tutorial on correcting colors:** watch it under **Help → Tutorials**.
@@ -224,6 +223,7 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 13 (in progress)
 
+- [x] **Linux: easier to add a program to Open With (built 2026-12-30, awaiting a test on Linux).** (#13) In `app/src/platform.rs`: **Browse...** starts in `/usr/bin`, and a hint says that a program's name is enough, then whether it was found on the `PATH`. On every system, an empty name is filled in from the program, a name such as `gimp-2.10` is no longer cut short, and the status bar says when a program can't be started. Flatpak programs are usually not on the `PATH`, so their names aren't found.
 - [x] **Memory while editing (built 2026-12-30, awaiting the owner's test).** (#14) Measured with a 26-megapixel RAW: opening the actual-size view, Denoise RAW and a full-size save left 2.7 to 4.0 GB in use after everything was closed, nearly all of it freed memory that macOS kept for PicCraft. Now it is about 0.5 GB, with a peak of 1.7 GB instead of 2.7 to 4.0. `app/src/large_memory.rs` gives large pieces straight back (Mac only). The actual-size view shares the denoised RAW instead of copying it, and saving works in one full-size picture instead of several. The viewer keeps two full-size photos besides those on screen, not 16. The results are identical to the byte, and sliders are as fast. To measure again, in `app`: `PICCRAFT_MEMORY_PHOTO=<a RAW> cargo test --release --locked how_much_memory -- --ignored --nocapture`.
 - [x] **Photos with a color profile show their real colors (approved and built 2026-12-29, awaiting the owner's test).** (#21) `app/src/color_profile.rs` converts to sRGB for the screen with `craft-cms`. Edits, saved files and exports keep the photo's own colors and profile. Twelve test photos differ from macOS's conversion by less than 0.5 out of 255 on average, and it takes 16 ms for 12 megapixels. Thumbnails from before are checked when they are next shown, once each. Old RAW thumbnails aren't: none of the 85 RAW files on the owner's Mac has a camera picture with a profile. On the Mac the window is marked as sRGB (`mac_open.rs`). On Windows and Linux, PicCraft doesn't use the monitor's own profile.
 - [x] **HEIC photos (approved and built 2026-12-29, awaiting the owner's test).** (#22) `app/src/heic.rs` teaches the `image` library the format with `craft-heif`, so thumbnails, the viewer, Compare, editing and export all use it. All 103 HEIC photos on the owner's Mac open. The Mac installer now offers PicCraft for HEIC files.
