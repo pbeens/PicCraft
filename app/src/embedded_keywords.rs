@@ -75,6 +75,7 @@ pub fn extract_embedded_keywords_from_bytes(bytes: &[u8]) -> Vec<String> {
 ///   (APP13 `Photoshop 3.0` / `8BIM 0x0404`), and Windows EXIF `XPKeywords` (APP1 `Exif\0\0` tag `0x9C9E`).
 /// - **PNG**: XMP `iTXt` chunk (`XML:com.adobe.xmp`) `dc:subject`.
 /// - **TIFF / WebP**: XMP `dc:subject` packet if present in header/chunks.
+/// - **HEIC**: its EXIF and XMP items.
 ///
 /// Returns deduplicated, whitespace-normalized keywords preserving first-seen display spelling.
 #[allow(dead_code)]
@@ -146,6 +147,21 @@ fn extract_metadata_from_reader<R: Read + Seek>(reader: &mut R) -> EmbeddedPhoto
             &mut exif_camera,
             &mut xmp_date_taken,
         );
+    } else if crate::heic::is_heic(&magic[..n]) {
+        let mut bytes = Vec::new();
+        if reader.read_to_end(&mut bytes).is_ok() {
+            let found = crate::heic::embedded(&bytes);
+            if let Some(exif) = found.exif {
+                parse_exif_ifd0(&exif, &mut raw_keywords, &mut exif_orientation, &mut exif_date_taken, &mut exif_camera);
+            }
+            if let Some(xmp) = found.xmp {
+                parse_xmp_keywords(xmp.as_bytes(), &mut raw_keywords);
+                parse_xmp_people(xmp.as_bytes(), &mut raw_people, &mut people_sources);
+                xmp_date_taken = parse_xmp_date_taken(xmp.as_bytes());
+            }
+            // The picture is turned upright as it is opened, so this note must not turn it again.
+            exif_orientation = None;
+        }
     }
 
     EmbeddedPhotoMetadata {
@@ -1962,5 +1978,100 @@ mod tests {
                 assert!(!name.contains("rect64") && !name.contains("12345678"));
             }
         }
+    }
+
+    /// Reads your own watched folders with PicCraft's readers and with `craft-metadata`, and counts
+    /// where they differ. It only reads, and prints no names, paths or values. Run it on each
+    /// computer before one replaces the other (#15):
+    ///
+    /// `cargo test --release --locked compare_with_craft_metadata -- --ignored --nocapture`
+    #[test]
+    #[ignore = "reads the photos in your watched folders"]
+    fn compare_with_craft_metadata() {
+        use rayon::prelude::*;
+        use std::collections::BTreeMap;
+        // Enough of each kind for a first answer in about a minute. `PICCRAFT_COMPARE_ALL=1` reads them all.
+        let most = if std::env::var_os("PICCRAFT_COMPARE_ALL").is_some() { usize::MAX } else { 4000 };
+
+        let mut by_kind: BTreeMap<String, Vec<std::path::PathBuf>> = BTreeMap::new();
+        for folder in crate::model::AppConfig::load().watched_folders {
+            for entry in walkdir::WalkDir::new(&folder.path).into_iter().flatten() {
+                let kind = entry.path().extension().unwrap_or_default().to_string_lossy().to_lowercase();
+                let known = ["jpg", "jpeg", "png", "webp", "tif", "tiff", "dng", "nef", "arw", "cr2"];
+                if known.contains(&kind.as_str()) && entry.file_type().is_file() && on_this_computer(&entry) {
+                    by_kind.entry(kind).or_default().push(entry.into_path());
+                }
+            }
+        }
+        for (kind, paths) in by_kind {
+            // Spread over all the folders, not only the first ones.
+            let step = paths.len().div_ceil(most);
+            let some: Vec<_> = paths.iter().step_by(step).collect();
+            let found: Vec<Vec<&'static str>> = some.par_iter().map(|p| differences(p)).collect();
+            let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+            found.iter().flatten().for_each(|d| *counts.entry(d).or_default() += 1);
+            println!("{kind}: {} of {} compared", some.len(), paths.len());
+            counts.iter().for_each(|(what, n)| println!("    {what}: {n}"));
+        }
+    }
+
+    /// Whether a file's contents are here: reading a cloud-only file would download it.
+    fn on_this_computer(entry: &walkdir::DirEntry) -> bool {
+        let Ok(meta) = entry.metadata() else { return false };
+        #[cfg(unix)]
+        return std::os::unix::fs::MetadataExt::blocks(&meta) > 0;
+        // Offline, or fetched when it is opened or read.
+        #[cfg(windows)]
+        return std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x44_1000 == 0;
+    }
+
+    fn differences(path: &Path) -> Vec<&'static str> {
+        let ours = extract_embedded_metadata(path);
+        let Some(bytes) = File::open(path).ok().and_then(|mut f| crate::tiff_head::read(&mut f, MAX_HEADER_SCAN_BYTES)) else {
+            return vec!["unreadable"];
+        };
+        let theirs = craft_metadata::extract(&bytes);
+        let mut out = Vec::new();
+        let mut check = |same: bool, only_ours: bool, only_theirs: bool, names: [&'static str; 3]| {
+            if !same {
+                out.push(if only_ours { names[0] } else if only_theirs { names[1] } else { names[2] });
+            }
+        };
+
+        let turn = theirs.orientation.map(|o| o.to_exif() as u8);
+        let our_turn = ours.effective_orientation_code();
+        check(our_turn == turn, turn.is_none(), our_turn.is_none(), ["rotation: only ours", "rotation: only craft-metadata", "rotation: different"]);
+
+        let date = theirs.capture_time.map(|d| format!("{:04}-{:02}-{:02} {:02}:{:02}", d.year, d.month, d.day, d.hour, d.minute));
+        check(ours.date_taken == date, date.is_none(), ours.date_taken.is_none(), ["date: only ours", "date: only craft-metadata", "date: different"]);
+
+        let camera = combine_camera_make_model(theirs.make.as_deref(), theirs.model.as_deref());
+        check(ours.camera == camera, camera.is_none(), ours.camera.is_none(), ["camera: only ours", "camera: only craft-metadata", "camera: different"]);
+
+        let sorted = |mut v: Vec<String>| {
+            v.sort();
+            v
+        };
+        let tags = sorted(dedup_keywords(theirs.keywords.clone()));
+        let our_tags = sorted(ours.keywords.clone());
+        check(our_tags == tags, tags.is_empty(), our_tags.is_empty(), ["tags: only ours", "tags: only craft-metadata", "tags: different"]);
+
+        let faces = theirs.regions.iter().filter(|r| r.kind == craft_metadata::RegionKind::Face);
+        let people = sorted(dedup_keywords(faces.filter_map(|r| r.name.clone()).collect()));
+        let our_people = sorted(ours.people.clone());
+        check(our_people == people, people.is_empty(), our_people.is_empty(), ["people: only ours", "people: only craft-metadata", "people: different"]);
+
+        for (has, what) in [
+            (our_turn.is_some(), "(has a rotation)"),
+            (ours.date_taken.is_some(), "(has a date)"),
+            (ours.camera.is_some(), "(has a camera)"),
+            (!ours.keywords.is_empty(), "(has tags)"),
+            (!ours.people.is_empty(), "(has people)"),
+        ] {
+            if has {
+                out.push(what);
+            }
+        }
+        out
     }
 }

@@ -54,7 +54,7 @@ These are under **Basic Fixes**.
 | **Light** | Exposure, Contrast, Highlights, Shadows, Whites, Blacks |
 | **Color** | Temperature, Tint, Vibrance, Saturation |
 
-- **If the colors look wrong,** click **Pick a Neutral Gray or White**, then click something in the photo that should be gray or white.
+- **If the colors look wrong,** click **Pick a Neutral Gray or White**, then click something in the photo that should be gray or white. [Watch the tutorial](../tutorials/correct-colors.qmd).
 - **To check for lost detail,** hold `Alt` (`Option` on a Mac) while you move a Light slider. This works for all of them except Contrast.
 
 ![Checking the highlights with Alt.](../assets/images/features/edit-clipping.webp){fig-alt="The photo is black except for red, yellow and white areas around the sun. A callout reads: Red and yellow spots have lost detail."}
@@ -138,7 +138,7 @@ For an edited copy to share, print or open elsewhere, do one of these:
 
 - Saving gives a photo a new file date, so it can move when you sort by date.
 - A PNG with see-through areas is saved without them. The original keeps them.
-- PicCraft can't save edits into GIF, WebP and a few other types. It treats them like RAW files: it shows your edits, but the file stays the same.
+- PicCraft can't save edits into HEIC, GIF, WebP and a few other types. It treats them like RAW files: it shows your edits, but the file stays the same.
 - If another program has changed the photo since you opened it, PicCraft asks before replacing it, and keeps that version too.
 - You can edit only one photo at a time.
 - This is beta software. Keep your normal backups.

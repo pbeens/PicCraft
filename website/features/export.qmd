@@ -53,7 +53,7 @@ To put copies from several folders together in one place, use the [Photo Tray](p
 
 Photos that are already smaller than the size you pick aren't enlarged.
 
-**100% (full size)** never shrinks a photo. If there's nothing to apply, the copy is the original file, unchanged. RAW files are the exception: they become JPEGs. If you rotated the photo in PicCraft, the rotation is applied and the copy is saved again at its own size.
+**100% (full size)** never shrinks a photo. If there's nothing to apply, the copy is the original file, unchanged. RAW and HEIC files are the exception: they become JPEGs. If you rotated the photo in PicCraft, the rotation is applied and the copy is saved again at its own size.
 
 ## What goes with the copy {#details}
 

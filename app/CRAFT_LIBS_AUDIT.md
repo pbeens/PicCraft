@@ -1,12 +1,55 @@
 # ArtCraft Shared Libraries (`craft-libs`) Compatibility & Architecture Audit
 
+## Review of 2026-12-29 (current)
+
+Looked at `storytold/craft-libs` at commit `fe1a50a2`, the one PicCraft uses. It has 278 crates and still no release tag, so PicCraft keeps pinning a commit. The licence is MIT or Apache-2.0.
+
+### In use
+
+| Crate | For |
+| --- | --- |
+| `craft-atomic` | Saving every file PicCraft writes |
+| `craft-metadata` | Camera details, GPS, stars and captions in photos and XMP files |
+| `craft-raw`, `craft-develop`, `craft-develop-model` | RAW files and noise reduction |
+| `craft-heif` (added 2026-12-29, after this review) | HEIC photos |
+| `lightcraft-denoise-core` (from LightCraft) | Denoise RAW |
+
+### Recommended, in this order
+
+1. **`craft-metadata` instead of PicCraft's own readers** in `embedded_keywords.rs`. Nothing new to add. The ignored test `compare_with_craft_metadata` reads the watched folders with both:
+
+   | Mac library, 2026-12-29 | Photos |
+   | --- | --- |
+   | Compared | 171,761 |
+   | Only `craft-metadata` found the camera, date or rotation | 31 values |
+   | Only PicCraft found the date (PNG) | 2 |
+   | Tags differ | 1 |
+   | People differ | 0 |
+
+   Few of those photos have tags (515) or people (22), so the PC library decides. An older version found fewer keywords in 37 of 1,500 photos (`DECISIONS.md`, 2026-12-20). Keep `XPKeywords`, which PicCraft reads itself, and the merging of keywords from all sources.
+2. **`craft-heif`** for HEIC photos. **Approved and added the same day.** Written in Rust, nothing to install, one more library (`heic-rs` 0.1.4). Tried outside the project on 103 HEIC photos: all opened, half of them in 51 ms or less and the slowest in 220 ms. Six compared with macOS's own decoder differ by 0.6 or less out of 255 on average. 72 have a small picture inside, read in 2 ms. Not covered: 4:2:2 and 4:4:4 HIF files from Canon and Sony cameras, and saving HEIC. `heic-rs` is young; `craft-heif` turns a crash inside it into an ordinary error.
+3. **`craft-cms`** for color profiles. PicCraft copies a photo's profile when it exports, but doesn't use it on screen. It is already compiled in through `craft-develop`. Do it with or after HEIC, because iPhone photos use a wider range of colors.
+
+### Not now
+
+| Crate | Why |
+| --- | --- |
+| `craft-image-codecs` | Brings a second set of picture readers beside `image`, for formats PicCraft doesn't need yet |
+| `craft-zip` | Made for reading files from strangers safely. PicCraft only opens Snagit captures, and it would add an older second `zip` |
+| `craft-platform`, `craft-dialogs`, `craft-update`, `craft-ui`, `craft-browse` | Bring ArtCraft's app framework or its version of egui. Wait until PicCraft moves to a newer egui |
+| `craft-settings` | Stores settings as TOML; PicCraft uses JSON |
+
+---
+
+# Audit of 2026-12-09 (kept for its reasons)
+
 **Audited repository**: `https://github.com/storytold/craft-libs` (`main` commit `e51481986e`, inspected 2026-12-09)  
 **Released crates checked**: crates.io `1.4.7` suite (`2026-10-24`, published from `aphrody-labs/craft-libs`)  
 **PicCraft baseline**: `app/Cargo.toml` — Rust `1.99.1` (edition `2021`), `eframe 0.29` / `egui 0.29`, `image 0.25`, `rfd 0.15`, `notify 6.1`, `serde 1.0`, `serde_json 1.0`, `walkdir 2.5`, `directories 5.0`.
 
 > **Update 2026-12-19:** `craft-atomic` is now in use, taken from `storytold/craft-libs` at commit `09402a72` rather than from crates.io, whose `1.4.7` is published from a different repository. PicCraft calls it directly, with no wrapper. Every `craft-libs` crate added later must use the same commit. The rest of this audit describes the repository as it was on 2026-12-09.
 >
-> **Update 2026-12-29:** PicCraft now uses `craft-atomic`, `craft-metadata`, `craft-raw`, `craft-develop` and `craft-develop-model`, all at commit `fe1a50a2`. This audit is due to be done again; see the Beta 13 tasks in the root `tasks.md`.
+> **Update 2026-12-29:** PicCraft now uses `craft-atomic`, `craft-metadata`, `craft-raw`, `craft-develop` and `craft-develop-model`, all at commit `fe1a50a2`.
 
 ---
 

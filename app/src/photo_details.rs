@@ -95,6 +95,9 @@ fn read_metadata(path: &Path) -> Option<craft_metadata::Metadata> {
         return None;
     }
     let bytes = crate::tiff_head::read(&mut File::open(path).ok()?, HEADER_BYTES)?;
+    if crate::heic::is_heic(&bytes) {
+        return Some(craft_metadata::from_embedded(&crate::heic::embedded(&std::fs::read(path).ok()?)));
+    }
     Some(craft_metadata::extract(&bytes))
 }
 

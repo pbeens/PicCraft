@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-29T22:44:00-05:00 - HEIC photos
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Add the shared `craft-heif` library, now approved, so that PicCraft can show HEIC photos from iPhones.
+
+## 2026-12-29T21:58:00-05:00 - Toolbar, color tutorial and shared libraries
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Fix the toolbar buttons that overlap in a narrow window, make the tutorial on correcting colors, review which ArtCraft libraries PicCraft can use, and add a web page about them.
+
 ## 2026-12-29T21:38:30-05:00 - Shorter website footer
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

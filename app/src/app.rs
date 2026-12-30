@@ -671,6 +671,8 @@ pub struct PicCraftApp {
     tray: crate::ui::photo_tray::PhotoTray,
     map: crate::ui::map_pane::MapPane,
     collage: Option<crate::ui::collage::CollageMaker>,
+    /// How wide the two halves of the toolbar were when last drawn.
+    toolbar_needs: (f32, f32),
     /// Pictures being pasted: the folder, and the new files.
     pasting: Vec<(String, Receiver<Result<Vec<PathBuf>, String>>)>,
     web_page: Option<crate::ui::web_page_dialog::WebPageDialog>,
@@ -1251,6 +1253,7 @@ impl PicCraftApp {
             tray: Default::default(),
             map: crate::ui::map_pane::MapPane::new(map_folder),
             collage: None,
+            toolbar_needs: (0.0, 0.0),
             pasting: Vec::new(),
             web_page: None,
             edit_choice: None,
@@ -9238,8 +9241,14 @@ impl PicCraftApp {
         let mut suppress_keys_from_search = false;
         let mut search_box_rect: Option<egui::Rect> = None;
         let mut scope_btn_rect: Option<egui::Rect> = None;
+        // The search and filter buttons get a row of their own when the window is too narrow for all.
+        let (left_needs, right_needs) = self.toolbar_needs;
+        let toolbar_room = ctx.screen_rect().width() - 20.0;
+        let two_rows = left_needs + right_needs + 12.0 > toolbar_room;
+        // Long filter names can fill that row too. Then the search box gives up some width.
+        let search_width = (185.0 - (right_needs - toolbar_room).max(0.0)).max(90.0);
         egui::TopBottomPanel::top("main_toolbar")
-            .exact_height(40.0)
+            .exact_height(if two_rows { 61.0 } else { 40.0 })
             .frame(
                 egui::Frame::none()
                     .fill(palette::TOOLBAR_BG)
@@ -9248,7 +9257,9 @@ impl PicCraftApp {
             )
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!blocking_prep_mode, |ui| {
+                for row in 0..=usize::from(two_rows) {
                 ui.horizontal(|ui| {
+                    if row == 0 {
                     // Brand badge (app icon + title)
                     if let Some(tex) = &self.app_icon_tex {
                         ui.add(
@@ -9307,6 +9318,9 @@ impl PicCraftApp {
                     {
                         self.folder_manager.open = true;
                     }
+                    self.toolbar_needs.0 = ui.min_rect().width();
+                    }
+                    if two_rows && row == 0 { return; }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // Keep the clear button in a fixed slot and give TextEdit an explicit stable ID
@@ -9375,7 +9389,7 @@ impl PicCraftApp {
                             egui::TextEdit::singleline(&mut self.search_query)
                                 .id(search_id)
                                 .hint_text("Search photos, folders, or tags...")
-                                .desired_width(185.0),
+                                .desired_width(search_width),
                         );
                         search_box_rect = Some(search_resp.rect);
                         if self.search_focus_requested {
@@ -9571,8 +9585,14 @@ impl PicCraftApp {
                                 ui.selectable_value(&mut self.sort_field, SortField::TagsAlpha, "Tags (A-Z)");
                                 ui.selectable_value(&mut self.sort_field, SortField::TagsPopular, "Tags (most used)");
                             });
+                        let needs = ui.min_rect().width() + 185.0 - search_width;
+                        if (needs - self.toolbar_needs.1).abs() > 0.5 {
+                            self.toolbar_needs.1 = needs;
+                            ctx.request_repaint();
+                        }
                     });
                 });
+                }
                 });
             });
 

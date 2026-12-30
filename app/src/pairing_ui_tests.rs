@@ -2788,6 +2788,35 @@ fn watch(w: &mut Window, dir: &Path) {
     w.app.config.watched_folders = vec![crate::model::WatchedFolder { path: dir.into(), mode: WatchMode::ScanAlways, excluded: vec![], hidden: false }];
 }
 
+/// In a narrow window, Sort and Dates were drawn over the folder buttons.
+#[test]
+fn the_toolbar_buttons_never_cover_each_other() {
+    let mut w = Window::new(&["a.jpg"], 0);
+    let mut problems = Vec::new();
+    for filtered in [false, true] {
+        if filtered {
+            w.app.marks_filter = MarksFilter { min_rating: 3, exactly: true, flag: FlagFilter::HideRejected };
+            w.app.config.search_folder_visibility = SearchFolderVisibility::ShowAllFolders;
+        }
+        for width in [840.0, 900.0, 1000.0, 1060.0, 1100.0, 1150.0, 1200.0, 1300.0, 1800.0, 840.0] {
+            w.size.x = width;
+            for _ in 0..4 { w.frame(vec![]); }
+            let bar: Vec<_> = w.texts.iter().filter(|(t, r)| !t.is_empty() && r.top() > 26.0 && r.bottom() < 100.0).cloned().collect();
+            for label in ["PicCraft", "Library", "Photo Viewer", "+ Watch Folders", "Folder Manager", "Sort: Name", "Dates", "A-Z", "X"] {
+                if !bar.iter().any(|(t, _)| t == label) { problems.push(format!("{width}: no {label}")); }
+            }
+            let bar: Vec<_> = bar.into_iter().filter(|(_, r)| r.bottom() < if w.app.toolbar_needs.0 + w.app.toolbar_needs.1 + 32.0 > width { 96.0 } else { 64.0 }).collect();
+            for (i, a) in bar.iter().enumerate() {
+                if a.1.left() < 0.0 || a.1.right() > width { problems.push(format!("{width}: {a:?} sticks out")); }
+                for b in &bar[..i] {
+                    if a.1.intersects(b.1) { problems.push(format!("{width}: {a:?} over {b:?}")); }
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
 /// The checkboxes were drawn over the title when the window was narrow, the Inspector was open and
 /// several photos were selected.
 #[test]

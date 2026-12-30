@@ -41,7 +41,7 @@ Last reviewed: 2026-12-26.
 ## 3. Internal changes
 
 - [ ] **Use the saved photo details in the Inspector** instead of reading the file each time a photo is selected.
-- [ ] **Replace PicCraft's own readers** of date, orientation, camera and XMP/IPTC fields in `embedded_keywords.rs` with `craft-metadata` (about 1,000 lines). Keep PicCraft's keyword merging, `XPKeywords`, the people sources and the Picasa file readers. The values must not change: compare on the PC and Mac libraries before switching.
+- [ ] **Replace PicCraft's own readers** of date, orientation, camera and XMP/IPTC fields in `embedded_keywords.rs` with `craft-metadata` (about 1,000 lines). Keep PicCraft's keyword merging, `XPKeywords`, the people sources and the Picasa file readers. The values must not change: compare on the PC and Mac libraries before switching, with the ignored test `compare_with_craft_metadata`. Mac: done 2026-12-29, 34 values differ in 171,761 photos, 31 of them found only by the library (see `CRAFT_LIBS_AUDIT.md`). PC: still to do.
 - [ ] **Read each photo file once** instead of up to three times during background checks.
 - [ ] **Weekly library check: include LightCraft.** `scripts/check_libraries.py` doesn't watch it yet.
 - [ ] **One copy of the shared crates:** `lightcraft-denoise-core` brings a second, newer copy of three small `craft-libs` crates. That ends when PicCraft and LightCraft use the same `craft-libs` commit.

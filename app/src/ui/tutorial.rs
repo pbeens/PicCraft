@@ -11,6 +11,8 @@ use egui::{Align2, Color32, FontId, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
 
 #[path = "tutorial_captions.rs"]
 mod captions;
+#[path = "tutorial_colors.rs"]
+mod colors;
 #[path = "tutorial_compare.rs"]
 mod compare;
 #[path = "tutorial_flags.rs"]
@@ -54,12 +56,13 @@ pub enum Tutorial {
     ChooseKeepers,
     AddRawFiles,
     ReviewRawPairs,
+    CorrectColors,
     ExportCopies,
     Slideshow,
 }
 
 impl Tutorial {
-    pub const ALL: [Tutorial; 13] = [
+    pub const ALL: [Tutorial; 14] = [
         Tutorial::WatchFolders,
         Tutorial::OpenPhoto,
         Tutorial::OrganizePhotos,
@@ -71,6 +74,7 @@ impl Tutorial {
         Tutorial::ChooseKeepers,
         Tutorial::AddRawFiles,
         Tutorial::ReviewRawPairs,
+        Tutorial::CorrectColors,
         Tutorial::ExportCopies,
         Tutorial::Slideshow,
     ];
@@ -86,6 +90,7 @@ impl Tutorial {
             | Tutorial::PickPhotos => "Organizing your photos",
             Tutorial::CompareAndDates | Tutorial::ChooseKeepers => "Finding and comparing",
             Tutorial::AddRawFiles | Tutorial::ReviewRawPairs => "Working with RAW files",
+            Tutorial::CorrectColors => "Editing your photos",
             Tutorial::ExportCopies => "Sharing your photos",
             Tutorial::Slideshow => "Viewing your photos",
         }
@@ -98,6 +103,7 @@ impl Tutorial {
             Tutorial::ChooseKeepers => "Choose the keepers in Compare",
             Tutorial::AddRawFiles => "Add your RAW files",
             Tutorial::ReviewRawPairs => "Delete RAWs you don't need",
+            Tutorial::CorrectColors => "Correct the colors of a photo",
             Tutorial::ExportCopies => "Export copies to share",
             Tutorial::OrganizePhotos => "Tags, albums and folders",
             Tutorial::CaptionsAndAltText => "Add captions and alt text",
@@ -119,6 +125,7 @@ impl Tutorial {
             Tutorial::Slideshow => (slideshow::HEADING, slideshow::TIPS),
             Tutorial::AddRawFiles => (raw::ADD_HEADING, raw::ADD_TIPS),
             Tutorial::ReviewRawPairs => (raw::REVIEW_HEADING, raw::REVIEW_TIPS),
+            Tutorial::CorrectColors => (colors::HEADING, colors::TIPS),
             Tutorial::ExportCopies => (share::HEADING, share::TIPS),
             Tutorial::ChooseKeepers => (keepers::HEADING, keepers::TIPS),
             Tutorial::OpenPhoto => (open::HEADING, open::TIPS),
@@ -152,6 +159,7 @@ impl Tutorial {
             Tutorial::Slideshow => intro::SLIDESHOW,
             Tutorial::AddRawFiles => intro::ADD_RAW,
             Tutorial::ReviewRawPairs => intro::REVIEW_RAW,
+            Tutorial::CorrectColors => intro::COLORS,
             Tutorial::ExportCopies => intro::SHARE,
             Tutorial::ChooseKeepers => intro::KEEPERS,
             Tutorial::OpenPhoto => intro::OPEN,
@@ -170,6 +178,7 @@ impl Tutorial {
             Tutorial::Slideshow => slideshow::DURATION,
             Tutorial::AddRawFiles => raw::ADD_DURATION,
             Tutorial::ReviewRawPairs => raw::REVIEW_DURATION,
+            Tutorial::CorrectColors => colors::DURATION,
             Tutorial::ExportCopies => share::DURATION,
             Tutorial::ChooseKeepers => keepers::DURATION,
             Tutorial::OpenPhoto => open::DURATION,
@@ -452,6 +461,7 @@ fn draw_stage(
         Tutorial::CaptionsAndAltText => captions::draw(painter, rect, t),
         Tutorial::CompareAndDates => compare::draw(painter, rect, t),
         Tutorial::Slideshow => slideshow::draw(painter, rect, t),
+        Tutorial::CorrectColors => colors::draw(painter, rect, t),
         Tutorial::ExportCopies => share::draw(painter, rect, t),
         Tutorial::AddRawFiles | Tutorial::ReviewRawPairs => raw::draw(painter, rect, tutorial, t),
         Tutorial::ChooseKeepers => keepers::draw(painter, rect, t),

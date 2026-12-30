@@ -401,7 +401,7 @@ impl Tuning {
     }
 
     /// How much Temperature and Tint strengthen red, green and blue.
-    fn gain(&self) -> Rgb {
+    pub fn gain(&self) -> Rgb {
         let (warm, tint) = (self.temperature, self.tint);
         [(1.0 + 0.22 * warm) * (1.0 + TINT[0] * tint), (1.0 + 0.02 * warm) * (1.0 - TINT[1] * tint), (1.0 - 0.22 * warm) * (1.0 + TINT[0] * tint)]
     }

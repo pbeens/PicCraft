@@ -18,6 +18,7 @@ mod file_dialog;
 mod file_meta;
 mod file_ops;
 mod freeze_log;
+mod heic;
 mod icon;
 mod image_loader;
 mod library_inventory;
@@ -110,6 +111,7 @@ fn claim(folder: &std::path::Path, photo: Option<&std::path::Path>) -> Option<si
 }
 
 fn main() -> eframe::Result<()> {
+    heic::register();
     let (screenshot_opt, diagnostics_enabled, photo_to_open) = parse_cli_args();
     let is_screenshot_mode = screenshot_opt.is_some();
 

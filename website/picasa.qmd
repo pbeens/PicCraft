@@ -376,7 +376,7 @@ See [Export](features/export.qmd), [Photo Tray](features/photo-tray.qmd) and [we
 
 :::
 
-PicCraft also opens Snagit `.snagx` captures, which Picasa did not. See [Snagit captures](features/snagit.qmd).
+PicCraft also opens HEIC photos from iPhones and Snagit `.snagx` captures, which Picasa did not. See [Snagit captures](features/snagit.qmd).
 
 ## Geotagging {#map}
 
@@ -521,6 +521,7 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 - Compare **2–12 photos** at one scale, **zoom and pan them together**, and rate, flag or delete them there
 - **RAW/JPEG pairs** shown as one photo, and a side-by-side review for deleting RAWs
 - **Open one photo** from Finder, File Explorer or the command line, with an offer to add its folder
+- **HEIC photos** from iPhones
 - **Snagit `.snagx`** viewing (the annotated picture only)
 - A **Sample Gallery** of real files, with Reset, and animated tutorials
 - A library preparation banner with rate, ETA and Pause

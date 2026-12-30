@@ -370,8 +370,9 @@ fn export_one(
         && job.rotation % 4 == 0
         && picasa_steps % 4 == 0
         && !crate::snagit::is_snagx(read)
-        // A copy is for sharing, and few programs open a RAW.
-        && !crate::scanner::is_raw_extension(read);
+        // A copy is for sharing, and few programs open a RAW. Not all of them open a HEIC photo.
+        && !crate::scanner::is_raw_extension(read)
+        && !crate::heic::is_heic(&crate::disk_cache::file_start(read));
     if untouched {
         let bytes = fs::read(read).map_err(|e| format!("Could not read the photo: {e}"))?;
         let mut data = job.data.clone();
@@ -1091,6 +1092,27 @@ pub(crate) mod tests {
         assert!(name.ends_with("_edited_full size.jpg"), "{name}");
         assert!(craft_metadata::extract(&fs::read(&report.saved[0]).unwrap()).model.is_some());
         assert_eq!(fs::read(&raw).unwrap(), original, "the RAW is untouched");
+    }
+
+    #[test]
+    fn a_heic_photo_is_exported_as_an_upright_jpeg() {
+        crate::heic::register();
+        let dir = TempDir::new("heic_export");
+        let photo = dir.0.join("IMG_1.HEIC");
+        let original = crate::heic::sample::photo();
+        fs::write(&photo, &original).unwrap();
+        for remove_location in [false, true] {
+            let report = export_photos_to_directory(&[ExportJob { remove_location, ..job(&photo, 0) }], FULL_SIZE, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            let copy = &report.saved[0];
+            assert_eq!(copy.extension().unwrap(), "jpg");
+            assert_eq!(image::image_dimensions(copy).unwrap(), (48, 64), "turned once");
+            let read = craft_metadata::extract(&fs::read(copy).unwrap());
+            assert_eq!(read.model.as_deref(), Some("iPhone 15"));
+            assert_eq!(read.orientation.map_or(1, |o| o.to_exif()), 1, "not turned a second time");
+            assert_eq!(read.gps.is_some(), !remove_location);
+        }
+        assert_eq!(fs::read(&photo).unwrap(), original, "the HEIC file is untouched");
     }
 
     /// Reads only the files named, and writes only to a temporary folder.

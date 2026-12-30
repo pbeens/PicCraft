@@ -1,6 +1,6 @@
 # PicCraft vs Picasa 3.9
 
-> **Last updated:** 2026-12-28
+> **Last updated:** 2026-12-29
 > **PicCraft:** 0.12.0 (Beta 12)
 > **Target:** Google Picasa 3.9 desktop, last Google build (3.9.141), Windows and Mac
 
@@ -19,7 +19,7 @@ PicCraft is an independent project. It is not affiliated with Google or Picasa.
 | **Ready to replace Picasa**, typical user | **≈ 59%** | estimated (weighted by how a family Picasa library was used) |
 | **Ready to replace Picasa**, organizer-only | **≈ 70%** | estimated (browse, tag, album, search, export; no editing or new faces) |
 | **Stage** | public beta | product stage; Picasa replacement is still incomplete |
-| Beyond Picasa | 28 features | PicCraft has these; they do not raise the Picasa percentages |
+| Beyond Picasa | 29 features | PicCraft has these; they do not raise the Picasa percentages |
 
 The remaining gap is concentrated: naming new faces, video and movies, printing, camera import, and writing tags into files. Browsing, folders, tags, albums, search, editing and export copies are largely in place. A Picasa user who organized and touched up photos can do most of that work in PicCraft. A user who relied on Name Tags or movies cannot switch yet.
 
@@ -414,6 +414,7 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 | Compare 2–12 photos at one scale, zoom and pan them together, rate, flag or delete | Picasa compared two, or two edits |
 | RAW/JPEG pairs shown as one photo, with a side-by-side review | Clear out RAWs without losing a JPEG |
 | Open one photo from Finder, File Explorer or the command line, with an offer to watch its folder | Open With, without importing anything |
+| HEIC photos from iPhones (Beta 13) | Shown, edited and exported without changing them |
 | Snagit `.snagx` viewing (annotated picture only) | Screenshots with markup stay blurred |
 | Sample Gallery of real files, with Reset | Practise without personal photos on screen |
 | Animated in-app tutorials | Help → Tutorials |
@@ -470,7 +471,7 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 | L Platform and reliability | 8 | 7 | 1 | 0 | 94% |
 | **In-scope total** | **144** | **92** | **14** | **38** | **69%** |
 | Must-have organizing | 35 | 32 | 2 | 1 | 94% |
-| Beyond Picasa | 28 | — | — | — | not in the % |
+| Beyond Picasa | 29 | — | — | — | not in the % |
 | Cloud n/a | 8 | — | — | — | not in the % |
 
 Arithmetic: `(92 + 14 × 0.5) / 144 = 99 / 144 = 68.75%`, reported as **69%**.
@@ -496,6 +497,7 @@ Do not raise a row to Shipped unless a Picasa user can finish that job in the ru
 
 | Date | Change |
 |---|---|
+| 2026-12-29 | Beta 13 in development: HEIC photos are a PicCraft extra. No status or percentage changes. |
 | 2026-12-28 | Beta 12: editing, the Photo Tray, collage and the histogram shipped; a map for one photo is partial. Added a row for Picasa's HTML page export, which PicCraft now has, so there are 144 rows. Red-eye and retouch count as partial because they are still basic. Breadth 69%, must-have 94%, typical user about 59%. |
 | 2026-12-24 | Beta 11: camera RAW and smart albums shipped. File formats 80%, Tags and albums 67%, breadth 54% (54.2%). RAW/JPEG pairing with a side-by-side review is a PicCraft extra. Must-have score and typical-user estimates unchanged; File formats readiness raised to about 65%. |
 | 2026-12-20 | Delete a folder shipped (unreleased beta 9), a new Library and folders row: Library and folders 67%, breadth 51% (50.7%). Very large pictures are now shown. Must-have and readiness estimates unchanged. |

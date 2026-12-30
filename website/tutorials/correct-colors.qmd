@@ -1,0 +1,47 @@
+---
+pagetitle: "Correct the colors of a photo: PicCraft tutorial"
+description: "Fix a photo that looks too yellow, blue, green or pink by clicking something white or gray."
+---
+
+<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->
+
+::: {.page-head}
+[[All tutorials](index.qmd)]{.back}
+
+# Correct the colors of a photo
+
+[Photos taken under lamps, in the shade or through a window often look too yellow or too blue. If something in the photo should be white or gray, you can put all the colors right by clicking it.]{.lead-line}
+:::
+
+```{=html}
+<figure class="tutorial">
+<video controls muted playsinline preload="none" width="760" height="508" poster="../assets/tutorials/correct-colors.jpg" aria-label="Animation: Correct the colors of a photo">
+<source src="../assets/tutorials/correct-colors.mp4" type="video/mp4">
+</video>
+</figure>
+```
+
+## Correct the colors with one click
+
+- **When to use it:** When the whole photo looks too yellow, blue, green or pink. It can't fix a photo lit by two different lights, such as a lamp on one side and a window on the other, because each side needs a different correction.
+- **Where it is:** Open the photo in the Photo Viewer and click Edit, or press E. Open the Color section, then click Pick a Neutral Gray or White. PicCraft now waits for you to click in the photo.
+- **What to click:** Something that is really white or gray: a shirt, a sheet of paper, pavement, a wall, or a gray card if you had one with you. PicCraft sets Temperature and Tint so that the spot has no color, and the rest of the photo follows.
+- **What to avoid:** Anything with a color of its own. If you click something blue, the photo turns orange. Avoid spots so bright or so dark that they have no detail, such as a lamp or a deep shadow. PicCraft tells you when it can't use one.
+- **Not right yet?** Click the button again and try another spot. Each click starts again from the original colors, so mistakes don't add up. You can also move Temperature and Tint yourself, for example to keep some of the warmth of a sunset.
+- **Saving:** Nothing changes until you click Save, and your original is kept, so you can always go back to it. RAW files are never changed.
+
+::: {.callout-note collapse="true" title="The steps in words"}
+1. This photo was taken under a lamp, so everything looks yellow.
+2. Click Edit. Everything for editing opens on the left.
+3. Open the Color section.
+4. Click Pick a Neutral Gray or White.
+5. Click something that should be white or gray, like this mug.
+6. Temperature and Tint are set for you, and the colors look right.
+7. Don't click something with a color of its own. This book is blue, so the photo turns orange.
+8. To fix that, click the button again and choose a better spot, like the gray wall.
+9. Click Save when you like it. Your original is kept.
+:::
+
+The animation is a drawing of PicCraft, made to show the steps, so some details differ from the real windows. Some names depend on your computer: `Ctrl` on Windows is `Cmd` on a Mac, and the Recycle Bin is the Trash.
+
+Next: [Export copies to share](export-copies.qmd)

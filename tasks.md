@@ -28,17 +28,14 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 ### Libraries
 
 - [ ] **Use the ArtCraft shared libraries as much as possible, and say so (owner, 2026-12-29).** (#15) The owner believes in libraries that are well supported and fixed in one place, because one fix then helps many programs. Being included in ArtCraft's installer would be welcome, but isn't the main reason.
-  - **Look again at what PicCraft could use.** `app/CRAFT_LIBS_AUDIT.md` describes `craft-libs` as it was on 2026-12-09, and it has grown a lot. Candidates to check first: `craft-image-codecs`, `craft-heif` (HEIC), `craft-cms` (color), `craft-zip`, and `craft-metadata` in place of PicCraft's own readers (`app/tasks.md`, section 3). A new library still needs the owner's approval.
-  - **Add a page to the website** that names the libraries PicCraft uses, says in plain words what each does, and why sharing them matters. Used today: `craft-atomic` (safe saving), `craft-metadata` (camera details), `craft-raw` and `craft-develop` with `craft-develop-model` (RAW files and noise reduction), and LightCraft's `lightcraft-denoise-core` (Denoise RAW). Keep the footer's words that PicCraft isn't affiliated with ArtCraft.
+  - Done 2026-12-29: the review in `app/CRAFT_LIBS_AUDIT.md`, and the website's page `website/libraries.qmd`, linked from the footer.
+  - **Next: replace PicCraft's own readers with `craft-metadata`** (`app/tasks.md`, section 3). On all 171,761 photos on the owner's Mac only 34 values differ, and in 31 of those the library finds something PicCraft misses. The PC still has to be compared, because few of the Mac's photos have tags. In `app`, run `cargo test --release --locked compare_with_craft_metadata -- --ignored --nocapture`. It only reads, and prints only counts.
+  - **Then `craft-cms`,** to show photos that have a color profile in the right colors. iPhone photos need it most. It is already built into PicCraft through `craft-develop`.
 - **Nothing to do yet: `ttf-parser` (RUSTSEC-2026-0192) and `paste` (RUSTSEC-2024-0436).** Both are no longer maintained and come in through egui, so they wait for an egui upgrade.
 
-### Toolbar
+### Installers
 
-- [ ] **Buttons cover each other in a narrow window (found 2026-12-29, not fixed yet).** At about 840 wide, **Sort**, **Dates** and **Ratings & Flags** in the top toolbar are drawn over **+ Watch Folders** and **Folder Manager**.
-
-### Tutorials
-
-- [ ] **A tutorial on correcting colors by clicking something white or gray (owner, 2026-12-29).** (#17) In the app and on the website, for **Color → Pick a Neutral Gray or White**. Show what to click and what to avoid, and link to it from `website/features/edit.qmd`. The issue lists the steps.
+- [ ] **Windows installer: add `.heic` and `.heif`** to the **Open with** lines and to `Types` in the `[Code]` section when Beta 13's `.iss` file is made. The Mac script already has them.
 
 ### Carried over from Beta 12
 
@@ -55,6 +52,9 @@ Everything here is built and passes the automated tests.
 
 - [ ] **Paste Picture:** right-click a folder after copying a photo from a web page, a screenshot, a picture with transparency, and a file in Finder. Try it on Windows and Linux too. The automated tests don't use the real clipboard.
 - [ ] **Buttons above the thumbnails:** make the window narrow with the Inspector open, then select several photos. The title stays readable, and the thumbnails don't move when the selection changes.
+- [ ] **HEIC photos:** let PicCraft scan a folder of iPhone photos, on the Mac and on Windows. Check that they are the right way up, then edit one and export one. PicCraft finds them by itself the next time it checks your folders.
+- [ ] **Top toolbar in a narrow window:** its buttons go on two lines when they don't fit on one. Try it with **Sort**, **Dates** and **Ratings & Flags** in use.
+- [ ] **Tutorial on correcting colors:** watch it under **Help → Tutorials**.
 - [ ] **Photo Viewer in a small window:** **Fit** stays beside **1:1**, also with the Edit panel open.
 - [ ] **Reset Sample Gallery:** make versions of a sample photo and of a photo of your own in the gallery, put them in an album and the Photo Tray, then reset. Only the sample's versions should go.
 - [ ] **Showcase frame:** a GR IV photo says 28mm, and a Zf photo is as before. Open a photo saved with a frame in Beta 12, and save it again to get the new line.
@@ -119,7 +119,6 @@ Everything here is built and passes the automated tests.
 - [ ] **Test more RAW types with real files.** Only NEF, NRW and DNG have been tried in PicCraft. Check camera details and dates from CR3 and RAF in particular.
 - [ ] **Remove Kodak KDC and DCR** from `RAW_EXTENSIONS`: `craft-raw` can't read them, so they are never listed.
 - [ ] **RAW types that could be added after testing samples:** Leica RWL, older Panasonic/Leica RAW, Sony SR2 and SRF. Sigma X3F, Phase One IIQ and GoPro GPR can't be read.
-- [ ] **HEIC photos.** `craft-heif`, in the same repository as `craft-raw`, is the candidate. The owner had 461 HEIC files when this was checked. A new library needs approval.
 - [ ] **Lightroom and Camera Raw settings in RAW files (`crs:`):** read them, and apply them where PicCraft can. Until then, say clearly that they aren't applied, and never discard or overwrite them.
 - [ ] **Keep the place in the grid when RAWs are added or paired:** the top-left thumbnail on screen stays put. If the selected photo is pushed off the screen, move its row to the top. Check what happens today with mixed folders and different thumbnail sizes.
 - [ ] **Review RAW/JPEG Pairs, possible extras:** an exposure slider on the RAW side, and remembering the pairs chosen to keep.
@@ -215,7 +214,7 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
 - [ ] **Linux: choose an Open With program from a list of installed ones (2026-12-27).** Read the list that Linux keeps for its app menus (`.desktop` files), so nobody has to find a program's file.
 - [ ] Collect macOS tester feedback (Finder actions, folder-permission prompts, external drives, HiDPI/Retina rendering). Decision: keep the in-window menu bar on macOS rather than a native menu bar, so the Buy Me a Coffee button can stay in it.
 - [ ] **Installer questions:** which processors to support, and whether a machine-wide `Program Files` option is needed.
-- [ ] **ArtCraft Launcher inclusion (raised 2026-12-19):** ask the ArtCraft team what a community app needs. Likely gaps: MSI and Linux packages. Possible next libraries: `craft-image-codecs` (export first), then HEIC.
+- [ ] **ArtCraft Launcher inclusion (raised 2026-12-19):** ask the ArtCraft team what a community app needs. Likely gaps: MSI and Linux packages. Possible next library: `craft-image-codecs` (export first).
 
 ---
 
@@ -225,6 +224,9 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 13 (in progress)
 
+- [x] **HEIC photos (approved and built 2026-12-29, awaiting the owner's test).** `app/src/heic.rs` teaches the `image` library the format with `craft-heif`, so thumbnails, the viewer, Compare, editing and export all use it. All 103 HEIC photos on the owner's Mac open. The Mac installer now offers PicCraft for HEIC files.
+- [x] **Tutorial on correcting colors by clicking something white or gray (owner, 2026-12-29; built the same day, awaiting the owner's test).** (#17) `app/src/ui/tutorial_colors.rs`. It uses the same calculation as the Edit panel, so the colors in it are what PicCraft would really make. On the website too, linked from `website/features/edit.qmd`.
+- [x] **Toolbar buttons over each other in a narrow window (found and fixed 2026-12-29, awaiting the owner's test).** (#20) The toolbar takes a second line when its two halves don't fit on one.
 - [x] **Paste Picture in a folder's right-click menu (owner, 2026-12-29; built the same day, awaiting the owner's test).** (#18) `app/src/paste.rs`. A picture is saved as PNG when it has transparency, or when 2% or more of it is blocks of one exact color; otherwise as JPEG at quality 95. Tried on 9 pictures from cameras and 37 screenshots, all judged correctly. Doubtful ones become PNG, because that loses nothing. The time has hyphens because Windows doesn't allow colons in names.
 - [x] **Fit no longer on a line by itself in the Photo Viewer (found and fixed 2026-12-29).** (#19) The Beta 12 test for it never used its small window, because the test helper ignored the size.
 - [x] **Wrong photo for a moment after a delete during a search (found and fixed 2026-12-29).** (#16) A search result from an older list of photos is now thrown away and the search is run again (`poll_async_search_results`).

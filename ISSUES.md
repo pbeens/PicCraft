@@ -13,22 +13,44 @@ From Beta 13 on, every bug fix and improvement has its own [GitHub issue](https:
 
 ## Drafts
 
-Issues 5 to 19 were posted on 2026-12-29.
+Issues 5 to 20 were posted on 2026-12-29.
 
-### In a narrow window, the top toolbar's buttons cover each other
+### Show HEIC photos from iPhones
 
-Label: bug
+Label: enhancement
 
 ```markdown
 **What happens**
 
-When PicCraft's window is close to its smallest width, **Sort**, **Dates** and **Ratings & Flags** in the top toolbar are drawn over **+ Watch Folders** and **Folder Manager**.
+iPhones save photos as HEIC files. PicCraft doesn't show them, so they are missing from the library.
 
 **What should happen**
 
-Every button in the toolbar can be read and clicked at any window size.
+- HEIC photos appear with your other photos, with thumbnails, the right way up.
+- They open at full size, and can be tagged, rated, captioned and edited like any other photo. Exports are JPEGs, which every program can open.
+- PicCraft never changes the HEIC file.
 
-**Found in:** Beta 13, in development
+**How**
+
+With the shared ArtCraft library `craft-heif`. In a trial it opened all 103 HEIC photos it was given, and the pictures it was compared with closely matched the ones macOS makes.
+```
+
+### Show colors correctly in photos that carry a color profile
+
+Label: enhancement
+
+```markdown
+**What happens**
+
+Newer iPhones and some cameras save photos in a wider range of colors, and say so in a color profile inside the file. PicCraft doesn't use the profile, so those photos look slightly duller than in other programs.
+
+**What should happen**
+
+Photos with a color profile look the same in PicCraft as in other photo programs, in thumbnails and at full size. Files on disk stay as they are.
+
+**How**
+
+With the shared ArtCraft library `craft-cms`, which is already part of PicCraft's RAW support.
 ```
 
 ## Layout of a draft

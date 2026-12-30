@@ -234,6 +234,7 @@ impl UnreadableFileRecord {
     fn deserves_another_try(&self) -> bool {
         self.reason.starts_with("Image too large to decode safely")
             || self.reason.ends_with("The image format could not be determined")
+            || self.reason == OLD_HEIC_REASON
     }
 
     /// True when the file has no contents at all. Also recognises records saved by earlier
@@ -267,7 +268,9 @@ impl UnreadableFileRecord {
 
 /// Failure reason for a file with no contents, such as one left behind by disk corruption.
 pub const EMPTY_FILE_REASON: &str = "Empty file (0 bytes)";
-const HEIC_REASON: &str = "This is a HEIC photo, which PicCraft can't open yet";
+const HEIC_REASON: &str = "This is a kind of HEIC photo that PicCraft can't open, or it is damaged";
+/// Until Beta 13, no HEIC photo could be opened.
+const OLD_HEIC_REASON: &str = "This is a HEIC photo, which PicCraft can't open yet";
 const UNKNOWN_FORMAT_REASON: &str = "Not a kind of picture PicCraft can open";
 /// Put before the reason when a file that failed earlier is skipped.
 const PREVIOUSLY_FAILED: &str = "Previously failed: ";
@@ -290,7 +293,7 @@ pub fn failure_label(reason: &str) -> &'static str {
     } else if is_too_large_reason(reason) || says("capture is too large") {
         "Too large to preview"
     } else if reason == HEIC_REASON {
-        "HEIC photo, not supported yet"
+        "Can't read this HEIC photo"
     } else if says("edits of this version") || says("This version was edited") {
         "Can't read this version's edits"
     } else if says("no finished picture") {
@@ -3477,7 +3480,7 @@ fn decode_pixels(decoder: impl ImageDecoder, cfg: &CacheConfig) -> Result<Dynami
 }
 
 /// The first bytes of a file, which show what kind it is.
-fn file_start(path: &Path) -> Vec<u8> {
+pub(crate) fn file_start(path: &Path) -> Vec<u8> {
     use std::io::Read;
     let mut start = Vec::new();
     if let Ok(file) = fs::File::open(path) {
@@ -3489,8 +3492,7 @@ fn file_start(path: &Path) -> Vec<u8> {
 /// Explains why a picture's header couldn't be read. Phones and apps sometimes save HEIC photos
 /// under a JPG name, so that is named.
 fn header_error(start: &[u8], e: image::ImageError) -> DecodeError {
-    let heic = start.get(4..8) == Some(b"ftyp")
-        && matches!(start.get(8..12), Some(b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"mif1" | b"msf1"));
+    let heic = crate::heic::is_heic(start);
     let text = e.to_string();
     DecodeError::UnsupportedOrCorrupt(if heic {
         HEIC_REASON.into()
@@ -5973,11 +5975,12 @@ mod tests {
     }
 
     #[test]
-    fn a_heic_photo_named_jpg_is_called_heic() {
+    fn a_damaged_heic_photo_named_jpg_is_called_heic() {
+        crate::heic::register();
         let root = std::env::temp_dir().join(format!("piccraft_heic_{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         for (name, bytes, label) in [
-            ("a.jpg", &b"\0\0\0\x18ftypheic\0\0\0\0mif1heic"[..], "HEIC photo, not supported yet"),
+            ("a.jpg", &b"\0\0\0\x18ftypheic\0\0\0\0mif1heic"[..], "Can't read this HEIC photo"),
             ("b.jpg", &b"these are words, not a picture"[..], "Damaged or unsupported file"),
         ] {
             let path = root.join(name);
@@ -5990,6 +5993,38 @@ mod tests {
                 let got = failure_label(err.message());
                 assert!(got == label || (name == "b.jpg" && got == "Not a supported picture"), "{name}: {}", err.message());
             }
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// As a phone held upright saves it: the file says to turn the picture, and so does the camera.
+    #[test]
+    fn a_heic_photo_is_turned_once_and_keeps_its_details() {
+        crate::heic::register();
+        let root = std::env::temp_dir().join(format!("piccraft_heic_ok_{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        // The second is a HEIC photo that a program named JPG.
+        for name in ["IMG_1.HEIC", "IMG_2.jpg"] {
+            let path = root.join(name);
+            fs::write(&path, crate::heic::sample::photo()).unwrap();
+            assert!(crate::scanner::is_supported_image(&path));
+            let cfg = CacheConfig::in_memory_only(1600);
+            let upright = |img: &DynamicImage| {
+                let rgb = img.to_rgb8();
+                rgb.dimensions() == (48, 64) && rgb.get_pixel(24, 10)[0] > 180 && rgb.get_pixel(24, 54)[0] < 60
+            };
+            let (img, dims) = decode_source_safely(&path, &cfg, 0).ok().unwrap();
+            assert!(upright(&img) && dims == (48, 64));
+            let (img, dims, _, _, _, taken) = decode_source_with_keywords(&path, &cfg, 0).ok().unwrap();
+            assert!(upright(&img) && dims == (48, 64));
+            assert_eq!(taken.as_deref(), Some("2025-07-01 18:30"));
+            assert_eq!(crate::photo_details::read_stored(&path).unwrap().model.as_deref(), Some("iPhone 15"));
+
+            let out = decode_original_for_export(&path, 0, &Default::default()).ok().unwrap();
+            assert!(upright(&out.image) && out.format.is_none());
+            assert_eq!(out.icc_profile, Some(crate::heic::sample::profile()));
+            assert!(out.exif.is_some());
+            assert!(!crate::saved_edits::saves_in_place(&path), "the HEIC file is never changed");
         }
         let _ = fs::remove_dir_all(&root);
     }
@@ -6007,6 +6042,7 @@ mod tests {
         assert!(mk("Image too large to decode safely (6472x22888, 148.1 MP)").deserves_another_try());
         assert!(!mk("Too large to preview (90000x90000, 8100.0 MP)").deserves_another_try());
         assert!(!mk(HEIC_REASON).deserves_another_try());
+        assert!(mk(OLD_HEIC_REASON).deserves_another_try());
         assert!(!mk(EMPTY_FILE_REASON).deserves_another_try());
     }
 
