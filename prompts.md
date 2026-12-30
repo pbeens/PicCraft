@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-30T16:47:00-05:00 - Settings window planned
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Draft the issue for one Settings window that gathers the settings now spread over the menus, planned for Beta 14.
+
 ## 2026-12-30T16:33:00-05:00 - Edit panel after saving, and a Settings window
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

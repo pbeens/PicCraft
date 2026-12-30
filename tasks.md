@@ -36,6 +36,12 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 
 - [ ] **Windows installer: add `.heic` and `.heif`** to the **Open with** lines and to `Types` in the `[Code]` section when Beta 13's `.iss` file is made. The Mac script already has them.
 
+## Beta 14 (planned)
+
+- [ ] **One Settings window (owner, 2026-12-30).** (#25) Do this first in Beta 14, because it touches many menus. The pages and what stays in the menus are in the issue.
+  - Keep the settings file as it is. Only where the settings are shown changes.
+  - Then update everything that says "Tools → ...": 16 pages in `website/`, the tutorials and the screenshots.
+
 ## 2. To test
 
 ### Beta 13 (owner)
