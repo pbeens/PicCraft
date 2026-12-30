@@ -603,6 +603,7 @@ impl PhotoEditor {
     /// Forgets the photo and its edits. The next one on screen is opened.
     pub fn let_go(&mut self) {
         (self.photo, self.item, self.original, self.base, self.shown, self.whole) = (None, None, None, None, None, None);
+        (self.denoising, self.clean, self.noise_view, self.noise_seen) = (None, None, None, None);
         (self.edits, self.settled, self.kept) = Default::default();
         self.undo.clear();
         self.redo.clear();
@@ -2597,7 +2598,7 @@ impl Worker {
                 let sliders = [tune.noise, tune.color_noise, mixed];
                 if let Some(raw) = &job.clean {
                     if from_raw.as_ref().is_none_or(|(c, _)| !Arc::ptr_eq(c, raw)) {
-                        let image = disk.clean_copy(&PhotoDescriptor::from_item(&job.photo), job.rotation, &raw.image, Some([pixels.w, pixels.h]));
+                        let image = disk.clean_copy(&PhotoDescriptor::from_item(&job.photo), job.rotation, &raw.image, [pixels.w, pixels.h]);
                         from_raw = Some((raw.clone(), to_pixels(image)));
                     }
                 }

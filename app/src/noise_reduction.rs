@@ -52,6 +52,13 @@ pub fn measure(img: &Pixels) -> JointNoise {
     noise_of_tiles(&parts)
 }
 
+/// The same for a picture this size that `cut` gives the parts of (from where, and how large), so
+/// that all of it is never needed at once.
+pub fn measure_parts([w, h]: [usize; 2], cut: impl Fn([usize; 2], [usize; 2]) -> Pixels) -> JointNoise {
+    let parts: Vec<Rgb32f> = tiles(w, h).iter().map(|t| part(&cut([t.x, t.y], [t.w, t.h]), 0, 0, t.w, t.h)).collect();
+    noise_of_tiles(&parts)
+}
+
 /// `noise` with more of the colour differences counted as noise, the higher the slider.
 ///
 /// The library measures noise between pixels up to 4 apart. In a JPEG, the camera has already
@@ -70,22 +77,36 @@ fn blotches_too(noise: &JointNoise, amount: f32, scale: f32) -> JointNoise {
 
 /// The picture with less noise. `noise` is `measure` of the picture this one was cut from.
 pub fn reduce(img: &Pixels, tune: &Tuning, scale: f32, noise: Option<&JointNoise>) -> Pixels {
-    if !in_use(tune) || img.w == 0 || img.h == 0 { return img.clone(); }
+    reduce_own(img.clone(), tune, scale, noise)
+}
+
+/// The same, done in the picture itself. A full-size photo is 12 bytes a pixel here.
+pub fn reduce_own(mut img: Pixels, tune: &Tuning, scale: f32, noise: Option<&JointNoise>) -> Pixels {
+    if !in_use(tune) || img.w == 0 || img.h == 0 { return img; }
     let mut settings = DevelopSettings::default();
     settings.detail.nr_luminance = f64::from(tune.noise * 100.0);
     settings.detail.nr_color = f64::from(tune.color_noise * 100.0);
-    let measured = if noise.is_none() && tune.color_noise > 0.0 { Some(measure(img)) } else { None };
+    let measured = if noise.is_none() && tune.color_noise > 0.0 { Some(measure(&img)) } else { None };
     let noise = noise.or(measured.as_ref()).map(|n| blotches_too(n, tune.color_noise, scale));
-    let mut px = Vec::with_capacity(img.px.len());
+    // The rows above the strip as they were, since the picture there is already done.
+    let mut above = Pixels { w: img.w, h: 0, px: Vec::new() };
     for top in (0..img.h).step_by(STRIP) {
         let bottom = (top + STRIP).min(img.h);
         let (from, to) = (top.saturating_sub(REACH), (bottom + REACH).min(img.h));
-        let mut strip = part(img, 0, from, img.w, to - from);
+        let mut strip = part(&img, 0, top, img.w, to - top);
+        if above.h > 0 {
+            let mut both = part(&above, 0, 0, img.w, above.h);
+            both.data.extend_from_slice(&strip.data);
+            both.height += strip.height;
+            strip = both;
+        }
+        let keep = bottom.saturating_sub(REACH);
+        above = Pixels { w: img.w, h: bottom - keep, px: img.px[keep * img.w..bottom * img.w].to_vec() };
         craft_develop::local::denoise(&mut strip, &settings, scale, noise.as_ref());
         crate::photo_edit::each_row(&mut strip.data, img.w, |_, row| for p in row { *p = from_light(*p); });
-        px.extend_from_slice(&strip.data[(top - from) * img.w..(bottom - from) * img.w]);
+        img.px[top * img.w..bottom * img.w].copy_from_slice(&strip.data[(top - from) * img.w..(bottom - from) * img.w]);
     }
-    Pixels { w: img.w, h: img.h, px }
+    img
 }
 
 #[cfg(test)]
@@ -183,6 +204,16 @@ mod tests {
                 let (a, b) = (whole.px[(from + y) * 64 + x], cut.px[y * 64 + x]);
                 assert!((0..3).all(|c| (a[c] - b[c]).abs() < 0.004), "{x},{y}: {a:?} {b:?}");
             }
+        }
+    }
+
+    /// Measuring by parts, as the actual-size view does, finds what measuring the whole does.
+    #[test]
+    fn measuring_by_parts_finds_the_same_noise() {
+        for (w, h) in [(300, 200), (1800, 1600)] {
+            let src = noisy(w, h);
+            let parts = measure_parts([w, h], |[x, y], [pw, ph]| Pixels { w: pw, h: ph, px: (y..y + ph).flat_map(|row| src.px[row * w + x..row * w + x + pw].iter().copied()).collect() });
+            assert_eq!(format!("{parts:?}"), format!("{:?}", measure(&src)));
         }
     }
 

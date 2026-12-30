@@ -521,10 +521,9 @@ fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -
     let mut pixels = Pixels::from_image(&img);
     drop(img);
     if crate::noise_reduction::in_use(&edits.tune) {
-        pixels = crate::noise_reduction::reduce(&pixels, &edits.tune, scale, None);
+        pixels = crate::noise_reduction::reduce_own(pixels, &edits.tune, scale, None);
     }
-    let out = crate::photo_edit::render(&pixels, edits);
-    drop(pixels);
+    let out = crate::photo_edit::render_own(pixels, edits);
     let mut picture = out.pixels;
     if let Some(frame) = &edits.frame {
         let all = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(picture.w as f32, picture.h as f32));

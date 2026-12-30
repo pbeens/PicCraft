@@ -72,6 +72,7 @@ The lasting decisions behind PicCraft, and why they were made. Read this before 
 - **Ignored folder names apply to the whole application, and allow wildcards (2026-12-19).**
 - **`originals` folders are ignored unless you choose otherwise (2026-12-20).** *Why:* in the owner's library they held almost only old Picasa copies. *Replaces:* showing them (2026-12-19).
 - **Very large pictures have a size limit (2026-12),** based on the computer's memory. *Why:* unpacking them could use it all up.
+- **On a Mac, pieces of memory of 40 MB and more come straight from the system (2026-12-30),** in `app/src/large_memory.rs`. *Why:* macOS's own memory manager kept 2 to 4 GB that PicCraft had already freed. The limit is just above what dragging a slider uses, which is faster to reuse.
 
 ## Exporting and privacy
 

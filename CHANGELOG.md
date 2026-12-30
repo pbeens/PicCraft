@@ -23,6 +23,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 - **Photos that carry a color profile show their real colors.** Photos from iPhones and from cameras set to Adobe RGB looked dull, because PicCraft ignored the profile. Now they look the same as in other photo programs, in the thumbnails, the Photo Viewer, Compare, the Edit panel and collages. Your files aren't changed, and saved and exported photos keep their profile. Older thumbnails are corrected as you look at them. (#21)
 - **On a Mac with a wide-color screen, colors are no longer too strong.** PicCraft now tells macOS which colors it draws in. (#21)
+- **Editing uses much less memory.** After working on a 26-megapixel RAW with Denoise RAW and saving it, PicCraft on a Mac kept about 3 GB, even with the Edit panel closed. Now it is about 0.5 GB, and about half as much is needed at the busiest moment. Freed memory goes back to macOS, and there are fewer full-size copies on every system. The pictures come out exactly the same. (#14)
+- **The Photo Viewer keeps two full-size photos ready besides those on screen,** instead of up to 16 at about 100 MB each. (#14)
 - **Reset Sample Gallery removes virtual versions of the sample photos,** also from albums and the Photo Tray. Versions of your own photos in the gallery stay. (#5)
 - **Reset Sample Gallery keeps the original of a sample you edited and moved,** so the edited photo can still go back to it. Before, the original was deleted and the edited photo stayed. (#10)
 - **The buttons above the thumbnails no longer cover the folder or album title** in a narrow window. When there isn't room beside the title, they go on their own line below it. (#12)

@@ -2308,7 +2308,7 @@ impl DiskCache {
     /// The whole original with every pixel, even past what the graphics card takes in one piece.
     /// `camera` is as in `raw_start`, or `None` for what RAW Settings says. It is in the photo's own
     /// colors, and what turns them into the screen's comes with it.
-    pub fn full_picture(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: Option<bool>) -> Result<(ColorImage, Option<Arc<ToSrgb>>), DecodeError> {
+    pub fn full_picture(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: Option<bool>) -> Result<(image::RgbImage, Option<Arc<ToSrgb>>), DecodeError> {
         let mut cfg = self.config.lock().map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?.clone();
         cfg.preview_max_edge = 0;
         cfg.original = true;
@@ -2316,7 +2316,19 @@ impl DiskCache {
         cfg.camera_previews = cfg.camera_previews.starting_from(camera);
         let PhotoSource::Disk(path) = &photo.source;
         let (img, _) = decode_source_safely(path, &cfg, self.picasa_rotation_steps_for(path))?;
-        Ok((dynamic_to_color_image(apply_rotation(img, rotation_steps)), own_colors(path)))
+        let img = apply_rotation(img, rotation_steps);
+        let img = if img.color().has_alpha() {
+            // As the preview shows it.
+            let shown = dynamic_to_color_image(img);
+            let [w, h] = shown.size.map(|v| v as u32);
+            image::RgbImage::from_fn(w, h, |x, y| {
+                let [r, g, b, _] = shown.pixels[y as usize * w as usize + x as usize].to_array();
+                image::Rgb([r, g, b])
+            })
+        } else {
+            img.into_rgb8()
+        };
+        Ok((img, own_colors(path)))
     }
 
     /// Whether RAW Settings shows the camera's picture for files like this one.
@@ -2344,15 +2356,19 @@ impl DiskCache {
         Ok((dynamic_to_color_image(apply_rotation(img, rotation_steps)), dims, from_camera))
     }
 
-    /// A RAW cleaned by `raw_denoise`, turned as the photo is shown and made this size, or its own.
-    pub fn clean_copy(&self, photo: &PhotoDescriptor, rotation_steps: u8, clean: &image::RgbImage, size: Option<[usize; 2]>) -> ColorImage {
+    /// A RAW cleaned by `raw_denoise`, turned as the photo is shown and made this size.
+    pub fn clean_copy(&self, photo: &PhotoDescriptor, rotation_steps: u8, clean: &image::RgbImage, [w, h]: [usize; 2]) -> ColorImage {
+        let steps = self.clean_turn(photo, rotation_steps);
+        // Made smaller before it is turned, so the full-size copy is soon gone.
+        let (across, down) = if steps % 2 == 1 { (h as u32, w as u32) } else { (w as u32, h as u32) };
+        let small = DynamicImage::ImageRgb8(clean.clone()).resize_exact(across, down, image::imageops::FilterType::Lanczos3);
+        dynamic_to_color_image(apply_rotation(small, steps))
+    }
+
+    /// Quarter turns from a RAW cleaned by `raw_denoise` to the way the photo is shown.
+    pub fn clean_turn(&self, photo: &PhotoDescriptor, rotation_steps: u8) -> u8 {
         let PhotoSource::Disk(path) = &photo.source;
-        let img = apply_rotation(DynamicImage::ImageRgb8(clean.clone()), (self.picasa_rotation_steps_for(path) + rotation_steps) % 4);
-        let img = match size.map(|s| s.map(|v| v as u32)) {
-            Some([w, h]) if (w, h) != (img.width(), img.height()) => img.resize_exact(w, h, image::imageops::FilterType::Lanczos3),
-            _ => img,
-        };
-        dynamic_to_color_image(img)
+        (self.picasa_rotation_steps_for(path) + rotation_steps) % 4
     }
 
     /// Loads a thumbnail, medium preview, or (explicitly requested) original image.
@@ -3784,7 +3800,7 @@ fn raw_colors(raw: &craft_raw::RawImage, image: craft_develop::raster::Rgb32f) -
     let wb = transform.wb;
     let matrix = transform.matrix;
     let gain = 2.0f32.powf(transform.baseline_exposure as f32);
-    let image = image.map(|p| {
+    let convert = |p: [f32; 3]| {
         let v = matrix.apply([
             (p[0] * wb[0]) as f64,
             (p[1] * wb[1]) as f64,
@@ -3802,14 +3818,13 @@ fn raw_colors(raw: &craft_raw::RawImage, image: craft_develop::raster::Rgb32f) -
             let c = c.max(0.0);
             if c <= 0.0031308 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
         })
-    });
+    };
+    // Straight to the finished picture: another one like `image` would be 12 bytes a pixel.
     let mut rgb = image::RgbImage::new(image.width as u32, image.height as u32);
-    for y in 0..image.height {
-        for x in 0..image.width {
-            let p = image.get(x, y);
-            rgb.put_pixel(x as u32, y as u32, image::Rgb(p.map(|c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)));
-        }
+    for (out, p) in rgb.pixels_mut().zip(&image.data) {
+        *out = image::Rgb(convert(*p).map(|c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
     }
+    drop(image);
     let mut img = DynamicImage::ImageRgb8(rgb);
     img.apply_orientation(
         image::metadata::Orientation::from_exif(raw.orientation.to_exif() as u8)

@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-30T07:49:00-05:00 - Memory while editing
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Find out why PicCraft uses so much memory while a photo is being edited, and free what can be freed.
+
 ## 2026-12-29T22:56:00-05:00 - Color profiles
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

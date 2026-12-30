@@ -560,15 +560,28 @@ impl Histogram {
 
 /// Everything but noise reduction, which comes first and is kept between changes, as it is slower.
 pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
-    let mut fixed = None;
+    if edits.fixes.is_empty() {
+        let size = (original.w, original.h);
+        return finish(turn_and_crop(original, edits).unwrap_or_else(|| original.clone()), edits, size);
+    }
+    render_own(original.clone(), edits)
+}
+
+/// The same, done in the picture itself where it can be. A full-size photo is 12 bytes a pixel here.
+pub fn render_own(mut original: Pixels, edits: &Edits) -> Rendered {
     for fix in &edits.fixes {
-        let picture = fixed.get_or_insert_with(|| original.clone());
         match fix.kind {
-            FixKind::RedEye => fix_red_eye(picture, fix),
-            FixKind::Retouch => retouch(picture, fix),
+            FixKind::RedEye => fix_red_eye(&mut original, fix),
+            FixKind::Retouch => retouch(&mut original, fix),
         }
     }
-    let mut picture = turn_and_crop(fixed.as_ref().unwrap_or(original), edits);
+    let size = (original.w, original.h);
+    let turned = turn_and_crop(&original, edits);
+    finish(if let Some(turned) = turned { drop(original); turned } else { original }, edits, size)
+}
+
+/// Everything after the photo was turned and cropped. `size` is what it had before.
+fn finish(mut picture: Pixels, edits: &Edits, size: (usize, usize)) -> Rendered {
     let lost = adjust(&mut picture, edits);
     if let Some(end) = edits.clipping {
         let histogram = Histogram::of(&picture);
@@ -579,7 +592,7 @@ pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
         };
         return Rendered { pixels, inner, histogram };
     }
-    let focus = edits.focus.map_or([0.5, 0.5], |at| edits.from_original(at, (original.w, original.h)));
+    let focus = edits.focus.map_or([0.5, 0.5], |at| edits.from_original(at, size));
     for (effect, values) in Effect::ALL.iter().zip(&edits.effects) {
         if let Some(values) = values {
             apply_effect(&mut picture, *effect, values, focus);
@@ -815,9 +828,10 @@ impl Turn {
     }
 }
 
-fn turn_and_crop(src: &Pixels, edits: &Edits) -> Pixels {
+/// `None` if there is nothing to do.
+fn turn_and_crop(src: &Pixels, edits: &Edits) -> Option<Pixels> {
     if edits.crop.is_none() && edits.straighten == 0.0 && edits.lines.is_empty() {
-        return src.clone();
+        return None;
     }
     let turn = Turn::new(edits, src.w as f32, src.h as f32);
     let [x0, y0, x1, y1] = turn.crop;
@@ -831,7 +845,7 @@ fn turn_and_crop(src: &Pixels, edits: &Edits) -> Pixels {
             *p = src.sample(sx, sy);
         }
     });
-    Pixels { w, h, px }
+    Some(Pixels { w, h, px })
 }
 
 /// How much to multiply each colour by so the picture averages to grey, held back so that a

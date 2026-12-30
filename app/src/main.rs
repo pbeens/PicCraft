@@ -22,6 +22,8 @@ mod freeze_log;
 mod heic;
 mod icon;
 mod image_loader;
+#[cfg(target_os = "macos")]
+mod large_memory;
 mod library_inventory;
 #[cfg(target_os = "macos")]
 mod mac_open;
@@ -47,6 +49,10 @@ mod ui;
 mod updates;
 mod versions;
 mod web_page;
+
+#[cfg(target_os = "macos")]
+#[global_allocator]
+static MEMORY: large_memory::LargeMemory = large_memory::LargeMemory;
 
 use app::{PicCraftApp, ScreenshotConfig};
 use std::path::PathBuf;

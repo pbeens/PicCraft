@@ -41,7 +41,6 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 - [ ] **Linux: make it easier to add a program under Tools → Open With Options (same user, 2026-12-27).** (#13) They couldn't tell which of Darktable's files to choose. Linux programs have no ending such as `.exe` to filter by.
   - Start **Browse...** in `/usr/bin` on Linux, and add a hint that typing the program's name, such as `darktable`, is enough. Test that first: the code allows it, but it hasn't been tried on Linux.
   - A list of installed programs to choose from is a separate, later task in section 10.
-- [ ] **Memory while editing.** (#14) PicCraft was seen using about 2 GB with the Edit panel in use (2026-12-25). Find out how much of it is the full-size view and Denoise RAW, and free what can be freed.
 
 ## 2. To test
 
@@ -53,6 +52,7 @@ Everything here is built and passes the automated tests.
 - [ ] **Buttons above the thumbnails:** make the window narrow with the Inspector open, then select several photos. The title stays readable, and the thumbnails don't move when the selection changes.
 - [ ] **HEIC photos:** let PicCraft scan a folder of iPhone photos, on the Mac and on Windows. Check that they are the right way up, then edit one and export one. PicCraft finds them by itself the next time it checks your folders.
 - [ ] **Color profiles:** open an iPhone photo in PicCraft and in Preview, side by side on the same screen. The colors match, also in the thumbnail and in the Edit panel. Then edit one, save it and check it in Preview. If you can, try a Mac with a wide-color screen, such as a MacBook's own.
+- [ ] **Memory while editing:** open a RAW in the Edit panel, use **Denoise RAW** and the actual-size view, save, then close the panel. Watch PicCraft in Activity Monitor (Task Manager on Windows). It should go back down within a few seconds.
 - [ ] **Top toolbar in a narrow window:** its buttons go on two lines when they don't fit on one. Try it with **Sort**, **Dates** and **Ratings & Flags** in use.
 - [ ] **Tutorial on correcting colors:** watch it under **Help → Tutorials**.
 - [ ] **Photo Viewer in a small window:** **Fit** stays beside **1:1**, also with the Edit panel open.
@@ -224,6 +224,7 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 13 (in progress)
 
+- [x] **Memory while editing (built 2026-12-30, awaiting the owner's test).** (#14) Measured with a 26-megapixel RAW: opening the actual-size view, Denoise RAW and a full-size save left 2.7 to 4.0 GB in use after everything was closed, nearly all of it freed memory that macOS kept for PicCraft. Now it is about 0.5 GB, with a peak of 1.7 GB instead of 2.7 to 4.0. `app/src/large_memory.rs` gives large pieces straight back (Mac only). The actual-size view shares the denoised RAW instead of copying it, and saving works in one full-size picture instead of several. The viewer keeps two full-size photos besides those on screen, not 16. The results are identical to the byte, and sliders are as fast. To measure again, in `app`: `PICCRAFT_MEMORY_PHOTO=<a RAW> cargo test --release --locked how_much_memory -- --ignored --nocapture`.
 - [x] **Photos with a color profile show their real colors (approved and built 2026-12-29, awaiting the owner's test).** (#21) `app/src/color_profile.rs` converts to sRGB for the screen with `craft-cms`. Edits, saved files and exports keep the photo's own colors and profile. Twelve test photos differ from macOS's conversion by less than 0.5 out of 255 on average, and it takes 16 ms for 12 megapixels. Thumbnails from before are checked when they are next shown, once each. Old RAW thumbnails aren't: none of the 85 RAW files on the owner's Mac has a camera picture with a profile. On the Mac the window is marked as sRGB (`mac_open.rs`). On Windows and Linux, PicCraft doesn't use the monitor's own profile.
 - [x] **HEIC photos (approved and built 2026-12-29, awaiting the owner's test).** (#22) `app/src/heic.rs` teaches the `image` library the format with `craft-heif`, so thumbnails, the viewer, Compare, editing and export all use it. All 103 HEIC photos on the owner's Mac open. The Mac installer now offers PicCraft for HEIC files.
 - [x] **Tutorial on correcting colors by clicking something white or gray (owner, 2026-12-29; built the same day, awaiting the owner's test).** (#17) `app/src/ui/tutorial_colors.rs`. It uses the same calculation as the Edit panel, so the colors in it are what PicCraft would really make. On the website too, linked from `website/features/edit.qmd`.
