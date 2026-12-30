@@ -2,6 +2,60 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-29T21:01:09-05:00 - Replace chrono with jiff
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Explain why `jiff` was chosen, then replace the `chrono` date library with it. The first eleven Beta 13 issues are posted.
+
+## 2026-12-29T20:46:14-05:00 - Document every change with a GitHub issue
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: From now on, record each bug fix and improvement as a GitHub issue. Set up a way to track them in the project's documentation, with the wording written for the owner to post.
+
+## 2026-12-29T20:46:14-05:00 - Beta 13: first round, and the ArtCraft libraries
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build the Beta 13 tasks in the recommended order: the withdrawn font library, the Sample Gallery reset, the Showcase focal length and the `craft-libs` update. Picasa's originals wait for the PC, and will go along when a photo is moved, renamed or deleted. Add a task to use the ArtCraft shared libraries as much as possible and present them on the website.
+
+## 2026-12-29T14:35:36-05:00 - Sample Gallery reset: task for Beta 13
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Add a Beta 13 task to fix Reset Sample Gallery, which leaves behind virtual versions made of the sample photos.
+
+## 2026-12-29T10:52:02-05:00 - Showcase focal length: decision
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Show the full-frame focal length on the Showcase frame as plain "28mm", without a setting.
+
+## 2026-12-29T10:50:49-05:00 - Full-frame focal length on the Showcase frame
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Consider, for Beta 13, always showing the full-frame equivalent focal length on the Showcase frame, such as 28 mm instead of 18.3 mm for a Ricoh GR IV.
+
+## 2026-12-29T10:49:52-05:00 - Picasa's originals: decision
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Read the originals Picasa kept, but always save PicCraft's own in `.PicCraft`.
+
+## 2026-12-29T10:45:57-05:00 - Use Picasa's originals folder
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Consider, for Beta 13, whether PicCraft should recognize and use the hidden folder where Picasa kept original photos, for people switching from Picasa, and use its own `.PicCraft` folder when there isn't one.
+
+## 2026-12-29T10:37:07-05:00 - Library check: tasks for Beta 13
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Review the weekly library check (issue 4) for anything of concern, and add what it needs to the tasks for Beta 13.
+
 ## 2026-12-29T09:43:12-05:00 - Build the Mac installer and set the release date
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

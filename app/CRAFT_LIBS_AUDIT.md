@@ -5,6 +5,8 @@
 **PicCraft baseline**: `app/Cargo.toml` — Rust `1.99.1` (edition `2021`), `eframe 0.29` / `egui 0.29`, `image 0.25`, `rfd 0.15`, `notify 6.1`, `serde 1.0`, `serde_json 1.0`, `walkdir 2.5`, `directories 5.0`.
 
 > **Update 2026-12-19:** `craft-atomic` is now in use, taken from `storytold/craft-libs` at commit `09402a72` rather than from crates.io, whose `1.4.7` is published from a different repository. PicCraft calls it directly, with no wrapper. Every `craft-libs` crate added later must use the same commit. The rest of this audit describes the repository as it was on 2026-12-09.
+>
+> **Update 2026-12-29:** PicCraft now uses `craft-atomic`, `craft-metadata`, `craft-raw`, `craft-develop` and `craft-develop-model`, all at commit `fe1a50a2`. This audit is due to be done again; see the Beta 13 tasks in the root `tasks.md`.
 
 ---
 

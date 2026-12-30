@@ -366,7 +366,7 @@ impl PhotoSidecarEntry {
     }
 
     /// This is a virtual version of a photo, not a photo.
-    fn is_version(&self) -> bool {
+    pub fn is_version(&self) -> bool {
         self.extra.get(crate::versions::ENTRY_FIELD).is_some_and(|v| v.is_string())
     }
 

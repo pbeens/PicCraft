@@ -43,7 +43,6 @@ Last reviewed: 2026-12-26.
 - [ ] **Use the saved photo details in the Inspector** instead of reading the file each time a photo is selected.
 - [ ] **Replace PicCraft's own readers** of date, orientation, camera and XMP/IPTC fields in `embedded_keywords.rs` with `craft-metadata` (about 1,000 lines). Keep PicCraft's keyword merging, `XPKeywords`, the people sources and the Picasa file readers. The values must not change: compare on the PC and Mac libraries before switching.
 - [ ] **Read each photo file once** instead of up to three times during background checks.
-- [ ] **`chrono` is flagged as unmaintained (library check, issue 3, 2026-12-21; a notice, not a vulnerability; no target version).** PicCraft uses `chrono` directly and so does `craft-metadata`, so removing it from PicCraft would not remove it from the build. Decide whether to replace PicCraft's own use (for example with the `time` crate) or wait to see whether a maintained `chrono` follows. The other two notices, `paste` and `ttf-parser`, come through egui and go when egui is upgraded.
 - [ ] **Weekly library check: include LightCraft.** `scripts/check_libraries.py` doesn't watch it yet.
 - [ ] **One copy of the shared crates:** `lightcraft-denoise-core` brings a second, newer copy of three small `craft-libs` crates. That ends when PicCraft and LightCraft use the same `craft-libs` commit.
 
@@ -106,7 +105,7 @@ The numbers are the original ones; missing numbers are finished. P0, the essenti
 
 # Finished
 
-## Beta 12 (in progress)
+## Beta 12 (published 2026-12-29)
 
 - [x] **Smart album rules and panels (2026-12-26, awaiting the owner's test):** `AlbumRule` in `search_query.rs` reads stars, flags and search words. `ui/right_panel.rs` has the Caption & Alt Text section. Sections open at the height of their contents, there and in `ui/tree_panel.rs`.
 - [x] **Photo Tray** (built 2026-12-24, awaiting the owner's test; `app/src/ui/photo_tray.rs`; kept in memory only): hold photos from several folders, then Clear, Add to Album or Export.

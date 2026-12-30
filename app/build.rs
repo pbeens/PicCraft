@@ -66,7 +66,7 @@ fn stamp_build_time() {
     }
     // Set by the macOS packaging script so both halves of the universal app match.
     let time = env::var("PICCRAFT_BUILD_TIME")
-        .unwrap_or_else(|_| chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string());
+        .unwrap_or_else(|_| jiff::ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M").to_string());
     println!("cargo:rustc-env=PICCRAFT_BUILD_TIME={time}");
 }
 

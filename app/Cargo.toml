@@ -1,6 +1,6 @@
 [package]
 name = "piccraft"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2021"
 description = "A fast, native Rust photo library and viewer inspired by classic desktop photo organizers."
 
@@ -14,25 +14,26 @@ notify = "6.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 walkdir = "2.5"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Dates and local time. craft-libs uses it too. Windows has no time zone list, so one is built in there.
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 directories = "5.0"
 ureq = { version = "2", default-features = false, features = ["tls"] }
-zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 # Crash-safe file saving, from the ArtCraft shared libraries. Every craft-libs crate must use this
 # same `rev`; move them all together and test.
-craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
+craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
 # Camera details and GPS position read from EXIF, IPTC and XMP (see `photo_details.rs`).
-craft-metadata = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
+craft-metadata = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
 # Opt-in RAW discovery and preview support (Beta 11 RAW workflow).
-craft-raw = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
-craft-develop = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
+craft-raw = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
+craft-develop = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
 # The settings craft-develop reads; it was already part of craft-develop. Used by `noise_reduction.rs`.
 # AI Denoise for RAW files, LightCraft's own (MIT OR Apache-2.0), used by `raw_denoise.rs`. It brings a few
 # small craft-libs crates at LightCraft's version; it shares only plain numbers with ours, so they can differ.
 lightcraft-denoise-core = { git = "https://github.com/storytold/lightcraft", rev = "cc97511474b2742570d03a103ac6f4d0ab9737e9" }
 # Already part of both; named here so Denoise RAW gets threads of its own.
 rayon = "1"
-craft-develop-model = { git = "https://github.com/storytold/craft-libs", rev = "e90ddedd477fcfe939ae6d4286bdd11e256cf119" }
+craft-develop-model = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
 
 # Finder's "open these files" message (see `mac_open.rs`). winit already depends on these.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -77,4 +78,4 @@ opt-level = 3
 opt-level = 3
 
 [build-dependencies]
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }

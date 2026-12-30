@@ -82,7 +82,7 @@ There are 20 effects on three tabs: **Light**, **Color** and **Art**. They inclu
 | **Border** | An inner and an outer border |
 | **Mat** | Like a mat in a picture frame |
 | **Instant** | An instant print, with two lines of text in a font you choose |
-| **Showcase** | A thin line on a dark background, with the camera settings below |
+| **Showcase** | A thin line on a dark background, with the camera settings below. The focal length is the full-frame equivalent, if the photo has it |
 
 ![The Showcase frame.](../assets/images/revisions/beta-12/edit-showcase.webp){fig-alt="A photo with a thin white line around it on a dark gray background, with its aperture, focal length, shutter speed and ISO below. Callouts read: Fits the paper you choose; and: Read from the photo."}
 

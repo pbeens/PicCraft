@@ -4,6 +4,22 @@ This changelog records user-visible behavior, architectural decisions, and signi
 
 This changelog follows the principles of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - Unreleased
+
+### Added (Beta 13)
+
+- **Compressed Samsung RAW files.** SRW files from cameras such as the NX300 and NX500 now open, and can be developed and exported. Before, PicCraft read only uncompressed ones. (#7)
+
+### Changed (Beta 13)
+
+- **The Showcase frame shows the full-frame focal length,** such as 28mm for a Ricoh GR IV instead of 18.3mm, when the camera recorded it. Otherwise it shows the real one. A photo saved with a frame keeps its old line until it is saved again. (#6)
+- **Libraries:** the ArtCraft shared libraries moved to a newer version. `owned_ttf_parser` 0.25.1, which its author withdrew, is replaced, so building from source no longer warns about it. `zip` is updated too. (#7, #8)
+- **Dates are handled by `jiff`** instead of `chrono`, which is no longer maintained. Nothing looks different. (#11)
+
+### Fixed (Beta 13)
+
+- **Reset Sample Gallery removes virtual versions of the sample photos,** also from albums and the Photo Tray. Versions of your own photos in the gallery stay. (#5)
+
 ## [0.12.0] - 2026-12-29
 
 ### Added (Beta 12)

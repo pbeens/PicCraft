@@ -8,6 +8,7 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa.
 
 - Application source, tests, and Rust manifest: `app/`
 - PicCraft-level roadmap and cross-project notes: `tasks.md`
+- Wording for GitHub issues that aren't posted yet: `ISSUES.md`
 - Craft Anything application implementation tracking: `app/tasks.md`
 - Architecture and storage notes: `app/*.md`
 - Website source (Quarto): `website/`; rendered site for GitHub Pages: `docs/`
@@ -45,6 +46,7 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa.
 
 - Read `DECISIONS.md` before changing how something important works. When the owner makes a lasting choice, add it there with its date and reason. If it replaces an older one, mark that one as replaced.
 - Update `tasks.md` for PicCraft-level priorities and decisions; update `app/tasks.md` for Craft Anything implementation priorities and open questions. Both have an **Outstanding** and a **Finished** part: keep each open task in one list only, and move it to **Finished** when it is built. Tasks the owner still has to try are also listed under **To test** in `tasks.md`.
+- **Every bug fix and improvement gets its own GitHub issue.** Whenever you add or build one, write its issue in `ISSUES.md` in the same change, and give the owner the wording. Once it is posted, put its number, such as `(#12)`, after the task and its changelog line, and remove the draft. Commit messages say `Fixes #12`. Only the owner posts issues, unless they ask you to.
 - Update `CHANGELOG.md` for user-visible behavior and durable architectural decisions.
 - Update `PICASA_PARITY.md` when a Picasa-comparable feature ships or its status changes, and recalculate the headline percentages. Keep `website/picasa.qmd` in line with that file.
 - Update `prompts.md` for each program-related user request.

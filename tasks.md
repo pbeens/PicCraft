@@ -10,59 +10,62 @@ Last reviewed: 2026-12-29.
 
 # Outstanding
 
-## 1. Beta 11 (published 2026-12-26)
+## 1. Beta 13
 
-Nothing is planned for Beta 11 itself. The fix for Pixel DNG details comes with Beta 12, not in a 0.11.1 (owner, 2026-12-27).
+Each task has a GitHub issue, whose number is after its title. How that works is in [ISSUES.md](ISSUES.md).
 
-## 2. Finish and release Beta 12
+### Picasa's own originals (owner, 2026-12-29)
 
-- [ ] **Bring the Beta 11 release commits from `main` into the Beta 12 branch,** such as the release date and the signed Mac download. They also fix `multiple_tag_filters_intersect_instead_of_replacing_each_other`, a test that fails only on a Mac because it uses Windows paths. The task lists will conflict: keep this version, not the older one on `main`.
-- [ ] **Library header overlap (found 2026-12-26).** In a narrow window with the Inspector open and several photos selected, **Include subfolders** and **Group by folder** cover the folder or album title.
-- [ ] **Linux: make it easier to add a program under Tools → Open With Options (same user, 2026-12-27).** They couldn't tell which of Darktable's files to choose. Linux programs have no ending such as `.exe` to filter by.
+- [ ] **Use the originals Picasa kept, for people who switch.** (#9) When Picasa saved an edit, it put the untouched photo in `.picasaoriginals` (`Originals` in older versions).
+  - **Today:** PicCraft skips both folders when it scans and never looks in them for an original. For a photo saved in Picasa, **Revert to Original** goes back to Picasa's edited picture. From the code, moving, renaming or deleting a photo also leaves its Picasa original behind.
+  - **Decided (2026-12-29):** read Picasa's originals, but always save PicCraft's own in `.PicCraft`, even when Picasa's folder is there. PicCraft never saves into Picasa's folder.
+  - **Suggested, reading:** if there is a Picasa original of the same name, offer it as the photo's original in the Edit panel, for **Revert to Original** or to start again from. Never start from it without asking, because Picasa's edits would seem to vanish.
+  - **Decided, moving (2026-12-29):** when a photo is moved, renamed or deleted in PicCraft, its Picasa original goes along.
+  - **Where:** on the owner's PC, which has the real Picasa folders. Work on copies.
+  - **Check first, on copies of real Picasa folders:** the file names, whether a same-named file is always the right original, and what Picasa writes in the `.picasa.ini` files. An ordinary folder that happens to be called `Originals` must not be mistaken for Picasa's.
+  - **Separate, larger question:** edits made in Picasa but never saved are only in `.picasa.ini`, so PicCraft shows those photos unedited. Cropping and straightening might be carried over; the effects would not match exactly.
+
+### Sample Gallery
+
+- [ ] **Resetting can remove the kept original of a sample that was edited and then moved or renamed (found in the code 2026-12-29, not tried yet).** (#10) `restore` deletes every exact copy of a sample outside its own place, and the original in `.PicCraft` is one. The edited photo stays, but can no longer go back. Either keep that original, or remove the edited sample too.
+
+### Deleting
+
+- [ ] **After a delete during a search, another photo can stand in for the deleted one (found 2026-12-29; also in Beta 12).** For a frame or a few, the list shows a photo that doesn't match the search. It happens only in a large library on a busy computer: the test `a_deleted_photo_leaves_the_thumbnails_at_once` fails now and then when several copies of it run at once (2 of 18 with Beta 12's code, 4 of 18 now). Likely cause, not confirmed: a search result from before the delete is used after it, when the photos have moved up one place.
+
+### Libraries
+
+- [ ] **Use the ArtCraft shared libraries as much as possible, and say so (owner, 2026-12-29).** (#15) The owner believes in libraries that are well supported and fixed in one place, because one fix then helps many programs. Being included in ArtCraft's installer would be welcome, but isn't the main reason.
+  - **Look again at what PicCraft could use.** `app/CRAFT_LIBS_AUDIT.md` describes `craft-libs` as it was on 2026-12-09, and it has grown a lot. Candidates to check first: `craft-image-codecs`, `craft-heif` (HEIC), `craft-cms` (color), `craft-zip`, and `craft-metadata` in place of PicCraft's own readers (`app/tasks.md`, section 3). A new library still needs the owner's approval.
+  - **Add a page to the website** that names the libraries PicCraft uses, says in plain words what each does, and why sharing them matters. Used today: `craft-atomic` (safe saving), `craft-metadata` (camera details), `craft-raw` and `craft-develop` with `craft-develop-model` (RAW files and noise reduction), and LightCraft's `lightcraft-denoise-core` (Denoise RAW). Keep the footer's words that PicCraft isn't affiliated with ArtCraft.
+- **Nothing to do yet: `ttf-parser` (RUSTSEC-2026-0192) and `paste` (RUSTSEC-2024-0436).** Both are no longer maintained and come in through egui, so they wait for an egui upgrade.
+
+### Carried over from Beta 12
+
+- [ ] **Library header overlap (found 2026-12-26).** (#12) In a narrow window with the Inspector open and several photos selected, **Include subfolders** and **Group by folder** cover the folder or album title.
+- [ ] **Linux: make it easier to add a program under Tools → Open With Options (same user, 2026-12-27).** (#13) They couldn't tell which of Darktable's files to choose. Linux programs have no ending such as `.exe` to filter by.
   - Start **Browse...** in `/usr/bin` on Linux, and add a hint that typing the program's name, such as `darktable`, is enough. Test that first: the code allows it, but it hasn't been tried on Linux.
   - A list of installed programs to choose from is a separate, later task in section 10.
-- [ ] **Replace the withdrawn font library `owned_ttf_parser` 0.25.1 (found 2026-12-26).** Its author withdrew ("yanked") that version, so building from source shows a warning. The build still works. Find out why it was withdrawn, move to 0.25.2 or later in `Cargo.lock`, and run the tests.
-- [ ] **Memory while editing.** PicCraft was seen using about 2 GB with the Edit panel in use (2026-12-25). Find out how much of it is the full-size view and Denoise RAW, and free what can be freed.
-- [ ] **Publish Beta 12**, after the tests below. The website, release notes, README and installer definition are ready (2026-12-28). Still to do:
-  - The release date is set to December 29, 2026, in `website/_variables.yml`, `releases/0.12.0-beta.12/RELEASE_NOTES.md` and `CHANGELOG.md`. Change all three if it slips.
-  - Bring in `main` (above), then run `quarto render` again, because `docs/` will conflict.
-  - Build the Windows installer, add its size and checksum to the release notes, and check its size on the website's home page. The Mac disk image is built and notarized (2026-12-29); build it again if the app's code changes.
-  - Push `main` only when both downloads are ready: the website's download buttons already point to 0.12.0.
-  - The estimated scores in `PICASA_PARITY.md` (typical user 59%, organizer 70%) are the agent's judgment. Check that you agree.
+- [ ] **Memory while editing.** (#14) PicCraft was seen using about 2 GB with the Edit panel in use (2026-12-25). Find out how much of it is the full-size view and Denoise RAW, and free what can be freed.
 
+## 2. To test
 
-### To test: Beta 12 (owner)
+### Beta 13 (owner)
 
 Everything here is built and passes the automated tests.
 
-**The owner has tested Beta 12 on the Mac and the PC (2026-12-29).** The list stays until Beta 12 is out. Still not tried: the Linux item.
+- [ ] **Reset Sample Gallery:** make versions of a sample photo and of a photo of your own in the gallery, put them in an album and the Photo Tray, then reset. Only the sample's versions should go.
+- [ ] **Showcase frame:** a GR IV photo says 28mm, and a Zf photo is as before. Open a photo saved with a frame in Beta 12, and save it again to get the new line.
+- [ ] **Build on Windows,** and use PicCraft for a while. The library updates also changed small Windows parts under saving files and windows, and have only been built and tested on a Mac. Check that dates in the list view, the Inspector and the **Dates** panel are the same as in Beta 12: Windows now uses a time zone list inside PicCraft.
+- [ ] **Samsung SRW files,** if anyone has some of their own. Sample files from an NX300, NX300M and NX500 work.
 
-- [ ] **Deleting from Compare in your own library.** The thumbnail should go within a second or two and the window should not freeze. If a thumbnail ever stays, note the view it was in: folder, grouped, search, album or tray.
-- [ ] **No more freezes when changing folders.** Use the new build as usual for a while. Any freeze of a second or more is still written to `freeze.log`; there should be no more "while painting the window" lines.
-- [ ] **Starting PicCraft.** The status bar shows the check of your folders and then what it found, and the window doesn't stop for long. Add, change and delete a few photos while PicCraft is closed, and check that it finds them.
-- [ ] **Rotate a photo in the Photo Viewer,** such as `DSCN0462.JPG`. It keeps its shape, also zoomed in and with the Edit panel open.
-- [ ] **The buttons above the photo,** in a small window with the Inspector open. **Fit** stays beside **1:1**.
-- [ ] **Double-click the thumbnail slider,** with the panels open and hidden. Every photo should be on screen.
-- [ ] **Virtual versions:** make, edit, name, rate, export and delete some, and move or rename their photo.
-- [ ] **Saving edits:** delete an edited photo to the real Recycle Bin, time a full-size save, and try copies of your own photos.
-- [ ] **Edit panel:** the latest changes to Exposure, Highlights, frames and print sizes, and starting a RAW from Camera Look or Plain RAW.
-- [ ] **Toy Camera effect,** on the Art tab.
-- [ ] **Shadows slider,** on your own photos, both ways. Lighter tones should stay put. Say if it is now too weak.
-- [ ] **Color Noise Reduction** on `HPIM0619.JPG` and other noisy JPEGs. Look for real color that fades at high amounts.
-- [ ] **Maximize in the Photo Viewer** (Tab), with and without the Edit panel, and collapsing the left sidebar.
-- [ ] **`rating:`, `flag:` and `is:virtual` in the search box,** in your own library.
-- [ ] **Denoise RAW** on real noisy photos. It has been tested only on made-up noise.
-- [ ] **Photo Tray, collage, web page and map.**
-- [ ] **Review RAW/JPEG Pairs** with only some pairs selected.
-- [ ] **Smart album rules with flags,** and the highlight in **Ratings & Flags**.
-- [ ] **DNGs read by Beta 11 are read once more.** After the first start, a Pixel DNG added in Beta 11 has its date, keywords and stars, without any rescan.
-- [ ] **RAW/JPEG pair in the Photo Viewer:** the JPEG opens first, and the name at the top and the Inspector's details follow the **J / RAW** switch.
-- [ ] **Caption & Alt Text section,** and sections that open at the height of their contents.
+### Left from Beta 12
+
 - [ ] **File and folder windows open in front on Linux.** Try **Add Folders**, **Open With** and the export folder on real Linux, on both X11 and Wayland. Ask the Ubuntu Studio user to try it too.
-- [ ] **All of Beta 12 on the Mac.**
 
 ## 3. Decisions for the owner
 
+- [ ] **Picasa comparison:** the estimated scores in `PICASA_PARITY.md` (typical user 59%, organizer 70%) are the agent's judgment. Check that you agree.
 - [ ] **Messages that are never shown (found 2026-12-28).** The code sets `status_message` in many places, such as "Destination folder not found" and "rotated (saved)", but nothing draws it. Decide which ones should appear in the status bar, now that it can show a short note (`status_note`).
 - [ ] **What Rescan Folder and Refresh Thumbnails should do (raised by the owner, 2026-12-26; under discussion).**
   - **Today, Rescan Folder** looks for files added, removed or changed, and tries unreadable files again. It skips files whose size and date are the same.
@@ -185,7 +188,7 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
   - Say that PicCraft never changes or deletes the files in this list.
 - [ ] **Add peter@piccraft.dev as the support email contact (owner, 2026-12-27).** Suggested places: the website's footer and install pages, the README, and PicCraft's Help menu. First send a test message to check that the address receives mail.
 - [ ] **Linux install page:** ask the Ubuntu Studio user which version they have, and add it.
-- [ ] **Retake `website/assets/images/tagging.webp`** (home page and README), which still shows the Beta 7 window. Fix the library header overlap in section 2 first: the new picture shows it.
+- [ ] **Retake `website/assets/images/tagging.webp`** (home page and README), which still shows the Beta 7 window. Fix the library header overlap in section 1 first: the new picture shows it.
 - [ ] **Keep real paths out of `--screenshot` runs** (real albums are kept out since 2026-12-24): the folder tree shows the temporary folder's full path, including the user name.
 - [ ] **Missing pictures on older release pages:** Beta 7 (dates, compare, export folder), zoom in Compare for Beta 8, and Beta 10's export with **Remove location**.
 - [ ] **Picture of the camera details:** `PICCRAFT_SHOT=photo-details` needs made-up EXIF in the demo copy of `Alpine_Sunrise.png`, because the Sample Gallery has no camera details. Use a drive letter mapped to the demo folder, so no user path shows.
@@ -218,7 +221,17 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
 
 Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) and `releases/`. Where an entry says "awaiting the owner's test", see **To test** above.
 
-## Beta 12 (in progress)
+## Beta 13 (in progress)
+
+- [x] **`chrono` replaced by `jiff` (approved by the owner and done 2026-12-29).** (#11) `craft-libs` already used `jiff`, so there is one date library instead of two. Compared before the switch: 1.2 million times from 1900 to 2100 in each of six time zones read the same, and so did 4,600 written dates. `local_time` in `model.rs` turns a file's time into local time. Windows gets its time zone list built in, because it has none that `jiff` can read.
+- [x] **Reset Sample Gallery also removes versions of the samples (found and fixed 2026-12-29).** (#5) `restore` in `app/src/sample_gallery.rs` returns the versions it removed, and `restore_sample_gallery` takes them out of albums and the Photo Tray. Versions of the user's own photos stay.
+- [x] **Showcase frame: full-frame focal length (owner, 2026-12-29; built the same day).** (#6) `camera_line` in `photo_details.rs`. Tried on a GR IV JPEG and DNG (28mm) and a Zf NEF (210mm, as before). A virtual version reads the line with the same code. A photo saved with a frame gets the new line at its next save.
+- [x] **`craft-libs` moved from `e90ddedd` to `fe1a50a2` (2026-12-29).** (#7) RAW pictures, exported copies and noise reduction are identical to before, byte for byte, for a Zf NEF and a GR IV DNG. Compressed Samsung SRW files now open. Removing the location on export passes its tests.
+- [x] **Withdrawn font library replaced (2026-12-29).** (#8) `owned_ttf_parser` 0.25.3 builds only with `ab_glyph` 0.2.33, so both moved. `zip` is now 9.10.1. The note about the warning is gone from the Linux install page.
+
+## Beta 12 (published 2026-12-29)
+
+The owner tested it on the Mac and the PC on 2026-12-29, which covers the entries below marked "awaiting the owner's test", except the Linux file windows.
 
 - [x] **Website checked against the app for the release (owner, 2026-12-29).** Added the Beta 10 and 11 video, the Linux user's feedback and what stays after uninstalling. Corrected the **Add your photo folders** tutorial, which still showed the old pulsing dot, and exporting a RAW/JPEG pair. The Edit panel pictures no longer show the Noise & Texture heading.
 - [x] **Startup progress and shorter pauses (owner, 2026-12-28; awaiting the owner's test).** `show_background_check` draws the status bar part. `few_differences` compares the finished scan with the list on screen, and up to 200 differences go through `apply_watch_changes`; more than that, or tags still loading, takes the old way. Folders without photos are now looked for on the scan's own thread. After the tags load, the search index, tag counts and smart album counts are worked out in separate frames.

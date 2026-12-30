@@ -363,6 +363,7 @@ docs/           Rendered website for GitHub Pages; do not edit by hand
 app/            Rust desktop application
   src/          Application source
   tasks.md      PicCraft roadmap and cross-project notes
+  ISSUES.md     Wording for GitHub issues that aren't posted yet
   app/tasks.md  Craft Anything application implementation tracking
 ```
 

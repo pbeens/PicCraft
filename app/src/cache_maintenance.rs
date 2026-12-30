@@ -472,7 +472,7 @@ pub fn remove_orphaned_cache_files(
 
 /// Suggests a default timestamped ZIP archive filename for backing up the PicCraft cache.
 pub fn default_backup_filename() -> String {
-    let ts = chrono::Local::now().format("%Y%m%d_%H%M%S");
+    let ts = jiff::ZonedDateTime::now().strftime("%Y%m%d_%H%M%S");
     format!("piccraft_cache_backup_{}.zip", ts)
 }
 
@@ -793,7 +793,7 @@ pub fn backup_cache_to_zip(
         .unwrap_or(CACHE_LAYOUT_VERSION_SHARDED);
     let manifest = BackupManifest {
         piccraft_backup_version: 1,
-        created_utc: chrono::Utc::now().to_rfc3339(),
+        created_utc: jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).strftime("%Y-%m-%dT%H:%M:%S%.f%:z").to_string(),
         cache_index_version: CURRENT_CACHE_INDEX_VERSION,
         cache_layout_version,
         note: "PicCraft cache is regenerable from original photos; this backup preserves generated thumbnails, previews, and cached keyword/people index metadata.",

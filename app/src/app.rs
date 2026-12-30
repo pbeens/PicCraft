@@ -1225,7 +1225,7 @@ impl PicCraftApp {
             } else {
                 crate::albums::AlbumStore::load_from(None)
             },
-            sample_only_since: chrono::Utc::now().timestamp(),
+            sample_only_since: jiff::Timestamp::now().as_second(),
             selected_album_id: None,
             album_dialog: None,
             raw_settings: None,
@@ -7263,10 +7263,17 @@ impl PicCraftApp {
             self.status_message = "Wait for the Trash move to finish first.".to_string();
             return;
         }
-        if let Err(e) = crate::sample_gallery::restore(&root) {
-            self.status_message = format!("Could not reset the Sample Gallery: {e}");
-            return;
-        }
+        let versions = match crate::sample_gallery::restore(&root) {
+            Ok(versions) => versions,
+            Err(e) => {
+                self.status_message = format!("Could not reset the Sample Gallery: {e}");
+                return;
+            }
+        };
+        self.album_store.forget_photos(&versions);
+        self.tray.retain(|k| !versions.contains(k));
+        let listed: Vec<&PhotoItem> = self.photos.iter().filter(|p| versions.contains(&p.key)).collect();
+        self.image_cache.invalidate_photos(&listed);
         // Undo "Exclude", "Hide" and "Remove from Watch List" for the gallery too.
         crate::sample_gallery::unwatch(&mut self.config.watched_folders, &root);
         self.tag_store.forget_folders_within(&root);
@@ -7316,7 +7323,7 @@ impl PicCraftApp {
         self.view_mode = ViewMode::Library;
         self.update_selected_folder(None);
         if only {
-            self.sample_only_since = chrono::Utc::now().timestamp();
+            self.sample_only_since = jiff::Timestamp::now().as_second();
             self.tag_store.forget_folders_outside(&root);
             self.set_sample_gallery_shown(true);
             self.status_message = "Showing the Sample Gallery only.".to_string();
@@ -13674,7 +13681,7 @@ fn write_shutdown_log(total: Duration, steps: &[(&'static str, Duration)]) {
     let mut text = format!(
         "PicCraft {} closed at {} in {} ms\n",
         env!("CARGO_PKG_VERSION"),
-        chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
         total.as_millis()
     );
     for (name, d) in steps {

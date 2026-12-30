@@ -173,14 +173,11 @@ impl SampleSpec {
     /// Date taken as Unix seconds. The table holds local wall-clock times, so a photo taken
     /// at 10:31 pm shows 10:31 pm in every time zone.
     pub fn taken_secs(&self) -> i64 {
-        use chrono::TimeZone;
         let (y, m, d, h, min) = self.taken;
         let utc = days_from_civil(y, m, d) * 86_400 + i64::from(h) * 3_600 + i64::from(min) * 60;
-        chrono::NaiveDate::from_ymd_opt(y, m, d)
-            .and_then(|date| date.and_hms_opt(h, min, 0))
-            .and_then(|naive| chrono::Local.from_local_datetime(&naive).earliest())
-            .map(|local| local.timestamp())
-            .unwrap_or(utc)
+        jiff::civil::DateTime::new(y as i16, m as i8, d as i8, h as i8, min as i8, 0, 0)
+            .and_then(|wall| wall.to_zoned_datetime(jiff::tz::TimeZone::system()))
+            .map_or(utc, |local| local.timestamp().as_second())
     }
 }
 
@@ -575,12 +572,13 @@ fn create_empty_folders(root: &Path) -> io::Result<()> {
 /// Puts the gallery back the way it shipped: every sample returns to its own folder with its
 /// preset tags, rating, flag, caption and rotation, and copies of samples elsewhere inside the
 /// gallery (from moving or renaming) are removed. Any other file is left alone.
-pub fn restore(root: &Path) -> io::Result<()> {
+pub fn restore(root: &Path) -> io::Result<HashSet<String>> {
     let ids: Vec<usize> = (0..SAMPLES.len()).collect();
     let encoded = encode_samples(&ids)?;
     let homes: HashSet<PathBuf> = SAMPLES.iter().map(|s| s.path_in(root)).collect();
 
     let mut touched: HashSet<PathBuf> = HashSet::new();
+    let mut versions = HashSet::new();
     for entry in WalkDir::new(root).follow_links(false).into_iter().flatten() {
         let path = entry.path();
         if !entry.file_type().is_file() || homes.contains(path) {
@@ -600,6 +598,7 @@ pub fn restore(root: &Path) -> io::Result<()> {
             let name = name.to_string_lossy().to_string();
             edit_sidecar(dir, |sidecar| {
                 sidecar.photos.remove(&name);
+                versions.extend(remove_versions(sidecar, dir, &name));
             })?;
             touched.insert(dir.to_path_buf());
         }
@@ -615,8 +614,24 @@ pub fn restore(root: &Path) -> io::Result<()> {
     for (id, bytes) in &encoded {
         write_sample(root, &SAMPLES[*id], bytes)?;
     }
+    for home in &homes {
+        if let (Some(dir), Some(name)) = (home.parent(), home.file_name()) {
+            edit_sidecar(dir, |sidecar| versions.extend(remove_versions(sidecar, dir, &name.to_string_lossy())))?;
+        }
+    }
     create_empty_folders(root)?;
-    write_presets(root, &ids)
+    write_presets(root, &ids)?;
+    Ok(versions)
+}
+
+/// Takes the virtual versions of one photo out of its folder's list, and returns their keys.
+fn remove_versions(sidecar: &mut FolderSidecar, dir: &Path, photo: &str) -> Vec<String> {
+    let names: Vec<String> = sidecar.photos.iter()
+        .filter(|(name, entry)| entry.is_version() && crate::versions::part(name, photo).is_some())
+        .map(|(name, _)| name.clone())
+        .collect();
+    for name in &names { sidecar.photos.remove(name); }
+    names.into_iter().map(|name| dir.join(name).to_string_lossy().into_owned()).collect()
 }
 
 /// Days since 1970-01-01 for a proleptic Gregorian date.
@@ -1086,11 +1101,29 @@ mod tests {
         let mine = root.join("mine.png");
         std::fs::write(&mine, b"not a sample").unwrap();
 
+        // Versions of a sample, of the moved one and of the user's own photo.
+        let add_version = |dir: &Path, photo: &str| {
+            let name = crate::versions::join(photo, "version 2");
+            let mut entry = PhotoSidecarEntry { rating: 2, ..Default::default() };
+            entry.extra.insert(crate::versions::ENTRY_FIELD.into(), photo.into());
+            edit_sidecar(dir, |s| { s.photos.insert(name.clone(), entry); }).unwrap();
+            name
+        };
+        let of_sample = add_version(&home_dir, first.file);
+        let of_moved = add_version(moved.parent().unwrap(), "renamed.png");
+        let of_mine = add_version(&root, "mine.png");
+
         // Opening PicCraft again only fills gaps; it does not undo edits to existing files.
         install(&root).unwrap();
         assert!(home.is_file() && moved.is_file());
 
-        restore(&root).unwrap();
+        assert!(preset(&home_dir, &of_sample).is_some());
+
+        let gone = restore(&root).unwrap();
+        let key = |dir: &Path, name: &str| dir.join(name).to_string_lossy().into_owned();
+        assert_eq!(gone, HashSet::from([key(&home_dir, &of_sample), key(moved.parent().unwrap(), &of_moved)]));
+        assert!(preset(&home_dir, &of_sample).is_none());
+        assert_eq!(preset(&root, &of_mine).unwrap().rating, 2);
         assert!(SAMPLES.iter().all(|s| s.path_in(&root).is_file()));
         assert!(!moved.exists() && !moved.parent().unwrap().exists());
         assert!(EMPTY_FOLDERS.iter().all(|f| root.join(f).is_dir()));
@@ -1129,11 +1162,7 @@ mod tests {
         assert_eq!(days_from_civil(2024, 7, 1), 19_905);
         // Shown in local time exactly as written in the table.
         let fireworks = SAMPLES.iter().find(|s| s.file == "Fireworks_02.jpg").unwrap();
-        let shown = chrono::DateTime::from_timestamp(fireworks.taken_secs(), 0)
-            .unwrap()
-            .with_timezone(&chrono::Local)
-            .format("%Y-%m-%d %H:%M")
-            .to_string();
+        let shown = crate::model::local_time(fireworks.taken_secs()).unwrap().strftime("%Y-%m-%d %H:%M").to_string();
         let (y, m, d, h, min) = fireworks.taken;
         assert_eq!(shown, format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}"));
     }

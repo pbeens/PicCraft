@@ -70,7 +70,7 @@ cd PicCraft
 cargo install --path app --locked
 ```
 
-The first download is about 175 MB. A warning that `owned_ttf_parser` was "yanked" is harmless.
+The first download is about 175 MB.
 
 When it finishes, open a new terminal and start PicCraft by typing:
 

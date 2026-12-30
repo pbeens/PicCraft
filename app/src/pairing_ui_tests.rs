@@ -2760,6 +2760,37 @@ fn watch(w: &mut Window, dir: &Path) {
     w.app.config.watched_folders = vec![crate::model::WatchedFolder { path: dir.into(), mode: WatchMode::ScanAlways, excluded: vec![], hidden: false }];
 }
 
+/// Versions of the samples used to stay in the library, in albums and in the tray after a reset.
+#[test]
+fn resetting_the_sample_gallery_takes_versions_of_the_samples_away() {
+    let root = crate::sample_gallery::gallery_dir().unwrap();
+    crate::sample_gallery::install(&root).unwrap();
+    let mine = root.join("Garden").join("mine.jpg");
+    dull_scene(&mine);
+    let mut w = Window::new(&["x.jpg"], 0);
+    w.app.tag_store = TagStore::new(true);
+    watch(&mut w, &root);
+    w.app.start_background_scan();
+    w.wait_for_scan();
+    w.settle();
+    let sample = w.app.photos.iter().find(|p| p.filename == "Autumn_Hills.jpg").unwrap().key.clone();
+    let mine = mine.to_string_lossy().into_owned();
+    for key in [&sample, &mine] { w.app.new_version(key); w.settle(); }
+    let versions = |w: &Window| w.app.photos.iter().filter(|p| p.is_version()).map(|p| p.key.clone()).collect::<Vec<_>>();
+    let made = versions(&w);
+    assert_eq!(made.len(), 2, "{made:?}");
+    w.app.tray.hold(&made);
+
+    w.app.restore_sample_gallery();
+    w.wait_for_scan();
+    w.settle();
+    let kept = vec![crate::versions::join(&mine, "version 2")];
+    assert_eq!(versions(&w), kept);
+    assert_eq!(w.app.tray.keys(), kept);
+    assert!(w.app.photos.iter().any(|p| p.key == sample));
+    std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
 /// Everything about a virtual version is its own except the file.
 #[test]
 fn a_version_has_its_own_edits_and_marks_and_no_file() {

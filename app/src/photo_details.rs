@@ -24,6 +24,7 @@ pub struct PhotoDetails {
     /// Focal length, with the full-frame equivalent when the camera records a different one.
     pub focal_length: Option<String>,
     /// Aperture, focal length, shutter speed and ISO for a frame: `ƒ11 | 27mm | 1/30 sec | ISO 800`.
+    /// The focal length is the full-frame equivalent when the photo says what that is.
     pub camera_line: Option<String>,
     /// `Fired` or `Did not fire`; `None` when the camera has no flash or doesn't say.
     pub flash: Option<String>,
@@ -274,7 +275,7 @@ fn camera_line(m: &craft_metadata::Metadata) -> Option<String> {
     let real = |v: Option<f64>| v.filter(|v| v.is_finite() && *v > 0.0);
     let parts: Vec<String> = [
         real(m.f_number).map(|f| format!("\u{192}{}", number(f))),
-        real(m.focal_length).map(|f| format!("{}mm", number(f))),
+        real(m.focal_length_35mm).or(real(m.focal_length)).map(|f| format!("{}mm", number(f))),
         m.exposure_time.and_then(shutter_speed).map(|t| format!("{t} sec")),
         m.iso.filter(|iso| *iso > 0).map(|iso| format!("ISO {iso}")),
     ].into_iter().flatten().collect();
@@ -390,6 +391,7 @@ mod tests {
         let d = from_metadata(&m);
         assert_eq!(d.exposure.as_deref(), Some("2.5 s · f/2.8"));
         assert_eq!(d.focal_length.as_deref(), Some("4.5 mm (25 mm full-frame equivalent)"));
+        assert_eq!(d.camera_line.as_deref(), Some("\u{192}2.8 | 25mm | 2.5 sec"), "the full-frame equivalent on a frame");
         assert_eq!(d.lens.as_deref(), Some("18.0-55.0 mm f/3.5-5.6"), "range when the lens has no name");
         assert_eq!(d.flash.as_deref(), Some("Fired"));
 
