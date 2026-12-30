@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-30T16:33:00-05:00 - Edit panel after saving, and a Settings window
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Keep the Edit panel on screen while PicCraft picks up changed files, and consider whether one Settings window would organize the settings better.
+
+## 2026-12-30T12:49:00-05:00 - Show Original after saving
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Fix Show Original, which could show the edited photo instead of the original right after saving.
+
 ## 2026-12-30T08:31:00-05:00 - Open With on Linux
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

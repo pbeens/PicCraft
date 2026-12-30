@@ -26,6 +26,8 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **On a Mac with a wide-color screen, colors are no longer too strong.** PicCraft now tells macOS which colors it draws in. (#21)
 - **Editing uses much less memory.** After working on a 26-megapixel RAW with Denoise RAW and saving it, PicCraft on a Mac kept about 3 GB, even with the Edit panel closed. Now it is about 0.5 GB, and about half as much is needed at the busiest moment. Freed memory goes back to macOS, and there are fewer full-size copies on every system. The pictures come out exactly the same. (#14)
 - **The Photo Viewer keeps two full-size photos ready besides those on screen,** instead of up to 16 at about 100 MB each. (#14)
+- **Show Original shows the original right after you save.** When the computer was busy, it could keep showing the edited photo until you opened another one. The original itself was always safe. (#23)
+- **The Edit panel no longer disappears for a moment after you save.** The folder list could flash in its place while PicCraft picked up the new or changed file. (#24)
 - **Reset Sample Gallery removes virtual versions of the sample photos,** also from albums and the Photo Tray. Versions of your own photos in the gallery stay. (#5)
 - **Reset Sample Gallery keeps the original of a sample you edited and moved,** so the edited photo can still go back to it. Before, the original was deleted and the edited photo stayed. (#10)
 - **The buttons above the thumbnails no longer cover the folder or album title** in a narrow window. When there isn't room beside the title, they go on their own line below it. (#12)

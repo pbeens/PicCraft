@@ -9242,7 +9242,7 @@ impl PicCraftApp {
             // watched-folder rescan must leave the normal UI available.
             self.prep_mode_completed = true;
         }
-        let blocking_prep_mode = self.export_run.is_some() || self.watch_update.is_some() || self.scan_blocks_ui
+        let long_task = self.export_run.is_some() || self.scan_blocks_ui
             || (!prep_prog.is_manually_paused && should_show_blocking_prep_screen(
                 self.config.finish_prep_before_browsing,
                 self.prep_mode_cancelled,
@@ -9250,6 +9250,8 @@ impl PicCraftApp {
                 self.scan_blocks_ui || startup_initializing,
                 &prep_prog,
             ));
+        // Reading changed files takes only a moment, so the Edit panel stays on screen meanwhile.
+        let blocking_prep_mode = long_task || self.watch_update.is_some();
 
         self.sync_opened_photo();
 
@@ -10094,7 +10096,7 @@ impl PicCraftApp {
         }
         let viewing = self.view_mode == ViewMode::Viewer;
         // While editing, the Edit panel takes the place of the folder list, as in Picasa.
-        if let Some(editor) = self.editor.as_mut().filter(|_| !blocking_prep_mode && viewing) {
+        if let Some(editor) = self.editor.as_mut().filter(|_| !long_task && viewing) {
             editor.jpeg = self.config.save_edited_jpeg;
             let export_folder = match self.config.export_folders.target() {
                 "" => "the photo's own folder".to_string(),
@@ -10842,7 +10844,7 @@ impl PicCraftApp {
         drop(step);
         let step = crate::freeze_log::step("drawing the photos");
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(if self.view_mode == ViewMode::Viewer && !blocking_prep_mode {
+            .frame(egui::Frame::none().fill(if self.view_mode == ViewMode::Viewer && !long_task {
                 palette::VIEWER_CANVAS_BG
             } else {
                 palette::LIBRARY_CANVAS_BG

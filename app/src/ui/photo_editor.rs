@@ -2533,6 +2533,16 @@ struct Waiting {
     closed: bool,
 }
 
+impl Waiting {
+    /// Replaces the request that waits, but still opens the photo if that one would have.
+    fn put(&mut self, mut job: Job) {
+        if let Some(old) = &self.job {
+            job.open |= old.open && old.photo.key == job.photo.key && old.rotation == job.rotation;
+        }
+        self.job = Some(job);
+    }
+}
+
 /// Edits on its own thread. Only the newest request is kept, so a dragged slider never queues up.
 struct Worker {
     waiting: Arc<(Mutex<Waiting>, Condvar)>,
@@ -2622,7 +2632,7 @@ impl Worker {
 
     fn ask(&self, job: Job) {
         let (lock, ready) = &*self.waiting;
-        lock.lock().unwrap_or_else(|e| e.into_inner()).job = Some(job);
+        lock.lock().unwrap_or_else(|e| e.into_inner()).put(job);
         ready.notify_one();
     }
 
@@ -2680,6 +2690,26 @@ fn open_photo(disk: &DiskCache, job: &Job) -> Result<Opened, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edit_does_not_replace_the_request_for_the_original() {
+        let job = |name: &str, rotation, open| Job {
+            photo: crate::scanner::scanned_photo(name.into(), None), rotation, edits: Edits::default(), open, before: false, clean: None, separate: true,
+        };
+        let mut waiting = Waiting::default();
+        waiting.put(job("a.jpg", 0, true));
+        // Still there however many changes follow.
+        for _ in 0..3 { waiting.put(job("a.jpg", 0, false)); }
+        assert!(waiting.job.take().unwrap().open);
+        waiting.put(job("a.jpg", 0, false));
+        assert!(!waiting.job.take().unwrap().open, "asked for only once");
+        // Not for another photo, or after a turn.
+        for (name, rotation) in [("b.jpg", 0), ("a.jpg", 1)] {
+            waiting.put(job("a.jpg", 0, true));
+            waiting.put(job(name, rotation, false));
+            assert!(!waiting.job.take().unwrap().open);
+        }
+    }
 
     #[test]
     fn exposure_moves_gently_near_its_middle() {

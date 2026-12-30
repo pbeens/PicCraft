@@ -114,6 +114,7 @@ impl Window {
         for _ in 0..3 { self.frame(vec![]); }
     }
 
+    #[track_caller]
     fn edit_ready(&mut self) {
         for _ in 0..600 {
             self.frame(vec![]);
@@ -132,6 +133,7 @@ impl Window {
         self.frame(vec![]);
     }
 
+    #[track_caller]
     fn click(&mut self, label: &str) {
         self.click_with(label, PointerButton::Primary);
     }
@@ -144,9 +146,12 @@ impl Window {
         self.click(label);
     }
 
+    #[track_caller]
     fn click_with(&mut self, label: &str, button: PointerButton) {
-        let pos = self.texts.iter().find(|(t, _)| t == label)
-            .unwrap_or_else(|| panic!("{label} is not on screen: {:?}", self.texts)).1.center();
+        let pos = match self.texts.iter().find(|(t, _)| t == label) {
+            Some((_, at)) => at.center(),
+            None => panic!("{label} is not on screen: {:?}", self.texts),
+        };
         self.frame(vec![Event::PointerMoved(pos)]);
         for pressed in [true, false] {
             self.frame(vec![Event::PointerButton {
@@ -728,6 +733,7 @@ impl Window {
         self.frame(vec![]);
     }
 
+    #[track_caller]
     fn click_and_wait(&mut self, label: &str) {
         self.click(label);
         for _ in 0..3 { self.frame(vec![]); }
@@ -2319,6 +2325,25 @@ fn a_raw_is_saved_beside_and_shown_with_its_edits() {
     w.edit_ready();
     let r = w.app.editor.as_ref().unwrap().drawn_at;
     assert!((r.width() / r.height() - 1.5).abs() < 0.02, "{r:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The folder list used to take the Edit panel's place while changed files were read.
+#[test]
+fn the_edit_panel_stays_while_changed_files_are_read() {
+    let (mut w, dir) = viewing_files("panel_stays", &["a.jpg"], dull_scene);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    let (tx, rx) = mpsc::channel();
+    w.app.watch_update = Some(rx);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.app.watch_update.is_some() && w.shows("Auto Contrast") && !w.shows("WATCH LIST"));
+    // It still works, and keeps what was done.
+    w.click_and_wait("Auto Contrast");
+    assert!(w.app.watch_update.is_some() && w.edits().auto_contrast);
+    tx.send(Default::default()).unwrap();
+    w.edit_ready();
+    assert!(w.app.watch_update.is_none() && w.shows("Auto Contrast") && w.edits().auto_contrast);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
