@@ -97,7 +97,13 @@ impl ImageDecoder for HeicDecoder {
     }
 
     fn icc_profile(&mut self) -> ImageResult<Option<Vec<u8>>> {
-        Ok(self.picture()?.icc.clone())
+        let picture = self.picture()?;
+        // Some files only give the numbers of a standard color space. sRGB (1) needs no profile.
+        let named = || {
+            let colors = Some(picture.colour).filter(|c| c.primaries != 1)?;
+            Some(craft_cms::builtin::cicp_rgb(colors.primaries, colors.transfer, false)?.to_bytes().to_vec())
+        };
+        Ok(picture.icc.clone().or_else(named))
     }
 
     fn exif_metadata(&mut self) -> ImageResult<Option<Vec<u8>>> {
@@ -192,6 +198,23 @@ mod tests {
         assert_eq!(picture.dimensions(), (48, 64));
         let (top, bottom) = (picture.get_pixel(24, 10)[0], picture.get_pixel(24, 54)[0]);
         assert!(top > 180 && bottom < 60, "{top} {bottom}");
+    }
+
+    #[test]
+    fn colors_given_by_number_become_a_profile() {
+        use craft_heif::testdata::{build, Prop, Spec};
+        register();
+        for (primaries, transfer, name) in [(12, 13, Some("P3")), (1, 13, None), (2, 2, None), (9, 16, None)] {
+            let mut spec = Spec::new(64, 48, &|_, _| [120, 128, 128]);
+            spec.props = vec![Prop::Nclx(primaries, transfer, 6, true)];
+            let bytes = build(&spec);
+            let mut decoder = ImageReader::new(Cursor::new(&bytes)).with_guessed_format().unwrap().into_decoder().unwrap();
+            let icc = decoder.icc_profile().unwrap();
+            assert_eq!(icc.is_some(), name.is_some(), "{primaries} {transfer}");
+            if let Some(name) = name {
+                assert!(craft_cms::Profile::parse(&icc.unwrap()).unwrap().description.contains(name));
+            }
+        }
     }
 
     #[test]

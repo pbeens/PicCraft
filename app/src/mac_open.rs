@@ -14,7 +14,7 @@ use objc2::runtime::{AnyClass, AnyObject, Sel};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{declare_class, msg_send_id, mutability, sel, ClassType, DeclaredClass};
-use objc2_app_kit::{NSApplication, NSApplicationDelegate};
+use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSColorSpace};
 use objc2_foundation::{
     ns_string, MainThreadMarker, NSArray, NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol, NSURL,
 };
@@ -40,6 +40,16 @@ pub fn install() {
 /// Lets a file opened later wake the window.
 pub fn wake_with(ctx: egui::Context) {
     let _ = WAKE.set(ctx);
+}
+
+/// Tells macOS that PicCraft draws in sRGB. Without this, a screen that shows a wider range of colors
+/// stretches them, and every photo looks too strong. Call when the window has been made.
+pub fn draw_in_srgb() {
+    let Some(main) = MainThreadMarker::new() else { return };
+    for window in NSApplication::sharedApplication(main).windows().iter() {
+        // SAFETY: called on the main thread, with a color space that macOS always has.
+        unsafe { window.setColorSpace(Some(&NSColorSpace::sRGBColorSpace())) };
+    }
 }
 
 /// The photos Finder has asked for since the last call.

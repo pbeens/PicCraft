@@ -5,6 +5,7 @@
 //! and saves a copy, whether they are saved or not. A saved photo is opened from its original, with
 //! all its steps.
 
+use crate::color_profile::ToSrgb;
 use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
 use crate::model::PhotoItem;
 use crate::photo_edit::{neutral, render, Clipping, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS, WARM};
@@ -2576,7 +2577,8 @@ impl Worker {
                         Ok(opened) => open = Some((key, opened)),
                     }
                 }
-                let Some((_, Opened { pixels, scale, from_camera })) = &open else { continue };
+                let Some((_, Opened { pixels, to_srgb, scale, from_camera })) = &open else { continue };
+                let to_image = |pixels: &Pixels| crate::color_profile::on_screen([pixels.w, pixels.h], pixels.to_rgb8(), to_srgb.as_deref());
                 // Also when coming straight back to a photo that is still open here.
                 if job.open || fresh {
                     before_sent = None;
@@ -2638,7 +2640,10 @@ impl Drop for Worker {
 
 struct Opened {
     /// The preview-size copy.
+    /// It is in the photo's own colors, like the file that is saved.
     pixels: Pixels,
+    /// Turns those colors into the screen's, unless they are the same.
+    to_srgb: Option<Arc<ToSrgb>>,
     /// How many pixels it has for each of the photo's.
     scale: f32,
     /// For a RAW started one way or the other: whether it is the camera's picture, and its full size.
@@ -2651,12 +2656,15 @@ fn to_pixels(image: ColorImage) -> Pixels {
 
 fn open_photo(disk: &DiskCache, job: &Job) -> Result<Opened, String> {
     let camera = job.edits.camera_start;
-    if camera.is_some() || job.separate {
+    let crate::model::PhotoSource::Disk(path) = &job.photo.source;
+    let to_srgb = crate::disk_cache::own_colors(path);
+    // The cached preview is in the screen's colors.
+    if camera.is_some() || job.separate || to_srgb.is_some() {
         let (image, (w, h), from_camera) = disk.raw_start(&PhotoDescriptor::from_item(&job.photo), job.rotation, camera).map_err(|e| e.message().to_string())?;
         if image.size.contains(&0) { return Err("The picture is empty".into()); }
         let scale = (image.size[0].max(image.size[1]) as f32 / w.max(h).max(1) as f32).min(1.0);
         let size = if job.rotation % 2 == 1 { [h, w] } else { [w, h] };
-        return Ok(Opened { pixels: to_pixels(image), scale, from_camera: camera.map(|_| (from_camera, size)) });
+        return Ok(Opened { pixels: to_pixels(image), to_srgb, scale, from_camera: camera.map(|_| (from_camera, size)) });
     }
     let artifact = disk
         .load_or_generate(&PhotoDescriptor::from_item(&job.photo), ImageTier::Preview, job.rotation, true)
@@ -2665,12 +2673,7 @@ fn open_photo(disk: &DiskCache, job: &Job) -> Result<Opened, String> {
     let [w, h] = image.size;
     if w == 0 || h == 0 { return Err("The picture is empty".into()); }
     let scale = artifact.original_dims.map_or(1.0, |(ow, oh)| w.max(h) as f32 / ow.max(oh).max(1) as f32).min(1.0);
-    Ok(Opened { pixels: to_pixels(image), scale, from_camera: None })
-}
-
-fn to_image(pixels: &Pixels) -> ColorImage {
-    let rgb = pixels.to_rgb8();
-    ColorImage { size: [pixels.w, pixels.h], pixels: rgb.iter().map(|p| Color32::from_rgb(p[0], p[1], p[2])).collect() }
+    Ok(Opened { pixels: to_pixels(image), to_srgb, scale, from_camera: None })
 }
 
 #[cfg(test)]

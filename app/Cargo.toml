@@ -26,6 +26,8 @@ craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a
 craft-metadata = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
 # HEIC photos from iPhones, read only (see `heic.rs`). It brings one more library, `heic-rs`.
 craft-heif = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
+# Color profiles in photos (see `color_profile.rs`). It was already part of craft-develop.
+craft-cms = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
 # Opt-in RAW discovery and preview support (Beta 11 RAW workflow).
 craft-raw = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
 craft-develop = { git = "https://github.com/storytold/craft-libs", rev = "fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b" }
@@ -42,7 +44,7 @@ craft-develop-model = { git = "https://github.com/storytold/craft-libs", rev = "
 objc2 = "0.5"
 block2 = "0.5"
 objc2-foundation = { version = "0.2", features = ["block2", "NSArray", "NSNotification", "NSOperation", "NSString", "NSThread", "NSURL"] }
-objc2-app-kit = { version = "0.2", features = ["NSApplication", "NSResponder"] }
+objc2-app-kit = { version = "0.2", features = ["NSApplication", "NSColorSpace", "NSResponder", "NSWindow"] }
 
 # Compile image codec & resizing dependencies with optimizations even in dev builds so
 # thumbnail caching and cached JPEG decoding stay fast while keeping PicCraft rebuilds quick.
@@ -79,6 +81,8 @@ opt-level = 3
 [profile.dev.package.weezl]
 opt-level = 3
 
+[profile.dev.package.craft-cms]
+opt-level = 3
 [profile.dev.package.craft-heif]
 opt-level = 3
 [profile.dev.package.heic-rs]

@@ -32,6 +32,7 @@ The makers of [ArtCraft](https://github.com/storytold/artcraft), a program for c
 | `craft-atomic` | Saves files safely. If the power goes out while PicCraft is saving, you still have the old file or the complete new one, never half of one. |
 | `craft-metadata` | Reads what the camera and other programs wrote in a photo: camera, lens, exposure, date and place, as well as stars and captions. |
 | `craft-heif` | Opens the HEIC photos that iPhones save. New in Beta 13. |
+| `craft-cms` | Shows the right colors in photos that carry a color profile, such as those from iPhones. New in Beta 13. |
 | `craft-raw` | Opens [RAW files](features/raw.qmd) from Canon, Nikon, Sony, Fujifilm and other cameras. |
 | `craft-develop` and `craft-develop-model` | Turn the RAW file's data into a picture you can look at, and reduce noise. |
 | `lightcraft-denoise-core` | Does the work of [**Denoise RAW**](features/edit.qmd). It comes from [LightCraft](https://github.com/storytold/lightcraft), their program for developing photos. |

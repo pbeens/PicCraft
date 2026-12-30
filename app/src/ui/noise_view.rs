@@ -6,7 +6,8 @@ use crate::model::PhotoItem;
 use crate::noise_reduction as noise;
 use crate::raw_denoise::CleanRaw;
 use crate::photo_edit::{render, Edits, Pixels, Tuning};
-use egui::{Color32, ColorImage};
+use crate::color_profile::ToSrgb;
+use egui::ColorImage;
 use std::sync::{mpsc, Arc};
 
 /// More of the photo than is shown, so its edges come out as they will in the whole photo.
@@ -51,6 +52,8 @@ pub struct NoiseView {
 struct Open {
     photo: (String, u8, Option<bool>),
     image: ColorImage,
+    /// From the photo's own colors to the screen's.
+    to_srgb: Option<Arc<ToSrgb>>,
     /// The RAW without its noise, as large as `image`.
     clean: Option<(Arc<CleanRaw>, ColorImage)>,
     /// How noisy the colors are, and the amount of `clean` that was measured with.
@@ -70,7 +73,7 @@ impl NoiseView {
                 if open.as_ref().is_none_or(|o| o.photo != photo) {
                     open = None;
                     match read(&disk, &wanted) {
-                        Ok(image) => open = Some(Open { photo, image, clean: None, colors: None }),
+                        Ok((image, to_srgb)) => open = Some(Open { photo, image, to_srgb, clean: None, colors: None }),
                         Err(reason) => failed = Some(reason),
                     }
                 }
@@ -104,10 +107,10 @@ impl NoiseView {
     }
 }
 
-fn read(disk: &DiskCache, wanted: &Wanted) -> Result<ColorImage, String> {
-    let image = disk.full_picture(&PhotoDescriptor::from_item(&wanted.photo), wanted.rotation, wanted.camera).map_err(|e| e.message().to_string())?;
+fn read(disk: &DiskCache, wanted: &Wanted) -> Result<(ColorImage, Option<Arc<ToSrgb>>), String> {
+    let (image, colors) = disk.full_picture(&PhotoDescriptor::from_item(&wanted.photo), wanted.rotation, wanted.camera).map_err(|e| e.message().to_string())?;
     if image.size.contains(&0) { return Err("The picture is empty".into()); }
-    Ok(image)
+    Ok((image, colors))
 }
 
 fn cut(image: &ColorImage, [x, y]: [usize; 2], [w, h]: [usize; 2]) -> Pixels {
@@ -149,8 +152,8 @@ fn draw(open: &mut Open, wanted: &Wanted) -> ColorImage {
     let rgb = part.to_rgb8();
     let (left, top) = (start[0] - from[0], start[1] - from[1]);
     let pixels = (top..top + size[1]).flat_map(|y| &rgb[y * part.w + left..y * part.w + left + size[0]])
-        .map(|p| Color32::from_rgb(p[0], p[1], p[2])).collect();
-    ColorImage { size, pixels }
+        .copied().collect();
+    crate::color_profile::on_screen(size, pixels, open.to_srgb.as_deref())
 }
 
 #[cfg(test)]

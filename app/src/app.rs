@@ -16392,6 +16392,7 @@ mod tests {
                     details: None,
                     details_scanned: false,
                     reread: false,
+                    colors_checked: true,
                 },
             );
         }
@@ -17436,6 +17437,7 @@ mod tests {
             CacheConfig {
                 camera_previews: Default::default(),
                 original: false,
+                own_colors: false,
                 cache_dir: Some(cache_dir.clone()),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,
@@ -17451,6 +17453,7 @@ mod tests {
             let dc = crate::disk_cache::DiskCache::new(CacheConfig {
                 camera_previews: Default::default(),
                 original: false,
+                own_colors: false,
                 cache_dir: Some(cache_dir.clone()),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,
@@ -17550,6 +17553,7 @@ mod tests {
             CacheConfig {
                 camera_previews: Default::default(),
                 original: false,
+                own_colors: false,
                 cache_dir: Some(cache_dir),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,

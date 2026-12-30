@@ -3101,6 +3101,7 @@ mod tests {
         let disk_cache = Arc::new(DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3618,6 +3619,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3708,6 +3710,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3911,6 +3914,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4897,6 +4901,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5027,6 +5032,7 @@ mod reread_tests {
         let config = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5046,6 +5052,7 @@ mod reread_tests {
                 imported_people: vec![], people_sources: vec![], people_scanned: true,
                 taken: None, taken_scanned: true, details: None, details_scanned: true,
                 reread: false,
+                colors_checked: true,
             });
         }
         let mut saved = serde_json::to_value(&index).unwrap();

@@ -1,3 +1,4 @@
+use crate::color_profile::ToSrgb;
 use crate::diagnostics::ContentionMetrics;
 use crate::model::{canonical_folder_key, canonical_key_is_within, PhotoItem, PhotoSource};
 use egui::ColorImage;
@@ -174,6 +175,10 @@ pub struct DiskCacheEntry {
     /// read from the photo once more (see `reread_photo`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reread: bool,
+    /// The picture was made with the photo's color profile, or the photo was checked and needs none.
+    /// Older indexes lack it, so the photo is checked when its picture is next shown.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colors_checked: bool,
 }
 
 /// How each photo in the details scan ended, counted for the log (diagnostics; no names kept).
@@ -477,6 +482,8 @@ pub struct CacheConfig {
     pub camera_previews: crate::raw_settings::CameraPreviews,
     /// Read the file itself, even when it has saved edits that are kept beside it.
     pub original: bool,
+    /// Leave the photo in the colors of its own profile, for editing. Otherwise it is made sRGB.
+    pub own_colors: bool,
     pub max_source_pixels: u64,
     pub max_decode_bytes: u64,
 }
@@ -491,6 +498,7 @@ impl CacheConfig {
             preview_max_edge: preview_max_edge.clamp(640, 4096),
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
             max_decode_bytes: decode_budget(),
         }
@@ -512,6 +520,7 @@ impl CacheConfig {
             preview_max_edge: preview_max_edge.clamp(640, 4096),
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             max_source_pixels: MAX_SAFE_IMAGE_PIXELS,
             max_decode_bytes: decode_budget(),
         }
@@ -2297,15 +2306,17 @@ impl DiskCache {
     }
 
     /// The whole original with every pixel, even past what the graphics card takes in one piece.
-    /// `camera` is as in `raw_start`, or `None` for what RAW Settings says.
-    pub fn full_picture(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: Option<bool>) -> Result<ColorImage, DecodeError> {
+    /// `camera` is as in `raw_start`, or `None` for what RAW Settings says. It is in the photo's own
+    /// colors, and what turns them into the screen's comes with it.
+    pub fn full_picture(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: Option<bool>) -> Result<(ColorImage, Option<Arc<ToSrgb>>), DecodeError> {
         let mut cfg = self.config.lock().map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?.clone();
         cfg.preview_max_edge = 0;
         cfg.original = true;
+        cfg.own_colors = true;
         cfg.camera_previews = cfg.camera_previews.starting_from(camera);
         let PhotoSource::Disk(path) = &photo.source;
         let (img, _) = decode_source_safely(path, &cfg, self.picasa_rotation_steps_for(path))?;
-        Ok(dynamic_to_color_image(apply_rotation(img, rotation_steps)))
+        Ok((dynamic_to_color_image(apply_rotation(img, rotation_steps)), own_colors(path)))
     }
 
     /// Whether RAW Settings shows the camera's picture for files like this one.
@@ -2315,10 +2326,12 @@ impl DiskCache {
 
     /// The original at preview size, without any edits saved for it. A RAW comes from the camera's
     /// own picture or from the sensor data, whatever RAW Settings says. Nothing is cached. Where the one asked for can't be had it is the other.
-    /// Also returns the size of the whole picture, and whether it is the camera's.
+    /// Also returns the size of the whole picture, and whether it is the camera's. It is in the photo's
+    /// own colors (see `own_colors`).
     pub fn raw_start(&self, photo: &PhotoDescriptor, rotation_steps: u8, camera: Option<bool>) -> Result<(ColorImage, (u32, u32), bool), DecodeError> {
         let mut cfg = self.config.lock().map_err(|_| DecodeError::Io("Cache lock poisoned".into()))?.clone();
         cfg.original = true;
+        cfg.own_colors = true;
         cfg.camera_previews = cfg.camera_previews.starting_from(camera);
         // The grid's size would settle for its small picture.
         cfg.thumb_max_edge = u32::MAX;
@@ -2361,6 +2374,22 @@ impl DiskCache {
             (found.embedded_keywords, found.imported_people, found.file_caption) = (None, None, None);
         }
         Ok(found)
+    }
+
+    /// Whether a cached picture was made without the photo's color profile and looks different with it.
+    /// A photo that doesn't need it is checked only once. One that can't be reached is checked later.
+    fn needs_its_colors(&self, hash: &str, photo: &Path) -> bool {
+        // One that isn't in the index stays as it is, as there is nowhere to remember the answer.
+        if !self.index.read().is_ok_and(|idx| idx.entries.get(hash).is_some_and(|e| !e.colors_checked)) { return false; }
+        let shown = crate::saved_edits::stand_in(photo);
+        let shown = shown.as_deref().unwrap_or(photo);
+        if !shown.is_file() { return false; }
+        if crate::color_profile::of_file(shown).is_some_and(|icc| ToSrgb::of(&icc).is_some()) { return true; }
+        if let Ok(mut idx) = self.index.write() {
+            if let Some(entry) = idx.entries.get_mut(hash) { entry.colors_checked = true; }
+        }
+        self.note_index_write();
+        false
     }
 
     /// Draws a virtual version from its photo's original and the edits in `.piccraft.json`, turned as
@@ -2452,7 +2481,10 @@ impl DiskCache {
             (hash, subdir, sharded_path, existing_path, max_edge)
         });
 
-        if let Some((hash, _subdir, sharded_path, existing_opt, _)) = &cache_lookup {
+        // One made before PicCraft read color profiles is made again if its photo has one that matters.
+        let outdated = need_pixels && cache_lookup.as_ref()
+            .is_some_and(|(hash, _, _, existing, _)| existing.is_some() && self.needs_its_colors(hash, source_path));
+        if let Some((hash, _subdir, sharded_path, existing_opt, _)) = cache_lookup.as_ref().filter(|_| !outdated) {
             if let Some(cache_path) = existing_opt.as_ref() {
                 if tier == ImageTier::Preview {
                     self.touch_preview(hash);
@@ -2694,6 +2726,7 @@ impl DiskCache {
                         details,
                         details_scanned,
                         reread: false,
+                        colors_checked: true,
                     };
                     // Time-debounced compact JSON flush (at most once every 15s during bulk caching,
                     // plus first 2 writes and always on Drop) so 30,000+ photos never rewrite megabytes
@@ -3421,7 +3454,7 @@ fn decode_source_with_keywords(
 
         let mut decoder = reader.into_decoder().map_err(|e| classify_decode_error(e, cfg))?;
         let orientation = resolve_orientation(&meta, decoder.orientation().ok());
-        let mut img = decode_pixels(decoder, cfg)?;
+        let mut img = decode_for_screen(decoder, cfg)?;
         img.apply_orientation(orientation);
         if picasa_steps % 4 != 0 {
             img = apply_rotation(img, picasa_steps);
@@ -3477,6 +3510,16 @@ fn decode_pixels(decoder: impl ImageDecoder, cfg: &CacheConfig) -> Result<Dynami
     }
     let _turn = large_decode_turn(needed);
     DynamicImage::from_decoder(decoder).map_err(|e| classify_decode_error(e, cfg))
+}
+
+/// The same in the colors of the screen, unless the photo's own are wanted.
+fn decode_for_screen(mut decoder: impl ImageDecoder, cfg: &CacheConfig) -> Result<DynamicImage, DecodeError> {
+    if cfg.own_colors && decoder.color_type().has_color() {
+        return decode_pixels(decoder, cfg);
+    }
+    // Asked for after the size is checked, because a HEIC photo is unpacked to answer.
+    let icc = if decoder.total_bytes() <= cfg.max_decode_bytes { decoder.icc_profile().ok().flatten() } else { None };
+    Ok(crate::color_profile::to_srgb(decode_pixels(decoder, cfg)?, icc.as_deref()))
 }
 
 /// The first bytes of a file, which show what kind it is.
@@ -3626,7 +3669,7 @@ fn decode_source(
     let mut decoder = reader.into_decoder().map_err(|e| classify_decode_error(e, cfg))?;
     let orientation = resolve_orientation(&meta, decoder.orientation().ok());
 
-    let mut img = decode_pixels(decoder, cfg)?;
+    let mut img = decode_for_screen(decoder, cfg)?;
     img.apply_orientation(orientation);
     if picasa_steps % 4 != 0 {
         img = apply_rotation(img, picasa_steps);
@@ -3681,7 +3724,8 @@ fn embedded_raw_image(bytes: &[u8], cfg: &CacheConfig) -> Option<DynamicImage> {
         let decoder = reader.into_decoder().ok()?;
         let (w, h) = decoder.dimensions();
         validate_dimensions(w, h, cfg).ok()?;
-        decode_pixels(decoder, cfg).ok()
+        // A RAW is always edited and exported in sRGB, like its developed picture.
+        decode_for_screen(decoder, &CacheConfig { own_colors: false, ..cfg.clone() }).ok()
     };
     candidates.sort_by_key(|(w, h, _)| u64::from(*w) * u64::from(*h));
     crate::scanner::trace(|| format!("RAW embedded candidates {:?}",
@@ -3881,7 +3925,7 @@ fn decode_snagit(
     validate_dimensions(w, h, cfg)?;
     let mut reader = png();
     reader.limits(decode_limits(cfg));
-    let mut img = decode_pixels(reader.into_decoder().map_err(|e| classify_decode_error(e, cfg))?, cfg)?;
+    let mut img = decode_for_screen(reader.into_decoder().map_err(|e| classify_decode_error(e, cfg))?, cfg)?;
     if picasa_steps % 4 != 0 {
         img = apply_rotation(img, picasa_steps);
     }
@@ -3898,6 +3942,12 @@ fn decode_cached_file(path: &Path, cfg: &CacheConfig) -> Result<DynamicImage, De
     decoder
         .decode()
         .map_err(|e| DecodeError::UnsupportedOrCorrupt(e.to_string()))
+}
+
+/// What turns the colors a photo is edited in into the screen's, unless they are the same. A black and
+/// white photo can be given color, so it is edited in the screen's.
+pub fn own_colors(path: &Path) -> Option<Arc<ToSrgb>> {
+    crate::color_profile::of_file(path).and_then(|icc| ToSrgb::of(&icc)).filter(|c| !c.is_gray())
 }
 
 /// Converts to RGB for JPEG output. Images with transparency are composited over a light
@@ -4188,6 +4238,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4236,6 +4287,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4288,6 +4340,7 @@ mod tests {
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4311,6 +4364,7 @@ mod tests {
         let strict_cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: None,
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4354,6 +4408,7 @@ mod tests {
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4386,6 +4441,7 @@ mod tests {
         let config = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(root.join("cache")),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4449,6 +4505,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4503,6 +4560,7 @@ mod tests {
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4591,6 +4649,7 @@ mod tests {
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4666,6 +4725,7 @@ mod tests {
         let config = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(root.join("cache")),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4735,6 +4795,7 @@ mod tests {
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4846,6 +4907,7 @@ mod tests {
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -4947,6 +5009,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5038,6 +5101,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5148,6 +5212,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5253,6 +5318,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5360,6 +5426,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5535,6 +5602,7 @@ mod tests {
                     details: None,
                     details_scanned: false,
                     reread: false,
+                    colors_checked: true,
                 },
             );
             thumb_hashes.push(h);
@@ -5564,6 +5632,7 @@ mod tests {
                     details: None,
                     details_scanned: false,
                     reread: false,
+                    colors_checked: true,
                 },
             );
             preview_hashes.push(h);
@@ -5614,6 +5683,7 @@ mod tests {
                 details: None,
                 details_scanned: false,
                 reread: false,
+                colors_checked: true,
             },
         );
         fs::write(
@@ -5625,6 +5695,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -5775,6 +5846,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -5893,6 +5965,7 @@ mod tests {
         let cache = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(root.join("cache")),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -6127,6 +6200,7 @@ mod tests {
             details: None,
             details_scanned: false,
             reread: false,
+            colors_checked: true,
         };
         let mut idx = DiskCacheIndex::default();
         for (key, rel, tier, last) in [
@@ -6146,6 +6220,7 @@ mod tests {
         let dc = DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(root.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,

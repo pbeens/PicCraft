@@ -211,7 +211,8 @@ pub(crate) fn version_picture(
     let source = edited(&look.original, look.turn, &look.edits, edge, previews)?;
     let turn = |(w, h): (u32, u32), quarters: u8| if quarters % 2 == 1 { (h, w) } else { (w, h) };
     let (w, h) = edited_size(turn(source.full_size, look.turn), &look.edits);
-    Ok((apply_rotation(source.image, look.after), turn((w as u32, h as u32), look.after)))
+    let image = crate::color_profile::to_srgb(source.image, source.icc_profile.as_deref());
+    Ok((apply_rotation(image, look.after), turn((w as u32, h as u32), look.after)))
 }
 
 /// The size a photo of this size comes out at, with its crop and frame.
@@ -460,6 +461,10 @@ fn edited(
         let clean = crate::raw_denoise::clean(original, &Default::default())?;
         source.image = DynamicImage::ImageRgb8(crate::raw_denoise::mix(source.image.into_rgb8(), &clean.image, denoise));
     }
+    if !source.image.color().has_color() {
+        // The finished picture has color, which a profile for black and white can't describe.
+        source.image = crate::color_profile::to_srgb(source.image, source.icc_profile.take().as_deref());
+    }
     source.image = apply_edits(apply_rotation(source.image, turn), edits, edge)?;
     Ok(source)
 }
@@ -536,7 +541,9 @@ fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -
 /// Puts the photo itself on the clipboard, turned the way PicCraft shows it, ready to paste into
 /// a document, email or editor.
 pub fn copy_image_to_clipboard(job: &ExportJob) -> Result<(), String> {
-    let img = picture_for_page(job, FULL_SIZE)?.0.to_rgba8();
+    let (img, icc) = picture_for_page(job, FULL_SIZE)?;
+    // The clipboard holds no profile.
+    let img = crate::color_profile::to_srgb(img, icc.as_deref()).to_rgba8();
     let (width, height) = (img.width() as usize, img.height() as usize);
     let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("Could not open the clipboard: {e}"))?;
     clipboard
@@ -610,6 +617,10 @@ pub(crate) fn encode(
     exif: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, String> {
     let gray = !img.color().has_color() && !img.color().has_alpha();
+    let see_through = !img.color().has_color() && img.color().has_alpha();
+    // Saved as RGB, so a profile for black and white can't go with it.
+    let converted = see_through.then(|| crate::color_profile::to_srgb(img.clone(), icc.as_deref()));
+    let img = converted.as_ref().unwrap_or(img);
     let pixels = if gray {
         DynamicImage::ImageLuma8(img.to_luma8())
     } else if as_png && img.color().has_alpha() {

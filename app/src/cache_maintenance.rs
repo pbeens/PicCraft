@@ -905,6 +905,7 @@ mod tests {
                 details: None,
                 details_scanned: false,
                 reread: false,
+                colors_checked: true,
             }
         };
         let mut index = DiskCacheIndex {
@@ -987,6 +988,7 @@ mod tests {
                 details: None,
                 details_scanned: false,
                 reread: false,
+                colors_checked: true,
             },
         );
         idx.entries.insert(
@@ -1010,6 +1012,7 @@ mod tests {
                 details: None,
                 details_scanned: false,
                 reread: false,
+                colors_checked: true,
             },
         );
         fs::write(
@@ -1146,6 +1149,7 @@ mod tests {
                     details: None,
                     details_scanned: false,
                     reread: false,
+                    colors_checked: true,
                 },
             );
         }
@@ -1240,6 +1244,7 @@ mod tests {
                 details: None,
                 details_scanned: false,
                 reread: false,
+                colors_checked: true,
             },
         );
         idx.entries.insert(
@@ -1263,6 +1268,7 @@ mod tests {
                 details: None,
                 details_scanned: false,
                 reread: false,
+                colors_checked: true,
             },
         );
         idx.entries.insert(
@@ -1286,6 +1292,7 @@ mod tests {
                 details: None,
                 details_scanned: false,
                 reread: false,
+                colors_checked: true,
             },
         );
         fs::write(

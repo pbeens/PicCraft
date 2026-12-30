@@ -12,6 +12,7 @@ Looked at `storytold/craft-libs` at commit `fe1a50a2`, the one PicCraft uses. It
 | `craft-metadata` | Camera details, GPS, stars and captions in photos and XMP files |
 | `craft-raw`, `craft-develop`, `craft-develop-model` | RAW files and noise reduction |
 | `craft-heif` (added 2026-12-29, after this review) | HEIC photos |
+| `craft-cms` (added 2026-12-29, after this review) | Color profiles in photos |
 | `lightcraft-denoise-core` (from LightCraft) | Denoise RAW |
 
 ### Recommended, in this order
@@ -28,7 +29,7 @@ Looked at `storytold/craft-libs` at commit `fe1a50a2`, the one PicCraft uses. It
 
    Few of those photos have tags (515) or people (22), so the PC library decides. An older version found fewer keywords in 37 of 1,500 photos (`DECISIONS.md`, 2026-12-20). Keep `XPKeywords`, which PicCraft reads itself, and the merging of keywords from all sources.
 2. **`craft-heif`** for HEIC photos. **Approved and added the same day.** Written in Rust, nothing to install, one more library (`heic-rs` 0.1.4). Tried outside the project on 103 HEIC photos: all opened, half of them in 51 ms or less and the slowest in 220 ms. Six compared with macOS's own decoder differ by 0.6 or less out of 255 on average. 72 have a small picture inside, read in 2 ms. Not covered: 4:2:2 and 4:4:4 HIF files from Canon and Sony cameras, and saving HEIC. `heic-rs` is young; `craft-heif` turns a crash inside it into an ordinary error.
-3. **`craft-cms`** for color profiles. PicCraft copies a photo's profile when it exports, but doesn't use it on screen. It is already compiled in through `craft-develop`. Do it with or after HEIC, because iPhone photos use a wider range of colors.
+3. **`craft-cms`** for color profiles. **Approved and added the same day** (`color_profile.rs`). It was already compiled in through `craft-develop`. Compared with macOS's own conversion on Display P3, Adobe RGB, ProPhoto and gray photos, it differs by less than 0.5 out of 255 on average, and takes 16 ms for 12 megapixels. Not covered: profiles for printing inks (CMYK), whose photos are shown as before, and the monitor's own profile on Windows and Linux.
 
 ### Not now
 
@@ -116,6 +117,7 @@ Before proposing any dependency, we verified both GitHub releases/tags on `story
 - **Integration style**: **Study for design guidance now** (e.g., separating `ThumbStore` / `ThumbDecoder` traits and `Directories` testability); if adopted after a pinned release, **wrap non-UI core only** (`default-features = false`) behind a PicCraft adapter—never adopt the `ui` feature until/unless `craft-ui` is adopted.
 
 ### 3. `craft-cms` — **Postpone Until Color Management Milestone (P1/P2)**
+- *Added on 2026-12-29; see the review at the top.*
 - **Availability**: Released on crates.io (`1.4.7`), pure Rust ICC v2/v4 (`Profile`, `Transform`, `Builtin` sRGB/Display P3/Adobe RGB/ProPhoto, `Lut3d`, `proof`, `GamutCheck`), depends only on `rayon` (zero `egui`).
 - **Prerequisite**: P0 EXIF/metadata reader + ICC profile extraction from JPEG/PNG/TIFF/WebP headers + color-managed preview/viewer rendering pipeline.
 - **Integration style**: **Wrap behind a PicCraft color-management adapter** so preview generation (`disk_cache.rs`) and Photo Viewer rendering convert source ICC -> display space cleanly without leaking ICC internals across UI code.

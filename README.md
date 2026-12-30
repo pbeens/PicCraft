@@ -228,6 +228,7 @@ The following is the current feature inventory. Items described as planned or in
 - Open a full-canvas Photo Viewer with Previous and Next navigation.
 - Use Fit, 100%, zoom in, zoom out, mouse-wheel zoom, and click-drag panning.
 - View, tag, edit and export HEIC photos from iPhones. The HEIC files are never changed, and exports are JPEGs.
+- Show photos that carry a color profile, such as Display P3 from iPhones or Adobe RGB, in their real colors. Saved and exported copies keep the profile.
 - View Snagit `.snagx` captures, with their annotations (view only). Snagit is a trademark of TechSmith Corporation; PicCraft isn't affiliated with TechSmith.
 - Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
 - Rate photos 1–5 stars and flag them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each rating or flag. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails, not in the photo files.

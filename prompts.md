@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-29T22:56:00-05:00 - Color profiles
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Use the shared `craft-cms` library, now approved, to show photos that carry a color profile in their real colors.
+
 ## 2026-12-29T22:44:00-05:00 - HEIC photos
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

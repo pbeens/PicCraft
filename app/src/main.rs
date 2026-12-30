@@ -9,6 +9,7 @@ mod raw_probe;
 mod raw_settings;
 mod cache_location;
 mod collage;
+mod color_profile;
 mod cache_maintenance;
 mod diagnostics;
 mod disk_cache;
@@ -190,7 +191,10 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             let mut app = PicCraftApp::new(cc, screenshot_cfg, diagnostics_enabled);
             #[cfg(target_os = "macos")]
-            mac_open::wake_with(cc.egui_ctx.clone());
+            {
+                mac_open::wake_with(cc.egui_ctx.clone());
+                mac_open::draw_in_srgb();
+            }
             if let Some(instance) = instance {
                 app.attach_instance(instance, cc.egui_ctx.clone());
             }

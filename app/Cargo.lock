@@ -3176,6 +3176,7 @@ dependencies = [
  "arboard",
  "block2 0.5.1",
  "craft-atomic",
+ "craft-cms 0.1.0 (git+https://github.com/storytold/craft-libs?rev=fe1a50a20a3e7248f1b5afa2ca85a2a3fe1b941b)",
  "craft-develop",
  "craft-develop-model",
  "craft-heif",

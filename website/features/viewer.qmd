@@ -111,6 +111,7 @@ To open quickly, the viewer shows a prepared copy of each photo. Click **Inspect
 
 ## Good to know {#notes}
 
+- Photos that carry a color profile, such as those from iPhones, show their real colors (new in Beta 13).
 - With **Pair RAW/JPEG** on, a pair is shown as one photo. The name and details are those of the file on screen, and tags, stars, flags and deleting apply to both files. See [RAW files](raw.qmd#pair).
 - **Inspector** shows tags, caption, alt text, date taken, camera, lens, exposure (shutter speed, aperture and ISO), focal length, flash, and GPS location. Click the GPS coordinates to open them on OpenStreetMap or Google Maps (**Tools → Show GPS Locations On**).
 - The filmstrip shows each photo's stars and its Pick or Reject flag. Drag its top edge to make it taller.
