@@ -296,7 +296,7 @@ Picasa's proprietary `.pmp` databases are not imported. See [People from Picasa]
 | Feature | Status | In PicCraft | When |
 |---|---|---|---|
 | Crop | Shipped | fixed shapes or free | — |
-| Straighten | Shipped | slider, or draw one or two lines | — |
+| Straighten | Shipped | slider, or draw up to three lines | — |
 | Red-eye | Partial | yes, but basic | better tool |
 | Retouch | Partial | yes, but basic | better tool |
 | Auto Contrast / Auto Color | Shipped | yes | — |

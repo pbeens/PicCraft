@@ -778,7 +778,7 @@ pub fn total_memory_bytes() -> Option<u64> {
     (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.total_physical)
 }
 
-/// Hides a folder in File Explorer. Elsewhere a name that starts with a dot is enough.
+/// Hides a file or folder in File Explorer. Elsewhere a name that starts with a dot is enough.
 pub fn hide_folder(folder: &std::path::Path) {
     #[cfg(windows)]
     {
@@ -794,6 +794,20 @@ pub fn hide_folder(folder: &std::path::Path) {
     }
     #[cfg(not(windows))]
     let _ = folder;
+}
+
+/// Whether a file or folder is hidden in File Explorer. Elsewhere its name says so.
+pub fn is_hidden(path: &std::path::Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        std::fs::metadata(path).is_ok_and(|m| m.file_attributes() & 2 != 0)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        false
+    }
 }
 
 /// Whether a screen reader is running. NVDA, JAWS and others tell Windows when they start.

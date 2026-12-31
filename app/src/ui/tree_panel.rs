@@ -522,34 +522,7 @@ pub fn show_tree_panel(ui: &mut Ui, state: &mut TreePanelState<'_>) -> Option<Tr
                 }
 
                 // Collapse all subfolders button (compact double-up chevron)
-                let (col_rect, col_resp) =
-                    ui.allocate_exact_size(Vec2::new(20.0, 20.0), Sense::click());
-                {
-                    let p = ui.painter();
-                    if col_resp.hovered() {
-                        p.rect_filled(col_rect, Rounding::same(3.0), palette::ALIST_HOVER_SOFT);
-                    }
-                    let col = if col_resp.hovered() {
-                        palette::ALIST_SELECTED
-                    } else {
-                        palette::ALAYOUT_TITLE_TEXT
-                    };
-                    let c = col_rect.center();
-                    for dy in [-2.0_f32, 3.0_f32] {
-                        p.line_segment(
-                            [Pos2::new(c.x - 4.0, c.y + dy + 1.5), Pos2::new(c.x, c.y + dy - 2.0)],
-                            Stroke::new(1.5_f32, col),
-                        );
-                        p.line_segment(
-                            [Pos2::new(c.x, c.y + dy - 2.0), Pos2::new(c.x + 4.0, c.y + dy + 1.5)],
-                            Stroke::new(1.5_f32, col),
-                        );
-                    }
-                }
-                if col_resp
-                    .on_hover_text("Collapse all subfolders")
-                    .clicked()
-                {
+                if double_up_button(ui, egui::Id::new("collapse_subfolders"), "Collapse all subfolders") {
                     action = Some(TreeAction::CollapseAllSubfolders);
                 }
             }
@@ -1500,6 +1473,23 @@ fn draw_minimizable_category_header(
 ) -> bool {
     let badge = count.to_string();
     draw_minimizable_section_header(ui, title, Some(&badge), expanded)
+}
+
+/// The small double-up chevron that closes everything below it.
+pub(crate) fn double_up_button(ui: &mut Ui, id: egui::Id, hint: &str) -> bool {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(20.0, 20.0), Sense::hover());
+    let resp = ui.interact(rect, id, Sense::click());
+    let p = ui.painter();
+    if resp.hovered() { p.rect_filled(rect, Rounding::same(3.0), palette::ALIST_HOVER_SOFT); }
+    let col = if resp.hovered() { palette::ALIST_SELECTED } else { palette::ALAYOUT_TITLE_TEXT };
+    let c = rect.center();
+    for dy in [-2.0_f32, 3.0_f32] {
+        let top = Pos2::new(c.x, c.y + dy - 2.0);
+        for side in [-4.0, 4.0] {
+            p.line_segment([Pos2::new(c.x + side, c.y + dy + 1.5), top], Stroke::new(1.5_f32, col));
+        }
+    }
+    resp.on_hover_text(hint).clicked()
 }
 
 /// Shared minimizable section header used by both the left sidebar and right inspector panel.

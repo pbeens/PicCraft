@@ -1585,6 +1585,11 @@ impl DiskCache {
         loaded
     }
 
+    /// Reads Picasa's notes again the next time they are needed.
+    pub fn forget_picasa_notes(&self) {
+        if let Ok(mut cache) = self.picasa_folder_cache.lock() { cache.clear(); }
+    }
+
     /// Returns any read-only Picasa `.picasa.ini` 90° CW rotation steps (0..=3) for `source_path`.
     pub fn picasa_rotation_steps_for(&self, source_path: &Path) -> u8 {
         let Some(parent) = source_path.parent() else {

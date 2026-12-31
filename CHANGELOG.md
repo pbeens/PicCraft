@@ -8,6 +8,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Added (Beta 13)
 
+- **The untouched originals that Picasa kept.** For a photo you edited and saved in Picasa, the Edit panel has a **Show Picasa's Original** button. It shows the photo from before those edits. **Restore Picasa's Original** puts a copy of it beside the edited photo, such as `photo_original.jpg`, and opens it. It is an ordinary photo with the same tags, stars and caption, so you can edit it and make versions of it. The edited photo and Picasa's own copy stay as they are. (#9, #29, #31)
+- **Picasa's originals stay with their photos.** When you move, rename or delete a photo in PicCraft, the original that Picasa kept goes along. Undoing a move brings it back too. (#9)
+- **Straighten with a third line.** Draw two lines along walls that lean and one along a floor that slopes, or two level lines and an upright one. All three come out straight. (#28)
+- **Close all sections of the Edit panel at once,** with the double-up arrow beside **Done**. (#34)
 - **Paste a picture into a folder.** Copy a picture in another program, then right-click a folder and choose **Paste Picture**. The new file is named with the date and time, such as `2026-12-29T21-30-05.png`. Photos are saved as JPEG; screenshots, drawings and anything with transparency as PNG. Picture files copied in the file manager keep their names and are copied unchanged. Nothing is ever replaced. (#18)
 - **HEIC photos, as iPhones save them.** They appear with your other photos, and you can tag, rate, caption, edit and export them. PicCraft never changes the HEIC file, so edits are kept beside it, as for RAW files. Exports are JPEGs, also at full size. HIF files from Canon and Sony cameras aren't supported. (#22)
 - **A tutorial on correcting colors.** It shows how to put a photo's colors right by clicking something white or gray, and what not to click. Find it under **Help → Tutorials** and on the website. (#17)
@@ -28,6 +32,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **Editing uses much less memory.** After working on a 26-megapixel RAW with Denoise RAW and saving it, PicCraft on a Mac kept about 3 GB, even with the Edit panel closed. Now it is about 0.5 GB, and about half as much is needed at the busiest moment. Freed memory goes back to macOS, and there are fewer full-size copies on every system. The pictures come out exactly the same. (#14)
 - **The Photo Viewer keeps two full-size photos ready besides those on screen,** instead of up to 16 at about 100 MB each. (#14)
 - **Show Original shows the original right after you save.** When the computer was busy, it could keep showing the edited photo until you opened another one. The original itself was always safe. (#23)
+- **Use the Earlier Original shows the original as soon as you click it.** It kept showing the photo as another program had changed it, although a save did use the original. (#30)
 - **The Edit panel no longer disappears for a moment after you save.** The folder list could flash in its place while PicCraft picked up the new or changed file. (#24)
 - **Reset Sample Gallery removes virtual versions of the sample photos,** also from albums and the Photo Tray. Versions of your own photos in the gallery stay. (#5)
 - **Reset Sample Gallery keeps the original of a sample you edited and moved,** so the edited photo can still go back to it. Before, the original was deleted and the edited photo stayed. (#10)

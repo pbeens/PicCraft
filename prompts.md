@@ -2,6 +2,60 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-31T09:21:06-05:00 - Close all sections of the Edit panel
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Like the double chevrons above the folder list, add a double-up one to the Edit panel that closes all its sections at once.
+
+## 2026-12-31T09:15:49-05:00 - Memory test, and moving around with the spacebar
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Check PicCraft's memory on Windows while RAW photos are denoised and saved. Add a task for moving around a photo while holding the spacebar, if that is common practice; not to be built yet.
+
+## 2026-12-31T08:57:12-05:00 - Copy edits from one photo to another
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Restoring Picasa's original works well. Plan a way to copy a photo's edits to another photo, with a small window that has one checkbox for each panel that was used. Draft the issue and add it to the task list; not to be built yet.
+
+## 2026-12-31T08:45:06-05:00 - Restore Picasa's original beside the photo
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Instead of editing Picasa's original in place, restore it as an ordinary photo in the picture folder, with a name such as photo_original. Agreed: copy it and leave Picasa's own file where it is.
+
+## 2026-12-31T08:39:54-05:00 - Save as New Version from Picasa's original
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Editing Picasa's original is much easier now, but Save as New Version is off while it is open. Make it work.
+
+## 2026-12-31T08:25:34-05:00 - Editing Picasa's original, and a third straightening line
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make it easier to edit Picasa's original, because Show Picasa's Original looks as if it lets you edit and doesn't. Check that logic. Also let Straighten with Lines use a third line.
+
+## 2026-12-30T23:35:40-05:00 - Show Picasa's Original, and originals that move along
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Restoring from Picasa's originals works. Name Picasa on the Show Original button when that is the picture it shows, and take Picasa's originals along when a photo is moved, renamed or deleted.
+
+## 2026-12-30T23:18:11-05:00 - Show Original with Picasa's originals
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: The Picasa edit had not been saved; once saved, PicCraft noticed it at once. In the Edit panel, Show Original should show the untouched photo that Picasa kept.
+
+## 2026-12-30T23:06:46-05:00 - A Picasa edit doesn't show in PicCraft
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why a photo made black and white and saved in Picasa still shows in color in PicCraft, also after Refresh Thumbnails and Rescan Folder, and fix it. Asked after a review of what is left for Beta 13.
+
 ## 2026-12-30T22:36:38-05:00 - Switch to craft-metadata, except for tags
 
 Environment: XPS-8950 | Agent: Claude Code

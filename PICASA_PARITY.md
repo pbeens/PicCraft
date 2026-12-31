@@ -217,7 +217,7 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
 | Crop (presets and free) | yes | fixed shapes or free | Shipped | — |
-| Straighten | yes | slider, or draw one or two lines | Shipped | — |
+| Straighten | yes | slider, or draw up to three lines | Shipped | — |
 | Red-eye | yes | yes, but basic | Partial | better tool |
 | Retouch | yes | yes, but basic | Partial | better tool |
 | Auto Contrast | yes | yes | Shipped | — |

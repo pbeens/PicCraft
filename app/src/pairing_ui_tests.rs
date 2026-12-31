@@ -1138,6 +1138,19 @@ fn two_drawn_lines_deskew_and_export_saves_the_edited_copy() {
         let [a, b] = line.map(|p| now.from_original(p, (1200, 800)));
         assert!((a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() > 0.2, "{a:?} {b:?}");
     }
+    // Another upright one can't be used, and says why. A level one makes three.
+    drag(&mut w, Pos2::new(1050.0, 300.0), Pos2::new(1060.0, 560.0));
+    w.frame(vec![]);
+    assert!(edits(&w) == now && w.shows("With two upright lines, the third must be level, such as the floor or the horizon."), "{:?}", w.texts);
+    drag(&mut w, Pos2::new(900.0, 500.0), Pos2::new(1250.0, 525.0));
+    ready(&mut w);
+    let now = edits(&w);
+    assert_eq!(now.lines.len(), 3);
+    for (i, line) in now.lines.iter().enumerate() {
+        let [a, b] = line.map(|p| now.from_original(p, (1200, 800)));
+        let (across, down) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
+        assert!(if i < 2 { across < 1e-3 && down > 0.2 } else { down < 1e-3 && across > 0.2 }, "{a:?} {b:?}");
+    }
     // Double-clicking the slider takes the lines out too, and Undo brings them back.
     let track = w.texts.iter().find(|(t, _)| t == "Straighten").unwrap().1.left_bottom() + egui::vec2(50.0, 10.0);
     w.click_at(track, 2);
@@ -2224,6 +2237,119 @@ fn a_saved_photo_opens_again_with_its_steps_and_can_go_back() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// a.jpg was turned and changed in Picasa. Its original is wide and lies on its side.
+fn edited_in_picasa(file: &Path) {
+    if !file.ends_with("a.jpg") { return dull_scene(file); }
+    let folder = file.with_file_name(".picasaoriginals");
+    std::fs::create_dir_all(&folder).unwrap();
+    dull_scene(&folder.join("a.jpg"));
+    std::fs::write(folder.join(".picasa.ini"), "[a.jpg]\r\nrotate=rotate(3)\r\n").unwrap();
+    image::RgbImage::from_pixel(300, 300, image::Rgb([90, 90, 90])).save(file).unwrap();
+}
+
+/// Waits until the picture has this shape.
+fn shown(w: &mut Window, wanted: f32) -> bool {
+    for _ in 0..1000 {
+        w.frame(vec![]);
+        let r = w.app.editor.as_ref().unwrap().drawn_at;
+        if (r.width() / r.height() - wanted).abs() < 0.02 { return true; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+#[test]
+fn picasas_original_is_shown_and_restored_as_a_photo_of_its_own() {
+    let (mut w, dir) = viewing_files("picasa_original", &["a.jpg", "b.jpg"], edited_in_picasa);
+    let (file, copy) = (dir.join("a.jpg"), dir.join("a_original.jpg"));
+    let (grey, theirs) = (std::fs::read(&file).unwrap(), std::fs::read(dir.join(".picasaoriginals/a.jpg")).unwrap());
+    let photo = w.app.photos.iter().find(|p| p.filename == "a.jpg").unwrap().clone();
+    w.app.tag_store.add_tags_to_photos(&[&photo], &["Lake".into()]);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    assert!(w.shows("Edited in Picasa") && !w.shows("Show Original") && shown(&mut w, 1.0), "{:?}", w.texts);
+
+    // Showing it is only for looking: no tool does anything meanwhile.
+    w.click_and_wait("Show Picasa's Original");
+    assert!(shown(&mut w, 2.0 / 3.0) && w.shows("Showing Picasa's original"), "{:?}", w.texts);
+    w.click_and_wait("Auto Contrast");
+    w.click_and_wait("Crop");
+    let editor = w.app.editor.as_ref().unwrap();
+    assert!(editor.edits().is_none() && editor.tool() == crate::ui::photo_editor::Tool::None);
+    w.click_and_wait("Showing Picasa's Original");
+    assert!(shown(&mut w, 1.0));
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    assert!(w.edits().auto_contrast);
+
+    // Restoring goes on to the new photo, and asks about the edits on this one first.
+    w.click_and_wait("Restore Picasa's Original");
+    w.frame(vec![]);
+    assert!(w.shows(ASKED), "{:?}", w.texts);
+    w.click_and_wait("Cancel");
+    w.edit_ready();
+    assert!(w.showing() == "a.jpg" && w.edits().auto_contrast);
+    assert_eq!(std::fs::read(&copy).unwrap(), theirs);
+    w.click_and_wait("Undo");
+    w.edit_ready();
+    // It isn't made twice.
+    w.click_and_wait("Restore Picasa's Original");
+    w.edit_ready();
+    assert!(w.showing() == "a_original.jpg" && shown(&mut w, 2.0 / 3.0), "{} {:?}", w.showing(), w.texts);
+    assert!(!dir.join("a_original 2.jpg").exists());
+    assert!(!w.shows("Edited in Picasa") && w.shows("Show Original") && w.edits().is_none());
+    let made = w.app.photos.iter().find(|p| p.filename == "a_original.jpg").unwrap().clone();
+    assert_eq!(w.app.tag_store.tags_for_photo(&made), ["Lake"]);
+
+    // An ordinary photo: a version of it, and a save in its own file.
+    w.click_and_wait("Auto Color");
+    w.edit_ready();
+    w.click_and_wait("Save as New Version");
+    w.edit_ready();
+    assert!(w.app.photos.iter().any(|p| p.is_version() && p.filename.starts_with("a_original.jpg")), "{}", w.app.status_message);
+    assert_eq!(std::fs::read(&copy).unwrap(), theirs);
+    w.app.set_single_photo_selection(Some(made.key.clone()));
+    w.frame(vec![]);
+    w.edit_ready();
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    w.edit_ready();
+    assert_eq!(image::image_dimensions(&copy).unwrap(), (400, 600));
+    assert_eq!(std::fs::read(crate::saved_edits::kept_path(&copy)).unwrap(), theirs);
+    // Neither the edited photo nor Picasa's folder was touched.
+    assert_eq!((std::fs::read(&file).unwrap(), std::fs::read(dir.join(".picasaoriginals/a.jpg")).unwrap()), (grey, theirs));
+    assert!(!crate::saved_edits::kept_path(&file).exists());
+
+    // Back at the edited photo, the button goes to the restored one, though it is edited now.
+    w.app.set_single_photo_selection(Some(photo.key.clone()));
+    w.frame(vec![]);
+    w.edit_ready();
+    assert!(w.shows("You restored the untouched original as a_original.jpg."), "{:?}", w.texts);
+    w.click_and_wait("Open Restored Original");
+    w.edit_ready();
+    assert!(w.showing() == "a_original.jpg" && !dir.join("a_original 2.jpg").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_earlier_original_is_drawn_once_it_is_chosen() {
+    let (mut w, dir) = viewing_files("earlier_original", &["a.jpg", "b.jpg"], dull_scene);
+    let file = dir.join("a.jpg");
+    // PicCraft has the original, but another program has changed the photo.
+    std::fs::create_dir(dir.join(".PicCraft")).unwrap();
+    std::fs::copy(&file, crate::saved_edits::kept_path(&file)).unwrap();
+    image::RgbImage::from_pixel(300, 300, image::Rgb([90, 90, 90])).save(&file).unwrap();
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Use the Earlier Original");
+    w.edit_ready();
+    let r = w.app.editor.as_ref().unwrap().drawn_at;
+    assert!((r.width() / r.height() - 1.5).abs() < 0.02, "{r:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn leaving_a_photo_asks_about_unsaved_edits() {
     let (mut w, dir) = viewing_files("ask", &["a.jpg", "b.jpg"], dull_scene);
@@ -2378,6 +2504,56 @@ fn renaming_keeps_the_edits_open() {
     w.saved();
     assert!(!old.exists() && w.shows(crate::ui::photo_editor::SAVED));
     assert_eq!(std::fs::read(crate::saved_edits::kept_path(&new)).unwrap(), original);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Picasa's original goes along when the photo is renamed, and can still be shown and restored.
+#[test]
+fn a_renamed_photo_still_offers_picasas_original() {
+    let (mut w, dir) = viewing_files("rename_picasa", &["a.jpg"], edited_in_picasa);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    let (old, new) = (dir.join("a.jpg"), dir.join("c.jpg"));
+    let mv = crate::file_ops::MovePlan { destination_dir: dir.clone(), conflict_count: 0, same_folder_skipped: 0, items: vec![crate::file_ops::PlannedPhotoMove {
+        source_key: old.to_string_lossy().into_owned(), source_path: old.clone(), dest_path: new.clone(),
+        source_filename: "a.jpg".into(), dest_filename: "c.jpg".into(), was_renamed: true, conflict_skipped: false,
+    }] };
+    let report = w.app.run_photo_move_plan(&mv);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    w.app.apply_completed_moves_to_library(&report.succeeded, true);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.edit_ready();
+    assert!(w.showing() == "c.jpg" && dir.join(".picasaoriginals/c.jpg").is_file());
+    w.click_and_wait("Show Picasa's Original");
+    assert!(shown(&mut w, 2.0 / 3.0));
+    w.click_and_wait("Restore Picasa's Original");
+    w.edit_ready();
+    assert!(w.showing() == "c_original.jpg" && shown(&mut w, 2.0 / 3.0), "{}", w.showing());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The double-up chevron closes every section, and leaves the edits alone.
+#[test]
+fn all_sections_of_the_edit_panel_close_at_once() {
+    let (mut w, dir) = viewing_files("close_sections", &["a.jpg", "b.jpg"], dull_scene);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    w.click_and_wait("Crop");
+    assert!(w.shows("Exposure"));
+    let at = w.ctx.read_response(crate::ui::photo_editor::close_sections_id()).unwrap().rect.center();
+    let done = w.texts.iter().find(|(t, _)| t == "Done").unwrap().1;
+    assert!(at.x < done.left() && (at.y - done.center().y).abs() < 8.0, "{at:?} {done:?}");
+    w.click_at(at, 1);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.edit_ready();
+    assert!(!w.shows("Exposure") && !w.shows("Auto Contrast") && w.shows("LIGHT") && w.shows("HISTORY"), "{:?}", w.texts);
+    assert!(w.edits().auto_contrast && w.app.editor.as_ref().unwrap().tool() == crate::ui::photo_editor::Tool::None);
+    // With nothing open it does nothing, and a heading still opens its own section.
+    w.click_at(at, 1);
+    w.click_and_wait("LIGHT");
+    assert!(w.shows("Exposure") && !w.shows("Auto Contrast"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

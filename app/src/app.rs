@@ -2478,6 +2478,39 @@ impl PicCraftApp {
         }
     }
 
+    /// Puts Picasa's original beside the photo in the Edit panel, as a photo of its own with the
+    /// same tags, and goes to it. The panel asks about edits that aren't saved on the way.
+    fn restore_picasas_original(&mut self) {
+        let Some((photo, (theirs, turn))) = self.editor.as_ref().and_then(|e| Some((e.item()?.clone(), e.to_restore()?))) else { return };
+        let PhotoSource::Disk(path) = &photo.source;
+        let (restored, new) = match crate::saved_edits::restore(path, &theirs) {
+            Ok(done) => done,
+            Err(problem) => { self.status_message = format!("Picasa's original was not restored. {problem}."); return; }
+        };
+        let item = crate::scanner::scanned_photo(restored.clone(), std::fs::metadata(&restored).ok());
+        if new {
+            let (mut data, imported) = self.tag_store.data_for_copy(&photo);
+            // Tags that Picasa wrote in the edited photo aren't in the original.
+            crate::export::keep_unembedded_tags(&mut data, imported.iter(), &std::fs::read(&restored).unwrap_or_default());
+            let own = self.image_cache.disk_cache_handle().picasa_rotation_steps_for(&restored);
+            data.rotation = (turn + 4 - own % 4) % 4;
+            self.image_cache.set_user_rotation(&item.key, data.rotation);
+            self.tag_store.attach_copied_data(vec![(restored.clone(), data)]);
+            // An earlier photo of the same name may have left its picture.
+            self.image_cache.invalidate_photos(&[&item]);
+            if let Some(id) = self.selected_album_id.clone().filter(|id| self.album_store.smart_query(id).is_none()) {
+                self.album_store.add_photos(&id, &[item.key.clone()]);
+            }
+        }
+        if !self.photo_index_by_key.contains_key(&item.key) {
+            self.apply_watch_changes(crate::scanner::WatchChanges { files: [(item.key.clone(), Some(item.clone()))].into_iter().collect(), ..Default::default() });
+        }
+        self.ensure_filtered_cache();
+        self.set_single_photo_selection(Some(item.key.clone()));
+        self.status_message = if new { format!("Restored Picasa's original as {}. {} is as it was.", item.filename, photo.filename) }
+            else { format!("Picasa's original was already restored as {}.", item.filename) };
+    }
+
     /// Adds a version of `photo` with these edits, and selects it.
     fn add_version(&mut self, photo: &PhotoItem, edits: serde_json::Value) -> bool {
         let name = match self.tag_store.add_version(photo, None, edits) {
@@ -10132,6 +10165,7 @@ impl PicCraftApp {
             match done {
                 Some(crate::ui::photo_editor::PanelAction::Save) => self.save_edits(false, ctx),
                 Some(crate::ui::photo_editor::PanelAction::NewVersion) => self.save_as_new_version(),
+                Some(crate::ui::photo_editor::PanelAction::RestorePicasas) => self.restore_picasas_original(),
                 Some(crate::ui::photo_editor::PanelAction::Close) => {
                     self.close_editor();
                     ui_state_mutated = Some("editor_closed");

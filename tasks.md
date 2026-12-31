@@ -14,16 +14,9 @@ Last reviewed: 2026-12-29.
 
 Each task has a GitHub issue, whose number is after its title. How that works is in [ISSUES.md](ISSUES.md).
 
-### Picasa's own originals (owner, 2026-12-29)
+### Picasa
 
-- [ ] **Use the originals Picasa kept, for people who switch.** (#9) When Picasa saved an edit, it put the untouched photo in `.picasaoriginals` (`Originals` in older versions).
-  - **Today:** PicCraft skips both folders when it scans and never looks in them for an original. For a photo saved in Picasa, **Revert to Original** goes back to Picasa's edited picture. From the code, moving, renaming or deleting a photo also leaves its Picasa original behind.
-  - **Decided (2026-12-29):** read Picasa's originals, but always save PicCraft's own in `.PicCraft`, even when Picasa's folder is there. PicCraft never saves into Picasa's folder.
-  - **Suggested, reading:** if there is a Picasa original of the same name, offer it as the photo's original in the Edit panel, for **Revert to Original** or to start again from. Never start from it without asking, because Picasa's edits would seem to vanish.
-  - **Decided, moving (2026-12-29):** when a photo is moved, renamed or deleted in PicCraft, its Picasa original goes along.
-  - **Where:** on the owner's PC, which has the real Picasa folders. Work on copies.
-  - **Check first, on copies of real Picasa folders:** the file names, whether a same-named file is always the right original, and what Picasa writes in the `.picasa.ini` files. An ordinary folder that happens to be called `Originals` must not be mistaken for Picasa's.
-  - **Separate, larger question:** edits made in Picasa but never saved are only in `.picasa.ini`, so PicCraft shows those photos unedited. Cropping and straightening might be carried over; the effects would not match exactly.
+- [ ] **Edits made in Picasa but never saved.** They are only in `.picasa.ini`, so PicCraft shows those photos unedited. Cropping and straightening might be carried over; the effects would not match exactly. Not decided.
 
 ### Libraries
 
@@ -56,6 +49,13 @@ Each task has a GitHub issue, whose number is after its title. How that works is
   - Editing, exporting, moving, renaming and deleting need the photo, so they stay off, with the reason shown.
   - Tell a missing drive from a deleted folder, so that photos really deleted don't stay listed.
   - Keeping waiting changes needs a new file, so it needs the owner's approval.
+- [ ] **Copy edits from one photo to others (owner, 2026-12-31).** (#32) **Copy Edits**, then **Paste Edits** on one or more photos. A small window has one checkbox for each panel that was used (Basic Fixes, Light, Color, Detail, Effects, Frame), and one for crop and straighten, with a few words on what was done. It copies the final settings, not the steps.
+  - **Decided (2026-12-31):** crop and straighten have their own checkbox, which starts unticked, because they often suit only one photo.
+  - **To decide:** what Paste Edits does with several photos that have edits of their own.
+  - Red-eye and retouch are never copied. Raw-only settings (Denoise RAW, the starting look) apply only to RAW files.
+  - This also covers the earlier idea of applying a frame or saved effects to several photos at once.
+- [ ] **Hold the spacebar to move around a photo (owner, 2026-12-31).** (#33) Common practice in picture programs. It matters most while an Edit tool is in use, because dragging then belongs to the tool.
+  - The spacebar must still type in text boxes, and still work in the slideshow. It also presses a button that has the focus, so holding it must not click one.
 
 ## 2. To test
 
@@ -63,18 +63,20 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 
 Everything here is built and passes the automated tests.
 
-- [ ] **Paste Picture:** right-click a folder after copying a photo from a web page, a screenshot, a picture with transparency, and a file in Finder. Try it on Windows and Linux too. The automated tests don't use the real clipboard.
+- [x] **Picasa's originals (signed off by the owner, 2026-12-31):** (restoring, moving and deleting tried on Windows; renaming and undo only by the automated tests) edit a photo in the Edit panel that was edited and saved in Picasa. **Show Picasa's Original** shows the untouched photo, the right way up, with the tools off. **Restore Picasa's Original** opens a copy named `_original`; edit it, save it and make a version of it. On a copy of a folder: move a photo to another folder, rename it, undo, and delete one: its file in `.picasaoriginals` goes along each time.
+- [x] **A third straightening line (works, 2026-12-31):** in **Straighten with Lines**, draw along two walls and then along the floor.
+- [ ] **Paste Picture:** (works on Windows, 2026-12-31; the Mac and Linux are left) right-click a folder after copying a photo from a web page, a screenshot, a picture with transparency, and a file in Finder. Try it on Windows and Linux too. The automated tests don't use the real clipboard.
 - [ ] **Buttons above the thumbnails:** make the window narrow with the Inspector open, then select several photos. The title stays readable, and the thumbnails don't move when the selection changes.
-- [ ] **HEIC photos:** let PicCraft scan a folder of iPhone photos, on the Mac and on Windows. Check that they are the right way up, then edit one and export one. PicCraft finds them by itself the next time it checks your folders.
+- [ ] **HEIC photos:** (opening, editing and exporting work on Windows, 2026-12-31; the Mac is left) let PicCraft scan a folder of iPhone photos, on the Mac and on Windows. Check that they are the right way up, then edit one and export one. PicCraft finds them by itself the next time it checks your folders.
 - [ ] **Color profiles:** open an iPhone photo in PicCraft and in Preview, side by side on the same screen. The colors match, also in the thumbnail and in the Edit panel. Then edit one, save it and check it in Preview. If you can, try a Mac with a wide-color screen, such as a MacBook's own.
 - [ ] **Open With on Linux:** under **Tools → Open With Options**, type `darktable` without a name and save it, then open a photo with it. Check that **Browse...** starts in `/usr/bin`, on both X11 and Wayland. Ask the Ubuntu Studio user to try it. It has only been tested on a Mac, which starts programs the same way.
-- [ ] **Memory while editing:** open a RAW in the Edit panel, use **Denoise RAW** and the actual-size view, save, then close the panel. Watch PicCraft in Activity Monitor (Task Manager on Windows). It should go back down within a few seconds.
+- [ ] **Memory while editing:** (fine on Windows, 2026-12-31: four RAWs with Denoise RAW and saving went up to 2.7 GB and always came back to 1.3 to 1.4 GB with the panel closed; the Mac is left) open a RAW in the Edit panel, use **Denoise RAW** and the actual-size view, save, then close the panel. Watch PicCraft in Activity Monitor (Task Manager on Windows). It should go back down within a few seconds.
 - [ ] **Top toolbar in a narrow window:** its buttons go on two lines when they don't fit on one. Try it with **Sort**, **Dates** and **Ratings & Flags** in use.
 - [ ] **Tutorial on correcting colors:** watch it under **Help → Tutorials**.
 - [ ] **Photo Viewer in a small window:** **Fit** stays beside **1:1**, also with the Edit panel open.
 - [ ] **Reset Sample Gallery:** make versions of a sample photo and of a photo of your own in the gallery, put them in an album and the Photo Tray, then reset. Only the sample's versions should go.
 - [ ] **Showcase frame:** a GR IV photo says 28mm, and a Zf photo is as before. Open a photo saved with a frame in Beta 12, and save it again to get the new line.
-- [ ] **Build on Windows,** and use PicCraft for a while. The library updates also changed small Windows parts under saving files and windows, and have only been built and tested on a Mac. Check that dates in the list view, the Inspector and the **Dates** panel are the same as in Beta 12: Windows now uses a time zone list inside PicCraft.
+- [ ] **Build on Windows,** and use PicCraft for a while. (Dates are right, 2026-12-31.) The library updates also changed small Windows parts under saving files and windows, and have only been built and tested on a Mac. Check that dates in the list view, the Inspector and the **Dates** panel are the same as in Beta 12: Windows now uses a time zone list inside PicCraft.
 - [ ] **Samsung SRW files,** if anyone has some of their own. Sample files from an NX300, NX300M and NX500 work.
 
 ### Left from Beta 12
@@ -125,7 +127,6 @@ Everything here is built and passes the automated tests.
 - [ ] **Edit RAW files from their sensor data (later).** Exposure and Temperature work on the finished 8-bit picture now, so they can't bring back highlights the RAW still holds, and Temperature is relative rather than in Kelvin.
 - [ ] **Denoise RAW with a trained model (later).** LightCraft can also run a neural network (RawNIND, CC BY 4.0) that is downloaded separately. It needs much larger libraries, so it needs the owner's approval. Denoise RAW could also be faster on a graphics card.
 - [ ] **Choose the file format when exporting an edited RAW (owner, 2026-12-24; later).** It is always JPEG now.
-- [ ] **Apply a frame or saved effects to several photos at once (idea).**
 - [ ] **Signed photos (C2PA):** a signed photo keeps a valid signature in its saved original. Decide whether the edited copy drops the old signed record or is signed again.
 - [ ] **Write rotation into the file (later):** today a rotation made in the viewer (Rot L / Rot R) is saved only in the folder's `.piccraft.json` (`rotation`, quarter turns clockwise) and applied on top of the photo's own EXIF/Picasa orientation when drawing thumbnails, previews, and the viewer; originals and the cached thumbnail files are untouched. When PicCraft starts writing files, set the standard EXIF Orientation tag (and the matching XMP `tiff:Orientation`) so other programs agree, fold the saved rotation into it, then clear the JSON value, and regenerate the cached thumbnail and preview rotated instead of rotating at draw time. Decide first whether lossless JPEG rotation or tag-only is acceptable.
 - [ ] **More collage settings (owner, 2026-12-29; for a later version).** Such as the gap around the outside, on its own. Today one Spacing slider sets both that and the gaps between photos (`gap` in `spots`, `app/src/collage.rs`). Ask the owner which other settings they want.
@@ -241,6 +242,16 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 ## Beta 13 (in progress)
 
 - [x] **The Edit panel stays on screen while PicCraft picks up changed files (built 2026-12-30).** (#24) In `app/src/app.rs`, reading changed files no longer counts as a long task that hides the panel. Exports and full scans still do.
+- [x] **A button that closes all sections of the Edit panel (owner, 2026-12-31; built the same day).** (#34) In `app/src/ui/photo_editor.rs`.
+- [x] **Straighten with a third line (built 2026-12-31).** (#28) Two lines one way and one the other way.
+- [x] **Use the Earlier Original shows the original at once (built 2026-12-30).** (#30) It kept showing the changed photo.
+- [x] **Use the originals Picasa kept, for people who switch (built 2026-12-30).** (#9) When Picasa saved an edit, it put the untouched photo in `.picasaoriginals` (`Originals` in older versions).
+  - **Built 2026-12-30:** the Edit panel says when Picasa kept an original, **Show Picasa's Original** shows it with the tools off, and **Restore Picasa's Original** copies it beside the photo as `photo_original.jpg`, with the same tags, stars and caption, and opens it. This replaced editing it in place (#29) on 2026-12-31. (#31)
+  - **Moving, renaming and deleting:** the original goes along, with the numbered files from later saves. Moving or renaming takes Picasa's note too. Nothing is ever replaced, and if something fails, Picasa's files go back to how they were. The code is in `app/src/saved_edits/picasa.rs`.
+  - **Decided (2026-12-29):** read Picasa's originals, but always save PicCraft's own in `.PicCraft`, even when Picasa's folder is there. PicCraft never saves into Picasa's folder.
+  - **Decided, moving (2026-12-29):** when a photo is moved, renamed or deleted in PicCraft, its Picasa original goes along.
+  - **Where:** on the owner's PC, which has the real Picasa folders. Work on copies.
+  - **Found in the owner's library (2026-12-30):** about 4,650 photos have an original of the same name in `.picasaoriginals` or `Originals`. That one is always the untouched photo: after a second save, Picasa calls the one in between `name.1.jpg`. Picasa's `.picasa.ini` in that folder says how it turned the original, so moving a photo must take that note and the numbered files along. An `Originals` folder counts only if that file lists the photo.
 - [x] **Show Original always shows the original after saving (built 2026-12-30).** (#23) In `app/src/ui/photo_editor.rs`, the editing thread keeps only the newest request, so an edit could replace the waiting request for the original. The newer request now takes that over (`Waiting::put`). This also made editing tests fail now and then on a busy computer.
 - [x] **Linux: easier to add a program to Open With (built 2026-12-30, awaiting a test on Linux).** (#13) In `app/src/platform.rs`: **Browse...** starts in `/usr/bin`, and a hint says that a program's name is enough, then whether it was found on the `PATH`. On every system, an empty name is filled in from the program, a name such as `gimp-2.10` is no longer cut short, and the status bar says when a program can't be started. Flatpak programs are usually not on the `PATH`, so their names aren't found.
 - [x] **Memory while editing (built 2026-12-30, awaiting the owner's test).** (#14) Measured with a 26-megapixel RAW: opening the actual-size view, Denoise RAW and a full-size save left 2.7 to 4.0 GB in use after everything was closed, nearly all of it freed memory that macOS kept for PicCraft. Now it is about 0.5 GB, with a peak of 1.7 GB instead of 2.7 to 4.0. `app/src/large_memory.rs` gives large pieces straight back (Mac only). The actual-size view shares the denoised RAW instead of copying it, and saving works in one full-size picture instead of several. The viewer keeps two full-size photos besides those on screen, not 16. The results are identical to the byte, and sliders are as fast. To measure again, in `app`: `PICCRAFT_MEMORY_PHOTO=<a RAW> cargo test --release --locked how_much_memory -- --ignored --nocapture`.

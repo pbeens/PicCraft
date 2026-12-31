@@ -57,6 +57,11 @@ pub fn compare_id(split: Split) -> egui::Id {
     egui::Id::new(("compare", split as u8))
 }
 
+/// The button that closes all sections of the panel.
+pub fn close_sections_id() -> egui::Id {
+    egui::Id::new("close_edit_sections")
+}
+
 /// Room for `compare_icons` beside the other buttons.
 pub const COMPARE_WIDTH: f32 = 70.0;
 
@@ -95,6 +100,8 @@ pub enum PanelAction {
     Save,
     /// Keep these edits as a virtual version, and leave the photo as it was.
     NewVersion,
+    /// Put Picasa's original beside the photo, and go to it.
+    RestorePicasas,
 }
 
 /// The Saved tab.
@@ -238,6 +245,14 @@ pub struct PhotoEditor {
     needs_saving: bool,
     /// What was there before another program changed the photo.
     earlier: Option<Opening>,
+    /// The photo from before Picasa edited it, which Picasa kept.
+    picasa: Option<std::path::PathBuf>,
+    /// That picture for Show Original, and how many pixels it has for each of the file's. It is
+    /// read when it is first asked for.
+    picasa_shown: Option<(TextureHandle, f32)>,
+    picasa_reading: Option<mpsc::Receiver<Option<(ColorImage, f32)>>>,
+    /// The photo that Picasa's original was already restored as.
+    restored: Option<std::path::PathBuf>,
     /// Edits by a newer PicCraft, which must not be written over.
     unreadable: bool,
     /// The photo's file when it was opened.
@@ -252,6 +267,7 @@ pub struct PhotoEditor {
     /// Save was clicked.
     save_clicked: bool,
     branch_clicked: bool,
+    restore_clicked: bool,
     /// Replaying the steps: the one to stop at, and when to show the next.
     replay: Option<(usize, f64)>,
     /// The photo's camera settings, ready for a frame.
@@ -296,7 +312,7 @@ pub struct PhotoEditor {
     /// The line and the end of it being dragged.
     handle: Option<(usize, usize)>,
     /// The last line couldn't be used.
-    bad_line: bool,
+    bad_line: Option<&'static str>,
     /// The clicked place was too dark or bright to be a gray.
     bad_gray: bool,
     exporting: Option<u32>,
@@ -357,6 +373,9 @@ impl PhotoEditor {
             kept: Edits::default(),
             needs_saving: false,
             earlier: None,
+            picasa: None,
+            picasa_shown: None,
+            picasa_reading: None,
             unreadable: false,
             seen: None,
             away: false,
@@ -393,7 +412,9 @@ impl PhotoEditor {
             drawing: None,
             handle: None,
             clipping: None,
-            bad_line: false,
+            bad_line: None,
+            restored: None,
+            restore_clicked: false,
             bad_gray: false,
             exporting: None,
             show_original: false,
@@ -534,7 +555,9 @@ impl PhotoEditor {
         }
         self.seen = crate::file_meta::Stamp::of(path);
         (self.earlier, self.unreadable, self.needs_saving) = (found.earlier, found.unreadable, found.needs_saving);
+        self.picasa = if version || self.unreadable || self.earlier.is_some() { None } else { saved_edits::picasa_original(path, &found.open.original) };
         (self.message, self.replay, self.save_clicked) = (None, None, false);
+        self.restored = self.picasa.as_ref().and_then(|theirs| saved_edits::restored(path, theirs));
         self.kept = found.open.history.now().clone();
         self.start_from(found.open);
     }
@@ -571,8 +594,56 @@ impl PhotoEditor {
     fn use_earlier(&mut self) {
         let Some(earlier) = self.earlier.take() else { return };
         self.start_from(earlier);
+        self.draw_afresh();
         self.needs_saving = true;
         self.reload();
+    }
+
+    /// The original goes by the photo's name, so the editing thread would go on with the picture it
+    /// has open. By its own name it is read.
+    fn draw_afresh(&mut self) {
+        if let Some(original) = &mut self.original {
+            let crate::model::PhotoSource::Disk(path) = &original.source;
+            original.key = path.to_string_lossy().into_owned();
+        }
+    }
+
+    /// Picasa's original, and the quarter turns PicCraft has to give it to stand as it does here.
+    pub fn to_restore(&self) -> Option<(std::path::PathBuf, u8)> {
+        let theirs = self.picasa.clone()?;
+        let turn = (self.disk.picasa_rotation_steps_for(&theirs) + self.photo.as_ref()?.1) % 4;
+        Some((theirs, turn))
+    }
+
+    /// Picasa's original stays on screen. It isn't what the panel edits, so the tools are off.
+    fn looking_at_picasas(&self) -> bool {
+        self.original_on && self.picasa.is_some()
+    }
+
+    /// Reads Picasa's original for Show Original, the first time it is wanted.
+    fn read_picasas(&mut self, ctx: &egui::Context) {
+        if let Some(Ok(read)) = self.picasa_reading.as_ref().map(|rx| rx.try_recv()) {
+            self.picasa_reading = None;
+            match read {
+                Some((image, scale)) => self.picasa_shown = Some((ctx.load_texture("picasa-original", image, egui::TextureOptions::LINEAR), scale)),
+                // It can't be read, so it can't be offered.
+                None => self.picasa = None,
+            }
+        }
+        if !self.show_original || self.picasa_shown.is_some() || self.picasa_reading.is_some() { return; }
+        let (Some(path), Some((_, rotation)), Some(item)) = (self.picasa.clone(), &self.photo, &self.item) else { return };
+        let key = path.to_string_lossy().into_owned();
+        let photo = PhotoItem { source: crate::model::PhotoSource::Disk(path), key, ..item.clone() };
+        let job = Job { photo, rotation: *rotation, edits: Edits::default(), open: true, before: false, clean: None, separate: true };
+        let (tx, rx) = mpsc::channel();
+        self.picasa_reading = Some(rx);
+        let (disk, ctx) = (self.disk.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let read = open_photo(&disk, &job).ok()
+                .map(|o| (crate::color_profile::on_screen([o.pixels.w, o.pixels.h], o.pixels.to_rgb8(), o.to_srgb.as_deref()), o.scale));
+            let _ = tx.send(read);
+            ctx.request_repaint();
+        });
     }
 
     pub fn has_changes(&self) -> bool {
@@ -605,6 +676,7 @@ impl PhotoEditor {
         (self.photo, self.item, self.original, self.base, self.shown, self.whole) = (None, None, None, None, None, None);
         (self.denoising, self.clean, self.noise_view, self.noise_seen) = (None, None, None, None);
         (self.edits, self.settled, self.kept) = Default::default();
+        (self.picasa, self.picasa_shown, self.picasa_reading, self.restored) = (None, None, None, None);
         self.undo.clear();
         self.redo.clear();
         (self.away, self.needs_saving, self.earlier, self.replay, self.message) = (false, false, None, None, None);
@@ -618,10 +690,13 @@ impl PhotoEditor {
         if let Some((key, _)) = &mut self.photo { *key = after.key.clone(); }
         self.item = Some(after.clone());
         let crate::model::PhotoSource::Disk(path) = &after.source;
-        let kept = saved_edits::kept_path(path);
+        // Picasa's original went along, and so did the note on how it is turned.
+        self.disk.forget_picasa_notes();
+        self.picasa = self.picasa.take().and_then(|_| saved_edits::picasa_original(path, path));
+        self.restored = self.picasa.as_ref().and_then(|theirs| saved_edits::restored(path, theirs));
         let in_folder = self.original.as_ref().is_some_and(|o| { let crate::model::PhotoSource::Disk(p) = &o.source; p.parent() != Path::new(before).parent() });
         let record = std::mem::take(&mut self.record);
-        self.draw_on(if in_folder { kept } else { path.clone() }, turn, record);
+        self.draw_on(if in_folder { saved_edits::kept_path(path) } else { path.clone() }, turn, record);
         self.reload();
     }
 
@@ -684,11 +759,12 @@ impl PhotoEditor {
         self.handle = None;
         self.crop_drag = None;
         self.drawing = None;
-        self.bad_line = false;
+        self.bad_line = None;
         self.bad_gray = false;
         self.save_form.effects.message.clear();
         self.save_form.frames.message.clear();
         self.before = None;
+        (self.picasa_shown, self.picasa_reading) = (None, None);
         self.histogram = None;
         self.base = None;
         self.small = None;
@@ -702,6 +778,7 @@ impl PhotoEditor {
     /// Takes what the worker finished, and asks for what is wanted now.
     fn work(&mut self, ctx: &egui::Context) {
         let Some(photo) = self.original.clone() else { return };
+        self.read_picasas(ctx);
         let rotation = self.turn();
         for done in self.worker.finished() {
             if photo.key != done.photo.0 || done.photo.1 != rotation {
@@ -857,6 +934,9 @@ impl PhotoEditor {
         if self.away { return None; }
         let (w, h) = self.base?;
         let full = if self.separate { Some(Vec2::new(w as f32, h as f32) / self.scale) } else { full };
+        if let Some((texture, scale)) = self.picasa_shown.as_ref().filter(|_| self.show_original) {
+            return Some(Picture { texture: texture.id(), size: texture.size_vec2() / *scale });
+        }
         if self.show_original || self.wanted().is_none() {
             // Until it is saved, the photo's own file is the original.
             let whole = self.whole.as_ref()?;
@@ -1256,17 +1336,27 @@ impl PhotoEditor {
         }
     }
 
-    /// The first line turns the photo, the second takes out the skew, and a third starts again.
+    /// The first line turns the photo, the second and third take out the skew, and a fourth starts
+    /// again.
     fn add_line(&mut self, line: Line) {
-        let mut lines = if self.edits.lines.len() < 2 { self.edits.lines.clone() } else { Vec::new() };
+        let mut lines = if self.edits.lines.len() < 3 { self.edits.lines.clone() } else { Vec::new() };
         lines.push(line);
         self.set_lines(lines);
     }
 
     fn set_lines(&mut self, lines: Vec<Line>) {
         let Some(size) = self.base else { return };
-        self.bad_line = !Edits::lines_fit(&lines, size);
-        if self.bad_line { return; }
+        self.bad_line = match lines.len() {
+            _ if Edits::lines_fit(&lines, size) => None,
+            0 | 1 => Some("That line can't be put right. Try one along something else."),
+            2 => Some("Those two lines can't both be put right. Try one along something else."),
+            _ => Some(match Edits::all_one_way(&lines, size) {
+                Some(true) => "With two level lines, the third must be upright, such as a wall or a door.",
+                Some(false) => "With two upright lines, the third must be level, such as the floor or the horizon.",
+                None => "Those three lines can't all be put right. Try one along something else.",
+            }),
+        };
+        if self.bad_line.is_some() { return; }
         // The lines say how the photo should stand, so an earlier turn doesn't add to them.
         self.edits.straighten = 0.0;
         self.edits.lines = lines;
@@ -1420,6 +1510,7 @@ impl PhotoEditor {
             _ if done => Some(PanelAction::Close),
             _ if std::mem::take(&mut self.save_clicked) => Some(PanelAction::Save),
             _ if std::mem::take(&mut self.branch_clicked) => Some(PanelAction::NewVersion),
+            _ if std::mem::take(&mut self.restore_clicked) => Some(PanelAction::RestorePicasas),
             edge => edge.map(PanelAction::Export),
         }
     }
@@ -1432,6 +1523,15 @@ impl PhotoEditor {
             ui.label(RichText::new("Edit").size(17.0).strong().color(palette::ALAYOUT_TITLE_TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 done = ui.button("Done").on_hover_text("Close the Edit panel").clicked();
+                let any = self.open.contains(&true);
+                ui.add_enabled_ui(any, |ui| {
+                    if crate::ui::tree_panel::double_up_button(ui, close_sections_id(), "Close all sections") {
+                        self.open = [false; COUNT];
+                        self.opened = None;
+                        self.tool = Tool::None;
+                        ui.data_mut(|d| d.insert_temp(open_id(), self.open));
+                    }
+                });
             });
         });
         self.notices(ui);
@@ -1451,7 +1551,9 @@ impl PhotoEditor {
         // The buttons that apply to everything stay at the bottom.
         egui::TopBottomPanel::bottom("photo_editor_buttons").frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(0.0, 6.0)))
             .show_inside(ui, |ui| self.bottom_buttons(ui, folder));
+        let looking = self.looking_at_picasas();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| for (i, (section, title)) in SECTIONS.into_iter().enumerate() {
+            if looking { ui.disable(); }
             let in_use = self.in_use(section);
             let top = ui.cursor().min;
             if crate::ui::tree_panel::draw_minimizable_section_header(ui, title, None, self.open[i]) {
@@ -1589,8 +1691,9 @@ impl PhotoEditor {
 
     /// What there is to know about this photo's saved edits.
     fn notices(&mut self, ui: &mut Ui) {
-        let mut use_earlier = false;
-        let mut notice = |title: &str, more: &str, button: bool| {
+        let mut clicked = false;
+        let saving = self.saving;
+        let mut notice = |title: &str, more: &str, button: Option<(&str, &str)>| {
             egui::Frame::none().fill(Color32::from_rgb(0xFF, 0xF1, 0xC9)).rounding(Rounding::same(4.0))
                 .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0xE3, 0xC4, 0x6A)))
                 .inner_margin(egui::Margin::symmetric(8.0, 5.0))
@@ -1599,20 +1702,34 @@ impl PhotoEditor {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.label(RichText::new(title).strong().size(12.5));
                     ui.add(egui::Label::new(RichText::new(more).size(11.5)).wrap());
-                    if button {
-                        use_earlier = ui.button("Use the Earlier Original").on_hover_text("Edit the photo as it was before the change. If you save, the version there now is kept in the hidden .PicCraft folder.").clicked();
+                    if let Some((label, hint)) = button {
+                        clicked = ui.add_enabled(!saving, egui::Button::new(label)).on_hover_text(hint).clicked();
                     }
                 });
         };
-        if let Some(problem) = &self.message { notice("The photo was not saved", problem, false); }
+        if let Some(problem) = &self.message { notice("The photo was not saved", problem, None); }
         if self.unreadable {
-            notice("Edited in a newer PicCraft", "This version can't read those edits, so it won't save over them. You can still export a copy.", false);
+            notice("Edited in a newer PicCraft", "This version can't read those edits, so it won't save over them. You can still export a copy.", None);
         } else if self.earlier.is_some() {
-            notice("Changed by another program", "You are editing the photo as it is now. PicCraft still has the original from before.", true);
+            notice("Changed by another program", "You are editing the photo as it is now. PicCraft still has the original from before.",
+                Some(("Use the Earlier Original", "Edit the photo as it was before the change. If you save, the version there now is kept in the hidden .PicCraft folder.")));
         } else if self.needs_saving && !self.has_changes() {
-            notice("The photo's file has changed", "Your earlier edits are still here. Save to show them again.", false);
+            notice("The photo's file has changed", "Your earlier edits are still here. Save to show them again.", None);
+        } else if self.picasa.is_some() {
+            let looking = self.looking_at_picasas();
+            let title = if looking { "Showing Picasa's original" } else { "Edited in Picasa" };
+            match self.restored.as_ref().and_then(|p| p.file_name()) {
+                Some(name) => notice(title, &format!("You restored the untouched original as {}.", name.to_string_lossy()),
+                    Some(("Open Restored Original", "Go to that photo, to edit it."))),
+                None => {
+                    let more = if looking { "The tools are off, as this is only for looking. To edit it, restore it as a photo of its own." }
+                        else { "Picasa kept the untouched original. To edit that one, restore it as a photo of its own." };
+                    notice(title, more, Some(("Restore Picasa's Original",
+                        "Put a copy of the untouched photo beside this one, with _original in its name, and open it. It gets the same tags, stars and caption. This photo and Picasa's own copy stay as they are.")));
+                }
+            }
         }
-        if use_earlier { self.use_earlier(); }
+        if clicked { if self.earlier.is_some() { self.use_earlier() } else { self.restore_clicked = true } }
     }
 
     fn save_button(&mut self, ui: &mut Ui) {
@@ -1679,7 +1796,8 @@ impl PhotoEditor {
     fn bottom_buttons(&mut self, ui: &mut Ui, folder: &str) {
         // Buttons and checkboxes grow a little under the pointer, which the panel's edge cut off.
         ui.set_clip_rect(ui.clip_rect().expand2(Vec2::new(4.0, 0.0)));
-        ui.horizontal(|ui| {
+        let looking = self.looking_at_picasas();
+        ui.add_enabled_ui(!looking, |ui| ui.horizontal(|ui| {
             if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo"))
                 .on_hover_text(crate::platform::keys("Ctrl+Z")).clicked() { self.step(true); }
             if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo"))
@@ -1692,15 +1810,29 @@ impl PhotoEditor {
                 self.edits = none;
                 self.tool = Tool::None;
             }
-        });
-        let mut button = egui::Button::new(if self.original_on { RichText::new("Showing Original").color(Color32::WHITE) } else { RichText::new("Show Original") });
-        if self.original_on { button = button.fill(palette::ALIST_SELECTED); }
-        let switch = ui.add(button.sense(Sense::click_and_drag()).min_size(Vec2::new(ui.available_width(), 24.0)))
-            .on_hover_text("Click to switch between the original and the edited photo, or hold for a quick look. Key: \\");
+        }));
+        let on = self.original_on;
+        let label = match (on, self.picasa.is_some()) {
+            (true, true) => "Showing Picasa's Original",
+            (true, false) => "Showing Original",
+            (false, true) => "Show Picasa's Original",
+            (false, false) => "Show Original",
+        };
+        let hint = if self.picasa.is_some() {
+            "Click to switch between the photo from before Picasa changed it and the edited photo, or hold for a quick look. Key: \\"
+        } else {
+            "Click to switch between the original and the edited photo, or hold for a quick look. Key: \\"
+        };
+        let text = RichText::new(label);
+        let mut button = egui::Button::new(if on { text.color(Color32::WHITE) } else { text });
+        if on { button = button.fill(palette::ALIST_SELECTED); }
+        let switch = ui.add(button.sense(Sense::click_and_drag()).min_size(Vec2::new(ui.available_width(), 24.0))).on_hover_text(hint);
         if switch.clicked() { self.original_on ^= true; }
         self.show_original = self.original_on || switch.is_pointer_button_down_on();
-        self.export_menu(ui, folder);
-        self.save_button(ui);
+        ui.add_enabled_ui(!looking, |ui| {
+            self.export_menu(ui, folder);
+            self.save_button(ui);
+        });
     }
 
     fn tool_button(&mut self, ui: &mut Ui, tool: Tool, label: &str, hint: &str) {
@@ -1751,10 +1883,10 @@ impl PhotoEditor {
         let slider = ui.add(egui::Slider::new(&mut angle, -most..=most).suffix("°").fixed_decimals(1));
         let reset = reset_on_double_click(ui, &slider, &mut angle, 0.0);
         if reset {
-            // All straightening goes, also what two lines did, which has no angle to show.
+            // All straightening goes, also what two or three lines did, which has no angle to show.
             self.edits.lines.clear();
             self.edits.straighten = 0.0;
-            self.bad_line = false;
+            self.bad_line = None;
         }
         self.straightening = slider.dragged() || slider.has_focus();
         if !slider.dragged() && angle.abs() <= 15.0 { self.wide_angle = false; }
@@ -1766,12 +1898,15 @@ impl PhotoEditor {
         self.tool_button(ui, Tool::Lines, "Straighten with Lines", "Draw along things in the photo that should be level or upright.");
         if self.tool == Tool::Lines {
             ui.indent("line_options", |ui| {
-                note(ui, match self.edits.lines.len() {
-                    _ if self.bad_line => "Those two lines can't both be put right. Try one along something else.",
-                    0 => "Drag along something that should be level or upright, such as the horizon or a wall. The photo turns to match.",
-                    1 => "Draw a second line to take out the skew too, such as another wall that leans the other way. Drag the end of a line to adjust it.",
-                    _ => "Both lines are straight now. Drag the end of a line to adjust it, or draw another to start again.",
-                });
+                let one_way = self.base.and_then(|size| Edits::all_one_way(&self.edits.lines, size));
+                note(ui, self.bad_line.unwrap_or(match (self.edits.lines.len(), one_way) {
+                    (0, _) => "Drag along something that should be level or upright, such as the horizon or a wall. The photo turns to match.",
+                    (1, _) => "Draw a second line to take out the skew too, such as another wall that leans the other way. Drag the end of a line to adjust it.",
+                    (2, Some(false)) => "Both lines are upright now. If the photo still slopes, draw a third line along something level, such as the floor. Drag the end of a line to adjust it.",
+                    (2, Some(true)) => "Both lines are level now. If the photo still leans, draw a third line along something upright, such as a wall. Drag the end of a line to adjust it.",
+                    (2, None) => "Both lines are straight now. If something still leans, draw a third line along it. Drag the end of a line to adjust it.",
+                    _ => "All three lines are straight now. Drag the end of a line to adjust it, or draw another to start again.",
+                }));
                 if !self.edits.lines.is_empty() { note(ui, "To undo the straightening, double-click the Straighten slider."); }
             });
         }
@@ -2439,7 +2574,7 @@ fn colors(ui: &mut Ui, label: &str, chosen: &mut [u8; 3]) -> bool {
     }).inner
 }
 
-/// Where the open sections are remembered until PicCraft closes.
+
 fn open_id() -> egui::Id {
     egui::Id::new("edit_panel_sections")
 }

@@ -657,7 +657,7 @@ fn set_metadata(encoder: &mut impl ImageEncoder, icc: Option<Vec<u8>>, exif: Opt
 
 /// Adds imported tags that did not make it into the exported file (names from Picasa's own files,
 /// or data the new format can't hold) to the copy's PicCraft tags, unless they were hidden.
-fn keep_unembedded_tags<'a>(
+pub(crate) fn keep_unembedded_tags<'a>(
     data: &mut PhotoSidecarEntry,
     imported: impl Iterator<Item = &'a String>,
     file: &[u8],
