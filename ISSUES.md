@@ -15,7 +15,15 @@ From Beta 13 on, every bug fix and improvement has its own [GitHub issue](https:
 
 Issues 5 to 22 were posted on 2026-12-29, 23 to 27 on 2026-12-30, and 28 to 34 on 2026-12-31.
 
-None at the moment.
+### The About window is too tall for most screens
+
+Label: bug
+
+```markdown
+**Help → About PicCraft** has a long list of features and doesn't scroll. In a window less than about 1,150 points high, which is most laptops, its title and **Done** are above the top edge, and **Licences** is below the bottom edge.
+
+**Expected:** the whole window fits, with **Done** and **Licences** always in sight. The list of features scrolls when there isn't room for all of it.
+```
 
 ## Layout of a draft
 

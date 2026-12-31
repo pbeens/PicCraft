@@ -13284,9 +13284,13 @@ impl PicCraftApp {
                     ui.add_space(8.0);
                     ui.label(egui::RichText::new("What's in this version").strong());
                     ui.add_space(2.0);
+                    // The rest of the window takes about 350 points. The list scrolls when it doesn't fit.
+                    let list_height = (ctx.screen_rect().height() - 380.0).max(80.0);
+                    egui::ScrollArea::vertical().max_height(list_height).show(ui, |ui| {
                     for line in [
                         "Edit photos: crop, straighten, light, color, noise, effects, and frames. The original is always kept, and every step can be undone later",
                         "Virtual versions: several looks of one photo without another picture file",
+                        "See and restore the untouched originals that Picasa kept",
                         "Photo Tray: hold photos from any folders, then export them or add them to an album",
                         "Make a picture collage or a web page of your photos",
                         "A map of where a photo was taken, and its camera details, in the Inspector",
@@ -13300,13 +13304,13 @@ impl PicCraftApp {
                         "Compare photos side by side, zoom in on them together, and rate or flag them",
                         "Rename photos, one at a time or a whole selection with numbers",
                         "Export copies at a listed or typed-in size, optionally without GPS location",
-                        "View Snagit captures (.snagx) with their annotations",
+                        "HEIC photos from iPhones, and Snagit captures (.snagx) with their annotations",
                         "Show or leave out photos in subfolders, or group them by folder",
-                        "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
+                        "Tag many photos at once with +All beside a tag",
                         "Star ratings, Picked/Rejected flags, captions, alt text, and albums",
                         "Search by file name, folder, tag, person, caption, alt text, stars, flag, file type, or date",
                         "A Photo Viewer with zoom, a filmstrip, Interface Size scaling, and one-key rating and flagging",
-                        "Watched folders that you can sort, hide, or exclude, and drag-and-drop moves with undo",
+                        "Watched folders that you can sort, hide, or exclude, moves with undo, and Paste Picture",
                         "Fast thumbnails and viewer previews, cached so large libraries stay quick",
                         "A Sample Gallery of real files to practise on",
                     ] {
@@ -13315,6 +13319,7 @@ impl PicCraftApp {
                             ui.label(line);
                         });
                     }
+                    });
                     ui.add_space(4.0);
                     ui.label(
                         egui::RichText::new(

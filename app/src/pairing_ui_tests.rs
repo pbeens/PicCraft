@@ -3683,3 +3683,20 @@ fn a_linux_program_is_added_by_typing_its_name() {
     for _ in 0..2 { w.frame(vec![]); }
     assert!(!w.texts.iter().any(|(t, _)| t.contains("just the program's name")));
 }
+
+/// The list of features scrolls, so the buttons above and below it are always on the screen.
+#[test]
+fn the_about_window_fits_a_small_screen() {
+    let mut w = Window::new(&NAMES, 0);
+    w.app.show_about = true;
+    for height in [1300.0, 1000.0, 700.0, 500.0] {
+        w.size = egui::vec2(1400.0, height);
+        for _ in 0..6 { w.frame(vec![]); }
+        for label in ["About PicCraft", "Done", "Licences"] {
+            let seen = w.texts.iter().any(|(t, r)| t == label && r.top() >= 0.0 && r.bottom() <= height);
+            assert!(seen, "{label} at height {height}: {:?}", w.texts.iter().filter(|(t, _)| t == label).collect::<Vec<_>>());
+        }
+    }
+    w.click("Done");
+    assert!(!w.app.show_about);
+}

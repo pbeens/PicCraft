@@ -14,6 +14,8 @@ description: "Every version of PicCraft, newest first, with the main changes and
 
 [0.12.0 · {{< var released >}}]{.revision-date}
 
+[Watch the video](https://youtu.be/-nb82cK4DYQ)
+
 **New**
 
 - **Edit your photos:** crop, straighten, light, color, noise, 20 effects and frames. PicCraft keeps the original, and you can change or undo your edits later. [How it works](../features/edit.qmd).

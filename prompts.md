@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-31T09:52:43-05:00 - Beta 12 video on the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add the YouTube video about Beta 12 to the website's Revisions page.
+
+## 2026-12-31T09:40:00-05:00 - Windows setup file for Beta 13
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: The tests on the Mac went well, so prepare the Windows setup file for Beta 13.
+
 ## 2026-12-31T09:21:06-05:00 - Close all sections of the Edit panel
 
 Environment: XPS-8950 | Agent: Claude Code

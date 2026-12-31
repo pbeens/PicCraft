@@ -17,6 +17,8 @@ description: "Edit your photos and change your mind later, keep several versions
 :::
 :::
 
+{{< video https://youtu.be/-nb82cK4DYQ title="What's new in PicCraft beta 12" >}}
+
 ## Edit your photos {#edit}
 
 Open a photo and click **Edit**, or press `E`. Everything is in sections that open and close, and an orange dot marks the ones you've used.

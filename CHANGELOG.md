@@ -13,7 +13,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 - **Straighten with a third line.** Draw two lines along walls that lean and one along a floor that slopes, or two level lines and an upright one. All three come out straight. (#28)
 - **Close all sections of the Edit panel at once,** with the double-up arrow beside **Done**. (#34)
 - **Paste a picture into a folder.** Copy a picture in another program, then right-click a folder and choose **Paste Picture**. The new file is named with the date and time, such as `2026-12-29T21-30-05.png`. Photos are saved as JPEG; screenshots, drawings and anything with transparency as PNG. Picture files copied in the file manager keep their names and are copied unchanged. Nothing is ever replaced. (#18)
-- **HEIC photos, as iPhones save them.** They appear with your other photos, and you can tag, rate, caption, edit and export them. PicCraft never changes the HEIC file, so edits are kept beside it, as for RAW files. Exports are JPEGs, also at full size. HIF files from Canon and Sony cameras aren't supported. (#22)
+- **HEIC photos, as iPhones save them.** They appear with your other photos, and you can tag, rate, caption, edit and export them. PicCraft never changes the HEIC file, so edits are kept beside it, as for RAW files. The Windows and Mac installers list PicCraft under **Open with** for them. Exports are JPEGs, also at full size. HIF files from Canon and Sony cameras aren't supported. (#22)
 - **A tutorial on correcting colors.** It shows how to put a photo's colors right by clicking something white or gray, and what not to click. Find it under **Help → Tutorials** and on the website. (#17)
 - **Compressed Samsung RAW files.** SRW files from cameras such as the NX300 and NX500 now open, and can be developed and exported. Before, PicCraft read only uncompressed ones. (#7)
 
@@ -27,6 +27,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Fixed (Beta 13)
 
+- **The About window fits on small screens.** Its list of features scrolls, so **Done** and **Licences** are always in sight.
 - **Photos that carry a color profile show their real colors.** Photos from iPhones and from cameras set to Adobe RGB looked dull, because PicCraft ignored the profile. Now they look the same as in other photo programs, in the thumbnails, the Photo Viewer, Compare, the Edit panel and collages. Your files aren't changed, and saved and exported photos keep their profile. Older thumbnails are corrected as you look at them. (#21)
 - **On a Mac with a wide-color screen, colors are no longer too strong.** PicCraft now tells macOS which colors it draws in. (#21)
 - **Editing uses much less memory.** After working on a 26-megapixel RAW with Denoise RAW and saving it, PicCraft on a Mac kept about 3 GB, even with the Edit panel closed. Now it is about 0.5 GB, and about half as much is needed at the busiest moment. Freed memory goes back to macOS, and there are fewer full-size copies on every system. The pictures come out exactly the same. (#14)

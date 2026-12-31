@@ -26,10 +26,6 @@ Each task has a GitHub issue, whose number is after its title. How that works is
   - **Reported to ArtCraft:** `craft-metadata` doesn't read Windows' tags (`XPKeywords`): [craft-libs #13186](https://github.com/storytold/craft-libs/issues/13186), and it skips dates such as `2024-09-30T00:00:00Z`: [craft-libs #13187](https://github.com/storytold/craft-libs/issues/13187). Both posted 2026-12-30. When they are fixed, see if PicCraft's own code for them can go.
 - **Nothing to do yet: `ttf-parser` (RUSTSEC-2026-0192) and `paste` (RUSTSEC-2024-0436).** Both are no longer maintained and come in through egui, so they wait for an egui upgrade.
 
-### Installers
-
-- [ ] **Windows installer: add `.heic` and `.heif`** to the **Open with** lines and to `Types` in the `[Code]` section when Beta 13's `.iss` file is made. The Mac script already has them.
-
 ## Beta 14 (planned)
 
 - [ ] **One Settings window (owner, 2026-12-30).** (#25) Do this first in Beta 14, because it touches many menus. The pages and what stays in the menus are in the issue.
@@ -61,16 +57,17 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 
 ### Beta 13 (owner)
 
-Everything here is built and passes the automated tests.
+Everything here is built and passes the automated tests. The owner's tests on the Mac went well (2026-12-31).
 
+- [ ] **The Windows setup file:** install it over Beta 12. **Help → About PicCraft** says 0.13.0 with no build time, its list scrolls in a small window, and a HEIC photo offers PicCraft under **Open with**.
 - [x] **Picasa's originals (signed off by the owner, 2026-12-31):** (restoring, moving and deleting tried on Windows; renaming and undo only by the automated tests) edit a photo in the Edit panel that was edited and saved in Picasa. **Show Picasa's Original** shows the untouched photo, the right way up, with the tools off. **Restore Picasa's Original** opens a copy named `_original`; edit it, save it and make a version of it. On a copy of a folder: move a photo to another folder, rename it, undo, and delete one: its file in `.picasaoriginals` goes along each time.
 - [x] **A third straightening line (works, 2026-12-31):** in **Straighten with Lines**, draw along two walls and then along the floor.
-- [ ] **Paste Picture:** (works on Windows, 2026-12-31; the Mac and Linux are left) right-click a folder after copying a photo from a web page, a screenshot, a picture with transparency, and a file in Finder. Try it on Windows and Linux too. The automated tests don't use the real clipboard.
+- [ ] **Paste Picture:** (works on Windows and the Mac, 2026-12-31; Linux is left) right-click a folder after copying a photo from a web page, a screenshot, a picture with transparency, and a file in Finder. Try it on Windows and Linux too. The automated tests don't use the real clipboard.
 - [ ] **Buttons above the thumbnails:** make the window narrow with the Inspector open, then select several photos. The title stays readable, and the thumbnails don't move when the selection changes.
-- [ ] **HEIC photos:** (opening, editing and exporting work on Windows, 2026-12-31; the Mac is left) let PicCraft scan a folder of iPhone photos, on the Mac and on Windows. Check that they are the right way up, then edit one and export one. PicCraft finds them by itself the next time it checks your folders.
+- [ ] **HEIC photos:** (opening, editing and exporting work on Windows, and the Mac tests went well, 2026-12-31) let PicCraft scan a folder of iPhone photos, on the Mac and on Windows. Check that they are the right way up, then edit one and export one. PicCraft finds them by itself the next time it checks your folders.
 - [ ] **Color profiles:** open an iPhone photo in PicCraft and in Preview, side by side on the same screen. The colors match, also in the thumbnail and in the Edit panel. Then edit one, save it and check it in Preview. If you can, try a Mac with a wide-color screen, such as a MacBook's own.
 - [ ] **Open With on Linux:** under **Tools → Open With Options**, type `darktable` without a name and save it, then open a photo with it. Check that **Browse...** starts in `/usr/bin`, on both X11 and Wayland. Ask the Ubuntu Studio user to try it. It has only been tested on a Mac, which starts programs the same way.
-- [ ] **Memory while editing:** (fine on Windows, 2026-12-31: four RAWs with Denoise RAW and saving went up to 2.7 GB and always came back to 1.3 to 1.4 GB with the panel closed; the Mac is left) open a RAW in the Edit panel, use **Denoise RAW** and the actual-size view, save, then close the panel. Watch PicCraft in Activity Monitor (Task Manager on Windows). It should go back down within a few seconds.
+- [ ] **Memory while editing:** (fine on Windows, 2026-12-31: four RAWs with Denoise RAW and saving went up to 2.7 GB and always came back to 1.3 to 1.4 GB with the panel closed; the Mac tests went well) open a RAW in the Edit panel, use **Denoise RAW** and the actual-size view, save, then close the panel. Watch PicCraft in Activity Monitor (Task Manager on Windows). It should go back down within a few seconds.
 - [ ] **Top toolbar in a narrow window:** its buttons go on two lines when they don't fit on one. Try it with **Sort**, **Dates** and **Ratings & Flags** in use.
 - [ ] **Tutorial on correcting colors:** watch it under **Help → Tutorials**.
 - [ ] **Photo Viewer in a small window:** **Fit** stays beside **1:1**, also with the Edit panel open.
@@ -241,6 +238,9 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 13 (in progress)
 
+- [x] **Windows setup file for Beta 13 (built 2026-12-31).** `releases/0.13.0-beta.13/PicCraft-0.13.0.iss`. It also lists PicCraft under **Open with** for `.heic` and `.heif`. The About box names Beta 13's features. The Mac installer must be built from the same code.
+- [x] **The About window fits small screens (found and fixed 2026-12-31).** It was about 1,130 points high, so **Done** and **Licences** were off the screen in most laptop windows. The list of features now scrolls.
+- [x] **Beta 12 video on the website (owner, 2026-12-31).** On the Revisions page and the Beta 12 page. Not rendered to `docs/` or published yet.
 - [x] **The Edit panel stays on screen while PicCraft picks up changed files (built 2026-12-30).** (#24) In `app/src/app.rs`, reading changed files no longer counts as a long task that hides the panel. Exports and full scans still do.
 - [x] **A button that closes all sections of the Edit panel (owner, 2026-12-31; built the same day).** (#34) In `app/src/ui/photo_editor.rs`.
 - [x] **Straighten with a third line (built 2026-12-31).** (#28) Two lines one way and one the other way.
