@@ -2330,6 +2330,14 @@ impl PhotoEditor {
                 self.tool = Tool::Lines;
                 self.edits.lines = vec![[[0.3, 0.1], [0.24, 0.9]], [[0.7, 0.1], [0.76, 0.9]]];
             }
+            // Two sides and the floor of Glass_Wall.jpg, which was made for this.
+            "edit-lines-three" | "edit-lines-after" => {
+                self.show_only(Section::Basic);
+                if shot.ends_with("three") { self.tool = Tool::Lines; }
+                self.edits.lines = vec![[[0.2869, 0.2367], [0.2335, 0.8107]], [[0.664, 0.1678], [0.8091, 0.7055]], [[0.2335, 0.8107], [0.8091, 0.7055]]];
+            }
+            "edit-photo" => self.show_only(Section::Basic),
+            "edit-closed" => self.open = [false; 8],
             "edit-split" => {
                 self.show_only(Section::Effects);
                 self.edits.tune.shadows = 0.35;

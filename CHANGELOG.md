@@ -4,7 +4,7 @@ This changelog records user-visible behavior, architectural decisions, and signi
 
 This changelog follows the principles of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses [Semantic Versioning](https://semver.org/).
 
-## [0.13.0] - Unreleased
+## [0.13.0] - 2026-12-31
 
 ### Added (Beta 13)
 

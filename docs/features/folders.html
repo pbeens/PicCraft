@@ -48,9 +48,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-a4501d7d881325fe7c0ee6564480f5e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-f492208b10e25cbb3a96ecc245fbb691.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-a4501d7d881325fe7c0ee6564480f5e2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-48798ad5fe4ae7c254a69253d625fba2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-a49e164ee92cb98ba2dd09df52a6fe7f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-48798ad5fe4ae7c254a69253d625fba2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -359,6 +359,7 @@ ul.task-list li input[type="checkbox"] {
 <p>The first scan can take a while if you have a lot of photos, but you can start browsing right away. A bar at the top shows progress; when it finishes, it counts down 10 seconds and hides. Later, small updates show only a short message at the bottom.</p>
 <p><a href="../tutorials/add-folders.html">Watch the tutorial on adding folders</a>.</p>
 <p><strong>RAW files aren’t included at first.</strong> To add them, right-click a folder and choose <strong>Scan for RAW</strong>. It takes time, like importing into Lightroom, so do one folder at a time. See <a href="../features/raw.html#add">RAW files</a>.</p>
+<p><strong>HEIC photos from iPhones</strong> appear with your other photos (new in Beta 13). PicCraft never changes them. Exported copies are JPEGs, which every program can open.</p>
 <p>You can also <a href="../features/viewer.html#open">open a single photo from your files</a>. If its folder is new to PicCraft, it offers to add it.</p>
 </section>
 <section id="when" class="level2">
@@ -400,6 +401,16 @@ ul.task-list li input[type="checkbox"] {
 <section id="rescan" class="level2">
 <h2 data-anchor-id="rescan">Rescan after changing files elsewhere</h2>
 <p>If another program has added, moved or deleted files and you don’t see the change, right-click the folder and choose <strong>Rescan Folder</strong>. To look everywhere, click <strong>Scan</strong> under the folder list, or <strong>Rescan All Now</strong> in Folder Manager. A rescan also drops subfolders that no longer exist. Empty subfolders stay listed, so you can drag photos into them.</p>
+</section>
+<section id="paste" class="level2">
+<h2 data-anchor-id="paste">Paste a picture into a folder</h2>
+<p>Copy a picture in another program, such as a web browser or a screenshot tool. Then right-click a folder in PicCraft and choose <strong>Paste Picture</strong>. The picture is saved there as a new file, and selected so that you can rename it.</p>
+<ul>
+<li><strong>Its name is the date and time,</strong> such as <code>2026-12-29T21-30-05.png</code>.</li>
+<li><strong>PicCraft chooses the format.</strong> Photos become JPEG files, which are small. Screenshots, drawings and pictures with see-through parts become PNG files, which keep text and edges sharp.</li>
+<li><strong>Picture files you copied in Finder or File Explorer</strong> are copied as they are, with their own names. Their PicCraft tags and stars don’t come along.</li>
+</ul>
+<p>Pasting never replaces a file.</p>
 </section>
 <section id="hide" class="level2">
 <h2 data-anchor-id="hide">Hide a folder</h2>
@@ -910,10 +921,15 @@ ul.task-list li input[type="checkbox"] {
 <p>YouTube</p>
 </a>
   </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../libraries.html">
+<p>Libraries</p>
+</a>
+  </li>  
 </ul>
     </div>
     <div class="nav-footer-right">
-<p>An independent project, not affiliated with Google, Picasa, ArtCraft or Craft Anything.</p>
+<p>An independent project, not affiliated with Google, Picasa or ArtCraft.</p>
 </div>
   </div>
 </footer>

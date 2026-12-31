@@ -1,7 +1,7 @@
 # PicCraft vs Picasa 3.9
 
 > **Last updated:** 2026-12-29
-> **PicCraft:** 0.12.0 (Beta 12)
+> **PicCraft:** 0.13.0 (Beta 13)
 > **Target:** Google Picasa 3.9 desktop, last Google build (3.9.141), Windows and Mac
 
 How close PicCraft is to the Picasa desktop app that inspired it. Use the headline numbers as a capability snapshot, and the tables as a roadmap. Status and roadmap labels are defined in [Legend](#legend). Recalculate the percentages when a row changes status.
@@ -414,6 +414,7 @@ These do not change the Picasa percentages. They are why someone might prefer Pi
 | Compare 2–12 photos at one scale, zoom and pan them together, rate, flag or delete | Picasa compared two, or two edits |
 | RAW/JPEG pairs shown as one photo, with a side-by-side review | Clear out RAWs without losing a JPEG |
 | Open one photo from Finder, File Explorer or the command line, with an offer to watch its folder | Open With, without importing anything |
+| Originals kept by Picasa (Beta 13) | Shown in the Edit panel, restored as a separate photo, and moved along with their photos |
 | HEIC photos from iPhones (Beta 13) | Shown, edited and exported without changing them |
 | Snagit `.snagx` viewing (annotated picture only) | Screenshots with markup stay blurred |
 | Sample Gallery of real files, with Reset | Practise without personal photos on screen |

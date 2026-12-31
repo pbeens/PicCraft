@@ -1,0 +1,23 @@
+{
+  "source": "three-lines-raw.webp",
+  "output": "three-lines.webp",
+  "size": 1.35,
+  "marks": [
+    {
+      "type": "label",
+      "text": "Before",
+      "at": [
+        40,
+        44
+      ]
+    },
+    {
+      "type": "label",
+      "text": "After drawing three lines",
+      "at": [
+        1234,
+        44
+      ]
+    }
+  ]
+}

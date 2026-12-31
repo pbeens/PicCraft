@@ -18,6 +18,13 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 
 - [ ] **Edits made in Picasa but never saved.** They are only in `.picasa.ini`, so PicCraft shows those photos unedited. Cropping and straightening might be carried over; the effects would not match exactly. Not decided.
 
+### Release
+
+- [ ] **Publish Beta 13.** The release notes, pictures and website are ready. Left:
+  - Build the Mac installer, and put its size and checksum in `releases/0.13.0-beta.13/RELEASE_NOTES.md`. Correct "about 27 MB" in `website/index.qmd` if needed.
+  - Check the release date, December 31, 2026. It is in `website/_variables.yml`, `CHANGELOG.md` and the release notes.
+  - Bring `beta-13` into `main` and publish the GitHub Release straight away, because the website's download buttons need it.
+
 ### Libraries
 
 - [ ] **Use the ArtCraft shared libraries as much as possible, and say so (owner, 2026-12-29).** (#15) The owner believes in libraries that are well supported and fixed in one place, because one fix then helps many programs. Being included in ArtCraft's installer would be welcome, but isn't the main reason.
@@ -238,9 +245,10 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 13 (in progress)
 
+- [x] **Release notes, screenshots and website for Beta 13 (owner, 2026-12-31).** `releases/0.13.0-beta.13/`, `website/revisions/beta-13.qmd`, the Revisions list and the home page. New scenes in `app/src/screenshot_demo.rs` took the pictures. Their sample files were made from the Sample Gallery's own pictures.
 - [x] **Windows setup file for Beta 13 (built 2026-12-31).** `releases/0.13.0-beta.13/PicCraft-0.13.0.iss`. It also lists PicCraft under **Open with** for `.heic` and `.heif`. The About box names Beta 13's features. The Mac installer must be built from the same code.
 - [x] **The About window fits small screens (found and fixed 2026-12-31).** It was about 1,130 points high, so **Done** and **Licences** were off the screen in most laptop windows. The list of features now scrolls.
-- [x] **Beta 12 video on the website (owner, 2026-12-31).** On the Revisions page and the Beta 12 page. Not rendered to `docs/` or published yet.
+- [x] **Beta 12 video on the website (owner, 2026-12-31).** On the Revisions page and the Beta 12 page. In `docs/` since the Beta 13 website was built. It goes live with Beta 13, unless it is put on `main` earlier.
 - [x] **The Edit panel stays on screen while PicCraft picks up changed files (built 2026-12-30).** (#24) In `app/src/app.rs`, reading changed files no longer counts as a long task that hides the panel. Exports and full scans still do.
 - [x] **A button that closes all sections of the Edit panel (owner, 2026-12-31; built the same day).** (#34) In `app/src/ui/photo_editor.rs`.
 - [x] **Straighten with a third line (built 2026-12-31).** (#28) Two lines one way and one the other way.

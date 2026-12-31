@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-31T10:01:09-05:00 - Beta 13 release notes, screenshots and website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Prepare the release notes, annotated screenshots and website page for Beta 13.
+
 ## 2026-12-31T09:52:43-05:00 - Beta 12 video on the website
 
 Environment: XPS-8950 | Agent: Claude Code

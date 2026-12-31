@@ -1,0 +1,41 @@
+{
+  "source": "paste-picture-raw.webp",
+  "output": "paste-picture.webp",
+  "crop": [
+    0,
+    262,
+    1500,
+    740
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        222,
+        612,
+        376,
+        42
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Copy a picture anywhere,\nthen save it in this folder",
+      "at": [
+        860,
+        330
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        850,
+        400
+      ],
+      "to": [
+        606,
+        625
+      ],
+      "bend": -0.15
+    }
+  ]
+}

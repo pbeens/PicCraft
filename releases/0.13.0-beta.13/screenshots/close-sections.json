@@ -1,0 +1,36 @@
+{
+  "source": "close-sections-raw.webp",
+  "output": "close-sections.webp",
+  "size": 0.8,
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        340,
+        10,
+        44,
+        44
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        362,
+        150
+      ],
+      "to": [
+        362,
+        62
+      ],
+      "bend": 0
+    },
+    {
+      "type": "label",
+      "text": "Close them all",
+      "at": [
+        150,
+        155
+      ]
+    }
+  ]
+}
