@@ -48,7 +48,7 @@ xattr -dr com.apple.quarantine /Applications/PicCraft.app
 
 PicCraft always keeps your original photos ([how](#your-originals-are-kept)). Older versions and release notes are on the [Releases page](https://github.com/pbeens/PicCraft/releases).
 
-It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, ArtCraft, or Craft Anything.
+It is an independent project. PicCraft is not affiliated with, endorsed by, or associated with Google, Picasa, or ArtCraft.
 
 ![PicCraft tagging four photos in an album, with the Inspector open](website/assets/images/tagging.webp)
 
@@ -285,7 +285,7 @@ PicCraft preview builds are published as installers rather than portable package
 - **Windows:** per-user setup under `%LocalAppData%\Programs\PicCraft`, with the option to choose another location.
 - **macOS (11 or later, Apple Silicon and Intel):** a universal `PicCraft-<version>-macos.dmg` disk image; drag PicCraft to Applications. The app is signed with a Developer ID and notarized by Apple, so it opens normally. An unsigned copy would need **Open Anyway** in System Settings → Privacy & Security ([steps above](#download-piccraft-free)).
 
-The first development phase is being carried out with Craft Anything and its selected Antigravity agent. Development may continue with other agents or environments, including Codex, Claude Code, or Antigravity.
+PicCraft is developed with the help of AI coding agents, including Claude Code, Codex and Antigravity.
 
 ## Build and run
 
@@ -366,7 +366,7 @@ app/            Rust desktop application
   src/          Application source
   tasks.md      PicCraft roadmap and cross-project notes
   ISSUES.md     Wording for GitHub issues that aren't posted yet
-  app/tasks.md  Craft Anything application implementation tracking
+  app/tasks.md  Coding tasks, speed work and the feature roadmap
 ```
 
 ## Website

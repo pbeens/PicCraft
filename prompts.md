@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-31T10:42:00-05:00 - Statement of independence in the README
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Clean up README's statement of independence to match the website's footer.
+
 ## 2026-12-31T10:09:00-05:00 - Beta 13 Mac installer
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
