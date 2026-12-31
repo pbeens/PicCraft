@@ -418,14 +418,16 @@ impl PhotoItem {
     }
 
     pub fn display_date(&self) -> String {
-        use chrono::{DateTime, Local};
-        if let Some(dt) = DateTime::from_timestamp(self.modified_secs, 0) {
-            let local: DateTime<Local> = dt.with_timezone(&Local);
-            local.format("%Y-%m-%d %H:%M").to_string()
-        } else {
-            "Unknown".to_string()
+        match local_time(self.modified_secs) {
+            Some(local) => local.strftime("%Y-%m-%d %H:%M").to_string(),
+            None => "Unknown".to_string(),
         }
     }
+}
+
+/// Unix seconds as the time on this computer's clock. `None` if it is too far off to be a date.
+pub fn local_time(secs: i64) -> Option<jiff::ZonedDateTime> {
+    Some(jiff::Timestamp::from_second(secs).ok()?.to_zoned_datetime(jiff::tz::TimeZone::system()))
 }
 
 pub fn format_bytes(bytes: u64) -> String {

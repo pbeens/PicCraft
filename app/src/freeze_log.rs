@@ -163,7 +163,7 @@ fn write(text: &str) {
     };
     let line = format!(
         "{}  (+{:.0} s)  {}\n",
-        chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
         log.started.elapsed().as_secs_f64(),
         text
     );

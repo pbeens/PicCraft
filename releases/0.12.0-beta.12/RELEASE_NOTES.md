@@ -2,11 +2,12 @@
 
 **Release date:** December 29, 2026
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source
-**Status:** Not published. The Mac installer is built; the Windows one isn't yet.
+**Status:** Published December 29, 2026.
 
 > **Build status**
 >
-> - **Windows:** not built for release yet. A trial installer made from a test build was about 10 MB.
+> - **Windows:** built locally with `PICCRAFT_RELEASE=1 cargo build --release --locked` and Inno Setup 6. The installer is unsigned; see the SHA-256 checksum beside it.
+> - **Windows installer:** 9.76 MiB (`10,230,050` bytes), SHA-256 `858983c9a37a0d6aad2f04ed0535a51b7d57be3faeb7e9065810fbe5c64e794a`.
 > - **macOS:** built with `scripts/package-macos.sh` (universal Apple Silicon + Intel), signed with Developer ID Application, notarized by Apple, and stapled.
 > - **macOS DMG:** 26.63 MiB (`27,921,461` bytes), SHA-256 `e9728059afa2c8ce17ec64cbe249237027c11909eb8b2ce6b2c0f2366b9016c2`.
 

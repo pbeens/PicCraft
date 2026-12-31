@@ -8,7 +8,7 @@
 use crate::image_loader::ImageCache;
 use crate::model::PhotoItem;
 use crate::theme::{self, palette};
-use chrono::{Datelike, NaiveDate, TimeZone};
+use jiff::civil::Date;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -21,28 +21,29 @@ const MONTHS: [&str; 12] = [
 const REFRESH_EVERY: Duration = Duration::from_secs(2);
 
 /// The first and last day wanted, either of which may be open.
-pub type Range = (Option<NaiveDate>, Option<NaiveDate>);
+pub type Range = (Option<Date>, Option<Date>);
 
-fn last_day_of_month(year: i32, month: u32) -> Option<NaiveDate> {
-    let (y, m) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
-    NaiveDate::from_ymd_opt(y, m, 1)?.pred_opt()
+/// `None` if there is no such day.
+fn ymd(year: i32, month: u32, day: u32) -> Option<Date> {
+    Date::new(year.try_into().ok()?, month.try_into().ok()?, day.try_into().ok()?).ok()
 }
 
 /// Reads `2024`, `2024-07` or `2024-07-14` as the first and last day it covers.
-fn parse_period(text: &str) -> Option<(NaiveDate, NaiveDate)> {
+fn parse_period(text: &str) -> Option<(Date, Date)> {
     let parts: Vec<&str> = text.trim().split('-').collect();
     let year: i32 = parts.first().filter(|p| p.len() == 4)?.parse().ok()?;
     match parts.as_slice() {
         [_] => Some((
-            NaiveDate::from_ymd_opt(year, 1, 1)?,
-            NaiveDate::from_ymd_opt(year, 12, 31)?,
+            ymd(year, 1, 1)?,
+            ymd(year, 12, 31)?,
         )),
         [_, m] => {
             let month = m.parse().ok()?;
-            Some((NaiveDate::from_ymd_opt(year, month, 1)?, last_day_of_month(year, month)?))
+            let first = ymd(year, month, 1)?;
+            Some((first, first.last_of_month()))
         }
         [_, m, d] => {
-            let day = NaiveDate::from_ymd_opt(year, m.parse().ok()?, d.parse().ok()?)?;
+            let day = ymd(year, m.parse().ok()?, d.parse().ok()?)?;
             Some((day, day))
         }
         _ => None,
@@ -50,7 +51,7 @@ fn parse_period(text: &str) -> Option<(NaiveDate, NaiveDate)> {
 }
 
 /// The first ISO date in a file or folder name: `2024-07-12`, `20240712`, or `1975-06`.
-fn date_in_name(name: &str) -> Option<NaiveDate> {
+fn date_in_name(name: &str) -> Option<Date> {
     let b = name.as_bytes();
     let digits = |from: usize, len: usize| -> Option<u32> {
         let s = b.get(from..from + len)?;
@@ -60,7 +61,7 @@ fn date_in_name(name: &str) -> Option<NaiveDate> {
     };
     let not_digit = |i: usize| b.get(i).is_none_or(|c| !c.is_ascii_digit());
     let sane = |y: u32, m: u32, d: u32| {
-        NaiveDate::from_ymd_opt(y as i32, m, d).filter(|_| (1900..=2100).contains(&y))
+        ymd(y as i32, m, d).filter(|_| (1900..=2100).contains(&y))
     };
 
     (0..b.len()).find_map(|i| {
@@ -83,19 +84,16 @@ fn date_in_name(name: &str) -> Option<NaiveDate> {
 }
 
 /// Reads the day from a cached date such as `2024-07-12` or `2024-07-12 18:45`.
-fn day_of_taken(taken: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(taken.get(..10)?, "%Y-%m-%d").ok()
+fn day_of_taken(taken: &str) -> Option<Date> {
+    Date::strptime("%Y-%m-%d", taken.get(..10)?).ok()
 }
 
-fn date_of(photo: &PhotoItem, taken: Option<&str>) -> Option<NaiveDate> {
+fn date_of(photo: &PhotoItem, taken: Option<&str>) -> Option<Date> {
     date_in_name(&photo.filename)
         .or_else(|| taken.and_then(day_of_taken))
         .or_else(|| date_in_name(&photo.folder_name))
         .or_else(|| {
-            chrono::Local
-                .timestamp_opt(photo.modified_secs, 0)
-                .single()
-                .map(|t| t.date_naive())
+            crate::model::local_time(photo.modified_secs).map(|t| t.date())
         })
 }
 
@@ -122,7 +120,7 @@ pub struct DateRangeState {
     /// The year whose months are listed.
     expanded: Option<i32>,
     /// Each photo's date, indexed like the photo list, and the list generation it was made for.
-    dates: Vec<Option<NaiveDate>>,
+    dates: Vec<Option<Date>>,
     dates_generation: Option<u64>,
     /// Bumped whenever `dates` change, so filters built from them know to rebuild.
     version: u64,
@@ -196,7 +194,7 @@ impl DateRangeState {
             return;
         }
         let taken = cache.taken_dates(photos);
-        let dates: Vec<Option<NaiveDate>> = photos
+        let dates: Vec<Option<Date>> = photos
             .iter()
             .zip(&taken)
             .map(|(p, t)| date_of(p, t.as_deref()))
@@ -292,7 +290,7 @@ impl DateRangeState {
         self.refresh_dates(photos, generation, cache, false);
         let mut years: BTreeMap<i32, [usize; 12]> = BTreeMap::new();
         for d in self.dates.iter().flatten() {
-            years.entry(d.year()).or_insert([0; 12])[d.month0() as usize] += 1;
+            years.entry(i32::from(d.year())).or_insert([0; 12])[d.month() as usize - 1] += 1;
         }
         let biggest = years.values().map(|m| m.iter().sum::<usize>()).max().unwrap_or(1);
 
@@ -352,7 +350,7 @@ impl DateRangeState {
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
                             let range = self.range();
-                            let inside = |a: NaiveDate, b: NaiveDate| {
+                            let inside = |a: Date, b: Date| {
                                 range.is_some_and(|(f, t)| {
                                     f.is_none_or(|f| b >= f) && t.is_none_or(|t| a <= t)
                                 })
@@ -458,8 +456,8 @@ impl DateRangeState {
 mod tests {
     use super::*;
 
-    fn day(y: i32, m: u32, d: u32) -> Option<NaiveDate> {
-        NaiveDate::from_ymd_opt(y, m, d)
+    fn day(y: i32, m: u32, d: u32) -> Option<Date> {
+        ymd(y, m, d)
     }
 
     #[test]

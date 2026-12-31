@@ -410,10 +410,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="build" class="level2">
 <h2 data-anchor-id="build">3. Build and install PicCraft</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone <span class="at">--depth</span> 1 <span class="at">--branch</span> v0.12.0 https://github.com/pbeens/PicCraft.git</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone <span class="at">--depth</span> 1 <span class="at">--branch</span> v0.13.0 https://github.com/pbeens/PicCraft.git</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> PicCraft</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> install <span class="at">--path</span> app <span class="at">--locked</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The first download is about 175 MB. A warning that <code>owned_ttf_parser</code> was “yanked” is harmless.</p>
+<p>The first download is about 175 MB.</p>
 <p>When it finishes, open a new terminal and start PicCraft by typing:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">piccraft</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>If the terminal says the command isn’t found, type <code>~/.cargo/bin/piccraft</code> instead.</p>
@@ -439,13 +439,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="open-with" class="level2">
 <h2 data-anchor-id="open-with">Open photos in another program</h2>
-<p>In PicCraft, choose <strong>Tools → Open With Options…</strong> and add the program’s name and location. Most programs are in <code>/usr/bin</code>, such as <code>/usr/bin/darktable</code>. To find one, type <code>which</code> and its name in a terminal: <code>which darktable</code>.</p>
+<p>In PicCraft, choose <strong>Tools → Open With Options…</strong> type the program’s name, such as <code>darktable</code>, in the box for its path, and click <strong>Save application</strong>. PicCraft tells you whether it found the program. Or click <strong>Browse…</strong>, which starts in <code>/usr/bin</code>, where most programs are.</p>
 </section>
 <section id="update" class="level2">
 <h2 data-anchor-id="update">Update to a newer version</h2>
-<p>The newest version is 0.12.0. From your <code>PicCraft</code> folder:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> fetch <span class="at">--depth</span> 1 origin tag v0.12.0</span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> checkout v0.12.0</span>
+<p>The newest version is 0.13.0. From your <code>PicCraft</code> folder:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> fetch <span class="at">--depth</span> 1 origin tag v0.13.0</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> checkout v0.13.0</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="ex">cargo</span> install <span class="at">--path</span> app <span class="at">--locked</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Your tags, ratings, albums and settings are kept.</p>
 </section>
@@ -893,10 +893,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>YouTube</p>
 </a>
   </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="./libraries.html">
+<p>Libraries</p>
+</a>
+  </li>  
 </ul>
     </div>
     <div class="nav-footer-right">
-<p>An independent project, not affiliated with Google, Picasa, ArtCraft or Craft Anything.</p>
+<p>An independent project, not affiliated with Google, Picasa or ArtCraft.</p>
 </div>
   </div>
 </footer>

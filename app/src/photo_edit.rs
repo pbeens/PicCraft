@@ -401,7 +401,7 @@ impl Tuning {
     }
 
     /// How much Temperature and Tint strengthen red, green and blue.
-    fn gain(&self) -> Rgb {
+    pub fn gain(&self) -> Rgb {
         let (warm, tint) = (self.temperature, self.tint);
         [(1.0 + 0.22 * warm) * (1.0 + TINT[0] * tint), (1.0 + 0.02 * warm) * (1.0 - TINT[1] * tint), (1.0 - 0.22 * warm) * (1.0 + TINT[0] * tint)]
     }
@@ -498,7 +498,7 @@ impl Edits {
         Edits { straighten: self.straighten, lines: self.lines.clone(), crop: self.crop, camera_start: self.camera_start, ..Default::default() }
     }
 
-    /// How far the photo is turned, in degrees, by the slider or by one line. Two lines also take out
+    /// How far the photo is turned, in degrees, by the slider or by one line. More lines also take out
     /// skew, which no angle describes, so for them it is only what the slider adds.
     pub fn angle(&self, size: (usize, usize)) -> f32 {
         let line = match &self.lines[..] {
@@ -512,6 +512,13 @@ impl Edits {
     pub fn lines_fit(lines: &[Line], size: (usize, usize)) -> bool {
         let (w, h) = (size.0 as f32, size.1 as f32);
         put_right(lines, w, h).is_some_and(|m| room_for(&m, w, h).is_some_and(|zoom| zoom < 3.0))
+    }
+
+    /// Whether lines all run level (`true`) or all upright (`false`). `None` if they differ.
+    pub fn all_one_way(lines: &[Line], size: (usize, usize)) -> Option<bool> {
+        let level = |[a, b]: &Line| (b[0] - a[0]).abs() * size.0 as f32 >= (b[1] - a[1]).abs() * size.1 as f32;
+        let first = level(lines.first()?);
+        lines.iter().all(|line| level(line) == first).then_some(first)
     }
 
     /// Finds the place in the original (0 to 1 across and down) under a place in the edited
@@ -560,15 +567,28 @@ impl Histogram {
 
 /// Everything but noise reduction, which comes first and is kept between changes, as it is slower.
 pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
-    let mut fixed = None;
+    if edits.fixes.is_empty() {
+        let size = (original.w, original.h);
+        return finish(turn_and_crop(original, edits).unwrap_or_else(|| original.clone()), edits, size);
+    }
+    render_own(original.clone(), edits)
+}
+
+/// The same, done in the picture itself where it can be. A full-size photo is 12 bytes a pixel here.
+pub fn render_own(mut original: Pixels, edits: &Edits) -> Rendered {
     for fix in &edits.fixes {
-        let picture = fixed.get_or_insert_with(|| original.clone());
         match fix.kind {
-            FixKind::RedEye => fix_red_eye(picture, fix),
-            FixKind::Retouch => retouch(picture, fix),
+            FixKind::RedEye => fix_red_eye(&mut original, fix),
+            FixKind::Retouch => retouch(&mut original, fix),
         }
     }
-    let mut picture = turn_and_crop(fixed.as_ref().unwrap_or(original), edits);
+    let size = (original.w, original.h);
+    let turned = turn_and_crop(&original, edits);
+    finish(if let Some(turned) = turned { drop(original); turned } else { original }, edits, size)
+}
+
+/// Everything after the photo was turned and cropped. `size` is what it had before.
+fn finish(mut picture: Pixels, edits: &Edits, size: (usize, usize)) -> Rendered {
     let lost = adjust(&mut picture, edits);
     if let Some(end) = edits.clipping {
         let histogram = Histogram::of(&picture);
@@ -579,7 +599,7 @@ pub fn render(original: &Pixels, edits: &Edits) -> Rendered {
         };
         return Rendered { pixels, inner, histogram };
     }
-    let focus = edits.focus.map_or([0.5, 0.5], |at| edits.from_original(at, (original.w, original.h)));
+    let focus = edits.focus.map_or([0.5, 0.5], |at| edits.from_original(at, size));
     for (effect, values) in Effect::ALL.iter().zip(&edits.effects) {
         if let Some(values) = values {
             apply_effect(&mut picture, *effect, values, focus);
@@ -730,7 +750,26 @@ fn put_right(lines: &[Line], w: f32, h: f32) -> Option<Matrix> {
     match lines {
         [] => Some(from_axes([1.0, 0.0], [0.0, 1.0])),
         [one] => { let (d, level) = way(one); Some(turned(d, level)) }
-        [one, two, ..] => {
+        [one, two, three, ..] => {
+            // Two run the same way. They are put right first, and the other one then gets a right
+            // angle to them.
+            let level = [one, two, three].map(|line| way(line).1);
+            let (pair, other, pair_level) = if level[0] == level[1] { ([*one, *two], three, level[0]) }
+                else if level[0] == level[2] { ([*one, *three], two, level[0]) }
+                else { ([*two, *three], one, level[1]) };
+            // Three the same way say nothing about a right angle, and seldom meet in one point.
+            if way(other).1 == pair_level { return None; }
+            let first = put_right(&pair, w, h)?;
+            let there = inverse(&first);
+            let [Some(a), Some(b)] = ends(other).map(|end| moved(&there, end)) else { return None };
+            let (x, y) = (b[0] - a[0], b[1] - a[1]);
+            let long = x.hypot(y).max(1e-6) * if (if pair_level { y } else { x }) < 0.0 { -1.0 } else { 1.0 };
+            let d = [x / long, y / long];
+            // Nearly the same direction can't become a right angle.
+            if (if pair_level { d[1] } else { d[0] }) <= 0.5 { return None; }
+            Some(times(&first, &if pair_level { from_axes([1.0, 0.0], d) } else { from_axes(d, [0.0, 1.0]) }))
+        }
+        [one, two] => {
             let ((a, a_level), (b, b_level)) = (way(one), way(two));
             if a_level != b_level {
                 let (x, y) = if a_level { (a, b) } else { (b, a) };
@@ -815,9 +854,10 @@ impl Turn {
     }
 }
 
-fn turn_and_crop(src: &Pixels, edits: &Edits) -> Pixels {
+/// `None` if there is nothing to do.
+fn turn_and_crop(src: &Pixels, edits: &Edits) -> Option<Pixels> {
     if edits.crop.is_none() && edits.straighten == 0.0 && edits.lines.is_empty() {
-        return src.clone();
+        return None;
     }
     let turn = Turn::new(edits, src.w as f32, src.h as f32);
     let [x0, y0, x1, y1] = turn.crop;
@@ -831,7 +871,7 @@ fn turn_and_crop(src: &Pixels, edits: &Edits) -> Pixels {
             *p = src.sample(sx, sy);
         }
     });
-    Pixels { w, h, px }
+    Some(Pixels { w, h, px })
 }
 
 /// How much to multiply each colour by so the picture averages to grey, held back so that a
@@ -1899,7 +1939,7 @@ mod tests {
             fixes: vec![Fix { kind: FixKind::Retouch, at: [0.4, 0.6], radius: 0.03 }], ..Default::default()
         };
         e.effects[Effect::SoftFocus.index()] = Some(Effect::SoftFocus.start());
-        for lines in [e.lines.clone(), vec![e.lines[0]], vec![]] {
+        for lines in [[e.lines.clone(), vec![[[0.2, 0.7], [0.8, 0.74]]]].concat(), e.lines.clone(), vec![e.lines[0]], vec![]] {
             if lines.is_empty() { e.straighten = 5.0; }
             e.lines = lines;
             let (after, before) = (quarter(&render(&src, &e).pixels), render(&quarter(&src), &e.turned(1)).pixels);
@@ -2065,6 +2105,26 @@ mod tests {
         // Parallel lines only need turning.
         let both = with(&[[[0.2, 0.2], [0.25, 0.8]], [[0.7, 0.2], [0.75, 0.8]]]);
         assert!(upright(ends(&both, &both.lines[0])) && upright(ends(&both, &both.lines[1])));
+        // Three lines, in any order: walls that lean and a floor that slopes, and the other way round.
+        for (pair, third, ups) in [([left, right], floor, [true, true, false]), ([floor, shelf], left, [false, false, true])] {
+            assert!(!level(ends(&with(&pair), &third)) && !upright(ends(&with(&pair), &third)));
+            for order in [[0, 1, 2], [0, 2, 1], [2, 0, 1], [2, 1, 0]] {
+                let lines = order.map(|i| [pair[0], pair[1], third][i]);
+                assert!(Edits::lines_fit(&lines, size), "{lines:?}");
+                let e = with(&lines);
+                for (line, i) in lines.iter().zip(order) {
+                    let now = ends(&e, line);
+                    assert!(if ups[i] { upright(now) } else { level(now) }, "{line:?}: {now:?}");
+                }
+                for at in [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [0.3, 0.6]] {
+                    let [x, y] = e.to_original(at, size);
+                    assert!((-1e-3..=1.001).contains(&x) && (-1e-3..=1.001).contains(&y), "{lines:?}: {x} {y}");
+                }
+            }
+        }
+        let wall = [[0.5, 0.2], [0.49, 0.8]];
+        assert!(!Edits::lines_fit(&[left, wall, right], size));
+        assert_eq!([Edits::all_one_way(&[left, wall, right], size), Edits::all_one_way(&[floor, shelf], size), Edits::all_one_way(&[floor, left], size)], [Some(false), Some(true), None]);
         // Lines that can't be put right together are refused, and drawn anyway they do no harm.
         for lines in [[floor, floor], [[[0.1, 0.1], [0.6, 0.8]], [[0.1, 0.1], [0.65, 0.75]]], [[[0.45, 0.1], [0.1, 0.9]], [[0.55, 0.1], [0.9, 0.9]]]] {
             assert!(!Edits::lines_fit(&lines, size), "{lines:?}");

@@ -15,6 +15,9 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+mod picasa;
+pub use picasa::{picasa_original, restore, restored};
+
 /// The hidden folder beside the photos.
 pub const FOLDER: &str = ".PicCraft";
 const VERSION: u32 = 1;
@@ -24,6 +27,12 @@ pub const MOST_STEPS: usize = 100;
 /// Where a photo's untouched original is kept once it has been saved.
 pub fn kept_path(photo: &Path) -> PathBuf {
     photo.with_file_name(FOLDER).join(photo.file_name().unwrap_or_default())
+}
+
+/// The photo that a file in `.PicCraft` is the untouched original of.
+pub fn photo_of_kept(kept: &Path) -> Option<PathBuf> {
+    let folder = kept.parent().filter(|dir| dir.file_name().is_some_and(|name| name == FOLDER))?;
+    Some(folder.with_file_name(kept.file_name()?))
 }
 
 /// Where the finished picture of a photo that isn't written to is kept.
@@ -41,12 +50,14 @@ pub fn stand_in(photo: &Path) -> Option<PathBuf> {
     seconds(photo).is_some_and(|own| own.abs_diff(made) <= 2).then_some(path)
 }
 
-/// What belongs to a photo in `.PicCraft`, for moving or deleting it together with the photo.
+/// What belongs to a photo in `.PicCraft` and in Picasa's folders, for deleting it together with
+/// the photo.
 pub fn files_of(photo: &Path) -> Vec<PathBuf> {
-    [kept_path(photo), finished_path(photo)].into_iter().filter(|p| p.is_file()).collect()
+    [kept_path(photo), finished_path(photo)].into_iter().filter(|p| p.is_file()).chain(picasa::files_of(photo)).collect()
 }
 
-/// Takes a moved photo's files in `.PicCraft` along. Returns what could not be taken.
+/// Takes a moved photo's files in `.PicCraft` and in Picasa's folders along. Returns what could not
+/// be taken.
 pub fn move_along(old: &Path, new: &Path) -> Vec<(PathBuf, String)> {
     let mut problems = Vec::new();
     for place in [kept_path, finished_path] {
@@ -63,6 +74,7 @@ pub fn move_along(old: &Path, new: &Path) -> Vec<(PathBuf, String)> {
     }
     // Only goes when nothing is left in it.
     let _ = fs::remove_dir(old.with_file_name(FOLDER));
+    problems.extend(picasa::move_along(old, new));
     problems
 }
 

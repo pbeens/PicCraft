@@ -173,14 +173,11 @@ impl SampleSpec {
     /// Date taken as Unix seconds. The table holds local wall-clock times, so a photo taken
     /// at 10:31 pm shows 10:31 pm in every time zone.
     pub fn taken_secs(&self) -> i64 {
-        use chrono::TimeZone;
         let (y, m, d, h, min) = self.taken;
         let utc = days_from_civil(y, m, d) * 86_400 + i64::from(h) * 3_600 + i64::from(min) * 60;
-        chrono::NaiveDate::from_ymd_opt(y, m, d)
-            .and_then(|date| date.and_hms_opt(h, min, 0))
-            .and_then(|naive| chrono::Local.from_local_datetime(&naive).earliest())
-            .map(|local| local.timestamp())
-            .unwrap_or(utc)
+        jiff::civil::DateTime::new(y as i16, m as i8, d as i8, h as i8, min as i8, 0, 0)
+            .and_then(|wall| wall.to_zoned_datetime(jiff::tz::TimeZone::system()))
+            .map_or(utc, |local| local.timestamp().as_second())
     }
 }
 
@@ -574,37 +571,52 @@ fn create_empty_folders(root: &Path) -> io::Result<()> {
 
 /// Puts the gallery back the way it shipped: every sample returns to its own folder with its
 /// preset tags, rating, flag, caption and rotation, and copies of samples elsewhere inside the
-/// gallery (from moving or renaming) are removed. Any other file is left alone.
-pub fn restore(root: &Path) -> io::Result<()> {
+/// gallery (from moving or renaming) are removed. Any other file is left alone, and so is a moved
+/// sample that was edited, together with its original in `.PicCraft`.
+pub fn restore(root: &Path) -> io::Result<HashSet<String>> {
     let ids: Vec<usize> = (0..SAMPLES.len()).collect();
     let encoded = encode_samples(&ids)?;
     let homes: HashSet<PathBuf> = SAMPLES.iter().map(|s| s.path_in(root)).collect();
 
+    let is_sample = |path: &Path| -> io::Result<bool> {
+        let length = std::fs::metadata(path)?.len();
+        if !encoded.iter().any(|(_, b)| b.len() as u64 == length) {
+            return Ok(false);
+        }
+        let found = std::fs::read(path)?;
+        Ok(encoded.iter().any(|(_, b)| *b == found))
+    };
+
     let mut touched: HashSet<PathBuf> = HashSet::new();
+    let mut versions = HashSet::new();
     for entry in WalkDir::new(root).follow_links(false).into_iter().flatten() {
         let path = entry.path();
         if !entry.file_type().is_file() || homes.contains(path) {
             continue;
         }
-        let length = entry.metadata().map(|m| m.len()).unwrap_or(0);
-        let same_length = encoded.iter().filter(|(_, b)| b.len() as u64 == length);
-        let is_copy = same_length.peekable().peek().is_some() && {
-            let found = std::fs::read(path)?;
-            encoded.iter().any(|(_, b)| *b == found)
-        };
-        if !is_copy {
+        if !is_sample(path)? {
             continue;
+        }
+        // The original of a photo that stays, because it was moved here and edited.
+        if let Some(photo) = crate::saved_edits::photo_of_kept(path) {
+            if photo.is_file() && !homes.contains(&photo) && !is_sample(&photo)? {
+                continue;
+            }
         }
         std::fs::remove_file(path)?;
         if let (Some(dir), Some(name)) = (path.parent(), path.file_name()) {
             let name = name.to_string_lossy().to_string();
             edit_sidecar(dir, |sidecar| {
                 sidecar.photos.remove(&name);
+                versions.extend(remove_versions(sidecar, dir, &name));
             })?;
             touched.insert(dir.to_path_buf());
         }
     }
-    // Folders that only held copies (for example a renamed sample folder) are now empty.
+    // Folders that only held copies (for example a renamed sample folder) are now empty. A folder
+    // goes after the ones inside it.
+    let mut touched: Vec<PathBuf> = touched.into_iter().collect();
+    touched.sort_by_key(|dir| std::cmp::Reverse(dir.components().count()));
     for dir in touched {
         let _ = std::fs::remove_file(dir.join(".DS_Store"));
         if dir != root {
@@ -615,8 +627,24 @@ pub fn restore(root: &Path) -> io::Result<()> {
     for (id, bytes) in &encoded {
         write_sample(root, &SAMPLES[*id], bytes)?;
     }
+    for home in &homes {
+        if let (Some(dir), Some(name)) = (home.parent(), home.file_name()) {
+            edit_sidecar(dir, |sidecar| versions.extend(remove_versions(sidecar, dir, &name.to_string_lossy())))?;
+        }
+    }
     create_empty_folders(root)?;
-    write_presets(root, &ids)
+    write_presets(root, &ids)?;
+    Ok(versions)
+}
+
+/// Takes the virtual versions of one photo out of its folder's list, and returns their keys.
+fn remove_versions(sidecar: &mut FolderSidecar, dir: &Path, photo: &str) -> Vec<String> {
+    let names: Vec<String> = sidecar.photos.iter()
+        .filter(|(name, entry)| entry.is_version() && crate::versions::part(name, photo).is_some())
+        .map(|(name, _)| name.clone())
+        .collect();
+    for name in &names { sidecar.photos.remove(name); }
+    names.into_iter().map(|name| dir.join(name).to_string_lossy().into_owned()).collect()
 }
 
 /// Days since 1970-01-01 for a proleptic Gregorian date.
@@ -1086,14 +1114,55 @@ mod tests {
         let mine = root.join("mine.png");
         std::fs::write(&mine, b"not a sample").unwrap();
 
+        // Versions of a sample, of the moved one and of the user's own photo.
+        let add_version = |dir: &Path, photo: &str| {
+            let name = crate::versions::join(photo, "version 2");
+            let mut entry = PhotoSidecarEntry { rating: 2, ..Default::default() };
+            entry.extra.insert(crate::versions::ENTRY_FIELD.into(), photo.into());
+            edit_sidecar(dir, |s| { s.photos.insert(name.clone(), entry); }).unwrap();
+            name
+        };
+        // A sample that was edited and then moved, one that was edited in its own place, and one
+        // that was edited and undone, each with its original in the hidden folder.
+        let keep = |photo: &Path, sample: usize| {
+            let kept = crate::saved_edits::kept_path(photo);
+            std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+            std::fs::copy(SAMPLES[sample].path_in(&root), &kept).unwrap();
+            kept
+        };
+        let edited = root.join("Edited").join("mine too.png");
+        let edited_original = keep(&edited, 2);
+        std::fs::write(&edited, b"an edited sample").unwrap();
+        let home_original = keep(&SAMPLES[3].path_in(&root), 3);
+        std::fs::write(SAMPLES[3].path_in(&root), b"edited here").unwrap();
+        let undone = root.join("Undone").join("a.png");
+        let undone_original = keep(&undone, 4);
+        std::fs::copy(&undone_original, &undone).unwrap();
+        let sample_bytes = std::fs::read(&edited_original).unwrap();
+
+        let of_sample = add_version(&home_dir, first.file);
+        let of_moved = add_version(moved.parent().unwrap(), "renamed.png");
+        let of_mine = add_version(&root, "mine.png");
+
         // Opening PicCraft again only fills gaps; it does not undo edits to existing files.
         install(&root).unwrap();
         assert!(home.is_file() && moved.is_file());
 
-        restore(&root).unwrap();
+        assert!(preset(&home_dir, &of_sample).is_some());
+
+        let gone = restore(&root).unwrap();
+        let key = |dir: &Path, name: &str| dir.join(name).to_string_lossy().into_owned();
+        assert_eq!(gone, HashSet::from([key(&home_dir, &of_sample), key(moved.parent().unwrap(), &of_moved)]));
+        assert!(preset(&home_dir, &of_sample).is_none());
+        assert_eq!(preset(&root, &of_mine).unwrap().rating, 2);
         assert!(SAMPLES.iter().all(|s| s.path_in(&root).is_file()));
         assert!(!moved.exists() && !moved.parent().unwrap().exists());
         assert!(EMPTY_FOLDERS.iter().all(|f| root.join(f).is_dir()));
+        // The edited one stays, and can still go back to its original.
+        assert_eq!(std::fs::read(&edited).unwrap(), b"an edited sample");
+        assert_eq!(std::fs::read(&edited_original).expect("its original was deleted"), sample_bytes);
+        assert!(!home_original.exists() && !undone_original.exists());
+        assert!(!undone.parent().unwrap().exists(), "an empty folder stayed");
         assert_eq!(std::fs::read(&mine).unwrap(), b"not a sample");
         assert_eq!(preset(&home_dir, first.file).unwrap().rating, 5);
         let _ = std::fs::remove_dir_all(&temp);
@@ -1129,11 +1198,7 @@ mod tests {
         assert_eq!(days_from_civil(2024, 7, 1), 19_905);
         // Shown in local time exactly as written in the table.
         let fireworks = SAMPLES.iter().find(|s| s.file == "Fireworks_02.jpg").unwrap();
-        let shown = chrono::DateTime::from_timestamp(fireworks.taken_secs(), 0)
-            .unwrap()
-            .with_timezone(&chrono::Local)
-            .format("%Y-%m-%d %H:%M")
-            .to_string();
+        let shown = crate::model::local_time(fireworks.taken_secs()).unwrap().strftime("%Y-%m-%d %H:%M").to_string();
         let (y, m, d, h, min) = fireworks.taken;
         assert_eq!(shown, format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}"));
     }

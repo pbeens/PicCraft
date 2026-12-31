@@ -10,9 +10,33 @@ description: "Every version of PicCraft, newest first, with the main changes and
 :::
 
 :::: {.revision}
+## [Beta 13](beta-13.qmd) {#beta-13}
+
+[0.13.0 · {{< var released >}}]{.revision-date}
+
+**New**
+
+- **HEIC photos from iPhones:** see, tag, edit and export them. The HEIC files are never changed.
+- **Picasa's originals:** for a photo you edited and saved in Picasa, see the untouched original, or restore it as a photo of its own.
+- **Paste Picture:** copy a picture in another program, then right-click a folder to save it there.
+- **Straighten with a third line,** for photos that lean and slope at the same time.
+- A [tutorial on correcting colors](../tutorials/correct-colors.qmd).
+
+**Changed and fixed**
+
+- Photos from iPhones, and from cameras set to Adobe RGB, show their real colors.
+- Editing needs less memory, most of all on a Mac.
+- Compressed Samsung RAW files open.
+- Buttons no longer cover each other, or the folder's title, in a narrow window.
+
+::::
+
+:::: {.revision}
 ## [Beta 12](beta-12.qmd) {#beta-12}
 
-[0.12.0 · {{< var released >}}]{.revision-date}
+[0.12.0 · December 29, 2026]{.revision-date}
+
+[Watch the video](https://youtu.be/-nb82cK4DYQ)
 
 **New**
 

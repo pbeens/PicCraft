@@ -14,7 +14,10 @@ The lasting decisions behind PicCraft, and why they were made. Read this before 
 - **A photo can have virtual versions, each with its own stars, flag, tags and captions (2026-12-27).** A version is only an entry in `.piccraft.json`, drawn from the photo's untouched original. *Why:* several looks of a photo shouldn't need more picture files.
 - **Deleting a virtual version always asks, whatever Confirm Before Delete says (2026-12-27).** *Why:* it has no file, so it can't be restored from the bin.
 - **Saving edits changes a JPEG or PNG in place, and keeps the original (2026-12-26).** The untouched original goes in a hidden `.PicCraft` folder beside the photo, and every later save starts from it. *Why:* it is how Picasa worked, edits can be changed or undone later, and quality isn't lost from save to save.
+- **PicCraft will read the originals Picasa kept, but always save its own in `.PicCraft` (2026-12-29; built for Beta 13).** This holds even when Picasa's `.picasaoriginals` folder is there. *Why:* people who switch can get back to their untouched photos, and PicCraft can't overwrite Picasa's only copy or confuse Picasa for people who still use it. When a photo is moved, renamed or deleted in PicCraft, its Picasa original goes along. For a move or rename, Picasa's note about it in that folder's `.picasa.ini` goes too, because it says how the original is turned. PicCraft changes nothing else in Picasa's folders. To edit Picasa's original, it is restored as a photo of its own: a copy beside the edited photo, such as `photo_original.jpg` (2026-12-31). It is copied, not moved, so that Picasa can still undo its edit. *Why:* an ordinary photo can be saved, tagged and given versions without special rules.
 - **RAW files are never written to (2026-12-26).** Edits to a RAW are kept in `.piccraft.json`, with a finished picture in `.PicCraft`. An edited JPEG beside the RAW is optional, and offered only for RAWs. The text must say clearly that the RAW itself isn't edited. *Why:* a RAW can't be saved with edits the way a JPEG can, and rebuilding the picture each time would be slow. *May change:* see "Reconsider how PicCraft treats RAW files" in `tasks.md`.
+- **HEIC files are never written to (2026-12-29).** Their edits are kept like a RAW's, and their exports are JPEGs, also at full size. *Why:* the library only reads them, and not every program can open one.
+- **A photo is edited and saved in its own colors, and only the screen gets sRGB (2026-12-29).** Saved and exported files keep the photo's color profile. Collages and copied pictures are sRGB, and so are edited black and white photos. *Why:* converting before editing would throw away colors that a wide-color screen or a printer can show.
 - **Deleting both files of a pair always asks first (2026-12-24),** whatever the **Confirm Before Delete** setting is.
 - **Deleted photos go to the Recycle Bin or Trash,** never straight to permanent deletion. *Reason and date not recorded.*
 - **Snagit `.snagx` files are view-only (2026-12-13).** Only the marked-up picture inside is shown, never the original capture. *Why:* the original can show things that were blurred out on purpose.
@@ -55,6 +58,7 @@ The lasting decisions behind PicCraft, and why they were made. Read this before 
 - **The Edit panel opens inside the Photo Viewer, on the left (settled 2026-12-24).** *Why:* editing should feel close to Picasa, without a separate editor.
 - **More control than Picasa, but not as complex as the Nik software (2026-12-20).**
 - **PicCraft uses its own names and look (2026-12-24).** No proprietary terms, and no copy of Picasa's interface.
+- **The Showcase frame will show the full-frame focal length, as plain `28mm`, with no setting (2026-12-29; planned for Beta 13).** It comes from the photo; when the camera didn't write one, the real focal length is shown. *Why:* people know cameras by that number: a Ricoh GR IV is a 28mm, not an 18.3mm.
 - **History keeps the last 100 steps (2026-12-26).** *Reason not recorded.*
 - **Editing a RAW can start from the camera's look or the plain sensor data (2026-12-25),** for that photo only. *Why:* changing one photo must not change RAW Settings for the whole program.
 
@@ -66,8 +70,11 @@ The lasting decisions behind PicCraft, and why they were made. Read this before 
 - **Smart albums can't have photos added by hand (2026-12-23).** *Why:* their rule decides what is in them.
 - **Choosing more than one tag shows only photos that have them all (2026-12-23).**
 - **Ignored folder names apply to the whole application, and allow wildcards (2026-12-19).**
+- **Photos on a drive that isn't connected can still be tagged, rated, flagged and captioned (2026-12-30; planned for Beta 14).** The changes wait on this computer and are added to the drive's `.piccraft.json` files when it is back, without replacing them. Tags are combined; PicCraft asks if the stars, flag or caption were also changed elsewhere. *Why:* PicCraft already keeps the thumbnails, so an unplugged drive needn't stop people from organizing.
+- **A library is a named list of watched folders (2026-12-30; planned for Beta 14).** Several can be open at once, and a folder can be in more than one. Tags and albums are shared by all of them, and renaming a tag renames it everywhere. An album shows all its photos, with the ones from closed libraries marked. *Why:* people can open just the photos they need, such as one year, without the separate keywords of Lightroom catalogs.
 - **`originals` folders are ignored unless you choose otherwise (2026-12-20).** *Why:* in the owner's library they held almost only old Picasa copies. *Replaces:* showing them (2026-12-19).
 - **Very large pictures have a size limit (2026-12),** based on the computer's memory. *Why:* unpacking them could use it all up.
+- **On a Mac, pieces of memory of 40 MB and more come straight from the system (2026-12-30),** in `app/src/large_memory.rs`. *Why:* macOS's own memory manager kept 2 to 4 GB that PicCraft had already freed. The limit is just above what dragging a slider uses, which is faster to reuse.
 
 ## Exporting and privacy
 
@@ -79,10 +86,12 @@ The lasting decisions behind PicCraft, and why they were made. Read this before 
 
 ## Libraries and code
 
-- **Use the shared ArtCraft libraries where they fit (2026-12-19).** *Why:* to standardize on them, with a view to being included in ArtCraft's installer.
+- **Use the shared ArtCraft libraries where they fit (2026-12-19).** *Why:* to standardize on them, with a view to being included in ArtCraft's installer. *Added 2026-12-29:* the main reason is that a library fixed in one place improves every program that uses it. The website will say which ones PicCraft uses.
 - **All `craft-libs` parts use one fixed commit, and move together (2026-12-19).** They come from `storytold/craft-libs`, not crates.io, where the same names are published from a different repository.
-- **New libraries need the owner's approval.** LightCraft's noise reduction was approved on 2026-12-25.
-- **PicCraft keeps its own keyword reader beside `craft-metadata` (2026-12-20).** *Why:* in a test on 1,500 photos, the library found fewer keywords in 37 of them.
+- **Dates and time zones use `jiff`, not `chrono` (2026-12-29).** *Why:* `chrono` is no longer maintained, and the ArtCraft shared libraries already use `jiff`.
+- **New libraries need the owner's approval.** LightCraft's noise reduction was approved on 2026-12-25, and `craft-heif`, with the `heic-rs` it needs, and `craft-cms` on 2026-12-29.
+- **PicCraft keeps its own keyword reader beside `craft-metadata` (2026-12-20).** *Why:* in a test on 1,500 photos, the library found fewer keywords in 37 of them. *Confirmed 2026-12-30:* among 18,800 photos, only PicCraft found the tags in 126.
+- **`craft-metadata` reads the camera, date, rotation and people (2026-12-30).** PicCraft only adds the dates some programs write in a non-standard form. *Why:* the library read these as well as PicCraft or better, and there is less code to look after. *Look at tags again* if the library learns to read `XPKeywords` and to combine all tag sources.
 - **PicCraft stays on egui 0.29 for now (2026-12-09).** ArtCraft's interface library is postponed. *Why:* it needs a much newer egui, and moving is a project of its own.
 - **AI-related menus are hidden unless you turn them on (2026-12-09).** *Why:* the normal interface should stay close to Picasa's.
 
@@ -106,3 +115,4 @@ The lasting decisions behind PicCraft, and why they were made. Read this before 
 - **Every release has its own page with annotated screenshots (2026-12-14).** A release isn't ready until that page is done.
 - **Demonstrations and screenshots use only the Sample Gallery (2026-12-12).** *Why:* no private photos, folders or paths can show.
 - **Work is recorded in fixed places:** requests in `prompts.md`, changes in `CHANGELOG.md`, tasks in `tasks.md` and `app/tasks.md`, and, from 2026-12-27, lasting decisions here.
+- **Every bug fix and improvement has its own GitHub issue, from Beta 13 on (2026-12-29).** The agent writes the wording in [ISSUES.md](ISSUES.md), and the owner posts it. *Why:* it documents each change, and shows the ArtCraft community how the app is progressing.

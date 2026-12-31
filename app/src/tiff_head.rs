@@ -221,7 +221,7 @@ pub mod tests {
             let meta = crate::embedded_keywords::extract_embedded_metadata(&path);
             println!("{}: line={:?} lens={:?} gps={} date={:?} camera={:?} orientation={:?} keywords={} in {took:?}",
                 path.file_name().unwrap().to_string_lossy(), details.camera_line, details.lens, details.gps.is_some(),
-                meta.date_taken, meta.camera, meta.exif_orientation, meta.keywords.len());
+                meta.date_taken, meta.camera, meta.orientation, meta.keywords.len());
         }
     }
 }

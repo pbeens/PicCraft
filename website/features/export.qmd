@@ -53,11 +53,12 @@ To put copies from several folders together in one place, use the [Photo Tray](p
 
 Photos that are already smaller than the size you pick aren't enlarged.
 
-**100% (full size)** never shrinks a photo. If there's nothing to apply, the copy is the original file, unchanged. RAW files are the exception: they become JPEGs. If you rotated the photo in PicCraft, the rotation is applied and the copy is saved again at its own size.
+**100% (full size)** never shrinks a photo. If there's nothing to apply, the copy is the original file, unchanged. RAW and HEIC files are the exception: they become JPEGs. If you rotated the photo in PicCraft, the rotation is applied and the copy is saved again at its own size.
 
 ## What goes with the copy {#details}
 
 - The date taken, camera details, location and any keywords saved in the original.
+- The photo's color profile, so its colors stay the same in other programs.
 - The tags, rating, caption and alt text you added in PicCraft. They're saved beside the copy, so only PicCraft shows them for now.
 - The rotation you chose in PicCraft, and your saved [edits](edit.qmd). If the Edit panel is open, the copy also has the edits you haven't saved.
 

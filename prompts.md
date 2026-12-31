@@ -2,6 +2,252 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-31T10:09:00-05:00 - Beta 13 Mac installer
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build the signed and notarized Mac installer for Beta 13.
+
+## 2026-12-31T10:01:09-05:00 - Beta 13 release notes, screenshots and website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Prepare the release notes, annotated screenshots and website page for Beta 13.
+
+## 2026-12-31T09:52:43-05:00 - Beta 12 video on the website
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add the YouTube video about Beta 12 to the website's Revisions page.
+
+## 2026-12-31T09:40:00-05:00 - Windows setup file for Beta 13
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: The tests on the Mac went well, so prepare the Windows setup file for Beta 13.
+
+## 2026-12-31T09:21:06-05:00 - Close all sections of the Edit panel
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Like the double chevrons above the folder list, add a double-up one to the Edit panel that closes all its sections at once.
+
+## 2026-12-31T09:15:49-05:00 - Memory test, and moving around with the spacebar
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Check PicCraft's memory on Windows while RAW photos are denoised and saved. Add a task for moving around a photo while holding the spacebar, if that is common practice; not to be built yet.
+
+## 2026-12-31T08:57:12-05:00 - Copy edits from one photo to another
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Restoring Picasa's original works well. Plan a way to copy a photo's edits to another photo, with a small window that has one checkbox for each panel that was used. Draft the issue and add it to the task list; not to be built yet.
+
+## 2026-12-31T08:45:06-05:00 - Restore Picasa's original beside the photo
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Instead of editing Picasa's original in place, restore it as an ordinary photo in the picture folder, with a name such as photo_original. Agreed: copy it and leave Picasa's own file where it is.
+
+## 2026-12-31T08:39:54-05:00 - Save as New Version from Picasa's original
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Editing Picasa's original is much easier now, but Save as New Version is off while it is open. Make it work.
+
+## 2026-12-31T08:25:34-05:00 - Editing Picasa's original, and a third straightening line
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Make it easier to edit Picasa's original, because Show Picasa's Original looks as if it lets you edit and doesn't. Check that logic. Also let Straighten with Lines use a third line.
+
+## 2026-12-30T23:35:40-05:00 - Show Picasa's Original, and originals that move along
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Restoring from Picasa's originals works. Name Picasa on the Show Original button when that is the picture it shows, and take Picasa's originals along when a photo is moved, renamed or deleted.
+
+## 2026-12-30T23:18:11-05:00 - Show Original with Picasa's originals
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: The Picasa edit had not been saved; once saved, PicCraft noticed it at once. In the Edit panel, Show Original should show the untouched photo that Picasa kept.
+
+## 2026-12-30T23:06:46-05:00 - A Picasa edit doesn't show in PicCraft
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Find out why a photo made black and white and saved in Picasa still shows in color in PicCraft, also after Refresh Thumbnails and Rescan Folder, and fix it. Asked after a review of what is left for Beta 13.
+
+## 2026-12-30T22:36:38-05:00 - Switch to craft-metadata, except for tags
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Stop testing and decide. Record that `craft-metadata` reads the camera, date, rotation and people while PicCraft keeps reading tags, and make the switch. Find out whether ArtCraft knows about the tags its library misses, and possibly open an issue there.
+
+## 2026-12-30T22:15:57-05:00 - PC photo comparison
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Compare PicCraft's own photo readers with `craft-metadata` on the PC. The first full run showed no output and was stopped; the shorter run finished, and its counts were handed over to judge and record.
+
+## 2026-12-30T17:28:20-05:00 - Issues for libraries and disconnected drives
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Draft the two GitHub issues. Albums show all their photos and mark those from closed libraries. When a drive returns, PicCraft asks which stars, flag or caption to keep if both sides changed them.
+
+## 2026-12-30T17:14:45-05:00 - How several libraries work, and disconnected drives
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: A library is a list of watched folders, and several can be open at once. Folders can be in more than one, albums are shared, and renaming a tag changes it everywhere. Work out how albums show photos from closed libraries. Let people tag and rate photos on external drives that aren't connected.
+
+## 2026-12-30T17:08:26-05:00 - Several libraries with shared tags
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: For Beta 14, let people have and open several libraries instead of one. Unlike Lightroom catalogs, they share a common set of tags. Find out whether this was already documented.
+
+## 2026-12-30T16:47:00-05:00 - Settings window planned
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Draft the issue for one Settings window that gathers the settings now spread over the menus, planned for Beta 14.
+
+## 2026-12-30T16:33:00-05:00 - Edit panel after saving, and a Settings window
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Keep the Edit panel on screen while PicCraft picks up changed files, and consider whether one Settings window would organize the settings better.
+
+## 2026-12-30T12:49:00-05:00 - Show Original after saving
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Fix Show Original, which could show the edited photo instead of the original right after saving.
+
+## 2026-12-30T08:31:00-05:00 - Open With on Linux
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Make it easier to add a program under Open With Options on Linux, where it is hard to tell which file to choose.
+
+## 2026-12-30T07:49:00-05:00 - Memory while editing
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Find out why PicCraft uses so much memory while a photo is being edited, and free what can be freed.
+
+## 2026-12-29T22:56:00-05:00 - Color profiles
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Use the shared `craft-cms` library, now approved, to show photos that carry a color profile in their real colors.
+
+## 2026-12-29T22:44:00-05:00 - HEIC photos
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Add the shared `craft-heif` library, now approved, so that PicCraft can show HEIC photos from iPhones.
+
+## 2026-12-29T21:58:00-05:00 - Toolbar, color tutorial and shared libraries
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Fix the toolbar buttons that overlap in a narrow window, make the tutorial on correcting colors, review which ArtCraft libraries PicCraft can use, and add a web page about them.
+
+## 2026-12-29T21:38:30-05:00 - Shorter website footer
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Take Craft Anything out of the footer's statement of independence.
+
+## 2026-12-29T21:34:30-05:00 - Tutorial on correcting colors
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Draft an issue for a tutorial, in the program and on the website, that shows how to correct a photo's colors by clicking something white or neutral gray.
+
+## 2026-12-29T21:33:00-05:00 - Issues before code
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Write the GitHub issue for a feature before building it, starting with pasting pictures.
+
+## 2026-12-29T21:31:00-05:00 - Paste a picture into a folder
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Let the user right-click a folder and paste a picture as a new file named with the ISO date and time, with PicCraft choosing between PNG and JPEG.
+
+## 2026-12-29T21:15:00-05:00 - Three Beta 13 fixes
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Fix the wrong photo that can appear after a delete during a search, then the header buttons that cover the title, then the Sample Gallery reset that removes a kept original.
+
+## 2026-12-29T21:01:09-05:00 - Replace chrono with jiff
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Explain why `jiff` was chosen, then replace the `chrono` date library with it. The first eleven Beta 13 issues are posted.
+
+## 2026-12-29T20:46:14-05:00 - Document every change with a GitHub issue
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: From now on, record each bug fix and improvement as a GitHub issue. Set up a way to track them in the project's documentation, with the wording written for the owner to post.
+
+## 2026-12-29T20:46:14-05:00 - Beta 13: first round, and the ArtCraft libraries
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build the Beta 13 tasks in the recommended order: the withdrawn font library, the Sample Gallery reset, the Showcase focal length and the `craft-libs` update. Picasa's originals wait for the PC, and will go along when a photo is moved, renamed or deleted. Add a task to use the ArtCraft shared libraries as much as possible and present them on the website.
+
+## 2026-12-29T14:35:36-05:00 - Sample Gallery reset: task for Beta 13
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Add a Beta 13 task to fix Reset Sample Gallery, which leaves behind virtual versions made of the sample photos.
+
+## 2026-12-29T10:52:02-05:00 - Showcase focal length: decision
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Show the full-frame focal length on the Showcase frame as plain "28mm", without a setting.
+
+## 2026-12-29T10:50:49-05:00 - Full-frame focal length on the Showcase frame
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Consider, for Beta 13, always showing the full-frame equivalent focal length on the Showcase frame, such as 28 mm instead of 18.3 mm for a Ricoh GR IV.
+
+## 2026-12-29T10:49:52-05:00 - Picasa's originals: decision
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Read the originals Picasa kept, but always save PicCraft's own in `.PicCraft`.
+
+## 2026-12-29T10:45:57-05:00 - Use Picasa's originals folder
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Consider, for Beta 13, whether PicCraft should recognize and use the hidden folder where Picasa kept original photos, for people switching from Picasa, and use its own `.PicCraft` folder when there isn't one.
+
+## 2026-12-29T10:37:07-05:00 - Library check: tasks for Beta 13
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Review the weekly library check (issue 4) for anything of concern, and add what it needs to the tasks for Beta 13.
+
+## 2026-12-29T09:52:11-05:00 - Windows installer for Beta 12
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Build the release version of the Beta 12 Windows installer, for release today.
+
 ## 2026-12-29T09:43:12-05:00 - Build the Mac installer and set the release date
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

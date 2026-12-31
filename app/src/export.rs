@@ -211,7 +211,8 @@ pub(crate) fn version_picture(
     let source = edited(&look.original, look.turn, &look.edits, edge, previews)?;
     let turn = |(w, h): (u32, u32), quarters: u8| if quarters % 2 == 1 { (h, w) } else { (w, h) };
     let (w, h) = edited_size(turn(source.full_size, look.turn), &look.edits);
-    Ok((apply_rotation(source.image, look.after), turn((w as u32, h as u32), look.after)))
+    let image = crate::color_profile::to_srgb(source.image, source.icc_profile.as_deref());
+    Ok((apply_rotation(image, look.after), turn((w as u32, h as u32), look.after)))
 }
 
 /// The size a photo of this size comes out at, with its crop and frame.
@@ -370,8 +371,9 @@ fn export_one(
         && job.rotation % 4 == 0
         && picasa_steps % 4 == 0
         && !crate::snagit::is_snagx(read)
-        // A copy is for sharing, and few programs open a RAW.
-        && !crate::scanner::is_raw_extension(read);
+        // A copy is for sharing, and few programs open a RAW. Not all of them open a HEIC photo.
+        && !crate::scanner::is_raw_extension(read)
+        && !crate::heic::is_heic(&crate::disk_cache::file_start(read));
     if untouched {
         let bytes = fs::read(read).map_err(|e| format!("Could not read the photo: {e}"))?;
         let mut data = job.data.clone();
@@ -459,6 +461,10 @@ fn edited(
         let clean = crate::raw_denoise::clean(original, &Default::default())?;
         source.image = DynamicImage::ImageRgb8(crate::raw_denoise::mix(source.image.into_rgb8(), &clean.image, denoise));
     }
+    if !source.image.color().has_color() {
+        // The finished picture has color, which a profile for black and white can't describe.
+        source.image = crate::color_profile::to_srgb(source.image, source.icc_profile.take().as_deref());
+    }
     source.image = apply_edits(apply_rotation(source.image, turn), edits, edge)?;
     Ok(source)
 }
@@ -515,10 +521,9 @@ fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -
     let mut pixels = Pixels::from_image(&img);
     drop(img);
     if crate::noise_reduction::in_use(&edits.tune) {
-        pixels = crate::noise_reduction::reduce(&pixels, &edits.tune, scale, None);
+        pixels = crate::noise_reduction::reduce_own(pixels, &edits.tune, scale, None);
     }
-    let out = crate::photo_edit::render(&pixels, edits);
-    drop(pixels);
+    let out = crate::photo_edit::render_own(pixels, edits);
     let mut picture = out.pixels;
     if let Some(frame) = &edits.frame {
         let all = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(picture.w as f32, picture.h as f32));
@@ -535,7 +540,9 @@ fn apply_edits(img: DynamicImage, edits: &crate::photo_edit::Edits, edge: u32) -
 /// Puts the photo itself on the clipboard, turned the way PicCraft shows it, ready to paste into
 /// a document, email or editor.
 pub fn copy_image_to_clipboard(job: &ExportJob) -> Result<(), String> {
-    let img = picture_for_page(job, FULL_SIZE)?.0.to_rgba8();
+    let (img, icc) = picture_for_page(job, FULL_SIZE)?;
+    // The clipboard holds no profile.
+    let img = crate::color_profile::to_srgb(img, icc.as_deref()).to_rgba8();
     let (width, height) = (img.width() as usize, img.height() as usize);
     let mut clipboard = arboard::Clipboard::new().map_err(|e| format!("Could not open the clipboard: {e}"))?;
     clipboard
@@ -609,6 +616,10 @@ pub(crate) fn encode(
     exif: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, String> {
     let gray = !img.color().has_color() && !img.color().has_alpha();
+    let see_through = !img.color().has_color() && img.color().has_alpha();
+    // Saved as RGB, so a profile for black and white can't go with it.
+    let converted = see_through.then(|| crate::color_profile::to_srgb(img.clone(), icc.as_deref()));
+    let img = converted.as_ref().unwrap_or(img);
     let pixels = if gray {
         DynamicImage::ImageLuma8(img.to_luma8())
     } else if as_png && img.color().has_alpha() {
@@ -646,7 +657,7 @@ fn set_metadata(encoder: &mut impl ImageEncoder, icc: Option<Vec<u8>>, exif: Opt
 
 /// Adds imported tags that did not make it into the exported file (names from Picasa's own files,
 /// or data the new format can't hold) to the copy's PicCraft tags, unless they were hidden.
-fn keep_unembedded_tags<'a>(
+pub(crate) fn keep_unembedded_tags<'a>(
     data: &mut PhotoSidecarEntry,
     imported: impl Iterator<Item = &'a String>,
     file: &[u8],
@@ -1091,6 +1102,27 @@ pub(crate) mod tests {
         assert!(name.ends_with("_edited_full size.jpg"), "{name}");
         assert!(craft_metadata::extract(&fs::read(&report.saved[0]).unwrap()).model.is_some());
         assert_eq!(fs::read(&raw).unwrap(), original, "the RAW is untouched");
+    }
+
+    #[test]
+    fn a_heic_photo_is_exported_as_an_upright_jpeg() {
+        crate::heic::register();
+        let dir = TempDir::new("heic_export");
+        let photo = dir.0.join("IMG_1.HEIC");
+        let original = crate::heic::sample::photo();
+        fs::write(&photo, &original).unwrap();
+        for remove_location in [false, true] {
+            let report = export_photos_to_directory(&[ExportJob { remove_location, ..job(&photo, 0) }], FULL_SIZE, &dir.0.join("out"), |_, _| {});
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            let copy = &report.saved[0];
+            assert_eq!(copy.extension().unwrap(), "jpg");
+            assert_eq!(image::image_dimensions(copy).unwrap(), (48, 64), "turned once");
+            let read = craft_metadata::extract(&fs::read(copy).unwrap());
+            assert_eq!(read.model.as_deref(), Some("iPhone 15"));
+            assert_eq!(read.orientation.map_or(1, |o| o.to_exif()), 1, "not turned a second time");
+            assert_eq!(read.gps.is_some(), !remove_location);
+        }
+        assert_eq!(fs::read(&photo).unwrap(), original, "the HEIC file is untouched");
     }
 
     /// Reads only the files named, and writes only to a temporary folder.
@@ -1686,7 +1718,7 @@ pub(crate) mod tests {
             let expected: &[&str] = if i == 0 { &["Lake", "Secret", "Summer"] } else { &["Lake", "Secret"] };
             assert_eq!(meta.keywords, expected);
             assert_eq!(meta.people, ["Ann Lee"]);
-            assert_eq!(meta.xmp_orientation, Some(1));
+            assert_eq!(meta.orientation, Some(1));
             assert_eq!(data.tags, ["Mine", "Picasa Friend"]);
             assert_eq!(data.hidden_tags, ["Secret", "Gone"]);
             assert_eq!(image::open(path).unwrap().width().max(image::open(path).unwrap().height()), 640);

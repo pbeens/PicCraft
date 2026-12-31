@@ -85,7 +85,7 @@ impl Window {
         }).unwrap_or(egui::Modifiers { alt: self.alt, ..Default::default() });
         let mut input = RawInput {
             modifiers,
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1800.0, 1000.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.time),
             events,
             ..Default::default()
@@ -114,6 +114,7 @@ impl Window {
         for _ in 0..3 { self.frame(vec![]); }
     }
 
+    #[track_caller]
     fn edit_ready(&mut self) {
         for _ in 0..600 {
             self.frame(vec![]);
@@ -132,6 +133,7 @@ impl Window {
         self.frame(vec![]);
     }
 
+    #[track_caller]
     fn click(&mut self, label: &str) {
         self.click_with(label, PointerButton::Primary);
     }
@@ -144,9 +146,12 @@ impl Window {
         self.click(label);
     }
 
+    #[track_caller]
     fn click_with(&mut self, label: &str, button: PointerButton) {
-        let pos = self.texts.iter().find(|(t, _)| t == label)
-            .unwrap_or_else(|| panic!("{label} is not on screen: {:?}", self.texts)).1.center();
+        let pos = match self.texts.iter().find(|(t, _)| t == label) {
+            Some((_, at)) => at.center(),
+            None => panic!("{label} is not on screen: {:?}", self.texts),
+        };
         self.frame(vec![Event::PointerMoved(pos)]);
         for pressed in [true, false] {
             self.frame(vec![Event::PointerButton {
@@ -728,6 +733,7 @@ impl Window {
         self.frame(vec![]);
     }
 
+    #[track_caller]
     fn click_and_wait(&mut self, label: &str) {
         self.click(label);
         for _ in 0..3 { self.frame(vec![]); }
@@ -1131,6 +1137,19 @@ fn two_drawn_lines_deskew_and_export_saves_the_edited_copy() {
     for line in &now.lines {
         let [a, b] = line.map(|p| now.from_original(p, (1200, 800)));
         assert!((a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() > 0.2, "{a:?} {b:?}");
+    }
+    // Another upright one can't be used, and says why. A level one makes three.
+    drag(&mut w, Pos2::new(1050.0, 300.0), Pos2::new(1060.0, 560.0));
+    w.frame(vec![]);
+    assert!(edits(&w) == now && w.shows("With two upright lines, the third must be level, such as the floor or the horizon."), "{:?}", w.texts);
+    drag(&mut w, Pos2::new(900.0, 500.0), Pos2::new(1250.0, 525.0));
+    ready(&mut w);
+    let now = edits(&w);
+    assert_eq!(now.lines.len(), 3);
+    for (i, line) in now.lines.iter().enumerate() {
+        let [a, b] = line.map(|p| now.from_original(p, (1200, 800)));
+        let (across, down) = ((a[0] - b[0]).abs(), (a[1] - b[1]).abs());
+        assert!(if i < 2 { across < 1e-3 && down > 0.2 } else { down < 1e-3 && across > 0.2 }, "{a:?} {b:?}");
     }
     // Double-clicking the slider takes the lines out too, and Undo brings them back.
     let track = w.texts.iter().find(|(t, _)| t == "Straighten").unwrap().1.left_bottom() + egui::vec2(50.0, 10.0);
@@ -2218,6 +2237,119 @@ fn a_saved_photo_opens_again_with_its_steps_and_can_go_back() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// a.jpg was turned and changed in Picasa. Its original is wide and lies on its side.
+fn edited_in_picasa(file: &Path) {
+    if !file.ends_with("a.jpg") { return dull_scene(file); }
+    let folder = file.with_file_name(".picasaoriginals");
+    std::fs::create_dir_all(&folder).unwrap();
+    dull_scene(&folder.join("a.jpg"));
+    std::fs::write(folder.join(".picasa.ini"), "[a.jpg]\r\nrotate=rotate(3)\r\n").unwrap();
+    image::RgbImage::from_pixel(300, 300, image::Rgb([90, 90, 90])).save(file).unwrap();
+}
+
+/// Waits until the picture has this shape.
+fn shown(w: &mut Window, wanted: f32) -> bool {
+    for _ in 0..1000 {
+        w.frame(vec![]);
+        let r = w.app.editor.as_ref().unwrap().drawn_at;
+        if (r.width() / r.height() - wanted).abs() < 0.02 { return true; }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+#[test]
+fn picasas_original_is_shown_and_restored_as_a_photo_of_its_own() {
+    let (mut w, dir) = viewing_files("picasa_original", &["a.jpg", "b.jpg"], edited_in_picasa);
+    let (file, copy) = (dir.join("a.jpg"), dir.join("a_original.jpg"));
+    let (grey, theirs) = (std::fs::read(&file).unwrap(), std::fs::read(dir.join(".picasaoriginals/a.jpg")).unwrap());
+    let photo = w.app.photos.iter().find(|p| p.filename == "a.jpg").unwrap().clone();
+    w.app.tag_store.add_tags_to_photos(&[&photo], &["Lake".into()]);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    assert!(w.shows("Edited in Picasa") && !w.shows("Show Original") && shown(&mut w, 1.0), "{:?}", w.texts);
+
+    // Showing it is only for looking: no tool does anything meanwhile.
+    w.click_and_wait("Show Picasa's Original");
+    assert!(shown(&mut w, 2.0 / 3.0) && w.shows("Showing Picasa's original"), "{:?}", w.texts);
+    w.click_and_wait("Auto Contrast");
+    w.click_and_wait("Crop");
+    let editor = w.app.editor.as_ref().unwrap();
+    assert!(editor.edits().is_none() && editor.tool() == crate::ui::photo_editor::Tool::None);
+    w.click_and_wait("Showing Picasa's Original");
+    assert!(shown(&mut w, 1.0));
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    assert!(w.edits().auto_contrast);
+
+    // Restoring goes on to the new photo, and asks about the edits on this one first.
+    w.click_and_wait("Restore Picasa's Original");
+    w.frame(vec![]);
+    assert!(w.shows(ASKED), "{:?}", w.texts);
+    w.click_and_wait("Cancel");
+    w.edit_ready();
+    assert!(w.showing() == "a.jpg" && w.edits().auto_contrast);
+    assert_eq!(std::fs::read(&copy).unwrap(), theirs);
+    w.click_and_wait("Undo");
+    w.edit_ready();
+    // It isn't made twice.
+    w.click_and_wait("Restore Picasa's Original");
+    w.edit_ready();
+    assert!(w.showing() == "a_original.jpg" && shown(&mut w, 2.0 / 3.0), "{} {:?}", w.showing(), w.texts);
+    assert!(!dir.join("a_original 2.jpg").exists());
+    assert!(!w.shows("Edited in Picasa") && w.shows("Show Original") && w.edits().is_none());
+    let made = w.app.photos.iter().find(|p| p.filename == "a_original.jpg").unwrap().clone();
+    assert_eq!(w.app.tag_store.tags_for_photo(&made), ["Lake"]);
+
+    // An ordinary photo: a version of it, and a save in its own file.
+    w.click_and_wait("Auto Color");
+    w.edit_ready();
+    w.click_and_wait("Save as New Version");
+    w.edit_ready();
+    assert!(w.app.photos.iter().any(|p| p.is_version() && p.filename.starts_with("a_original.jpg")), "{}", w.app.status_message);
+    assert_eq!(std::fs::read(&copy).unwrap(), theirs);
+    w.app.set_single_photo_selection(Some(made.key.clone()));
+    w.frame(vec![]);
+    w.edit_ready();
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    w.click("Save");
+    w.saved();
+    w.edit_ready();
+    assert_eq!(image::image_dimensions(&copy).unwrap(), (400, 600));
+    assert_eq!(std::fs::read(crate::saved_edits::kept_path(&copy)).unwrap(), theirs);
+    // Neither the edited photo nor Picasa's folder was touched.
+    assert_eq!((std::fs::read(&file).unwrap(), std::fs::read(dir.join(".picasaoriginals/a.jpg")).unwrap()), (grey, theirs));
+    assert!(!crate::saved_edits::kept_path(&file).exists());
+
+    // Back at the edited photo, the button goes to the restored one, though it is edited now.
+    w.app.set_single_photo_selection(Some(photo.key.clone()));
+    w.frame(vec![]);
+    w.edit_ready();
+    assert!(w.shows("You restored the untouched original as a_original.jpg."), "{:?}", w.texts);
+    w.click_and_wait("Open Restored Original");
+    w.edit_ready();
+    assert!(w.showing() == "a_original.jpg" && !dir.join("a_original 2.jpg").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_earlier_original_is_drawn_once_it_is_chosen() {
+    let (mut w, dir) = viewing_files("earlier_original", &["a.jpg", "b.jpg"], dull_scene);
+    let file = dir.join("a.jpg");
+    // PicCraft has the original, but another program has changed the photo.
+    std::fs::create_dir(dir.join(".PicCraft")).unwrap();
+    std::fs::copy(&file, crate::saved_edits::kept_path(&file)).unwrap();
+    image::RgbImage::from_pixel(300, 300, image::Rgb([90, 90, 90])).save(&file).unwrap();
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Use the Earlier Original");
+    w.edit_ready();
+    let r = w.app.editor.as_ref().unwrap().drawn_at;
+    assert!((r.width() / r.height() - 1.5).abs() < 0.02, "{r:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn leaving_a_photo_asks_about_unsaved_edits() {
     let (mut w, dir) = viewing_files("ask", &["a.jpg", "b.jpg"], dull_scene);
@@ -2322,6 +2454,25 @@ fn a_raw_is_saved_beside_and_shown_with_its_edits() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The folder list used to take the Edit panel's place while changed files were read.
+#[test]
+fn the_edit_panel_stays_while_changed_files_are_read() {
+    let (mut w, dir) = viewing_files("panel_stays", &["a.jpg"], dull_scene);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    let (tx, rx) = mpsc::channel();
+    w.app.watch_update = Some(rx);
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.app.watch_update.is_some() && w.shows("Auto Contrast") && !w.shows("WATCH LIST"));
+    // It still works, and keeps what was done.
+    w.click_and_wait("Auto Contrast");
+    assert!(w.app.watch_update.is_some() && w.edits().auto_contrast);
+    tx.send(Default::default()).unwrap();
+    w.edit_ready();
+    assert!(w.app.watch_update.is_none() && w.shows("Auto Contrast") && w.edits().auto_contrast);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A photo renamed while it is open keeps its edits, saved or not.
 #[test]
 fn renaming_keeps_the_edits_open() {
@@ -2353,6 +2504,56 @@ fn renaming_keeps_the_edits_open() {
     w.saved();
     assert!(!old.exists() && w.shows(crate::ui::photo_editor::SAVED));
     assert_eq!(std::fs::read(crate::saved_edits::kept_path(&new)).unwrap(), original);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Picasa's original goes along when the photo is renamed, and can still be shown and restored.
+#[test]
+fn a_renamed_photo_still_offers_picasas_original() {
+    let (mut w, dir) = viewing_files("rename_picasa", &["a.jpg"], edited_in_picasa);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    let (old, new) = (dir.join("a.jpg"), dir.join("c.jpg"));
+    let mv = crate::file_ops::MovePlan { destination_dir: dir.clone(), conflict_count: 0, same_folder_skipped: 0, items: vec![crate::file_ops::PlannedPhotoMove {
+        source_key: old.to_string_lossy().into_owned(), source_path: old.clone(), dest_path: new.clone(),
+        source_filename: "a.jpg".into(), dest_filename: "c.jpg".into(), was_renamed: true, conflict_skipped: false,
+    }] };
+    let report = w.app.run_photo_move_plan(&mv);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    w.app.apply_completed_moves_to_library(&report.succeeded, true);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.edit_ready();
+    assert!(w.showing() == "c.jpg" && dir.join(".picasaoriginals/c.jpg").is_file());
+    w.click_and_wait("Show Picasa's Original");
+    assert!(shown(&mut w, 2.0 / 3.0));
+    w.click_and_wait("Restore Picasa's Original");
+    w.edit_ready();
+    assert!(w.showing() == "c_original.jpg" && shown(&mut w, 2.0 / 3.0), "{}", w.showing());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The double-up chevron closes every section, and leaves the edits alone.
+#[test]
+fn all_sections_of_the_edit_panel_close_at_once() {
+    let (mut w, dir) = viewing_files("close_sections", &["a.jpg", "b.jpg"], dull_scene);
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    w.click_and_wait("Auto Contrast");
+    w.edit_ready();
+    w.click_and_wait("Crop");
+    assert!(w.shows("Exposure"));
+    let at = w.ctx.read_response(crate::ui::photo_editor::close_sections_id()).unwrap().rect.center();
+    let done = w.texts.iter().find(|(t, _)| t == "Done").unwrap().1;
+    assert!(at.x < done.left() && (at.y - done.center().y).abs() < 8.0, "{at:?} {done:?}");
+    w.click_at(at, 1);
+    for _ in 0..3 { w.frame(vec![]); }
+    w.edit_ready();
+    assert!(!w.shows("Exposure") && !w.shows("Auto Contrast") && w.shows("LIGHT") && w.shows("HISTORY"), "{:?}", w.texts);
+    assert!(w.edits().auto_contrast && w.app.editor.as_ref().unwrap().tool() == crate::ui::photo_editor::Tool::None);
+    // With nothing open it does nothing, and a heading still opens its own section.
+    w.click_at(at, 1);
+    w.click_and_wait("LIGHT");
+    assert!(w.shows("Exposure") && !w.shows("Auto Contrast"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -2690,6 +2891,34 @@ fn the_viewer_switches_between_the_jpeg_and_the_raw_of_a_pair() {
     assert!(!w.app.viewer.shows_raw_of(&alone));
 }
 
+/// Taking a photo out of the list puts another in its place. The result of a search that was still
+/// running then pointed at that one, and showed it.
+#[test]
+fn a_search_from_before_a_delete_is_not_shown_after_it() {
+    let mut w = Window::new(&["a1.jpg", "a2.jpg", "a3.jpg"], 2500);
+    let list = |w: &Window| w.app.cached_filtered_indices.iter().map(|&i| w.app.photos[i].filename.clone()).collect::<Vec<_>>();
+    let find = |w: &mut Window, query: &str, wanted: &[&str]| {
+        w.app.search_query = query.into();
+        for _ in 0..400 {
+            w.frame(vec![]);
+            if list(w) == wanted { return; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("{query}: {:?}", list(w));
+    };
+    find(&mut w, "a1", &["a1.jpg"]);
+    w.app.search_query = "a".into();
+    w.app.ensure_filtered_cache();
+    assert!(w.app.pending_search_epoch.is_some());
+    w.app.apply_watch_changes(crate::scanner::WatchChanges { files: [(photo("a2.jpg").key, None)].into(), ..Default::default() });
+    std::thread::sleep(Duration::from_millis(300)); // The search is done, but its result hasn't been looked at.
+    for _ in 0..20 {
+        w.frame(vec![]);
+        assert!(!list(&w).iter().any(|n| n.starts_with("other")), "{:?}", list(&w));
+    }
+    find(&mut w, "a", &["a1.jpg", "a3.jpg"]);
+}
+
 /// Photos deleted from Compare must leave the thumbnails at once, however they are listed. While a
 /// large library was searched again, another photo used to stand in for the deleted one.
 #[test]
@@ -2758,6 +2987,140 @@ impl Window {
 
 fn watch(w: &mut Window, dir: &Path) {
     w.app.config.watched_folders = vec![crate::model::WatchedFolder { path: dir.into(), mode: WatchMode::ScanAlways, excluded: vec![], hidden: false }];
+}
+
+/// In a narrow window, Sort and Dates were drawn over the folder buttons.
+#[test]
+fn the_toolbar_buttons_never_cover_each_other() {
+    let mut w = Window::new(&["a.jpg"], 0);
+    let mut problems = Vec::new();
+    for filtered in [false, true] {
+        if filtered {
+            w.app.marks_filter = MarksFilter { min_rating: 3, exactly: true, flag: FlagFilter::HideRejected };
+            w.app.config.search_folder_visibility = SearchFolderVisibility::ShowAllFolders;
+        }
+        for width in [840.0, 900.0, 1000.0, 1060.0, 1100.0, 1150.0, 1200.0, 1300.0, 1800.0, 840.0] {
+            w.size.x = width;
+            for _ in 0..4 { w.frame(vec![]); }
+            let bar: Vec<_> = w.texts.iter().filter(|(t, r)| !t.is_empty() && r.top() > 26.0 && r.bottom() < 100.0).cloned().collect();
+            for label in ["PicCraft", "Library", "Photo Viewer", "+ Watch Folders", "Folder Manager", "Sort: Name", "Dates", "A-Z", "X"] {
+                if !bar.iter().any(|(t, _)| t == label) { problems.push(format!("{width}: no {label}")); }
+            }
+            let bar: Vec<_> = bar.into_iter().filter(|(_, r)| r.bottom() < if w.app.toolbar_needs.0 + w.app.toolbar_needs.1 + 32.0 > width { 96.0 } else { 64.0 }).collect();
+            for (i, a) in bar.iter().enumerate() {
+                if a.1.left() < 0.0 || a.1.right() > width { problems.push(format!("{width}: {a:?} sticks out")); }
+                for b in &bar[..i] {
+                    if a.1.intersects(b.1) { problems.push(format!("{width}: {a:?} over {b:?}")); }
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// The checkboxes were drawn over the title when the window was narrow, the Inspector was open and
+/// several photos were selected.
+#[test]
+fn the_header_buttons_never_cover_the_title() {
+    let (mut w, dir) = viewing_files("header", &["a.jpg", "b.jpg", "c.jpg"], dull_scene);
+    w.app.view_mode = ViewMode::Library;
+    w.app.selected_folder_key = Some(dir.to_string_lossy().into_owned());
+    w.app.config.right_panel_open = true;
+    let buttons = ["Open Viewer", "Refresh", "List", "Pair RAW/JPEG", "Include subfolders", "Group by folder"];
+    let keys: Vec<String> = w.app.photos.iter().map(|p| p.key.clone()).collect();
+    let mut problems = Vec::new();
+    for width in [840.0, 900.0, 1000.0, 1100.0, 1200.0, 1300.0, 1440.0, 1800.0] {
+        w.size.x = width;
+        let mut tops = Vec::new();
+        for selected in [0, 1, 3] {
+            w.app.selected_photo_keys = keys[..selected].iter().cloned().collect();
+            for _ in 0..4 { w.frame(vec![]); }
+            let mut placed: Vec<(String, Rect)> = w.texts.iter()
+                .filter(|(t, _)| buttons.contains(&t.as_str()) || t.starts_with("Compare ") || t.starts_with("Inspector")).cloned().collect();
+            let count = w.texts.iter().find(|(t, _)| t.contains("  \u{2022}  3 photos")).expect("no photo count").clone();
+            let title = w.texts.iter().find(|(t, r)| t.starts_with("picc") && r.height() > 17.0)
+                .unwrap_or_else(|| panic!("no title at {width}: {:?}", w.texts)).clone();
+            let wanted = buttons.len() + 1 + usize::from(selected > 1);
+            if placed.len() < wanted { problems.push(format!("{width}/{selected}: only {placed:?}")); }
+            placed.extend([title.clone(), count]);
+            for (i, a) in placed.iter().enumerate() {
+                if a.1.right() > width || a.1.left() < title.1.left() - 6.0 { problems.push(format!("{width}/{selected}: {a:?} sticks out")); }
+                for b in &placed[..i] {
+                    if a.1.shrink(1.0).intersects(b.1.shrink(1.0)) { problems.push(format!("{width}/{selected}: {a:?} over {b:?}")); }
+                }
+            }
+            tops.push(w.texts.iter().rfind(|(t, _)| t == "b.jpg").map(|(_, r)| r.top() as i32));
+        }
+        if tops[0].is_none() || tops.iter().any(|t| *t != tops[0]) { problems.push(format!("{width}: the thumbnails moved {tops:?}")); }
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A pasted picture is listed at once, in its folder, selected and ready to be renamed.
+#[test]
+fn a_pasted_picture_appears_selected_in_its_folder() {
+    let (mut w, dir) = viewing_files("paste", &["a.jpg"], dull_scene);
+    let into = dir.join("Clippings");
+    std::fs::create_dir(&into).unwrap();
+    watch(&mut w, &dir);
+    w.app.view_mode = ViewMode::Library;
+    let ctx = w.ctx.clone();
+    let folder = into.to_string_lossy().into_owned();
+    let wait = |w: &mut Window| {
+        for _ in 0..400 {
+            w.frame(vec![]);
+            if w.app.pasting.is_empty() { break; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        w.settle();
+    };
+    w.app.paste_into(crate::paste::Pasted::Picture(image::RgbaImage::from_pixel(300, 200, image::Rgba([9, 9, 9, 255]))), folder.clone(), &ctx);
+    wait(&mut w);
+    let new: Vec<_> = w.app.photos.iter().filter(|p| p.filename != "a.jpg").cloned().collect();
+    assert_eq!(new.len(), 1);
+    assert!(new[0].filename.starts_with("20") && new[0].filename.ends_with(".png"), "{}", new[0].filename);
+    assert_eq!(w.app.selected_photo_key.as_ref(), Some(&new[0].key));
+    assert_eq!(w.app.selected_folder_key.as_deref().map(canonical_folder_key), Some(canonical_folder_key(&folder)));
+    assert!(w.texts.iter().any(|(t, _)| *t == format!("Pasted as {}", new[0].filename)), "{:?}", w.texts);
+
+    // A folder that is gone gives a reason, and nothing else changes.
+    w.app.paste_into(crate::paste::Pasted::Files(vec![dir.join("a.jpg")]), dir.join("Gone").to_string_lossy().into_owned(), &ctx);
+    wait(&mut w);
+    assert!(w.texts.iter().any(|(t, _)| t.starts_with("Could not paste into")), "{:?}", w.texts);
+    assert_eq!((w.app.photos.len(), w.app.selected_photo_key.as_ref()), (2, Some(&new[0].key)));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Versions of the samples used to stay in the library, in albums and in the tray after a reset.
+#[test]
+fn resetting_the_sample_gallery_takes_versions_of_the_samples_away() {
+    let root = crate::sample_gallery::gallery_dir().unwrap();
+    crate::sample_gallery::install(&root).unwrap();
+    let mine = root.join("Garden").join("mine.jpg");
+    dull_scene(&mine);
+    let mut w = Window::new(&["x.jpg"], 0);
+    w.app.tag_store = TagStore::new(true);
+    watch(&mut w, &root);
+    w.app.start_background_scan();
+    w.wait_for_scan();
+    w.settle();
+    let sample = w.app.photos.iter().find(|p| p.filename == "Autumn_Hills.jpg").unwrap().key.clone();
+    let mine = mine.to_string_lossy().into_owned();
+    for key in [&sample, &mine] { w.app.new_version(key); w.settle(); }
+    let versions = |w: &Window| w.app.photos.iter().filter(|p| p.is_version()).map(|p| p.key.clone()).collect::<Vec<_>>();
+    let made = versions(&w);
+    assert_eq!(made.len(), 2, "{made:?}");
+    w.app.tray.hold(&made);
+
+    w.app.restore_sample_gallery();
+    w.wait_for_scan();
+    w.settle();
+    let kept = vec![crate::versions::join(&mine, "version 2")];
+    assert_eq!(versions(&w), kept);
+    assert_eq!(w.app.tray.keys(), kept);
+    assert!(w.app.photos.iter().any(|p| p.key == sample));
+    std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
 
 /// Everything about a virtual version is its own except the file.
@@ -3172,6 +3535,13 @@ fn fit_stays_beside_the_other_zoom_buttons() {
     for _ in 0..5 { w.frame(vec![]); }
     let row = |label: &str| w.texts.iter().find(|(t, _)| t == label).map(|(_, r)| r.center().y).unwrap();
     for label in ["1:1", "Maximize", "Inspect Original"] { assert!((row("Fit") - row(label)).abs() < 3.0, "{label}"); }
+    // Where there is no room for that, they still move together.
+    for width in [1000.0, 1080.0, 1160.0, 1200.0, 1240.0, 1300.0, 1400.0, 1600.0] {
+        w.size.x = width;
+        for _ in 0..5 { w.frame(vec![]); }
+        let row = |label: &str| w.texts.iter().find(|(t, _)| t == label).map(|(_, r)| r.center().y).unwrap();
+        for label in ["1:1", "100%"] { assert!((row("Fit") - row(label)).abs() < 3.0, "{label} at {width}"); }
+    }
 }
 
 /// The check after a quick start touches only what changed since last time, says so in the status
@@ -3281,4 +3651,52 @@ fn startup_speed() {
     let t = Instant::now();
     w.app.finish_startup_check(files, Some(vec![]));
     println!("applying 20 changes {:.0?}", t.elapsed());
+}
+
+/// On Linux, a program's name is all that has to be typed.
+#[cfg(unix)]
+#[test]
+fn a_linux_program_is_added_by_typing_its_name() {
+    let mut w = Window::new(&NAMES, 0);
+    assert!(w.app.config.open_with_apps.is_empty());
+    w.app.open_with_options();
+    w.app.open_with_dialog.as_mut().unwrap().system = crate::platform::PlatformKind::Linux;
+    for _ in 0..3 { w.frame(vec![]); }
+    assert!(w.shows("You can type just the program's name, such as darktable."));
+    let typed = |w: &mut Window, path: &str| {
+        w.app.open_with_dialog.as_mut().unwrap().path = path.into();
+        for _ in 0..2 { w.frame(vec![]); }
+    };
+    typed(&mut w, "no-such-program");
+    assert!(w.shows("PicCraft can't find a program called no-such-program. Check the spelling, or click Browse..."));
+    typed(&mut w, "sh");
+    assert!(w.texts.iter().any(|(t, _)| t.starts_with("Found: /") && t.ends_with("/sh")), "{:?}", w.texts);
+    w.click("Save application");
+    w.frame(vec![]);
+    let saved = &w.app.config.open_with_apps;
+    assert_eq!(saved.len(), 1);
+    assert_eq!((saved[0].name.as_str(), saved[0].path.as_path()), ("sh", Path::new("sh")));
+
+    // Other systems get no hint.
+    w.app.open_with_dialog.as_mut().unwrap().system = crate::platform::PlatformKind::Windows;
+    w.app.open_with_dialog.as_mut().unwrap().hint = None;
+    for _ in 0..2 { w.frame(vec![]); }
+    assert!(!w.texts.iter().any(|(t, _)| t.contains("just the program's name")));
+}
+
+/// The list of features scrolls, so the buttons above and below it are always on the screen.
+#[test]
+fn the_about_window_fits_a_small_screen() {
+    let mut w = Window::new(&NAMES, 0);
+    w.app.show_about = true;
+    for height in [1300.0, 1000.0, 700.0, 500.0] {
+        w.size = egui::vec2(1400.0, height);
+        for _ in 0..6 { w.frame(vec![]); }
+        for label in ["About PicCraft", "Done", "Licences"] {
+            let seen = w.texts.iter().any(|(t, r)| t == label && r.top() >= 0.0 && r.bottom() <= height);
+            assert!(seen, "{label} at height {height}: {:?}", w.texts.iter().filter(|(t, _)| t == label).collect::<Vec<_>>());
+        }
+    }
+    w.click("Done");
+    assert!(!w.app.show_about);
 }

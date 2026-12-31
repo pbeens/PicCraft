@@ -18,7 +18,7 @@ PicCraft is a free, open-source photo organizer, editor and viewer inspired by P
 :::
 
 ::: {.note}
-{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 10 MB. macOS 11 or later, Apple Silicon and Intel, about 27 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
+{{< var beta >}} ({{< var version >}}), released {{< var released >}}. Windows 64-bit, about 12 MB. macOS 11 or later, Apple Silicon and Intel, about 33 MB. The first time you open it, your computer will show a security warning; [here's what to do](install.qmd).
 :::
 
 ![The library view: folders, tags and albums on the left, with star ratings and picks shown on the thumbnails.](assets/images/library.webp){fig-alt="PicCraft's library view, with a folder tree, tag list and albums in the sidebar and a grid of photo thumbnails showing star ratings and tags."}
@@ -27,20 +27,20 @@ PicCraft is a free, open-source photo organizer, editor and viewer inspired by P
 
 ## New in {{< var beta >}} {#new}
 
-- **Edit your photos.** Crop, straighten, and adjust light and color, or add [effects and frames](features/edit.qmd). PicCraft keeps the original, and you can change your edits later.
-- **Try several looks** of one photo with [versions](features/versions.qmd), without extra picture files.
-- **Collect photos from any folders** in the [Photo Tray](features/photo-tray.qmd).
-- **Make a [collage or a web page](features/create.qmd)** of your photos.
-- **See where a photo was taken** on a [map](features/viewer.qmd#map).
-- **Fewer freezes** with large libraries.
+- **See your iPhone's [HEIC photos](features/folders.qmd)** with all the others. You can tag, edit and export them too.
+- **Coming from Picasa?** For a photo you edited there, PicCraft can show you [the untouched original](features/edit.qmd), and give it back as a photo of its own.
+- **[Paste a picture](features/folders.qmd#paste)** you copied in another program straight into a folder.
+- **Real colors** for photos from iPhones and from cameras set to Adobe RGB, which looked dull before.
+- **[Straighten](features/edit.qmd) with up to three lines,** for photos that lean and slope at the same time.
+- **Less memory** needed for editing, most of all on a Mac.
 
-![The Edit panel.](assets/images/revisions/beta-12/edit-panel.webp){fig-alt="The Photo Viewer with the Edit panel on the left. Callouts read: The histogram follows your edits; An orange dot marks a section in use; and Nothing changes until you save."}
+![A photo that was edited in Picasa.](assets/images/revisions/beta-13/picasa-original.webp){fig-alt="The Edit panel with a sepia photo open and a notice that says Edited in Picasa. Callouts read: Get the untouched photo back, as a photo of its own; and: Or just have a look at it."}
 
 ::: {.panel}
 **Editing a RAW doesn't change the RAW file.** PicCraft shows your edits, but other programs still show the RAW as it was. For a copy with your edits, [save an edited JPEG](features/edit.qmd#raw).
 :::
 
-[See everything in {{< var beta >}}](revisions/beta-12.qmd), or look back at [earlier revisions](revisions/index.qmd).
+[See everything in {{< var beta >}}](revisions/beta-13.qmd), or look back at [earlier revisions](revisions/index.qmd).
 
 ## Screenshots {#screenshots}
 

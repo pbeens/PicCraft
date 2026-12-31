@@ -172,6 +172,21 @@ impl PicCraftApp {
                 self.viewer.maximized = true;
             }
             "diagnostics" => self.diagnostics.enabled = true,
+            // The folder or photo is named in the environment, for files put in the demo gallery beforehand.
+            "a-folder" | "a-photo" | "edit-photo" | "edit-closed" | "edit-lines-three" | "edit-lines-after" => {
+                let wanted = std::env::var("PICCRAFT_SHOT_FILE").unwrap_or_default();
+                let Some(folder) = gallery.join(&wanted).parent().map(Path::to_path_buf) else { return };
+                self.update_selected_folder(Some(normalize_folder_key(&folder)));
+                self.config.right_panel_open = shot == "a-folder";
+                let name = Path::new(&wanted).file_name().unwrap_or_default().to_string_lossy().into_owned();
+                self.selected_photo_key = self.photos.iter().find(|p| p.filename == name).map(|p| p.key.clone());
+                self.selected_photo_keys = self.selected_photo_key.iter().cloned().collect();
+                if shot != "a-folder" {
+                    self.view_mode = ViewMode::Viewer;
+                    self.viewer.reset_view();
+                }
+                if shot.starts_with("edit") { self.toggle_editor(); }
+            }
             "versions" | "version-viewer" => {
                 self.update_selected_folder(Some(normalize_folder_key(&gallery.join("Landscapes"))));
                 let Some(photo) = keys(&["Alpine_Sunrise"], &self.photos).first().and_then(|k| self.photos.iter().find(|p| p.key == *k)).cloned() else { return };
@@ -396,9 +411,13 @@ impl PicCraftApp {
             }
             return;
         }
-        if self.demo_shot.as_deref() == Some("raw-scan") {
-            // Right-click the gallery, then point at Scan for RAW.
-            let (folder, item) = (egui::Pos2::new(150.0, 159.0), egui::Pos2::new(200.0, 433.0));
+        if matches!(self.demo_shot.as_deref(), Some("raw-scan" | "paste-menu")) {
+            // Right-click the gallery and point at Scan for RAW, or a folder in it and Paste Picture.
+            let (folder, item) = if self.demo_shot.as_deref() == Some("raw-scan") {
+                (egui::Pos2::new(150.0, 159.0), egui::Pos2::new(200.0, 433.0))
+            } else {
+                (egui::Pos2::new(120.0, 181.0), egui::Pos2::new(180.0, 352.0))
+            };
             let click = |pressed| egui::Event::PointerButton {
                 pos: folder,
                 button: egui::PointerButton::Secondary,

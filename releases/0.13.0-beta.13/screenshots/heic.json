@@ -1,0 +1,11 @@
+{
+  "source": "heic-raw.webp",
+  "output": "heic.webp",
+  "crop": [
+    448,
+    340,
+    950,
+    820
+  ],
+  "marks": []
+}

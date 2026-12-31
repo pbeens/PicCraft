@@ -343,3 +343,233 @@ fn the_hidden_folder_is_never_scanned_or_watched() {
     assert!(!crate::scanner::is_relevant_watch_event(&event(d.0.join(FOLDER)), &[]));
     assert!(crate::scanner::is_relevant_watch_event(&event(d.0.join("a.jpg")), &[]));
 }
+
+#[test]
+fn picasas_original_is_found_and_restored_beside_the_photo() {
+    let d = dir("picasa");
+    let photo = d.0.join("a.jpg");
+    picture(&photo);
+    let untouched = fs::read(&photo).unwrap();
+    let edited = |n: u8| { RgbImage::from_pixel(80, 120, Rgb([n, n, n])).save(&photo).unwrap(); fs::read(&photo).unwrap() };
+    let grey = edited(90);
+    assert_eq!(picasa_original(&photo, &photo), None);
+
+    // Anyone can have a folder called Originals. Picasa's lists the photo.
+    let old = d.0.join("Originals");
+    fs::create_dir(&old).unwrap();
+    fs::write(old.join("a.jpg"), &untouched).unwrap();
+    assert_eq!(picasa_original(&photo, &photo), None);
+    fs::write(old.join(".picasa.ini"), "[b.jpg]\r\nwidth=1\r\n").unwrap();
+    assert_eq!(picasa_original(&photo, &photo), None);
+    fs::write(old.join(".picasa.ini"), "[b.jpg]\r\n[A.JPG]\r\nwidth=120\r\n").unwrap();
+    assert!(picasa_original(&photo, &photo).is_some_and(|p| p.parent() == Some(old.as_path())));
+    fs::remove_dir_all(&old).unwrap();
+
+    // The newer folder. A second save in Picasa adds a.1.jpg, which isn't the untouched one.
+    let folder = d.0.join(".picasaoriginals");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("a.jpg"), &untouched).unwrap();
+    fs::write(folder.join("a.1.jpg"), b"in between").unwrap();
+    let theirs = picasa_original(&photo, &photo).unwrap();
+    assert_eq!(theirs, folder.join("a.jpg"));
+    assert_eq!(picasa_original(&theirs, &theirs), None);
+
+    // Names that are taken, also by what an earlier photo left behind, are skipped.
+    let name = |n: &str| d.0.join(n);
+    fs::write(name("a_original.jpg"), b"someone's own").unwrap();
+    fs::create_dir(name(FOLDER)).unwrap();
+    fs::write(name(FOLDER).join("a_original 2.jpg"), b"left behind").unwrap();
+    fs::write(folder.join("a_original 3.jpg"), b"Picasa's of another").unwrap();
+    assert_eq!(restored(&photo, &theirs), None);
+    let (copy, new) = restore(&photo, &theirs).unwrap();
+    assert!(new && copy == name("a_original 4.jpg"));
+    assert_eq!(fs::read(&copy).unwrap(), untouched);
+    assert_eq!(seconds(&copy), seconds(&theirs));
+    assert_eq!((fs::read(&photo).unwrap(), fs::read(&theirs).unwrap(), fs::read(name("a_original.jpg")).unwrap()), (grey, untouched.clone(), b"someone's own".to_vec()));
+    assert_eq!(picasa_original(&copy, &copy), None);
+    // A second time finds it, also once it is edited.
+    assert_eq!(restore(&photo, &theirs).unwrap(), (copy.clone(), false));
+    save(job(&copy, &find(&copy, None, 0).open, brighter(0.5), 0)).unwrap();
+    assert_ne!(fs::read(&copy).unwrap(), untouched);
+    assert_eq!(restored(&photo, &theirs), Some(copy));
+}
+
+/// A photo that Picasa saved twice: its original, the one in between, and Picasa's note.
+fn from_picasa(folder: &Path, name: &str, note: &str) {
+    fs::create_dir_all(folder).unwrap();
+    let (stem, ext) = name.rsplit_once('.').unwrap();
+    fs::write(folder.join(name), format!("original of {name}")).unwrap();
+    fs::write(folder.join(format!("{stem}.1.{}", ext.to_lowercase())), format!("between {name}")).unwrap();
+    let ini = folder.join(".picasa.ini");
+    let before = fs::read_to_string(&ini).unwrap_or_default();
+    let _ = fs::remove_file(&ini);
+    fs::write(&ini, format!("{before}[{name}]\r\n{note}\r\n")).unwrap();
+    crate::platform::hide_folder(&ini);
+}
+
+fn text(path: PathBuf) -> String { fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())) }
+
+fn names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
+}
+
+/// Renames the photo's own file, then does what a move in PicCraft does.
+fn go(old: &Path, new: &Path) {
+    fs::rename(old, new).unwrap();
+    assert_eq!(move_along(old, new), vec![]);
+}
+
+#[test]
+fn picasas_originals_and_notes_move_with_the_photo_and_back() {
+    let d = dir("picasa_move");
+    let other = d.0.join("other");
+    fs::create_dir(&other).unwrap();
+    let (a, b) = (d.0.join("a.JPG"), other.join("b.JPG"));
+    fs::write(&a, "a").unwrap();
+    let from = d.0.join(".picasaoriginals");
+    from_picasa(&from, "a.JPG", "rotate=rotate(3)\r\nwidth=10");
+    from_picasa(&from, "c.JPG", "width=20");
+    let whole = text(from.join(".picasa.ini"));
+
+    go(&a, &b);
+    let to = other.join(".picasaoriginals");
+    assert_eq!(names(&to), [".picasa.ini", "b.1.jpg", "b.JPG"]);
+    assert_eq!((text(to.join("b.JPG")), text(to.join("b.1.jpg"))), ("original of a.JPG".into(), "between a.JPG".into()));
+    assert_eq!(text(to.join(".picasa.ini")), "[b.JPG]\r\nrotate=rotate(3)\r\nwidth=10\r\n");
+    assert_eq!(names(&from), [".picasa.ini", "c.1.jpg", "c.JPG"]);
+    assert_eq!(text(from.join(".picasa.ini")), "[c.JPG]\r\nwidth=20\r\n");
+    assert_eq!(crate::platform::is_hidden(&to.join(".picasa.ini")), cfg!(windows));
+    assert_eq!(crate::platform::is_hidden(&from.join(".picasa.ini")), cfg!(windows));
+
+    // Undone: the same files and notes, and nothing stays in the other folder.
+    go(&b, &a);
+    assert!(!to.exists());
+    assert_eq!(names(&from), [".picasa.ini", "a.1.jpg", "a.JPG", "c.1.jpg", "c.JPG"]);
+    let sections = |s: &str| { let mut v: Vec<String> = s.split('[').map(String::from).collect(); v.sort(); v };
+    assert_eq!(sections(&text(from.join(".picasa.ini"))), sections(&whole));
+}
+
+#[test]
+fn picasas_originals_take_the_photos_new_name() {
+    let d = dir("picasa_rename");
+    let photo = d.0.join("a.jpg");
+    fs::write(&photo, "a").unwrap();
+    let folder = d.0.join(".picasaoriginals");
+    from_picasa(&folder, "a.jpg", "rotate=rotate(1)");
+    from_picasa(&folder, "z.jpg", "width=5");
+    let new = d.0.join("b.jpg");
+    go(&photo, &new);
+    assert_eq!(names(&folder), [".picasa.ini", "b.1.jpg", "b.jpg", "z.1.jpg", "z.jpg"]);
+    assert_eq!(text(folder.join(".picasa.ini")), "[b.jpg]\r\nrotate=rotate(1)\r\n[z.jpg]\r\nwidth=5\r\n");
+    // Only the letters' case.
+    let upper = d.0.join("B.jpg");
+    go(&new, &upper);
+    assert_eq!(names(&folder), [".picasa.ini", "B.1.jpg", "B.jpg", "z.1.jpg", "z.jpg"]);
+    assert!(text(folder.join(".picasa.ini")).starts_with("[B.jpg]\r\nrotate=rotate(1)\r\n[z.jpg]"));
+    // To a name that looks like one of Picasa's numbered files.
+    let odd = d.0.join("B.1.jpg");
+    go(&upper, &odd);
+    assert_eq!((text(folder.join("B.1.jpg")), text(folder.join("B.1.1.jpg"))), ("original of a.jpg".into(), "between a.jpg".into()));
+    assert_eq!(names(&folder).len(), 5);
+}
+
+#[test]
+fn picasas_originals_never_replace_another_ones() {
+    let d = dir("picasa_clash");
+    let other = d.0.join("other");
+    fs::create_dir(&other).unwrap();
+    let photo = d.0.join("a.jpg");
+    fs::write(&photo, "a").unwrap();
+    from_picasa(&d.0.join(".picasaoriginals"), "a.jpg", "rotate=rotate(1)");
+    // Left behind by another b.jpg, and b.1.jpg is a photo with its own original.
+    let to = other.join(".picasaoriginals");
+    from_picasa(&to, "b.jpg", "rotate=rotate(2)");
+    fs::write(other.join("b.1.jpg"), "a photo").unwrap();
+    go(&photo, &other.join("b.jpg"));
+    assert_eq!(names(&to), [".picasa.ini", "b (earlier 1).jpg", "b.1.jpg", "b.2.jpg", "b.jpg"]);
+    let read = |name: &str| text(to.join(name));
+    assert_eq!([read("b.jpg"), read("b.2.jpg"), read("b.1.jpg"), read("b (earlier 1).jpg")],
+        ["original of a.jpg", "between a.jpg", "between b.jpg", "original of b.jpg"]);
+    assert_eq!(read(".picasa.ini"), "[b (earlier 1).jpg]\r\nrotate=rotate(2)\r\n[b.jpg]\r\nrotate=rotate(1)\r\n");
+    // Deleting takes the photo's own, and not those of b.1.jpg or the earlier one.
+    assert_eq!(files_of(&other.join("b.jpg")), [to.join("b.jpg"), to.join("b.2.jpg")]);
+    assert_eq!(files_of(&other.join("b.1.jpg")), [to.join("b.1.jpg")]);
+}
+
+#[test]
+fn a_folder_that_is_only_called_originals_is_left_alone() {
+    let d = dir("picasa_older");
+    let other = d.0.join("other");
+    let mine = other.join("Originals");
+    fs::create_dir_all(&mine).unwrap();
+    fs::write(mine.join("a.jpg"), "my own").unwrap();
+    // Not Picasa's: nothing goes along, and nothing is deleted.
+    fs::write(other.join("a.jpg"), "a").unwrap();
+    assert!(files_of(&other.join("a.jpg")).is_empty());
+    go(&other.join("a.jpg"), &other.join("c.jpg"));
+    assert_eq!(names(&mine), ["a.jpg"]);
+
+    // Picasa's older folder keeps its name where it can, and doesn't mix with someone's own.
+    let photo = d.0.join("a.jpg");
+    fs::write(&photo, "a").unwrap();
+    from_picasa(&d.0.join("Originals"), "a.jpg", "rotate=rotate(1)");
+    let third = d.0.join("third");
+    fs::create_dir(&third).unwrap();
+    go(&photo, &third.join("a.jpg"));
+    assert_eq!(names(&third.join("Originals")), [".picasa.ini", "a.1.jpg", "a.jpg"]);
+    assert!(!d.0.join("Originals").exists());
+    go(&third.join("a.jpg"), &other.join("a.jpg"));
+    assert_eq!((names(&mine), text(mine.join("a.jpg"))), (vec!["a.jpg".to_string()], "my own".into()));
+    assert_eq!(names(&other.join(".picasaoriginals")), [".picasa.ini", "a.1.jpg", "a.jpg"]);
+}
+
+#[test]
+fn a_move_that_fails_puts_picasas_files_back() {
+    let d = dir("picasa_fails");
+    let other = d.0.join("other");
+    fs::create_dir(&other).unwrap();
+    let photo = d.0.join("a.jpg");
+    fs::write(&photo, "a").unwrap();
+    let from = d.0.join(".picasaoriginals");
+    from_picasa(&from, "a.jpg", "rotate=rotate(1)");
+    let note = text(from.join(".picasa.ini"));
+    // The notes can't be written where a folder has their name.
+    fs::create_dir_all(other.join(".picasaoriginals/.picasa.ini")).unwrap();
+    fs::rename(&photo, other.join("a.jpg")).unwrap();
+    let problems = move_along(&photo, &other.join("a.jpg"));
+    assert!(problems.len() == 1 && problems[0].1.contains("original that Picasa kept"), "{problems:?}");
+    assert_eq!((names(&from), text(from.join(".picasa.ini"))), (vec![".picasa.ini".to_string(), "a.1.jpg".into(), "a.jpg".into()], note.clone()));
+    assert_eq!(names(&other.join(".picasaoriginals")), [".picasa.ini"]);
+
+    // The note was written already when the photo's file turns out not to fit.
+    let third = d.0.join("third");
+    let to = third.join(".picasaoriginals");
+    from_picasa(&to, "c.jpg", "width=5");
+    fs::create_dir(to.join("a.jpg")).unwrap();
+    let there = text(to.join(".picasa.ini"));
+    fs::rename(other.join("a.jpg"), &photo).unwrap();
+    fs::rename(&photo, third.join("a.jpg")).unwrap();
+    assert_eq!(move_along(&photo, &third.join("a.jpg")).len(), 1);
+    assert_eq!((names(&from), text(from.join(".picasa.ini"))), (vec![".picasa.ini".to_string(), "a.1.jpg".into(), "a.jpg".into()], note));
+    assert_eq!((names(&to), text(to.join(".picasa.ini"))), (vec![".picasa.ini".to_string(), "a.jpg".into(), "c.1.jpg".into(), "c.jpg".into()], there));
+}
+
+#[test]
+fn an_older_folder_with_files_left_stays_picasas() {
+    let d = dir("picasa_left");
+    let other = d.0.join("other");
+    fs::create_dir(&other).unwrap();
+    let photo = d.0.join("a.jpg");
+    fs::write(&photo, "a").unwrap();
+    let folder = d.0.join("Originals");
+    // Listed twice, as Picasa sometimes does, and beside a file that has no note.
+    from_picasa(&folder, "a.jpg", "width=5\r\n[a.jpg]\r\nwidth=5");
+    fs::write(folder.join("unlisted.jpg"), "u").unwrap();
+    go(&photo, &other.join("a.jpg"));
+    assert_eq!(names(&folder), [".picasa.ini", "unlisted.jpg"]);
+    assert_eq!(text(other.join("Originals/.picasa.ini")), "[a.jpg]\r\nwidth=5\r\n[a.jpg]\r\nwidth=5\r\n");
+    go(&other.join("a.jpg"), &photo);
+    assert_eq!(names(&folder), [".picasa.ini", "a.1.jpg", "a.jpg", "unlisted.jpg"]);
+}

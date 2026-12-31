@@ -213,7 +213,8 @@ pub fn draw(design: &Design, jobs: &[ExportJob], shapes: &[f32], edge: u32, mut 
         let cut = trimmed(shapes[i], inner[0] / inner[1]);
         let need = (inner[0] / (cut[2] - cut[0])).max(inner[1] / (cut[3] - cut[1])).ceil() as u32;
         match picture_for_page(job, need.max(1)) {
-            Ok((picture, _)) => {
+            Ok((picture, icc)) => {
+                let picture = crate::color_profile::to_srgb(picture, icc.as_deref());
                 let picture = crate::disk_cache::flatten_onto_light_background(&picture);
                 put(&mut out, &picture, spot, tall);
             }

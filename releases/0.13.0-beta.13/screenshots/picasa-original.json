@@ -1,0 +1,70 @@
+{
+  "source": "picasa-original-raw.webp",
+  "output": "picasa-original.webp",
+  "crop": [
+    0,
+    118,
+    1500,
+    1190
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        12,
+        176,
+        456,
+        138
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Get the untouched photo back,\nas a photo of its own",
+      "at": [
+        800,
+        330
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        790,
+        385
+      ],
+      "to": [
+        480,
+        262
+      ],
+      "bend": 0.12
+    },
+    {
+      "type": "box",
+      "rect": [
+        12,
+        1018,
+        456,
+        46
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Or just have a look at it",
+      "at": [
+        800,
+        860
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        790,
+        890
+      ],
+      "to": [
+        480,
+        1040
+      ],
+      "bend": 0.12
+    }
+  ]
+}

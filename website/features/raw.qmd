@@ -136,10 +136,10 @@ If you export a pair, the copy is made from the JPEG. To export the RAW instead,
 | Olympus and OM System | ORF | Not some compressed files |
 | Panasonic | RW2 | A few variants can't be developed |
 | Pentax | PEF | |
-| Samsung | SRW | Only uncompressed files |
+| Samsung | SRW | |
 | Sony | ARW | Not some early compressed files |
 
-**So far we've tested only NEF, NRW and DNG with real photos.** The others are read by the same library and should work, but not every camera is certain to. If yours doesn't, [tell us on GitHub](https://github.com/pbeens/PicCraft/issues) and name the camera.
+**So far we've tested only NEF, NRW, DNG and Samsung SRW with real photos.** The others are read by the same library and should work, but not every camera is certain to. If yours doesn't, [tell us on GitHub](https://github.com/pbeens/PicCraft/issues) and name the camera.
 
 **Nikon High Efficiency.** PicCraft can't develop NEFs saved as **High Efficiency** or **High Efficiency★**. It shows the full-size picture the camera stored in the file instead, so you can still browse, rate, compare and export them.
 

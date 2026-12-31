@@ -348,7 +348,12 @@ pub fn read(photo: &Path) -> Option<Record> {
         let bytes = crate::tiff_head::read(&mut File::open(photo).ok()?, HEADER_BYTES)?;
         // Read as thumbnails do: a TIFF can keep its keywords far from the start.
         record.keywords = crate::embedded_keywords::extract_embedded_metadata(photo).keywords;
-        if let Some(data) = craft_metadata::embedded(&bytes).xmp.as_deref().and_then(parse) {
+        let found = if crate::heic::is_heic(&bytes) {
+            crate::heic::embedded(&fs::read(photo).ok()?)
+        } else {
+            craft_metadata::embedded(&bytes)
+        };
+        if let Some(data) = found.xmp.as_deref().and_then(parse) {
             let (rating, flag) = packet_marks(&data);
             record.rating = rating.unwrap_or(0);
             record.flag = flag.unwrap_or_default();

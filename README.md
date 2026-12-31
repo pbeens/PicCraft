@@ -28,13 +28,13 @@ Right-click a folder and choose **Scan for RAW**. Start with one shoot rather th
 
 ## Download PicCraft (free)
 
-PicCraft is a free beta for Windows and Mac. Current version: **0.12.0**.
+PicCraft is a free beta for Windows and Mac. Current version: **0.13.0**.
 
 <!-- Release checklist: update both version numbers in these two links when publishing a new release. -->
-- **Windows:** [Download the installer (PicCraft-0.12.0-setup.exe)](https://github.com/pbeens/PicCraft/releases/download/v0.12.0/PicCraft-0.12.0-setup.exe)
-- **Mac:** [Download the disk image (PicCraft-0.12.0-macos.dmg)](https://github.com/pbeens/PicCraft/releases/download/v0.12.0/PicCraft-0.12.0-macos.dmg)
+- **Windows:** [Download the installer (PicCraft-0.13.0-setup.exe)](https://github.com/pbeens/PicCraft/releases/download/v0.13.0/PicCraft-0.13.0-setup.exe)
+- **Mac:** [Download the disk image (PicCraft-0.13.0-macos.dmg)](https://github.com/pbeens/PicCraft/releases/download/v0.13.0/PicCraft-0.13.0-macos.dmg)
 
-Found a problem, or have an idea? [Open an issue on GitHub](https://github.com/pbeens/PicCraft/issues). Testing Beta 12? Please include the version and platform in your report.
+Found a problem, or have an idea? [Open an issue on GitHub](https://github.com/pbeens/PicCraft/issues). Testing Beta 13? Please include the version and platform in your report.
 
 **Windows:** open the downloaded file to install. Windows may show a blue "Windows protected your PC" screen because the beta is not yet code-signed. That is expected: click **More info**, then **Run anyway** ([step-by-step pictures](#windows-smartscreen-warning)).
 
@@ -56,7 +56,7 @@ It is an independent project. PicCraft is not affiliated with, endorsed by, or a
 
 ## Project status and scope
 
-PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.12.0) is intended for evaluation of the editing, browsing, caching, search, folder-management, external-application launch, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
+PicCraft is an active-development beta, not a production-ready photo-management system. The current beta (0.13.0) is intended for evaluation of the editing, browsing, caching, search, folder-management, external-application launch, and metadata-import workflows. Users should keep their original photo library and backups because behavior, persistence formats, and performance policies may still change before a stable release.
 
 How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA_PARITY.md) and on the [website](https://piccraft.dev/picasa.html): about 69% of Picasa's desktop features, about 94% of everyday jobs, and about 59% ready to replace Picasa for a typical user.
 
@@ -84,7 +84,7 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 
 Because early beta executables are not yet signed with a commercial Windows code-signing certificate, Windows Defender SmartScreen may display **“Windows protected your PC”** when the PicCraft setup installer is run. This warning means Windows cannot yet verify the publisher; it does not by itself indicate that PicCraft contains malware.
 
-Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.12.0-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
+Only proceed when the executable came from the official [PicCraft GitHub repository](https://github.com/pbeens/PicCraft) or a release link supplied by the project. In the SmartScreen dialog, select **More info**, verify that the application is the PicCraft setup file from the expected release (for example, `PicCraft-0.13.0-setup.exe`), and then select **Run anyway**. Select **Don’t run** if the file came from an unexpected source or its name does not match the release information.
 
 The project plans to revisit code signing as distribution matures. Until then, download installers only from the official GitHub Releases page, which also lists a SHA-256 checksum for each file.
 
@@ -227,6 +227,8 @@ The following is the current feature inventory. Items described as planned or in
 - Select multiple photos with Ctrl-click (Cmd-click on macOS), Shift-click, and Ctrl/Cmd+A.
 - Open a full-canvas Photo Viewer with Previous and Next navigation.
 - Use Fit, 100%, zoom in, zoom out, mouse-wheel zoom, and click-drag panning.
+- View, tag, edit and export HEIC photos from iPhones. The HEIC files are never changed, and exports are JPEGs.
+- Show photos that carry a color profile, such as Display P3 from iPhones or Adobe RGB, in their real colors. Saved and exported copies keep the profile.
 - View Snagit `.snagx` captures, with their annotations (view only). Snagit is a trademark of TechSmith Corporation; PicCraft isn't affiliated with TechSmith.
 - Apply automatic orientation from supported EXIF, XMP, PNG, WebP, and TIFF metadata without modifying originals.
 - Rate photos 1–5 stars and flag them Picked or Rejected from a bottom bar in the Photo Viewer, by clicking or with the keyboard (1–5 rate, 0 clear, P pick, X reject, U unflag). An Auto-advance checkbox moves to the next photo after each rating or flag. Ratings and flags are saved in the folder's `.piccraft.json` file and shown as badges on thumbnails, not in the photo files.
@@ -363,6 +365,7 @@ docs/           Rendered website for GitHub Pages; do not edit by hand
 app/            Rust desktop application
   src/          Application source
   tasks.md      PicCraft roadmap and cross-project notes
+  ISSUES.md     Wording for GitHub issues that aren't posted yet
   app/tasks.md  Craft Anything application implementation tracking
 ```
 

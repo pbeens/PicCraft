@@ -106,6 +106,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
         <string>public.tiff</string>
         <string>org.webmproject.webp</string>
         <string>com.truevision.tga-image</string>
+        <string>public.heic</string>
+        <string>public.heif</string>
       </array>
     </dict>
   </array>

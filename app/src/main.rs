@@ -3,11 +3,13 @@
 mod albums;
 mod app;
 mod pairing;
+mod paste;
 mod raw_denoise;
 mod raw_probe;
 mod raw_settings;
 mod cache_location;
 mod collage;
+mod color_profile;
 mod cache_maintenance;
 mod diagnostics;
 mod disk_cache;
@@ -17,8 +19,11 @@ mod file_dialog;
 mod file_meta;
 mod file_ops;
 mod freeze_log;
+mod heic;
 mod icon;
 mod image_loader;
+#[cfg(target_os = "macos")]
+mod large_memory;
 mod library_inventory;
 #[cfg(target_os = "macos")]
 mod mac_open;
@@ -44,6 +49,10 @@ mod ui;
 mod updates;
 mod versions;
 mod web_page;
+
+#[cfg(target_os = "macos")]
+#[global_allocator]
+static MEMORY: large_memory::LargeMemory = large_memory::LargeMemory;
 
 use app::{PicCraftApp, ScreenshotConfig};
 use std::path::PathBuf;
@@ -109,6 +118,7 @@ fn claim(folder: &std::path::Path, photo: Option<&std::path::Path>) -> Option<si
 }
 
 fn main() -> eframe::Result<()> {
+    heic::register();
     let (screenshot_opt, diagnostics_enabled, photo_to_open) = parse_cli_args();
     let is_screenshot_mode = screenshot_opt.is_some();
 
@@ -187,7 +197,10 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             let mut app = PicCraftApp::new(cc, screenshot_cfg, diagnostics_enabled);
             #[cfg(target_os = "macos")]
-            mac_open::wake_with(cc.egui_ctx.clone());
+            {
+                mac_open::wake_with(cc.egui_ctx.clone());
+                mac_open::draw_in_srgb();
+            }
             if let Some(instance) = instance {
                 app.attach_instance(instance, cc.egui_ctx.clone());
             }

@@ -53,8 +53,10 @@ website:
       - text: "YouTube"
         icon: youtube
         href: https://www.youtube.com/playlist?list=PLIVzwWiqHQxs
+      - text: "Libraries"
+        href: libraries.qmd
     right: |
-      An independent project, not affiliated with Google, Picasa, ArtCraft or Craft Anything.
+      An independent project, not affiliated with Google, Picasa or ArtCraft.
 
 format:
   html:

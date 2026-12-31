@@ -182,6 +182,7 @@ fn slug(tutorial: Tutorial) -> &'static str {
         Tutorial::ChooseKeepers => "compare-keepers",
         Tutorial::AddRawFiles => "add-raw-files",
         Tutorial::ReviewRawPairs => "review-raw-pairs",
+        Tutorial::CorrectColors => "correct-colors",
         Tutorial::ExportCopies => "export-copies",
         Tutorial::RatePhotos => "rate",
         Tutorial::RejectPhotos => "reject",
@@ -248,6 +249,7 @@ fn summary(tutorial: Tutorial) -> &'static str {
         Tutorial::ChooseKeepers => "Zoom in on similar photos, then rate the best and reject the worst.",
         Tutorial::AddRawFiles => "Add a folder's RAW files, which takes time, then pair them with their JPEGs.",
         Tutorial::ReviewRawPairs => "Look at each RAW beside its JPEG, and delete the RAWs you don't need.",
+        Tutorial::CorrectColors => "Fix a photo that looks too yellow, blue, green or pink by clicking something white or gray.",
         Tutorial::ExportCopies => "Make smaller copies at any size, without changing your originals.",
         Tutorial::RatePhotos => "Give photos stars, and move on to the next one automatically.",
         Tutorial::RejectPhotos => "Flag the ones you don't want, check them, then delete them together.",
@@ -285,7 +287,7 @@ fn export_tutorials_for_the_website() {
     const BY: &str = "<!-- Written by app/src/ui/tutorial_export.rs from the text in the app. Edit it there. -->";
 
     let mut index = format!(
-        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, add RAW files, open and export photos, and play a slideshow.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n\n::: {{.jump}}\n{}\n:::\n:::\n",
+        "---\npagetitle: \"PicCraft tutorials\"\ndescription: \"Short animations showing how to add your photo folders, organize your photos, add captions and alt text, find and compare photos, add RAW files, correct colors, open and export photos, and play a slideshow.\"\n---\n\n{BY}\n\n::: {{.page-head}}\n# Tutorials\n\n[Short animations that show how to get started. Choose one. They are also in PicCraft, under **Help → Tutorials**.]{{.lead-line}}\n\n::: {{.jump}}\n{}\n:::\n:::\n",
         jump_links(),
     );
     // Four at a time: each one draws every frame here and keeps ffmpeg busy as well.

@@ -166,3 +166,15 @@ pub(super) const REVIEW_RAW: Intro = (
         ("Not the Reject flag", "These marks have nothing to do with rejected photos. They belong to this window and are forgotten when you close it. PicCraft asks first if any are left."),
     ],
 );
+
+pub(super) const COLORS: Intro = (
+    "Photos taken under lamps, in the shade or through a window often look too yellow or too blue. If something in the photo should be white or gray, you can put all the colors right by clicking it.",
+    &[
+        ("When to use it", "When the whole photo looks too yellow, blue, green or pink. It can't fix a photo lit by two different lights, such as a lamp on one side and a window on the other, because each side needs a different correction."),
+        ("Where it is", "Open the photo in the Photo Viewer and click Edit, or press E. Open the Color section, then click Pick a Neutral Gray or White. PicCraft now waits for you to click in the photo."),
+        ("What to click", "Something that is really white or gray: a shirt, a sheet of paper, pavement, a wall, or a gray card if you had one with you. PicCraft sets Temperature and Tint so that the spot has no color, and the rest of the photo follows."),
+        ("What to avoid", "Anything with a color of its own. If you click something blue, the photo turns orange. Avoid spots so bright or so dark that they have no detail, such as a lamp or a deep shadow. PicCraft tells you when it can't use one."),
+        ("Not right yet?", "Click the button again and try another spot. Each click starts again from the original colors, so mistakes don't add up. You can also move Temperature and Tint yourself, for example to keep some of the warmth of a sunset."),
+        ("Saving", "Nothing changes until you click Save, and your original is kept, so you can always go back to it. RAW files are never changed."),
+    ],
+);

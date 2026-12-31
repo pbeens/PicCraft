@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 /// never one that is on screen.
 pub const MAX_GPU_THUMB_TEXTURES: usize = 1000;
 pub const MAX_GPU_PREVIEW_TEXTURES: usize = 16;
+/// Full-size photos kept besides those on screen. One of 24 megapixels takes about 100 MB.
+const MAX_GPU_ORIGINAL_TEXTURES: usize = 2;
 /// Image data sent to the graphics card per frame: about 25 thumbnails, or one large preview, while
 /// the user is scrolling or clicking, and three times that when idle.
 const INTERACTIVE_UPLOAD_PIXELS_PER_FRAME: u64 = 2_000_000;
@@ -2972,11 +2974,9 @@ impl ImageCache {
     }
 
     fn evict_gpu_lru_if_needed(&mut self) {
-        evict_thumbnails(
-            &mut self.textures,
-            MAX_GPU_THUMB_TEXTURES,
-            self.on_screen.clock_at_last_poll,
-        );
+        let on_screen_since = self.on_screen.clock_at_last_poll;
+        evict_oldest(&mut self.textures, ImageTier::Thumbnail, MAX_GPU_THUMB_TEXTURES, on_screen_since);
+        evict_oldest(&mut self.textures, ImageTier::Original, MAX_GPU_ORIGINAL_TEXTURES, on_screen_since);
         let non_thumb_count = self
             .textures
             .keys()
@@ -2998,17 +2998,18 @@ impl ImageCache {
     }
 }
 
-/// Drops the least recently shown thumbnails until `max_entries` are left. Those used after
+/// Drops the least recently shown pictures of this tier until `max_entries` are left. Those used after
 /// `on_screen_since` are kept even if there are more, or a screen full of tiny thumbnails would
 /// never finish loading.
-fn evict_thumbnails(
+fn evict_oldest(
     textures: &mut HashMap<TextureKey, CachedTexture>,
+    tier: ImageTier,
     max_entries: usize,
     on_screen_since: u64,
 ) {
     let mut times: Vec<u64> = textures
         .iter()
-        .filter(|(k, _)| k.tier == ImageTier::Thumbnail)
+        .filter(|(k, _)| k.tier == tier)
         .map(|(_, t)| t.last_used)
         .collect();
     if times.len() <= max_entries {
@@ -3018,7 +3019,7 @@ fn evict_thumbnails(
     let excess = times.len() - max_entries;
     let (_, &mut newest_to_drop, _) = times.select_nth_unstable(excess - 1);
     let cutoff = newest_to_drop.min(on_screen_since);
-    textures.retain(|k, t| k.tier != ImageTier::Thumbnail || t.last_used > cutoff);
+    textures.retain(|k, t| k.tier != tier || t.last_used > cutoff);
 }
 
 impl Drop for ImageCache {
@@ -3101,6 +3102,7 @@ mod tests {
         let disk_cache = Arc::new(DiskCache::new(CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3618,6 +3620,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3708,6 +3711,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -3911,6 +3915,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir),
             thumb_max_edge: 320,
             preview_max_edge: 2048,
@@ -4013,14 +4018,24 @@ mod tests {
             v
         };
         let mut t = fill();
-        evict_thumbnails(&mut t, 4, 8);
+        evict_oldest(&mut t, ImageTier::Thumbnail, 4, 8);
         assert_eq!(left(&t), vec![7, 8, 9, 10]);
         let mut t = fill();
-        evict_thumbnails(&mut t, 4, 3);
+        evict_oldest(&mut t, ImageTier::Thumbnail, 4, 3);
         assert_eq!(left(&t), vec![4, 5, 6, 7, 8, 9, 10]);
         let mut t = fill();
-        evict_thumbnails(&mut t, 10, 10);
+        evict_oldest(&mut t, ImageTier::Thumbnail, 10, 10);
         assert_eq!(t.len(), 10);
+        // Full-size photos have their own limit, and leave the thumbnails alone.
+        let full = |t: HashMap<TextureKey, CachedTexture>| t.into_iter().map(|(k, v)| (TextureKey { tier: ImageTier::Original, ..k }, v));
+        t.extend(full(fill()));
+        evict_oldest(&mut t, ImageTier::Original, MAX_GPU_ORIGINAL_TEXTURES, 10);
+        let count = |tier| t.keys().filter(|k| k.tier == tier).count();
+        assert_eq!((count(ImageTier::Thumbnail), count(ImageTier::Original)), (10, MAX_GPU_ORIGINAL_TEXTURES));
+        // All of those being compared stay, however many.
+        let mut t: HashMap<_, _> = full(fill()).collect();
+        evict_oldest(&mut t, ImageTier::Original, MAX_GPU_ORIGINAL_TEXTURES, 6);
+        assert_eq!(left(&t), vec![7, 8, 9, 10]);
     }
 
     #[test]
@@ -4897,6 +4912,7 @@ mod tests {
         let cfg = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5027,6 +5043,7 @@ mod reread_tests {
         let config = CacheConfig {
             camera_previews: Default::default(),
             original: false,
+            own_colors: false,
             cache_dir: Some(cache_dir.clone()),
             thumb_max_edge: 320,
             preview_max_edge: 1024,
@@ -5046,6 +5063,7 @@ mod reread_tests {
                 imported_people: vec![], people_sources: vec![], people_scanned: true,
                 taken: None, taken_scanned: true, details: None, details_scanned: true,
                 reread: false,
+                colors_checked: true,
             });
         }
         let mut saved = serde_json::to_value(&index).unwrap();

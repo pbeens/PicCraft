@@ -23,7 +23,7 @@ Select a photo and press `E`, or click **Edit** in the Photo Viewer. The Edit pa
 
 ![The Edit panel.](../assets/images/revisions/beta-12/edit-panel.webp){fig-alt="The Photo Viewer with the Edit panel on the left. Callouts read: The histogram follows your edits; An orange dot marks a section in use; and Nothing changes until you save."}
 
-- Click a heading to open or close a section. An orange dot marks the sections you've used.
+- Click a heading to open or close a section. The double-up arrow beside **Done** closes them all (new in Beta 13). An orange dot marks the sections you've used.
 - Double-click a slider to put it back where it started.
 - **Undo**, **Redo** and **Reset All** are at the bottom.
 
@@ -39,7 +39,7 @@ These are under **Basic Fixes**.
 
 ![Cropping to a square.](../assets/images/features/edit-crop.webp){fig-alt="The Crop tool with the Square shape chosen. A bright square with a grid covers the middle of the photo, and the parts to be cut off are darker."}
 
-**Straighten:** use the slider, or click **Straighten with Lines** and draw a line along something that should be level or upright, such as the horizon. Draw two lines to correct leaning walls.
+**Straighten:** use the slider, or click **Straighten with Lines** and draw a line along something that should be level or upright, such as the horizon. Draw two lines to correct leaning walls, and a third along the floor or horizon if that still slopes (new in Beta 13).
 
 ![Straighten with Lines.](../assets/images/revisions/beta-12/edit-lines.webp){fig-alt="Two blue lines drawn from top to bottom on a photo in the Edit panel, with Straighten with Lines chosen. A callout reads: Drag the end of a line to adjust it."}
 
@@ -54,7 +54,7 @@ These are under **Basic Fixes**.
 | **Light** | Exposure, Contrast, Highlights, Shadows, Whites, Blacks |
 | **Color** | Temperature, Tint, Vibrance, Saturation |
 
-- **If the colors look wrong,** click **Pick a Neutral Gray or White**, then click something in the photo that should be gray or white.
+- **If the colors look wrong,** click **Pick a Neutral Gray or White**, then click something in the photo that should be gray or white. [Watch the tutorial](../tutorials/correct-colors.qmd).
 - **To check for lost detail,** hold `Alt` (`Option` on a Mac) while you move a Light slider. This works for all of them except Contrast.
 
 ![Checking the highlights with Alt.](../assets/images/features/edit-clipping.webp){fig-alt="The photo is black except for red, yellow and white areas around the sun. A callout reads: Red and yellow spots have lost detail."}
@@ -82,7 +82,7 @@ There are 20 effects on three tabs: **Light**, **Color** and **Art**. They inclu
 | **Border** | An inner and an outer border |
 | **Mat** | Like a mat in a picture frame |
 | **Instant** | An instant print, with two lines of text in a font you choose |
-| **Showcase** | A thin line on a dark background, with the camera settings below |
+| **Showcase** | A thin line on a dark background, with the camera settings below. The focal length is the full-frame equivalent, if the photo has it |
 
 ![The Showcase frame.](../assets/images/revisions/beta-12/edit-showcase.webp){fig-alt="A photo with a thin white line around it on a dark gray background, with its aperture, focal length, shutter speed and ISO below. Callouts read: Fits the paper you choose; and: Read from the photo."}
 
@@ -104,6 +104,8 @@ Click **Save**, or press `Ctrl+S` (`Cmd+S` on a Mac).
 - Click **Revert to Original** to put the photo back as it was.
 
 ![The history of a photo's edits.](../assets/images/revisions/beta-12/edit-history.webp){fig-alt="The History section of the Edit panel, listing Original, Auto Contrast, Exposure +0.25, Shadows +30, Vibrance +35, Crop (saved) and Vignette, with Replay and Revert to Original below. Callouts read: Click a step to go back to it; and: Bring back the original."}
+
+**If you edited the photo in Picasa** and saved it there, Picasa kept the untouched original (new in Beta 13). **Show Picasa's Original** shows it. To edit it, click **Restore Picasa's Original**. That puts a copy beside the edited photo, such as `photo_original.jpg`, with the same tags, stars and caption. The edited photo and Picasa's own copy stay as they are. When you move, rename or delete the photo in PicCraft, Picasa's original goes along.
 
 If you leave a photo without saving, PicCraft asks whether to save your edits.
 
@@ -138,7 +140,7 @@ For an edited copy to share, print or open elsewhere, do one of these:
 
 - Saving gives a photo a new file date, so it can move when you sort by date.
 - A PNG with see-through areas is saved without them. The original keeps them.
-- PicCraft can't save edits into GIF, WebP and a few other types. It treats them like RAW files: it shows your edits, but the file stays the same.
+- PicCraft can't save edits into HEIC, GIF, WebP and a few other types. It treats them like RAW files: it shows your edits, but the file stays the same.
 - If another program has changed the photo since you opened it, PicCraft asks before replacing it, and keeps that version too.
 - You can edit only one photo at a time.
 - This is beta software. Keep your normal backups.

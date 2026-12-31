@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://piccraft.dev/picasa.html</loc>
-    <lastmod>2026-12-29T14:56:33.375Z</lastmod>
+    <lastmod>2026-12-31T15:08:54.764Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/revisions/beta-8.html</loc>
@@ -10,7 +10,7 @@
   </url>
   <url>
     <loc>https://piccraft.dev/revisions/index.html</loc>
-    <lastmod>2026-12-29T14:56:33.376Z</lastmod>
+    <lastmod>2026-12-31T15:08:54.764Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/revisions/beta-1.html</loc>
@@ -29,40 +29,44 @@
     <lastmod>2026-12-29T14:56:33.376Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/tutorials/rate.html</loc>
-    <lastmod>2026-12-29T14:35:22.516Z</lastmod>
+    <loc>https://piccraft.dev/revisions/beta-12.html</loc>
+    <lastmod>2026-12-31T15:08:54.764Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/tutorials/slideshow.html</loc>
-    <lastmod>2026-12-29T14:35:22.539Z</lastmod>
+    <loc>https://piccraft.dev/tutorials/reject.html</loc>
+    <lastmod>2026-12-30T03:06:53.871Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/tutorials/add-folders.html</loc>
-    <lastmod>2026-12-29T14:56:33.376Z</lastmod>
+    <loc>https://piccraft.dev/tutorials/compare-keepers.html</loc>
+    <lastmod>2026-12-30T03:06:53.880Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/tutorials/dates-compare.html</loc>
-    <lastmod>2026-12-29T14:35:22.524Z</lastmod>
+    <loc>https://piccraft.dev/tutorials/index.html</loc>
+    <lastmod>2026-12-30T03:06:53.895Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/tutorials/open-a-photo.html</loc>
-    <lastmod>2026-12-29T14:35:22.507Z</lastmod>
+    <loc>https://piccraft.dev/tutorials/export-copies.html</loc>
+    <lastmod>2026-12-30T03:06:53.893Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/tutorials/correct-colors.html</loc>
+    <lastmod>2026-12-30T03:06:53.890Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/tutorials/pick.html</loc>
-    <lastmod>2026-12-29T14:35:22.520Z</lastmod>
+    <lastmod>2026-12-30T03:06:53.873Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/tutorials/captions.html</loc>
-    <lastmod>2026-12-29T14:35:22.514Z</lastmod>
+    <lastmod>2026-12-30T03:06:53.866Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/install-linux.html</loc>
-    <lastmod>2026-12-29T14:56:33.375Z</lastmod>
+    <lastmod>2026-12-30T13:33:43.828Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/index.html</loc>
-    <lastmod>2026-12-29T14:56:40.241Z</lastmod>
+    <lastmod>2026-12-31T15:13:32.322Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/features/subfolders.html</loc>
@@ -70,11 +74,11 @@
   </url>
   <url>
     <loc>https://piccraft.dev/features/sample-gallery.html</loc>
-    <lastmod>2026-12-18T03:22:20.148Z</lastmod>
+    <lastmod>2026-12-30T02:40:33.056Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/features/edit.html</loc>
-    <lastmod>2026-12-29T14:56:33.373Z</lastmod>
+    <lastmod>2026-12-31T14:30:45.714Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/features/large-libraries.html</loc>
@@ -106,11 +110,15 @@
   </url>
   <url>
     <loc>https://piccraft.dev/features/export.html</loc>
-    <lastmod>2026-12-29T14:56:33.373Z</lastmod>
+    <lastmod>2026-12-30T04:09:46.860Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/libraries.html</loc>
+    <lastmod>2026-12-30T04:09:46.860Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/features/raw.html</loc>
-    <lastmod>2026-12-29T14:56:33.374Z</lastmod>
+    <lastmod>2026-12-30T01:46:14.856Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/features/ratings.html</loc>
@@ -126,7 +134,7 @@
   </url>
   <url>
     <loc>https://piccraft.dev/features/folders.html</loc>
-    <lastmod>2026-12-29T14:56:33.374Z</lastmod>
+    <lastmod>2026-12-30T03:52:32.377Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/features/dates.html</loc>
@@ -150,7 +158,7 @@
   </url>
   <url>
     <loc>https://piccraft.dev/features/viewer.html</loc>
-    <lastmod>2026-12-29T14:56:33.374Z</lastmod>
+    <lastmod>2026-12-30T13:33:43.828Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/features/tags.html</loc>
@@ -162,35 +170,39 @@
   </url>
   <url>
     <loc>https://piccraft.dev/tutorials/review-raw-pairs.html</loc>
-    <lastmod>2026-12-29T14:35:22.535Z</lastmod>
+    <lastmod>2026-12-30T03:06:53.887Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/tutorials/tags-albums-folders.html</loc>
-    <lastmod>2026-12-29T14:35:22.510Z</lastmod>
+    <lastmod>2026-12-30T03:06:53.862Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/tutorials/add-raw-files.html</loc>
-    <lastmod>2026-12-29T14:56:33.377Z</lastmod>
+    <lastmod>2026-12-30T03:06:53.883Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/tutorials/export-copies.html</loc>
-    <lastmod>2026-12-29T14:35:22.537Z</lastmod>
+    <loc>https://piccraft.dev/tutorials/open-a-photo.html</loc>
+    <lastmod>2026-12-30T03:06:53.858Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/tutorials/index.html</loc>
-    <lastmod>2026-12-29T14:35:22.539Z</lastmod>
+    <loc>https://piccraft.dev/tutorials/dates-compare.html</loc>
+    <lastmod>2026-12-30T03:06:53.877Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/tutorials/compare-keepers.html</loc>
-    <lastmod>2026-12-29T14:35:22.527Z</lastmod>
+    <loc>https://piccraft.dev/tutorials/add-folders.html</loc>
+    <lastmod>2026-12-30T03:06:53.855Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/tutorials/reject.html</loc>
-    <lastmod>2026-12-29T14:35:22.518Z</lastmod>
+    <loc>https://piccraft.dev/tutorials/slideshow.html</loc>
+    <lastmod>2026-12-30T03:06:53.895Z</lastmod>
   </url>
   <url>
-    <loc>https://piccraft.dev/revisions/beta-12.html</loc>
-    <lastmod>2026-12-29T14:56:33.376Z</lastmod>
+    <loc>https://piccraft.dev/tutorials/rate.html</loc>
+    <lastmod>2026-12-30T03:06:53.868Z</lastmod>
+  </url>
+  <url>
+    <loc>https://piccraft.dev/revisions/beta-13.html</loc>
+    <lastmod>2026-12-31T15:08:54.764Z</lastmod>
   </url>
   <url>
     <loc>https://piccraft.dev/revisions/beta-10.html</loc>

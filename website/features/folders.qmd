@@ -26,6 +26,8 @@ The first scan can take a while if you have a lot of photos, but you can start b
 
 **RAW files aren't included at first.** To add them, right-click a folder and choose **Scan for RAW**. It takes time, like importing into Lightroom, so do one folder at a time. See [RAW files](raw.qmd#add).
 
+**HEIC photos from iPhones** appear with your other photos (new in Beta 13). PicCraft never changes them. Exported copies are JPEGs, which every program can open.
+
 You can also [open a single photo from your files](viewer.qmd#open). If its folder is new to PicCraft, it offers to add it.
 
 ## Choose when PicCraft looks for new photos {#when}
@@ -42,6 +44,16 @@ To change it, right-click the folder in the sidebar and choose **Watch List**.
 ## Rescan after changing files elsewhere {#rescan}
 
 If another program has added, moved or deleted files and you don't see the change, right-click the folder and choose **Rescan Folder**. To look everywhere, click **Scan** under the folder list, or **Rescan All Now** in Folder Manager. A rescan also drops subfolders that no longer exist. Empty subfolders stay listed, so you can drag photos into them.
+
+## Paste a picture into a folder {#paste}
+
+Copy a picture in another program, such as a web browser or a screenshot tool. Then right-click a folder in PicCraft and choose **Paste Picture**. The picture is saved there as a new file, and selected so that you can rename it.
+
+- **Its name is the date and time,** such as `2026-12-29T21-30-05.png`.
+- **PicCraft chooses the format.** Photos become JPEG files, which are small. Screenshots, drawings and pictures with see-through parts become PNG files, which keep text and edges sharp.
+- **Picture files you copied in Finder or File Explorer** are copied as they are, with their own names. Their PicCraft tags and stars don't come along.
+
+Pasting never replaces a file.
 
 ## Hide a folder {#hide}
 

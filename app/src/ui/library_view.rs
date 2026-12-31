@@ -464,6 +464,51 @@ pub fn export_size_menu(
     choice
 }
 
+const FOLDER_CHECKBOXES: [&str; 2] = ["Include subfolders", "Group by folder"];
+
+fn label_width(ui: &Ui, label: &str) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    ui.painter().layout_no_wrap(label.to_string(), font, Color32::WHITE).size().x
+}
+
+fn button_width(ui: &Ui, label: &str) -> f32 {
+    label_width(ui, label) + 2.0 * ui.spacing().button_padding.x
+}
+
+fn checkbox_width(ui: &Ui, label: &str) -> f32 {
+    label_width(ui, label) + ui.spacing().icon_width + ui.spacing().icon_spacing + 2.0
+}
+
+fn folder_checkboxes_width(ui: &Ui) -> f32 {
+    FOLDER_CHECKBOXES.iter().map(|l| checkbox_width(ui, l)).fold(0.0, f32::max)
+}
+
+/// How wide the header's buttons are, from the right. The ones that come and go with the selection
+/// always count, so that selecting photos doesn't move the thumbnails under the pointer.
+fn header_button_widths(ui: &Ui, params: &LibraryViewParams<'_>) -> Vec<f32> {
+    use crate::raw_probe::RawControl;
+    let mut widths = vec![button_width(ui, "Inspector (999)")];
+    if !params.photos.is_empty() { widths.push(button_width(ui, "Open Viewer")); }
+    widths.extend(["Refresh", "List"].map(|l| button_width(ui, l)));
+    if params.raw_control != RawControl::Scan { widths.push(checkbox_width(ui, "Pair RAW/JPEG")); }
+    if matches!(params.raw_control, RawControl::Scan | RawControl::PairAndScan) {
+        widths.push(button_width(ui, "Scan for RAW"));
+    }
+    if !params.photos.is_empty() { widths.push(button_width(ui, "Compare 99 Photos")); }
+    if params.include_subfolders.is_some() { widths.push(folder_checkboxes_width(ui) + 6.0); }
+    widths
+}
+
+/// How many rows these widths take, when a row is this wide.
+fn rows_needed(widths: &[f32], row: f32, gap: f32) -> usize {
+    let (mut rows, mut used) = (1, 0.0);
+    for &width in widths {
+        if used > 0.0 && used + width > row { rows += 1; used = 0.0; }
+        used += width + gap;
+    }
+    rows
+}
+
 pub fn show_library_view(
     ui: &mut Ui,
     params: &LibraryViewParams<'_>,
@@ -472,9 +517,24 @@ pub fn show_library_view(
     let mut action: Option<LibraryAction> = None;
 
     // Folder header bar (`constants.ui`: alabel_fldrcol = #E2E2E2, alayout_titleColor = #634B45)
-    let header_rect = ui.allocate_space(Vec2::new(ui.available_width(), 62.0)).1;
+    let mut buttons = header_button_widths(ui, params);
+    let gap = ui.spacing().item_spacing;
+    let line = ui.spacing().interact_size.y.max(24.0);
+    let width = ui.available_width();
+    let one_row = buttons.iter().sum::<f32>() + gap.x * buttons.len() as f32 + 14.0 + 12.0;
+    // The buttons go below the title when both don't fit on one line.
+    let below = width - one_row < 18.0 + 120.0;
+    let both_checkboxes = FOLDER_CHECKBOXES.iter().map(|l| checkbox_width(ui, l)).sum::<f32>() + gap.x;
+    if below && params.include_subfolders.is_some() {
+        // There they are side by side.
+        buttons.pop();
+        buttons.push(both_checkboxes);
+    }
+    let rows = if below { rows_needed(&buttons, width - 28.0, gap.x) } else { 0 };
+    let header_height = 62.0 + rows as f32 * (line + gap.y) + if below { 4.0 } else { 0.0 };
+    let header_rect = ui.allocate_space(Vec2::new(width, header_height)).1;
     // Room kept for the buttons on the right of the header.
-    let buttons_width = if params.include_subfolders.is_some() { 566.0 } else { 436.0 };
+    let buttons_width = if below { 14.0 } else { one_row };
     let title_right;
     {
         let painter = ui.painter();
@@ -617,15 +677,22 @@ pub fn show_library_view(
     let most_photos = crate::ui::compare::max_photos(room);
     // The button shows for two or more photos, and is greyed out when there are too many.
     let can_compare = params.selected_photo_keys.len() >= crate::ui::compare::MIN_PHOTOS;
-    let btn_area = Rect::from_min_max(
-        Pos2::new(
-            (header_rect.right() - if can_compare { 796.0 } else { 636.0 }).max(header_rect.left() + 140.0),
-            header_rect.top() + 12.0,
-        ),
-        Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
-    );
+    let btn_area = if below {
+        Rect::from_min_size(Pos2::new(header_rect.left() + 14.0, header_rect.top() + 60.0), Vec2::new(width - 28.0, line))
+    } else {
+        Rect::from_min_max(
+            Pos2::new(header_rect.right() - buttons_width, header_rect.top() + 12.0),
+            Pos2::new(header_rect.right() - 14.0, header_rect.bottom() - 10.0),
+        )
+    };
+    // Starts a new row when the next button doesn't fit on this one.
+    let fit = |ui: &mut Ui, width: f32| {
+        if below && ui.available_size_before_wrap().x < width && ui.min_rect().width() > 1.0 {
+            ui.end_row();
+        }
+    };
     ui.allocate_new_ui(egui::UiBuilder::new().max_rect(btn_area), |ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(below), |ui| {
             let sel_n = params.selected_photo_keys.len();
             let tags_lbl = if sel_n > 1 {
                 format!("Inspector ({})", sel_n)
@@ -653,6 +720,7 @@ pub fn show_library_view(
             }
 
             if !params.photos.is_empty() {
+                fit(ui, button_width(ui, "Open Viewer"));
                 if ui
                     .button("Open Viewer")
                     .on_hover_text("Open selected (or first) photo in Photo Viewer")
@@ -666,9 +734,11 @@ pub fn show_library_view(
                     action = Some(LibraryAction::OpenPhoto(target));
                 }
             }
+            fit(ui, button_width(ui, "Refresh"));
             if ui.button("Refresh").clicked() {
                 action = Some(LibraryAction::Refresh);
             }
+            fit(ui, button_width(ui, "List"));
             let list_btn = egui::Button::new(egui::RichText::new("List").color(if params.list_view {
                 Color32::WHITE
             } else {
@@ -687,6 +757,9 @@ pub fn show_library_view(
                 action = Some(LibraryAction::SetListView(!params.list_view));
             }
             use crate::raw_probe::RawControl;
+            if params.raw_control != RawControl::Scan {
+                fit(ui, checkbox_width(ui, "Pair RAW/JPEG"));
+            }
             match params.raw_control {
                 RawControl::Scan => {}
                 RawControl::Pair | RawControl::PairAndScan => {
@@ -702,6 +775,7 @@ pub fn show_library_view(
             }
             // After the checkbox, so that it doesn't move when the look for RAW files ends.
             if matches!(params.raw_control, RawControl::Scan | RawControl::PairAndScan) {
+                fit(ui, button_width(ui, "Scan for RAW"));
                 if ui
                     .add(egui::Button::new("Scan for RAW").fill(Color32::WHITE)
                         .stroke(Stroke::new(1.0_f32, palette::TEXT_MUTED)))
@@ -714,6 +788,7 @@ pub fn show_library_view(
             // One click to compare while photos are selected. With more than the screen has
             // room for, the button is greyed out and says how many fit.
             if can_compare {
+                fit(ui, button_width(ui, &format!("Compare {sel_n} Photos")));
                 if sel_n <= most_photos {
                     if ui
                         .add(
@@ -740,46 +815,42 @@ pub fn show_library_view(
                     ));
                 }
             }
-            if let Some(mut include) = params.include_subfolders {
-                ui.add_space(6.0);
-                const LABELS: [&str; 2] = ["Include subfolders", "Group by folder"];
-                let font = egui::TextStyle::Button.resolve(ui.style());
-                let text_width = LABELS
-                    .iter()
-                    .map(|l| {
-                        ui.painter()
-                            .layout_no_wrap(l.to_string(), font.clone(), Color32::WHITE)
-                            .size()
-                            .x
-                    })
-                    .fold(0.0, f32::max);
-                let spacing = ui.spacing();
-                let gap = 2.0;
-                let stack = Vec2::new(
-                    text_width + spacing.icon_width + spacing.icon_spacing + 2.0,
-                    spacing.interact_size.y * 2.0 + gap,
-                );
-                let mut group = params.group_by_folder;
-                // One above the other, so they take no more width than one would.
-                ui.allocate_ui_with_layout(stack, egui::Layout::top_down(egui::Align::Min), |ui| {
-                    ui.spacing_mut().item_spacing.y = gap;
-                    header_checkbox_style(ui);
-                    if ui
-                        .checkbox(&mut include, LABELS[0])
-                        .on_hover_text(INCLUDE_SUBFOLDERS_HINT)
-                        .changed()
-                    {
-                        action = Some(LibraryAction::SetIncludeSubfolders(include));
-                    }
-                    if ui
-                        .add_enabled(include, egui::Checkbox::new(&mut group, LABELS[1]))
+            if let Some(include) = params.include_subfolders {
+                let mut change = |ui: &mut Ui, which: usize| {
+                    let (mut include, mut group) = (include, params.group_by_folder);
+                    if which == 0 {
+                        if ui
+                            .checkbox(&mut include, FOLDER_CHECKBOXES[0])
+                            .on_hover_text(INCLUDE_SUBFOLDERS_HINT)
+                            .changed()
+                        {
+                            action = Some(LibraryAction::SetIncludeSubfolders(include));
+                        }
+                    } else if ui
+                        .add_enabled(include, egui::Checkbox::new(&mut group, FOLDER_CHECKBOXES[1]))
                         .on_hover_text(GROUP_BY_FOLDER_HINT)
                         .on_disabled_hover_text("Turn on Include subfolders first.")
                         .changed()
                     {
                         action = Some(LibraryAction::SetGroupByFolder(group));
                     }
-                });
+                };
+                if below {
+                    header_checkbox_style(ui);
+                    // From right to left, so this order reads the same as one above the other.
+                    fit(ui, both_checkboxes);
+                    for which in [1, 0] { change(ui, which); }
+                } else {
+                    ui.add_space(6.0);
+                    let gap = 2.0;
+                    let stack = Vec2::new(folder_checkboxes_width(ui), ui.spacing().interact_size.y * 2.0 + gap);
+                    // One above the other, so they take no more width than one would.
+                    ui.allocate_ui_with_layout(stack, egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.spacing_mut().item_spacing.y = gap;
+                        header_checkbox_style(ui);
+                        for which in [0, 1] { change(ui, which); }
+                    });
+                }
             }
         });
     });

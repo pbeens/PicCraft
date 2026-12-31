@@ -1,0 +1,102 @@
+---
+pagetitle: "What's new in PicCraft beta 13"
+description: "See your iPhone's HEIC photos, get back the originals Picasa kept, paste pictures into a folder, and see photos in their real colors."
+---
+
+::: {.page-head}
+[[All revisions](index.qmd)]{.back}
+
+# What's new in beta 13
+
+[See your iPhone's HEIC photos, get back the originals Picasa kept, paste pictures into a folder, and see photos in their real colors.]{.lead-line}
+
+[0.13.0 · {{< var released >}} · Click a picture to enlarge it.]{.revision-date}
+
+::: {.jump}
+[HEIC](#heic) [Picasa's originals](#picasa) [Paste Picture](#paste) [Real colors](#colors) [Editing](#editing) [Less memory](#memory) [Smaller improvements](#small) [Fixes](#fixes)
+:::
+:::
+
+## HEIC photos from iPhones {#heic}
+
+HEIC photos now appear with your other photos. You can tag, rate, caption, edit and export them.
+
+![HEIC files in the library.](../assets/images/revisions/beta-13/heic.webp){fig-alt="Thumbnails of eight photos, with names such as IMG_4127.HEIC below them."}
+
+- **PicCraft never changes a HEIC file.** It keeps your edits beside the photo, as it does for RAW files.
+- **Exports are JPEGs,** which every program can open.
+- PicCraft is listed under **Open with** for HEIC files on Windows and Mac.
+
+You don't have to do anything to add them. PicCraft finds them the next time it checks your folders.
+
+## Get back the originals Picasa kept {#picasa}
+
+When you saved an edit in Picasa, it kept the untouched photo in a hidden folder. PicCraft can now show you that photo and give it back.
+
+![A photo that was edited in Picasa.](../assets/images/revisions/beta-13/picasa-original.webp){fig-alt="The Edit panel with a sepia photo open and a notice that says Edited in Picasa. Callouts read: Get the untouched photo back, as a photo of its own; and: Or just have a look at it."}
+
+- **Show Picasa's Original** shows the photo from before Picasa's edits.
+- **Restore Picasa's Original** puts a copy beside the edited photo, such as `photo_original.jpg`, with the same tags, stars and caption. Edit it like any other photo.
+- **Nothing is replaced.** The edited photo and Picasa's own copy stay as they are.
+- **They stay together.** When you move, rename or delete the photo in PicCraft, Picasa's original goes along.
+
+## Paste a picture into a folder {#paste}
+
+Copy a picture in another program, such as a web browser or a screenshot tool. Then right-click a folder and choose **Paste Picture**.
+
+![Paste Picture in a folder's menu.](../assets/images/revisions/beta-13/paste-picture.webp){fig-alt="A folder's right-click menu with Paste Picture outlined. A callout reads: Copy a picture anywhere, then save it in this folder."}
+
+The new file is named with the date and time. PicCraft saves photos as JPEG, and screenshots and drawings as PNG. It never replaces a file. [More about pasting](../features/folders.qmd#paste).
+
+## Photos in their real colors {#colors}
+
+Many photos carry a color profile, which says exactly what their colors are. Photos from iPhones do, and so do those from cameras set to Adobe RGB. PicCraft ignored the profile, so they looked dull. Now they look the same as in other photo programs.
+
+![The same Adobe RGB photo, before and now.](../assets/images/revisions/beta-13/color-profile.webp){fig-alt="Orange flowers on a green background, twice. The first, labelled Before, is dull. The second, labelled Now, has stronger orange and green."}
+
+Your files aren't changed, and saved and exported photos keep their profile. Thumbnails made earlier are corrected as you look at them.
+
+On a Mac with a wide-color screen, colors are no longer too strong.
+
+## Editing {#editing}
+
+**Straighten with a third line.** When a photo leans and slopes at the same time, draw two lines along the walls and one along the floor. All three come out straight. Two level lines and an upright one work too.
+
+![Straightening with three lines.](../assets/images/revisions/beta-13/three-lines.webp){fig-alt="A wall of windows, twice. In the first, labelled Before, it leans and slopes. In the second, labelled After drawing three lines, the windows are straight, with blue lines along two sides and the bottom."}
+
+**Close all the sections at once** with the double-up arrow beside **Done**.
+
+![Closing the sections of the Edit panel.](../assets/images/revisions/beta-13/close-sections.webp){fig-alt="The Edit panel twice: with the Light section open, and with every section closed. The double-up arrow at the top is outlined, and a callout reads: Close them all."}
+
+**A new tutorial** shows how to put a photo's colors right by clicking something white or gray. Find it under **Help → Tutorials**, or [watch it here](../tutorials/correct-colors.qmd).
+
+**The Showcase frame** shows the full-frame focal length, such as 28mm instead of 18.3mm, when the camera recorded it. A photo you saved with a frame keeps its old line until you save it again.
+
+[Everything about editing](../features/edit.qmd)
+
+## Editing needs less memory {#memory}
+
+PicCraft could hold on to a lot of memory after you edited a large RAW, most of all on a Mac. In our test there, with a 26-megapixel RAW, it kept about 3 GB after the Edit panel was closed. Now it keeps about 0.5 GB. The pictures come out exactly the same.
+
+## Smaller improvements {#small}
+
+- **Compressed Samsung RAW files** (SRW), from cameras such as the NX300 and NX500, now open.
+- PicCraft recognizes the camera in more photos, such as some from Nikon, Google Pixel, DJI and Insta360.
+- **Open With Options:** you can leave the name empty, and PicCraft tells you when a program can't be started. On Linux, typing the program's name, such as `darktable`, is enough.
+
+## Fixes {#fixes}
+
+- **Show Original** shows the original right after you save. On a busy computer, it could keep showing the edited photo.
+- **Use the Earlier Original** shows the original as soon as you click it.
+- The Edit panel no longer disappears for a moment after you save.
+- Deleting a photo from search results no longer shows a wrong photo for a moment.
+- **In a narrow or small window,** the toolbar's buttons no longer cover each other, those above the thumbnails no longer cover the folder's title, and **Fit** stays with the other zoom buttons.
+- The About window fits on small screens.
+- **Reset Sample Gallery** removes the versions you made of the samples, and keeps the original of a sample you edited and moved.
+
+## Good to know {#limits}
+
+- HIF files from Canon and Sony cameras aren't supported.
+- Edits you made in Picasa but never saved there don't show in PicCraft.
+- On Windows and Linux, PicCraft doesn't use your monitor's own color profile.
+- Denoise RAW still needs a lot of memory while it works. On Windows, we saw PicCraft use up to 2.7 GB.

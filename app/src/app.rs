@@ -366,6 +366,10 @@ struct OpenWithDialog {
     editing: Option<usize>,
     name: String,
     path: String,
+    /// Which system's hints to show.
+    system: platform::PlatformKind,
+    /// The hint, and the location it was made for, so the folders aren't searched for every frame.
+    hint: Option<(String, Option<String>)>,
 }
 
 /// Draws the alt text window. Returns `Some(true)` to save and close, `Some(false)` to discard.
@@ -671,6 +675,10 @@ pub struct PicCraftApp {
     tray: crate::ui::photo_tray::PhotoTray,
     map: crate::ui::map_pane::MapPane,
     collage: Option<crate::ui::collage::CollageMaker>,
+    /// How wide the two halves of the toolbar were when last drawn.
+    toolbar_needs: (f32, f32),
+    /// Pictures being pasted: the folder, and the new files.
+    pasting: Vec<(String, Receiver<Result<Vec<PathBuf>, String>>)>,
     web_page: Option<crate::ui::web_page_dialog::WebPageDialog>,
     /// Asking which file of a pair to edit.
     edit_choice: Option<crate::ui::edit_choice::EditChoice>,
@@ -1225,7 +1233,7 @@ impl PicCraftApp {
             } else {
                 crate::albums::AlbumStore::load_from(None)
             },
-            sample_only_since: chrono::Utc::now().timestamp(),
+            sample_only_since: jiff::Timestamp::now().as_second(),
             selected_album_id: None,
             album_dialog: None,
             raw_settings: None,
@@ -1249,6 +1257,8 @@ impl PicCraftApp {
             tray: Default::default(),
             map: crate::ui::map_pane::MapPane::new(map_folder),
             collage: None,
+            toolbar_needs: (0.0, 0.0),
+            pasting: Vec::new(),
             web_page: None,
             edit_choice: None,
             save_run: None,
@@ -2468,6 +2478,39 @@ impl PicCraftApp {
         }
     }
 
+    /// Puts Picasa's original beside the photo in the Edit panel, as a photo of its own with the
+    /// same tags, and goes to it. The panel asks about edits that aren't saved on the way.
+    fn restore_picasas_original(&mut self) {
+        let Some((photo, (theirs, turn))) = self.editor.as_ref().and_then(|e| Some((e.item()?.clone(), e.to_restore()?))) else { return };
+        let PhotoSource::Disk(path) = &photo.source;
+        let (restored, new) = match crate::saved_edits::restore(path, &theirs) {
+            Ok(done) => done,
+            Err(problem) => { self.status_message = format!("Picasa's original was not restored. {problem}."); return; }
+        };
+        let item = crate::scanner::scanned_photo(restored.clone(), std::fs::metadata(&restored).ok());
+        if new {
+            let (mut data, imported) = self.tag_store.data_for_copy(&photo);
+            // Tags that Picasa wrote in the edited photo aren't in the original.
+            crate::export::keep_unembedded_tags(&mut data, imported.iter(), &std::fs::read(&restored).unwrap_or_default());
+            let own = self.image_cache.disk_cache_handle().picasa_rotation_steps_for(&restored);
+            data.rotation = (turn + 4 - own % 4) % 4;
+            self.image_cache.set_user_rotation(&item.key, data.rotation);
+            self.tag_store.attach_copied_data(vec![(restored.clone(), data)]);
+            // An earlier photo of the same name may have left its picture.
+            self.image_cache.invalidate_photos(&[&item]);
+            if let Some(id) = self.selected_album_id.clone().filter(|id| self.album_store.smart_query(id).is_none()) {
+                self.album_store.add_photos(&id, &[item.key.clone()]);
+            }
+        }
+        if !self.photo_index_by_key.contains_key(&item.key) {
+            self.apply_watch_changes(crate::scanner::WatchChanges { files: [(item.key.clone(), Some(item.clone()))].into_iter().collect(), ..Default::default() });
+        }
+        self.ensure_filtered_cache();
+        self.set_single_photo_selection(Some(item.key.clone()));
+        self.status_message = if new { format!("Restored Picasa's original as {}. {} is as it was.", item.filename, photo.filename) }
+            else { format!("Picasa's original was already restored as {}.", item.filename) };
+    }
+
     /// Adds a version of `photo` with these edits, and selects it.
     fn add_version(&mut self, photo: &PhotoItem, edits: serde_json::Value) -> bool {
         let name = match self.tag_store.add_version(photo, None, edits) {
@@ -3207,6 +3250,47 @@ impl PicCraftApp {
         as_shown(job, photo, &self.tag_store, &self.image_cache.disk_cache_handle())
     }
 
+    /// Saves what was copied in the folder, on its own thread because a large picture takes a while.
+    fn paste_into(&mut self, pasted: crate::paste::Pasted, folder_key: String, ctx: &egui::Context) {
+        let (tx, rx) = mpsc::channel();
+        let folder = PathBuf::from(&folder_key);
+        self.pasting.push((folder_key, rx));
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(crate::paste::save(pasted, &folder, &jiff::ZonedDateTime::now()));
+            repaint.request_repaint();
+        });
+    }
+
+    /// Lists the pasted pictures at once, and opens their folder with the first one selected.
+    fn poll_pasting(&mut self) {
+        for (folder_key, rx) in std::mem::take(&mut self.pasting) {
+            let paths = match rx.try_recv() {
+                Ok(Ok(paths)) => paths,
+                Ok(Err(reason)) => { self.status_note = Some((reason, Instant::now())); continue; }
+                Err(mpsc::TryRecvError::Empty) => { self.pasting.push((folder_key, rx)); continue; }
+                Err(mpsc::TryRecvError::Disconnected) => continue,
+            };
+            // RAW files are listed only where they are asked for, which the check below knows.
+            let files: HashMap<String, Option<PhotoItem>> = paths.iter().filter(|p| !crate::scanner::is_raw_extension(p))
+                .map(|p| crate::scanner::scanned_photo(p.clone(), std::fs::metadata(p).ok()))
+                .map(|photo| (photo.key.clone(), Some(photo))).collect();
+            self.apply_watch_changes(crate::scanner::WatchChanges { files, ..Default::default() });
+            self.watch_paths.extend(paths.iter().cloned());
+            self.pending_watch_changes = Some(Instant::now());
+
+            let name = paths[0].file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let note = if paths.len() == 1 { format!("Pasted as {name}") } else { format!("Pasted {} pictures", paths.len()) };
+            self.status_note = Some((note, Instant::now()));
+            let key = paths[0].to_string_lossy().into_owned();
+            if self.photo_index_by_key.contains_key(&key) {
+                self.selected_album_id = None;
+                self.update_selected_folder(Some(folder_key));
+                self.set_single_photo_selection(Some(key));
+            }
+        }
+    }
+
     fn run_collage(&mut self, ctx: &egui::Context) {
         use crate::ui::collage::{CollageAction, SaveMsg};
         let Some(mut maker) = self.collage.take() else { return };
@@ -3467,6 +3551,8 @@ impl PicCraftApp {
             editing: None,
             name: String::new(),
             path: String::new(),
+            system: platform::PlatformKind::current(),
+            hint: None,
         });
     }
 
@@ -3480,6 +3566,11 @@ impl PicCraftApp {
         let mut new_entry = false;
         let mut edit = None;
         let mut remove = None;
+        // Used if no name is typed.
+        let usual_name = platform::program_name(Path::new(dialog.path.trim()));
+        if dialog.hint.as_ref().is_none_or(|(path, _)| *path != dialog.path) {
+            dialog.hint = Some((dialog.path.clone(), platform::program_hint(dialog.system, &dialog.path)));
+        }
 
         egui::Window::new("Open With Applications")
             .title_bar(false)
@@ -3518,7 +3609,7 @@ impl PicCraftApp {
                     });
                     ui.add_space(4.0);
                     ui.label("Application name:");
-                    ui.text_edit_singleline(&mut dialog.name);
+                    ui.add(egui::TextEdit::singleline(&mut dialog.name).hint_text(&usual_name));
                     ui.label("Application or executable path:");
                     ui.horizontal(|ui| {
                         ui.text_edit_singleline(&mut dialog.path);
@@ -3526,6 +3617,9 @@ impl PicCraftApp {
                             browse = true;
                         }
                     });
+                    if let Some((_, Some(hint))) = &dialog.hint {
+                        ui.label(hint);
+                    }
                     ui.label(
                         egui::RichText::new("PicCraft passes each selected photo as a separate command-line argument.")
                             .size(10.5)
@@ -3533,7 +3627,7 @@ impl PicCraftApp {
                     );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        let ready = !dialog.name.trim().is_empty() && !dialog.path.trim().is_empty();
+                        let ready = !usual_name.is_empty();
                         if ui.add_enabled(ready, egui::Button::new("Save application")).clicked() {
                             save = true;
                         }
@@ -3569,22 +3663,24 @@ impl PicCraftApp {
         }
         if browse {
             if let Some(path) =
-                crate::freeze_log::while_waiting(|| crate::file_dialog::new().pick_file())
+                crate::freeze_log::while_waiting(|| {
+                    let window = crate::file_dialog::new();
+                    match platform::programs_folder(dialog.system) {
+                        Some(folder) => window.set_directory(folder),
+                        None => window,
+                    }.pick_file()
+                })
             {
                 dialog.path = path.display().to_string();
                 if dialog.name.trim().is_empty() {
-                    dialog.name = path
-                        .file_stem()
-                        .or_else(|| path.file_name())
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_string();
+                    dialog.name = platform::program_name(&path);
                 }
             }
         }
         if save {
+            let name = dialog.name.trim();
             let app = OpenWithApp {
-                name: dialog.name.trim().to_string(),
+                name: if name.is_empty() { usual_name } else { name.to_string() },
                 path: PathBuf::from(dialog.path.trim()),
             };
             if let Some(index) = dialog.editing {
@@ -5840,6 +5936,15 @@ impl PicCraftApp {
         if self.pending_search_epoch != Some(bundle.epoch) {
             return false;
         }
+        // The result holds places in the photo list. When photos came or went since the search
+        // started, those places can hold other photos, so it is thrown away and asked for again.
+        if self.pending_search_key.as_ref().map(|k| k.photos_generation) != Some(self.photos_generation) {
+            self.pending_search_epoch = None;
+            self.pending_search_submitted_at = None;
+            self.pending_search_key = None;
+            ctx.request_repaint();
+            return false;
+        }
         let query_to_complete_ms = self
             .pending_search_submitted_at
             .map(|t| {
@@ -7263,10 +7368,17 @@ impl PicCraftApp {
             self.status_message = "Wait for the Trash move to finish first.".to_string();
             return;
         }
-        if let Err(e) = crate::sample_gallery::restore(&root) {
-            self.status_message = format!("Could not reset the Sample Gallery: {e}");
-            return;
-        }
+        let versions = match crate::sample_gallery::restore(&root) {
+            Ok(versions) => versions,
+            Err(e) => {
+                self.status_message = format!("Could not reset the Sample Gallery: {e}");
+                return;
+            }
+        };
+        self.album_store.forget_photos(&versions);
+        self.tray.retain(|k| !versions.contains(k));
+        let listed: Vec<&PhotoItem> = self.photos.iter().filter(|p| versions.contains(&p.key)).collect();
+        self.image_cache.invalidate_photos(&listed);
         // Undo "Exclude", "Hide" and "Remove from Watch List" for the gallery too.
         crate::sample_gallery::unwatch(&mut self.config.watched_folders, &root);
         self.tag_store.forget_folders_within(&root);
@@ -7316,7 +7428,7 @@ impl PicCraftApp {
         self.view_mode = ViewMode::Library;
         self.update_selected_folder(None);
         if only {
-            self.sample_only_since = chrono::Utc::now().timestamp();
+            self.sample_only_since = jiff::Timestamp::now().as_second();
             self.tag_store.forget_folders_outside(&root);
             self.set_sample_gallery_shown(true);
             self.status_message = "Showing the Sample Gallery only.".to_string();
@@ -9163,7 +9275,7 @@ impl PicCraftApp {
             // watched-folder rescan must leave the normal UI available.
             self.prep_mode_completed = true;
         }
-        let blocking_prep_mode = self.export_run.is_some() || self.watch_update.is_some() || self.scan_blocks_ui
+        let long_task = self.export_run.is_some() || self.scan_blocks_ui
             || (!prep_prog.is_manually_paused && should_show_blocking_prep_screen(
                 self.config.finish_prep_before_browsing,
                 self.prep_mode_cancelled,
@@ -9171,6 +9283,8 @@ impl PicCraftApp {
                 self.scan_blocks_ui || startup_initializing,
                 &prep_prog,
             ));
+        // Reading changed files takes only a moment, so the Edit panel stays on screen meanwhile.
+        let blocking_prep_mode = long_task || self.watch_update.is_some();
 
         self.sync_opened_photo();
 
@@ -9178,8 +9292,14 @@ impl PicCraftApp {
         let mut suppress_keys_from_search = false;
         let mut search_box_rect: Option<egui::Rect> = None;
         let mut scope_btn_rect: Option<egui::Rect> = None;
+        // The search and filter buttons get a row of their own when the window is too narrow for all.
+        let (left_needs, right_needs) = self.toolbar_needs;
+        let toolbar_room = ctx.screen_rect().width() - 20.0;
+        let two_rows = left_needs + right_needs + 12.0 > toolbar_room;
+        // Long filter names can fill that row too. Then the search box gives up some width.
+        let search_width = (185.0 - (right_needs - toolbar_room).max(0.0)).max(90.0);
         egui::TopBottomPanel::top("main_toolbar")
-            .exact_height(40.0)
+            .exact_height(if two_rows { 61.0 } else { 40.0 })
             .frame(
                 egui::Frame::none()
                     .fill(palette::TOOLBAR_BG)
@@ -9188,7 +9308,9 @@ impl PicCraftApp {
             )
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!blocking_prep_mode, |ui| {
+                for row in 0..=usize::from(two_rows) {
                 ui.horizontal(|ui| {
+                    if row == 0 {
                     // Brand badge (app icon + title)
                     if let Some(tex) = &self.app_icon_tex {
                         ui.add(
@@ -9247,6 +9369,9 @@ impl PicCraftApp {
                     {
                         self.folder_manager.open = true;
                     }
+                    self.toolbar_needs.0 = ui.min_rect().width();
+                    }
+                    if two_rows && row == 0 { return; }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // Keep the clear button in a fixed slot and give TextEdit an explicit stable ID
@@ -9315,7 +9440,7 @@ impl PicCraftApp {
                             egui::TextEdit::singleline(&mut self.search_query)
                                 .id(search_id)
                                 .hint_text("Search photos, folders, or tags...")
-                                .desired_width(185.0),
+                                .desired_width(search_width),
                         );
                         search_box_rect = Some(search_resp.rect);
                         if self.search_focus_requested {
@@ -9511,8 +9636,14 @@ impl PicCraftApp {
                                 ui.selectable_value(&mut self.sort_field, SortField::TagsAlpha, "Tags (A-Z)");
                                 ui.selectable_value(&mut self.sort_field, SortField::TagsPopular, "Tags (most used)");
                             });
+                        let needs = ui.min_rect().width() + 185.0 - search_width;
+                        if (needs - self.toolbar_needs.1).abs() > 0.5 {
+                            self.toolbar_needs.1 = needs;
+                            ctx.request_repaint();
+                        }
                     });
                 });
+                }
                 });
             });
 
@@ -9998,7 +10129,7 @@ impl PicCraftApp {
         }
         let viewing = self.view_mode == ViewMode::Viewer;
         // While editing, the Edit panel takes the place of the folder list, as in Picasa.
-        if let Some(editor) = self.editor.as_mut().filter(|_| !blocking_prep_mode && viewing) {
+        if let Some(editor) = self.editor.as_mut().filter(|_| !long_task && viewing) {
             editor.jpeg = self.config.save_edited_jpeg;
             let export_folder = match self.config.export_folders.target() {
                 "" => "the photo's own folder".to_string(),
@@ -10034,6 +10165,7 @@ impl PicCraftApp {
             match done {
                 Some(crate::ui::photo_editor::PanelAction::Save) => self.save_edits(false, ctx),
                 Some(crate::ui::photo_editor::PanelAction::NewVersion) => self.save_as_new_version(),
+                Some(crate::ui::photo_editor::PanelAction::RestorePicasas) => self.restore_picasas_original(),
                 Some(crate::ui::photo_editor::PanelAction::Close) => {
                     self.close_editor();
                     ui_state_mutated = Some("editor_closed");
@@ -10372,6 +10504,10 @@ impl PicCraftApp {
                     ctx.copy_text(folder_key.clone());
                     self.status_message = format!("Copied path: {}", folder_key);
                 }
+                TreeAction::PastePicture(folder_key) => match crate::paste::from_clipboard() {
+                    Ok(pasted) => self.paste_into(pasted, folder_key, ctx),
+                    Err(reason) => self.status_note = Some((reason, Instant::now())),
+                },
                 TreeAction::OpenFolderOsProperties(folder_key) => {
                     let path = PathBuf::from(&folder_key);
                     if let Err(err) = platform::open_os_properties(&path) {
@@ -10742,7 +10878,7 @@ impl PicCraftApp {
         drop(step);
         let step = crate::freeze_log::step("drawing the photos");
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(if self.view_mode == ViewMode::Viewer && !blocking_prep_mode {
+            .frame(egui::Frame::none().fill(if self.view_mode == ViewMode::Viewer && !long_task {
                 palette::VIEWER_CANVAS_BG
             } else {
                 palette::LIBRARY_CANVAS_BG
@@ -11020,6 +11156,7 @@ impl PicCraftApp {
                         .filter_map(|key| self.photo_disk_path(key))
                         .collect();
                     if let Err(err) = platform::open_with_application(&app.path, &paths) {
+                        self.status_note = Some((err.clone(), Instant::now()));
                         self.status_message = err;
                     }
                 }
@@ -12785,6 +12922,7 @@ impl PicCraftApp {
 
         self.run_raw_review(ctx);
         self.run_collage(ctx);
+        self.poll_pasting();
         self.run_web_page_dialog(ctx);
         self.run_edit_choice(ctx);
         self.run_unsaved(ctx);
@@ -13146,9 +13284,13 @@ impl PicCraftApp {
                     ui.add_space(8.0);
                     ui.label(egui::RichText::new("What's in this version").strong());
                     ui.add_space(2.0);
+                    // The rest of the window takes about 350 points. The list scrolls when it doesn't fit.
+                    let list_height = (ctx.screen_rect().height() - 380.0).max(80.0);
+                    egui::ScrollArea::vertical().max_height(list_height).show(ui, |ui| {
                     for line in [
                         "Edit photos: crop, straighten, light, color, noise, effects, and frames. The original is always kept, and every step can be undone later",
                         "Virtual versions: several looks of one photo without another picture file",
+                        "See and restore the untouched originals that Picasa kept",
                         "Photo Tray: hold photos from any folders, then export them or add them to an album",
                         "Make a picture collage or a web page of your photos",
                         "A map of where a photo was taken, and its camera details, in the Inspector",
@@ -13162,13 +13304,13 @@ impl PicCraftApp {
                         "Compare photos side by side, zoom in on them together, and rate or flag them",
                         "Rename photos, one at a time or a whole selection with numbers",
                         "Export copies at a listed or typed-in size, optionally without GPS location",
-                        "View Snagit captures (.snagx) with their annotations",
+                        "HEIC photos from iPhones, and Snagit captures (.snagx) with their annotations",
                         "Show or leave out photos in subfolders, or group them by folder",
-                        "Tag many photos at once: select several, then click +All beside a tag to apply it to them all",
+                        "Tag many photos at once with +All beside a tag",
                         "Star ratings, Picked/Rejected flags, captions, alt text, and albums",
                         "Search by file name, folder, tag, person, caption, alt text, stars, flag, file type, or date",
                         "A Photo Viewer with zoom, a filmstrip, Interface Size scaling, and one-key rating and flagging",
-                        "Watched folders that you can sort, hide, or exclude, and drag-and-drop moves with undo",
+                        "Watched folders that you can sort, hide, or exclude, moves with undo, and Paste Picture",
                         "Fast thumbnails and viewer previews, cached so large libraries stay quick",
                         "A Sample Gallery of real files to practise on",
                     ] {
@@ -13177,6 +13319,7 @@ impl PicCraftApp {
                             ui.label(line);
                         });
                     }
+                    });
                     ui.add_space(4.0);
                     ui.label(
                         egui::RichText::new(
@@ -13674,7 +13817,7 @@ fn write_shutdown_log(total: Duration, steps: &[(&'static str, Duration)]) {
     let mut text = format!(
         "PicCraft {} closed at {} in {} ms\n",
         env!("CARGO_PKG_VERSION"),
-        chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
         total.as_millis()
     );
     for (name, d) in steps {
@@ -16307,6 +16450,7 @@ mod tests {
                     details: None,
                     details_scanned: false,
                     reread: false,
+                    colors_checked: true,
                 },
             );
         }
@@ -17351,6 +17495,7 @@ mod tests {
             CacheConfig {
                 camera_previews: Default::default(),
                 original: false,
+                own_colors: false,
                 cache_dir: Some(cache_dir.clone()),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,
@@ -17366,6 +17511,7 @@ mod tests {
             let dc = crate::disk_cache::DiskCache::new(CacheConfig {
                 camera_previews: Default::default(),
                 original: false,
+                own_colors: false,
                 cache_dir: Some(cache_dir.clone()),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,
@@ -17465,6 +17611,7 @@ mod tests {
             CacheConfig {
                 camera_previews: Default::default(),
                 original: false,
+                own_colors: false,
                 cache_dir: Some(cache_dir),
                 thumb_max_edge: 320,
                 preview_max_edge: 1024,

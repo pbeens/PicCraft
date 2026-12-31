@@ -31,7 +31,7 @@ The Sample Gallery is there when you first open PicCraft. Its pictures are real 
 
 ## Start again {#reset}
 
-Choose **Tools → Sample Gallery → Reset Sample Gallery**. Samples you deleted or moved come back, with their original tags, ratings and captions. Your own photos aren't affected.
+Choose **Tools → Sample Gallery → Reset Sample Gallery**. Samples you deleted or moved come back, with their original tags, ratings and captions. [Versions](versions.qmd) you made of them are removed. A sample you both edited and moved stays where you put it, with its original, and a fresh copy returns to its own folder. Your own photos aren't affected.
 
 ## Show it or hide it {#show}
 

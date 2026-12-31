@@ -92,10 +92,10 @@ pub fn set_ignore_rules(rules: IgnoreRules) {
 }
 
 /// Supported raster photo extensions matching Picasa 3's `options.fen` File Types tab, plus
-/// Snagit captures (view only, see `snagit.rs`).
+/// HEIC photos (`heic.rs`) and Snagit captures (`snagit.rs`), which are only read.
 pub const SUPPORTED_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "bmp", "gif", "webp", "tif", "tiff", "tga",
-    "snagx",
+    "heic", "heif", "snagx",
 ];
 
 /// Whether PicCraft treats this file as a photo, going by its name. The `._` files that Macs leave

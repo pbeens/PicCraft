@@ -10,12 +10,14 @@ description: "Edit your photos and change your mind later, keep several versions
 
 [Edit your photos and keep the originals, try several versions of one photo, and make collages and web pages.]{.lead-line}
 
-[0.12.0 · {{< var released >}} · Click a picture to enlarge it.]{.revision-date}
+[0.12.0 · December 29, 2026 · Click a picture to enlarge it.]{.revision-date}
 
 ::: {.jump}
 [Edit](#edit) [Save](#save) [RAW files](#raw) [Effects and frames](#effects) [Versions](#versions) [Photo Tray](#tray) [Collage and web page](#create) [Map](#map) [Search and albums](#search) [Photo Viewer](#viewer) [Large libraries](#speed) [Fixes](#fixes)
 :::
 :::
+
+{{< video https://youtu.be/-nb82cK4DYQ title="What's new in PicCraft beta 12" >}}
 
 ## Edit your photos {#edit}
 

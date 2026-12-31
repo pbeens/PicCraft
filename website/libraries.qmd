@@ -1,0 +1,60 @@
+---
+pagetitle: "Libraries PicCraft uses"
+description: "The shared ArtCraft libraries inside PicCraft, what each one does, and why sharing them helps other programs too."
+---
+
+::: {.page-head}
+# Libraries PicCraft uses
+
+[Some of the work inside PicCraft is done by code that other programs share. This page says what that code does, and who makes it.]{.lead-line}
+
+::: {.jump}
+[Why share](#why) [From ArtCraft](#artcraft) [Others](#others) [Your privacy](#privacy)
+:::
+:::
+
+A library is a ready-made part that a programmer builds into a program, such as one that opens Nikon RAW files. You don't install anything extra. They all come inside PicCraft.
+
+## Why sharing matters {#why}
+
+**One fix helps many programs.** If every photo program had its own code for reading RAW files, each would have to find and fix the same mistakes. When the code is shared, somebody fixes it once, and every program gets the fix with its next update.
+
+It works in both directions. PicCraft gets better when somebody else improves a library, and a problem found by someone using PicCraft can be fixed for everybody.
+
+For example, PicCraft couldn't open compressed RAW files from some Samsung cameras. The people who make the RAW library added them, and PicCraft gets them in Beta 13 by moving to the newer version.
+
+## From ArtCraft {#artcraft}
+
+The makers of [ArtCraft](https://github.com/storytold/artcraft), a program for creating pictures and video, also make a family of other creative programs. They all share a large [collection of libraries](https://github.com/storytold/craft-libs), which is open source, so other programs may use it too. PicCraft uses these:
+
+| Library | What it does in PicCraft |
+| --- | ------ |
+| `craft-atomic` | Saves files safely. If the power goes out while PicCraft is saving, you still have the old file or the complete new one, never half of one. |
+| `craft-metadata` | Reads what the camera and other programs wrote in a photo: camera, lens, exposure, date and place, as well as stars and captions. |
+| `craft-heif` | Opens the HEIC photos that iPhones save. New in Beta 13. |
+| `craft-cms` | Shows the right colors in photos that carry a color profile, such as those from iPhones. New in Beta 13. |
+| `craft-raw` | Opens [RAW files](features/raw.qmd) from Canon, Nikon, Sony, Fujifilm and other cameras. |
+| `craft-develop` and `craft-develop-model` | Turn the RAW file's data into a picture you can look at, and reduce noise. |
+| `lightcraft-denoise-core` | Does the work of [**Denoise RAW**](features/edit.qmd). It comes from [LightCraft](https://github.com/storytold/lightcraft), their program for developing photos. |
+
+**PicCraft isn't part of ArtCraft.** It's an independent project that uses ArtCraft's libraries, and the ArtCraft team doesn't check or endorse it. If something goes wrong in PicCraft, please [tell PicCraft](https://github.com/pbeens/PicCraft/issues), not them.
+
+## Others {#others}
+
+PicCraft is written in Rust and also depends on libraries from the wider Rust community. These do the most:
+
+| Library | What it does in PicCraft |
+| --- | ------ |
+| [`egui`](https://github.com/emilk/egui) | Draws the window, with its buttons, menus and panels |
+| [`image`](https://github.com/image-rs/image) | Opens and saves JPEG, PNG, TIFF, WebP and other pictures |
+| [`notify`](https://github.com/notify-rs/notify) | Notices when photos are added to your folders or removed |
+| [`jiff`](https://github.com/BurntSushi/jiff) | Works out dates and time zones |
+| [`zip`](https://github.com/zip-rs/zip2) | Opens [Snagit captures](features/snagit.qmd), which are zip files inside |
+
+The complete list, with the exact versions, is in PicCraft's [source code](https://github.com/pbeens/PicCraft/blob/main/app/Cargo.lock).
+
+## Your privacy {#privacy}
+
+These libraries work on your own computer. None of them sends your photos anywhere.
+
+Thank you to everyone who writes these libraries and gives them away.

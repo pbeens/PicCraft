@@ -1,10 +1,77 @@
 # ArtCraft Shared Libraries (`craft-libs`) Compatibility & Architecture Audit
 
+## Review of 2026-12-29 (current)
+
+Looked at `storytold/craft-libs` at commit `fe1a50a2`, the one PicCraft uses. It has 278 crates and still no release tag, so PicCraft keeps pinning a commit. The licence is MIT or Apache-2.0.
+
+### In use
+
+| Crate | For |
+| --- | --- |
+| `craft-atomic` | Saving every file PicCraft writes |
+| `craft-metadata` | Camera details, GPS, stars and captions in photos and XMP files |
+| `craft-raw`, `craft-develop`, `craft-develop-model` | RAW files and noise reduction |
+| `craft-heif` (added 2026-12-29, after this review) | HEIC photos |
+| `craft-cms` (added 2026-12-29, after this review) | Color profiles in photos |
+| `lightcraft-denoise-core` (from LightCraft) | Denoise RAW |
+
+### Recommended, in this order
+
+1. **`craft-metadata` instead of PicCraft's own readers** in `embedded_keywords.rs`. Nothing new to add. The ignored test `compare_with_craft_metadata` read the watched folders with both, and was removed after the switch:
+
+   | Mac library, 2026-12-29 | Photos |
+   | --- | --- |
+   | Compared | 171,761 |
+   | Only `craft-metadata` found the camera, date or rotation | 31 values |
+   | Only PicCraft found the date (PNG) | 2 |
+   | Tags differ | 1 |
+   | People differ | 0 |
+
+   | PC library, 2026-12-30 (up to 4,000 photos of each type) | Photos |
+   | --- | --- |
+   | Compared | 18,800 of 302,843 |
+   | Have tags / people | 4,376 / 233 |
+   | Only PicCraft found tags | 126 (99 DNG, 27 JPG) |
+   | Both found tags, but different ones | 57 (22 DNG, 35 JPG) |
+   | Only `craft-metadata` found tags | 1 (TIFF) |
+   | Only `craft-metadata` found the camera | 30 |
+   | Camera differs | 8 (4 JPG, 4 TIFF) |
+   | Only PicCraft found the date | 1 (JPG) |
+   | Rotation or people differ | 0 |
+
+   **Decided and done 2026-12-30:** the library reads the camera, date, rotation and people; PicCraft still reads the tags. The library doesn't read `XPKeywords`, and it uses XMP tags instead of IPTC ones where PicCraft combines them.
+
+   The finished switch was checked against the old code on 9,400 of the PC's photos:
+
+   - Tags, people and dates: the same in every photo.
+   - Camera: found in some photos where PicCraft found none, and a few garbled names are now readable.
+   - Rotation: one photo now says "upright" where nothing was found before.
+
+   The check found one fault. Some photos have an EXIF date such as `2024-09-30T00:00:00Z`. The library skips it and takes the date the file was changed, so PicCraft reads those dates itself.
+
+2. **`craft-heif`** for HEIC photos. **Approved and added the same day.** Written in Rust, nothing to install, one more library (`heic-rs` 0.1.4). Tried outside the project on 103 HEIC photos: all opened, half of them in 51 ms or less and the slowest in 220 ms. Six compared with macOS's own decoder differ by 0.6 or less out of 255 on average. 72 have a small picture inside, read in 2 ms. Not covered: 4:2:2 and 4:4:4 HIF files from Canon and Sony cameras, and saving HEIC. `heic-rs` is young; `craft-heif` turns a crash inside it into an ordinary error.
+3. **`craft-cms`** for color profiles. **Approved and added the same day** (`color_profile.rs`). It was already compiled in through `craft-develop`. Compared with macOS's own conversion on Display P3, Adobe RGB, ProPhoto and gray photos, it differs by less than 0.5 out of 255 on average, and takes 16 ms for 12 megapixels. Not covered: profiles for printing inks (CMYK), whose photos are shown as before, and the monitor's own profile on Windows and Linux.
+
+### Not now
+
+| Crate | Why |
+| --- | --- |
+| `craft-image-codecs` | Brings a second set of picture readers beside `image`, for formats PicCraft doesn't need yet |
+| `craft-zip` | Made for reading files from strangers safely. PicCraft only opens Snagit captures, and it would add an older second `zip` |
+| `craft-platform`, `craft-dialogs`, `craft-update`, `craft-ui`, `craft-browse` | Bring ArtCraft's app framework or its version of egui. Wait until PicCraft moves to a newer egui |
+| `craft-settings` | Stores settings as TOML; PicCraft uses JSON |
+
+---
+
+# Audit of 2026-12-09 (kept for its reasons)
+
 **Audited repository**: `https://github.com/storytold/craft-libs` (`main` commit `e51481986e`, inspected 2026-12-09)  
 **Released crates checked**: crates.io `1.4.7` suite (`2026-10-24`, published from `aphrody-labs/craft-libs`)  
 **PicCraft baseline**: `app/Cargo.toml` — Rust `1.99.1` (edition `2021`), `eframe 0.29` / `egui 0.29`, `image 0.25`, `rfd 0.15`, `notify 6.1`, `serde 1.0`, `serde_json 1.0`, `walkdir 2.5`, `directories 5.0`.
 
 > **Update 2026-12-19:** `craft-atomic` is now in use, taken from `storytold/craft-libs` at commit `09402a72` rather than from crates.io, whose `1.4.7` is published from a different repository. PicCraft calls it directly, with no wrapper. Every `craft-libs` crate added later must use the same commit. The rest of this audit describes the repository as it was on 2026-12-09.
+>
+> **Update 2026-12-29:** PicCraft now uses `craft-atomic`, `craft-metadata`, `craft-raw`, `craft-develop` and `craft-develop-model`, all at commit `fe1a50a2`.
 
 ---
 
@@ -71,6 +138,7 @@ Before proposing any dependency, we verified both GitHub releases/tags on `story
 - **Integration style**: **Study for design guidance now** (e.g., separating `ThumbStore` / `ThumbDecoder` traits and `Directories` testability); if adopted after a pinned release, **wrap non-UI core only** (`default-features = false`) behind a PicCraft adapter—never adopt the `ui` feature until/unless `craft-ui` is adopted.
 
 ### 3. `craft-cms` — **Postpone Until Color Management Milestone (P1/P2)**
+- *Added on 2026-12-29; see the review at the top.*
 - **Availability**: Released on crates.io (`1.4.7`), pure Rust ICC v2/v4 (`Profile`, `Transform`, `Builtin` sRGB/Display P3/Adobe RGB/ProPhoto, `Lut3d`, `proof`, `GamutCheck`), depends only on `rayon` (zero `egui`).
 - **Prerequisite**: P0 EXIF/metadata reader + ICC profile extraction from JPEG/PNG/TIFF/WebP headers + color-managed preview/viewer rendering pipeline.
 - **Integration style**: **Wrap behind a PicCraft color-management adapter** so preview generation (`disk_cache.rs`) and Photo Viewer rendering convert source ICC -> display space cleanly without leaking ICC internals across UI code.
