@@ -21,7 +21,7 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 ### Release
 
 - [ ] **Publish Beta 13.** The release notes, pictures and website are ready. Left:
-  - Build the Mac installer, and put its size and checksum in `releases/0.13.0-beta.13/RELEASE_NOTES.md`. Correct "about 27 MB" in `website/index.qmd` if needed.
+  - Done 2026-12-31: the Mac installer is built, signed and notarized. Install it over Beta 12 and open it once before publishing.
   - Check the release date, December 31, 2026. It is in `website/_variables.yml`, `CHANGELOG.md` and the release notes.
   - Bring `beta-13` into `main` and publish the GitHub Release straight away, because the website's download buttons need it.
 

@@ -2,14 +2,14 @@
 
 **Release date:** December 31, 2026 (planned)
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source
-**Status:** Not published yet. The Mac installer still has to be built.
+**Status:** Not published yet. Both installers are ready.
 
 > **Build status**
 >
 > - **Windows:** built locally with `PICCRAFT_RELEASE=1 cargo build --release --locked` and Inno Setup 6. The installer is unsigned; see the SHA-256 checksum beside it.
 > - **Windows installer:** 11.77 MiB (`12,340,117` bytes), SHA-256 `3f7bcd38227b472f217219e1f3fb8d22d2e723b2738997fef1539e124d3d0d10`.
-> - **macOS:** to be built with `scripts/package-macos.sh`.
-> - **macOS DMG:** size and SHA-256 to be added.
+> - **macOS:** built with `scripts/package-macos.sh` (universal Apple Silicon + Intel), signed with Developer ID Application, notarized by Apple, and stapled.
+> - **macOS DMG:** 32.65 MiB (`34,231,916` bytes), SHA-256 `25f70e7f0671b2716074f63157d906c2ae89568e77d65fce2ee7340fbf3648fd`.
 
 ## GitHub Release form values
 
@@ -90,9 +90,11 @@ This is a beta, so keep your normal backups.
 - `python scripts/third_party_notices.py --check` reports 325 crates and an up-to-date notice file.
 - `PicCraft-0.13.0.iss` compiles with Inno Setup 6.
 - The Rust test suite on Windows: 532 tests pass and 27 are skipped (2026-12-31).
+- The Rust test suite on macOS: 533 tests pass and 28 are skipped (2026-12-31).
+- The Mac installer's signature, Apple's notarization, its checksum, both processor types and the three licence files are confirmed.
 - The owner's tests of Beta 13 on the Mac went well (2026-12-31), before the About window was changed.
 - On Windows, the owner tested Picasa's originals, the third line, HEIC, Paste Picture and memory (2026-12-31).
-- **Not checked yet:** installing the Windows setup file over Beta 12, the Mac installer, and Linux.
+- **Not checked yet:** installing the Windows setup file over Beta 12, installing and opening PicCraft from the Mac installer, and Linux.
 
 ## Tester email draft
 

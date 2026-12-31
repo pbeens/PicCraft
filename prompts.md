@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-31T10:09:00-05:00 - Beta 13 Mac installer
+
+Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build the signed and notarized Mac installer for Beta 13.
+
 ## 2026-12-31T10:01:09-05:00 - Beta 13 release notes, screenshots and website
 
 Environment: XPS-8950 | Agent: Claude Code
