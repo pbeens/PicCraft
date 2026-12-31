@@ -1,8 +1,8 @@
 # PicCraft 0.13.0 (Beta 13)
 
-**Release date:** December 31, 2026 (planned)
+**Release date:** December 31, 2026
 **Platforms:** Windows x64 and macOS 11+ (universal: Apple Silicon and Intel); Linux builds from source
-**Status:** Not published yet. Both installers are ready.
+**Status:** Published December 31, 2026.
 
 > **Build status**
 >
@@ -94,7 +94,8 @@ This is a beta, so keep your normal backups.
 - The Mac installer's signature, Apple's notarization, its checksum, both processor types and the three licence files are confirmed.
 - The owner's tests of Beta 13 on the Mac went well (2026-12-31), before the About window was changed.
 - On Windows, the owner tested Picasa's originals, the third line, HEIC, Paste Picture and memory (2026-12-31).
-- **Not checked yet:** installing the Windows setup file over Beta 12, installing and opening PicCraft from the Mac installer, and Linux.
+- The owner installed and opened PicCraft from the Mac installer (2026-12-31).
+- **Not checked yet:** installing the Windows setup file over Beta 12, and Linux.
 
 ## Tester email draft
 

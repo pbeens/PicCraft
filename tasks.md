@@ -10,20 +10,13 @@ Last reviewed: 2026-12-29.
 
 # Outstanding
 
-## 1. Beta 13
+## 1. Left from Beta 13
 
 Each task has a GitHub issue, whose number is after its title. How that works is in [ISSUES.md](ISSUES.md).
 
 ### Picasa
 
 - [ ] **Edits made in Picasa but never saved.** They are only in `.picasa.ini`, so PicCraft shows those photos unedited. Cropping and straightening might be carried over; the effects would not match exactly. Not decided.
-
-### Release
-
-- [ ] **Publish Beta 13.** The release notes, pictures and website are ready. Left:
-  - Done 2026-12-31: the Mac installer is built, signed and notarized. Install it over Beta 12 and open it once before publishing.
-  - Check the release date, December 31, 2026. It is in `website/_variables.yml`, `CHANGELOG.md` and the release notes.
-  - Bring `beta-13` into `main` and publish the GitHub Release straight away, because the website's download buttons need it.
 
 ### Libraries
 
@@ -243,8 +236,9 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
 
 Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) and `releases/`. Where an entry says "awaiting the owner's test", see **To test** above.
 
-## Beta 13 (in progress)
+## Beta 13 (published 2026-12-31)
 
+- [x] **Published Beta 13 (2026-12-31).** Both installers, the release notes, the pictures and the website. For the next beta, push `main` before publishing the GitHub Release. This time the release came first, so its tag pointed at the Beta 12 code and had to be moved.
 - [x] **Release notes, screenshots and website for Beta 13 (owner, 2026-12-31).** `releases/0.13.0-beta.13/`, `website/revisions/beta-13.qmd`, the Revisions list and the home page. New scenes in `app/src/screenshot_demo.rs` took the pictures. Their sample files were made from the Sample Gallery's own pictures.
 - [x] **Windows setup file for Beta 13 (built 2026-12-31).** `releases/0.13.0-beta.13/PicCraft-0.13.0.iss`. It also lists PicCraft under **Open with** for `.heic` and `.heif`. The About box names Beta 13's features. The Mac installer must be built from the same code.
 - [x] **The About window fits small screens (found and fixed 2026-12-31).** It was about 1,130 points high, so **Done** and **Licences** were off the screen in most laptop windows. The list of features now scrolls.
