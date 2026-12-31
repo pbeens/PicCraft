@@ -3382,7 +3382,7 @@ fn resolve_orientation(
     meta: &crate::embedded_keywords::EmbeddedPhotoMetadata,
     decoder_orientation: Option<Orientation>,
 ) -> Orientation {
-    if let Some(code) = meta.effective_orientation_code() {
+    if let Some(code) = meta.orientation {
         if let Some(orient) = Orientation::from_exif(code) {
             return orient;
         }
@@ -3710,7 +3710,7 @@ pub(crate) fn camera_preview_dims(
     let data = craft_raw::embedded_jpeg_preview(bytes)?;
     let (w, h) = ImageReader::with_format(Cursor::new(data), image::ImageFormat::Jpeg)
         .into_dimensions().ok()?;
-    Some(match meta.effective_orientation_code() {
+    Some(match meta.orientation {
         Some(5..=8) => (h, w),
         _ => (w, h),
     })

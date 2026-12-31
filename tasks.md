@@ -29,7 +29,8 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 
 - [ ] **Use the ArtCraft shared libraries as much as possible, and say so (owner, 2026-12-29).** (#15) The owner believes in libraries that are well supported and fixed in one place, because one fix then helps many programs. Being included in ArtCraft's installer would be welcome, but isn't the main reason.
   - Done 2026-12-29: the review in `app/CRAFT_LIBS_AUDIT.md`, and the website's page `website/libraries.qmd`, linked from the footer.
-  - **Next: replace PicCraft's own readers with `craft-metadata`** (`app/tasks.md`, section 3). On all 171,761 photos on the owner's Mac only 34 values differ, and in 31 of those the library finds something PicCraft misses. The PC still has to be compared, because few of the Mac's photos have tags. In `app`, run `cargo test --release --locked compare_with_craft_metadata -- --ignored --nocapture`. It only reads, and prints only counts.
+  - Done 2026-12-30: `craft-metadata` reads the camera, date, rotation and people. PicCraft keeps its own code for tags, because it finds more (`DECISIONS.md`). No more comparisons are needed.
+  - **Reported to ArtCraft:** `craft-metadata` doesn't read Windows' tags (`XPKeywords`): [craft-libs #13186](https://github.com/storytold/craft-libs/issues/13186), and it skips dates such as `2024-09-30T00:00:00Z`: [craft-libs #13187](https://github.com/storytold/craft-libs/issues/13187). Both posted 2026-12-30. When they are fixed, see if PicCraft's own code for them can go.
 - **Nothing to do yet: `ttf-parser` (RUSTSEC-2026-0192) and `paste` (RUSTSEC-2024-0436).** Both are no longer maintained and come in through egui, so they wait for an egui upgrade.
 
 ### Installers

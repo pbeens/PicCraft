@@ -1718,7 +1718,7 @@ pub(crate) mod tests {
             let expected: &[&str] = if i == 0 { &["Lake", "Secret", "Summer"] } else { &["Lake", "Secret"] };
             assert_eq!(meta.keywords, expected);
             assert_eq!(meta.people, ["Ann Lee"]);
-            assert_eq!(meta.xmp_orientation, Some(1));
+            assert_eq!(meta.orientation, Some(1));
             assert_eq!(data.tags, ["Mine", "Picasa Friend"]);
             assert_eq!(data.hidden_tags, ["Secret", "Gone"]);
             assert_eq!(image::open(path).unwrap().width().max(image::open(path).unwrap().height()), 640);

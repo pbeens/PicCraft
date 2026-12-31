@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-30T22:36:38-05:00 - Switch to craft-metadata, except for tags
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Stop testing and decide. Record that `craft-metadata` reads the camera, date, rotation and people while PicCraft keeps reading tags, and make the switch. Find out whether ArtCraft knows about the tags its library misses, and possibly open an issue there.
+
+## 2026-12-30T22:15:57-05:00 - PC photo comparison
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Compare PicCraft's own photo readers with `craft-metadata` on the PC. The first full run showed no output and was stopped; the shorter run finished, and its counts were handed over to judge and record.
+
 ## 2026-12-30T17:28:20-05:00 - Issues for libraries and disconnected drives
 
 Environment: XPS-8950 | Agent: Claude Code

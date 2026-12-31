@@ -90,7 +90,8 @@ The lasting decisions behind PicCraft, and why they were made. Read this before 
 - **All `craft-libs` parts use one fixed commit, and move together (2026-12-19).** They come from `storytold/craft-libs`, not crates.io, where the same names are published from a different repository.
 - **Dates and time zones use `jiff`, not `chrono` (2026-12-29).** *Why:* `chrono` is no longer maintained, and the ArtCraft shared libraries already use `jiff`.
 - **New libraries need the owner's approval.** LightCraft's noise reduction was approved on 2026-12-25, and `craft-heif`, with the `heic-rs` it needs, and `craft-cms` on 2026-12-29.
-- **PicCraft keeps its own keyword reader beside `craft-metadata` (2026-12-20).** *Why:* in a test on 1,500 photos, the library found fewer keywords in 37 of them.
+- **PicCraft keeps its own keyword reader beside `craft-metadata` (2026-12-20).** *Why:* in a test on 1,500 photos, the library found fewer keywords in 37 of them. *Confirmed 2026-12-30:* among 18,800 photos, only PicCraft found the tags in 126.
+- **`craft-metadata` reads the camera, date, rotation and people (2026-12-30).** PicCraft only adds the dates some programs write in a non-standard form. *Why:* the library read these as well as PicCraft or better, and there is less code to look after. *Look at tags again* if the library learns to read `XPKeywords` and to combine all tag sources.
 - **PicCraft stays on egui 0.29 for now (2026-12-09).** ArtCraft's interface library is postponed. *Why:* it needs a much newer egui, and moving is a project of its own.
 - **AI-related menus are hidden unless you turn them on (2026-12-09).** *Why:* the normal interface should stay close to Picasa's.
 

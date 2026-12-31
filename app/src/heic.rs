@@ -244,7 +244,7 @@ mod tests {
             }
             slowest = slowest.max(started.elapsed());
             let meta = crate::embedded_keywords::extract_embedded_metadata(path);
-            assert_eq!(meta.exif_orientation, None);
+            assert_eq!(meta.orientation, None);
             dated += usize::from(meta.date_taken.is_some());
             cameras += usize::from(crate::photo_details::read_stored(path).is_some_and(|d| d.model.is_some()));
         }

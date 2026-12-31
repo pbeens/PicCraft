@@ -17,7 +17,7 @@ Looked at `storytold/craft-libs` at commit `fe1a50a2`, the one PicCraft uses. It
 
 ### Recommended, in this order
 
-1. **`craft-metadata` instead of PicCraft's own readers** in `embedded_keywords.rs`. Nothing new to add. The ignored test `compare_with_craft_metadata` reads the watched folders with both:
+1. **`craft-metadata` instead of PicCraft's own readers** in `embedded_keywords.rs`. Nothing new to add. The ignored test `compare_with_craft_metadata` read the watched folders with both, and was removed after the switch:
 
    | Mac library, 2026-12-29 | Photos |
    | --- | --- |
@@ -27,7 +27,28 @@ Looked at `storytold/craft-libs` at commit `fe1a50a2`, the one PicCraft uses. It
    | Tags differ | 1 |
    | People differ | 0 |
 
-   Few of those photos have tags (515) or people (22), so the PC library decides. An older version found fewer keywords in 37 of 1,500 photos (`DECISIONS.md`, 2026-12-20). Keep `XPKeywords`, which PicCraft reads itself, and the merging of keywords from all sources.
+   | PC library, 2026-12-30 (up to 4,000 photos of each type) | Photos |
+   | --- | --- |
+   | Compared | 18,800 of 302,843 |
+   | Have tags / people | 4,376 / 233 |
+   | Only PicCraft found tags | 126 (99 DNG, 27 JPG) |
+   | Both found tags, but different ones | 57 (22 DNG, 35 JPG) |
+   | Only `craft-metadata` found tags | 1 (TIFF) |
+   | Only `craft-metadata` found the camera | 30 |
+   | Camera differs | 8 (4 JPG, 4 TIFF) |
+   | Only PicCraft found the date | 1 (JPG) |
+   | Rotation or people differ | 0 |
+
+   **Decided and done 2026-12-30:** the library reads the camera, date, rotation and people; PicCraft still reads the tags. The library doesn't read `XPKeywords`, and it uses XMP tags instead of IPTC ones where PicCraft combines them.
+
+   The finished switch was checked against the old code on 9,400 of the PC's photos:
+
+   - Tags, people and dates: the same in every photo.
+   - Camera: found in some photos where PicCraft found none, and a few garbled names are now readable.
+   - Rotation: one photo now says "upright" where nothing was found before.
+
+   The check found one fault. Some photos have an EXIF date such as `2024-09-30T00:00:00Z`. The library skips it and takes the date the file was changed, so PicCraft reads those dates itself.
+
 2. **`craft-heif`** for HEIC photos. **Approved and added the same day.** Written in Rust, nothing to install, one more library (`heic-rs` 0.1.4). Tried outside the project on 103 HEIC photos: all opened, half of them in 51 ms or less and the slowest in 220 ms. Six compared with macOS's own decoder differ by 0.6 or less out of 255 on average. 72 have a small picture inside, read in 2 ms. Not covered: 4:2:2 and 4:4:4 HIF files from Canon and Sony cameras, and saving HEIC. `heic-rs` is young; `craft-heif` turns a crash inside it into an ordinary error.
 3. **`craft-cms`** for color profiles. **Approved and added the same day** (`color_profile.rs`). It was already compiled in through `craft-develop`. Compared with macOS's own conversion on Display P3, Adobe RGB, ProPhoto and gray photos, it differs by less than 0.5 out of 255 on average, and takes 16 ms for 12 megapixels. Not covered: profiles for printing inks (CMYK), whose photos are shown as before, and the monitor's own profile on Windows and Linux.
 

@@ -405,7 +405,7 @@ pub(crate) fn read_details(photo: &PhotoItem) -> (Option<(u32, u32)>, Option<Str
             .ok()
     });
     // RAW dimensions above already include sensor orientation.
-    let dims = raw.map(|(w, h)| match meta.effective_orientation_code() {
+    let dims = raw.map(|(w, h)| match meta.orientation {
         _ if crate::scanner::is_raw_extension(path) => (w, h),
         Some(5..=8) => (h, w),
         _ => (w, h),
