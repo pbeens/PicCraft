@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2026-12-31T17:31:00-05:00 - Library empty after stopping a scan
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: After stopping a scan, PicCraft showed zero pictures. The photos it already knew should stay listed.
+
+## 2026-12-31T17:25:00-05:00 - Stop a folder scan
+
+Environment: XPS-8950 | Agent: Claude Code
+
+Goal: Add a way to stop the scan of a watched folder and take the folder off the list. A cloud drive added by mistake was still being counted after an hour, and restarting PicCraft only began again. The work belongs in Beta 14, not Beta 13.
+
 ## 2026-12-31T10:42:00-05:00 - Statement of independence in the README
 
 Environment: m4-mini | Agent: Claude Code | Model: claude-opus-5-6

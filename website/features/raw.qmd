@@ -26,7 +26,7 @@ description: "Add your camera's RAW files one folder at a time, show each RAW an
 RAW files are much larger than JPEGs, and the picture inside has to be developed. So PicCraft leaves them out until you ask, and your ordinary photos appear without the wait.
 
 - **Start with one shoot**, not your whole library. You'll see how long your computer takes.
-- **Do a big folder when you can leave it.** You can't use PicCraft, or pause, until the scan ends. A bar shows how many files are done and about how long is left.
+- **Do a big folder when you can leave it.** You can't use PicCraft until the scan ends, but **Stop Scanning** ends it early. A bar shows how many files are done and about how long is left.
 - **After the scan, PicCraft makes the thumbnails.** You can browse while it does that.
 - **Files on a slow or network drive take longer.**
 

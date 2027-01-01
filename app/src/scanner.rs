@@ -133,22 +133,25 @@ pub fn collect_raw_folder_paths(folder: &Path, cancel: &AtomicBool) -> Vec<PathB
     WalkDir::new(folder)
         .follow_links(false)
         .into_iter()
+        // Before the filter, so that it also stops where there are no RAW files.
+        .take_while(|_| !cancel.load(Ordering::Acquire))
         .flatten()
         .filter(|entry| entry.file_type().is_file() && is_raw_extension(entry.path()))
         .map(|entry| entry.into_path())
-        .take_while(|_| !cancel.load(Ordering::Acquire))
         .collect()
 }
 
 pub fn scan_raw_paths_with_progress(
     files: &[PathBuf],
     folder: &Path,
+    cancel: &AtomicBool,
     mut progress: impl FnMut(usize, usize),
 ) -> Vec<PhotoItem> {
     let mut found = Vec::new();
     let total = files.len();
     progress(0, total);
     for (index, path) in files.iter().enumerate() {
+        if cancel.load(Ordering::Acquire) { break; }
         if let Ok(bytes) = std::fs::read(path) {
             if let Some(format) = craft_raw::probe(&bytes).filter(|f| f.is_supported()) {
                 let parent = path.parent().unwrap_or(folder);

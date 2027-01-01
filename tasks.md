@@ -55,6 +55,10 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 
 ## 2. To test
 
+### Beta 14 (owner)
+
+- [ ] **Stopping a scan:** (#35) add a very large folder, such as a cloud drive, and click **Stop and Remove Folder** while it counts. Add it again, close PicCraft during the count and start it: **Stop Scanning** opens the Folder Manager, where the folder can be removed. The photos from before are still listed, not zero.
+
 ### Beta 13 (owner)
 
 Everything here is built and passes the automated tests. The owner's tests on the Mac went well (2026-12-31).
@@ -235,6 +239,10 @@ The owner's plan (2026-12-12): write tags, keywords, captions and ratings into p
 # Finished
 
 Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) and `releases/`. Where an entry says "awaiting the owner's test", see **To test** above.
+
+## Beta 14 (in progress)
+
+- [x] **A folder scan can be stopped (owner, 2026-12-31; built the same day, awaiting the owner's test).** (#35) `stop_scan` in `app/src/app.rs`. A folder just added leaves the Watch List; otherwise the Folder Manager opens. Scans of RAW files stop too.
 
 ## Beta 13 (published 2026-12-31)
 

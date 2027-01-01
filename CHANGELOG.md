@@ -4,6 +4,12 @@ This changelog records user-visible behavior, architectural decisions, and signi
 
 This changelog follows the principles of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - Unreleased
+
+### Fixed (Beta 14)
+
+- **You can stop a folder scan.** The progress screen has a button for it. For a folder you just added, **Stop and Remove Folder** also takes it off the Watch List, which helps if you added a whole cloud drive by mistake. After any other scan, such as the one when PicCraft starts, **Stop Scanning** opens the Folder Manager, where you can remove a folder. The photos PicCraft already knew stay listed. Files on disk are not touched. (#35)
+
 ## [0.13.0] - 2026-12-31
 
 ### Added (Beta 13)

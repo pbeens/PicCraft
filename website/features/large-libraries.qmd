@@ -23,7 +23,7 @@ The next time you start PicCraft, your photos are listed right away, and it chec
 
 ## RAW files take longer {#raw}
 
-Adding RAW files is like importing into Lightroom: PicCraft reads every file, and a folder with thousands can take a long time. That's why RAW files are left out until you ask. Start with one shoot, and add big folders when you can leave the computer to it. You can't use PicCraft until the scan ends. See [RAW files](raw.qmd#time).
+Adding RAW files is like importing into Lightroom: PicCraft reads every file, and a folder with thousands can take a long time. That's why RAW files are left out until you ask. Start with one shoot, and add big folders when you can leave the computer to it. You can't use PicCraft until the scan ends, or you click **Stop Scanning**. See [RAW files](raw.qmd#time).
 
 ## Saved copies {#cache}
 
@@ -35,7 +35,7 @@ To keep the saved copies somewhere else, for example on a larger drive, choose *
 
 ## Keep it quick {#speed}
 
-- Add the folders that hold photos, rather than a whole drive. Scanning a drive can take many minutes.
+- Add the folders that hold photos, rather than a whole drive. Scanning a drive can take many minutes. If you add one by mistake, click **Stop and Remove Folder** while it is being scanned.
 - Use [Exclude from Watch List](folders.qmd#remove) for folders you don't need.
 - Set folders that rarely change to [Scan Once](folders.qmd#when).
 

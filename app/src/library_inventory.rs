@@ -1,7 +1,7 @@
 //! Fast, versioned snapshot of the photo paths and lightweight file metadata found by a scan.
 //! Thumbnail pixels and embedded metadata remain in the existing image cache.
 
-use crate::model::{AppConfig, PhotoItem, PhotoSource};
+use crate::model::{folder_key_is_within, normalize_folder_key, AppConfig, PhotoItem, PhotoSource, WatchedFolder};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -42,12 +42,38 @@ pub fn settings_key(config: &AppConfig) -> String {
 
 /// Loads only a complete snapshot made with the current scan settings.
 pub fn load(cache_dir: &Path, scan_settings: &str) -> Option<Vec<PhotoItem>> {
+    load_any(cache_dir).filter(|(_, settings)| settings == scan_settings).map(|(photos, _)| photos)
+}
+
+/// The list to start with, and whether it was made with the current scan settings. If not, it is
+/// the last list without the photos that are no longer in a watched folder. It still needs a full
+/// scan, but the library isn't empty if that scan is stopped.
+pub fn load_for_startup(cache_dir: &Path, scan_settings: &str, watched: &[WatchedFolder]) -> Option<(Vec<PhotoItem>, bool)> {
+    let (mut photos, settings) = load_any(cache_dir)?;
+    if settings == scan_settings {
+        return Some((photos, true));
+    }
+    let mut folders: HashMap<String, bool> = HashMap::new();
+    photos.retain(|photo| {
+        if let Some(&keep) = folders.get(&photo.folder_key) { return keep; }
+        let keep = watched.iter().any(|wf| {
+            folder_key_is_within(&photo.folder_key, &normalize_folder_key(&wf.path))
+                && !wf.is_excluded(Path::new(&photo.folder_key))
+        });
+        folders.insert(photo.folder_key.clone(), keep);
+        keep
+    });
+    Some((photos, false))
+}
+
+/// The last saved list, and the scan settings it was made with.
+fn load_any(cache_dir: &Path) -> Option<(Vec<PhotoItem>, String)> {
     let bytes = std::fs::read(cache_dir.join(INVENTORY_FILE)).ok()?;
     let inventory: InventoryFile = serde_json::from_slice(&bytes).ok()?;
-    if inventory.version != INVENTORY_VERSION || inventory.scan_settings != scan_settings {
+    if inventory.version != INVENTORY_VERSION {
         return None;
     }
-    Some(
+    Some((
         inventory
             .photos
             .into_iter()
@@ -63,7 +89,8 @@ pub fn load(cache_dir: &Path, scan_settings: &str) -> Option<Vec<PhotoItem>> {
                 dimensions: photo.dimensions,
             })
             .collect(),
-    )
+        inventory.scan_settings,
+    ))
 }
 
 /// Atomically saves the full result of a successful scan so later launches can display it first.
@@ -121,4 +148,32 @@ pub(crate) fn apply_patch(dir: &Path, settings: &str, changes: Patch) -> Result<
     photos.retain(|photo| !changes.contains_key(&photo.key));
     photos.extend(changes.into_values().flatten());
     save(dir, settings, &photos)
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+    use crate::model::WatchMode;
+
+    /// With another Watch List than last time, the library used to start empty, and stayed empty
+    /// when the scan was stopped.
+    #[test]
+    fn a_changed_watch_list_keeps_the_photos_still_watched() {
+        let dir = std::env::temp_dir().join(format!("piccraft_startup_list_{}", std::process::id()));
+        let folder = |path: &str, excluded: &[&str]| WatchedFolder {
+            path: path.into(), mode: WatchMode::ScanAlways, hidden: false,
+            excluded: excluded.iter().map(PathBuf::from).collect(),
+        };
+        let photos: Vec<PhotoItem> = ["C:/Pics/a.jpg", "C:/Pics/Sub/b.jpg", "C:/Pics/Skip/c.jpg", "C:/Gone/d.jpg"]
+            .iter().map(|p| crate::scanner::scanned_photo(PathBuf::from(p), None)).collect();
+        save(&dir, "before", &photos).unwrap();
+        let (all, current) = load_for_startup(&dir, "before", &[]).unwrap();
+        assert_eq!((all.len(), current), (4, true));
+        let watched = [folder("C:/Pics", &["C:/Pics/Skip"]), folder("G:/New", &[])];
+        let (kept, current) = load_for_startup(&dir, "after", &watched).unwrap();
+        assert!(!current, "a full scan is still needed");
+        assert_eq!(kept.iter().map(|p| p.filename.as_str()).collect::<Vec<_>>(), ["a.jpg", "b.jpg"]);
+        assert!(load(&dir, "after").is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

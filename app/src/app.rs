@@ -760,6 +760,9 @@ pub struct PicCraftApp {
     shutdown_cancel: Arc<AtomicBool>,
     /// Cancels the scan in flight when a newer scan replaces it.
     scan_cancel: Option<Arc<AtomicBool>>,
+    /// The folders the running scan is for, if they were just added to the Watch List. Stopping
+    /// the scan takes them off again.
+    scan_added: Vec<String>,
     /// True once Frame 0 (main window + basic UI) has finished painting and been presented.
     startup_first_frame_rendered: bool,
     /// True in normal mode until deferred async cache init + initial folder scan are kicked off
@@ -929,13 +932,13 @@ impl PicCraftApp {
         let cached_inventory = if defer_initial_scan {
             inventory_cache_dir
                 .as_deref()
-                .and_then(|dir| crate::library_inventory::load(dir, &inventory_settings))
+                .and_then(|dir| crate::library_inventory::load_for_startup(dir, &inventory_settings, &config.watched_folders))
         } else {
             None
         };
-        let startup_inventory_loaded = cached_inventory.is_some();
+        let startup_inventory_loaded = cached_inventory.as_ref().is_some_and(|(_, current)| *current);
         let photos = if defer_initial_scan {
-            cached_inventory.unwrap_or_default()
+            cached_inventory.map(|(photos, _)| photos).unwrap_or_default()
         } else {
             scan_library(&config.watched_folders)
         };
@@ -1317,6 +1320,7 @@ impl PicCraftApp {
             startup_inventory_loaded,
             shutdown_cancel: Arc::new(AtomicBool::new(false)),
             scan_cancel: None,
+            scan_added: Vec::new(),
             startup_first_frame_rendered: !normal_mode,
             startup_pending_init: normal_mode,
             startup_pending_prio_folder: if defer_initial_scan {
@@ -1571,6 +1575,7 @@ impl PicCraftApp {
             self.shutdown_cancel.load(Ordering::Acquire),
         ));
         self.scan_cancel = Some(Arc::clone(&cancel));
+        self.scan_added.clear();
 
         let (tx, rx) = mpsc::channel();
         self.scan_rx = Some(rx);
@@ -1705,6 +1710,7 @@ impl PicCraftApp {
                     let raw_photos = crate::scanner::scan_raw_paths_with_progress(
                         &files,
                         &folder,
+                        &cancel,
                         |processed, total_in_folder| {
                             let sampled_at = Instant::now();
                             if scan_report_due(&mut last_report, sampled_at, processed, total_in_folder) {
@@ -5104,6 +5110,81 @@ impl PicCraftApp {
         self.start_background_scan_folder(&path);
     }
 
+    /// Stops the scan that covers the window. Folders that were just added leave the Watch List
+    /// again. After a scan of the whole library, the Folder Manager opens so one can be removed.
+    fn stop_scan(&mut self) {
+        if let Some(cancel) = self.scan_cancel.take() {
+            cancel.store(true, Ordering::Release);
+        }
+        self.scan_rx = None;
+        self.is_scanning = false;
+        self.scan_blocks_ui = false;
+        self.startup_check = false;
+        self.scan_progress = None;
+        self.scan_started_at = None;
+        self.scan_batch_dirty = false;
+        self.scanned_empty_folders = None;
+        self.changed_during_scan.clear();
+        let scope = self.scan_scope.take();
+        let added = std::mem::take(&mut self.scan_added);
+        let raw_request = self.raw_scan_request.take();
+
+        if !added.is_empty() {
+            self.config.watched_folders.retain(|wf| {
+                let key = normalize_folder_key(&wf.path);
+                !added.iter().any(|a| folder_keys_equal(a, &key))
+            });
+            self.note_sample_gallery_removed();
+            self.watch_service.sync_watched_folders(&self.config.watched_folders);
+        }
+        if let Some((folder, true)) = &raw_request {
+            // Otherwise the next scan would start on the same files again.
+            self.config.raw_scan_folders
+                .retain(|p| !folder_keys_equal(&normalize_folder_key(p), folder));
+        }
+        self.save_config_if_normal();
+
+        // Photos listed while scanning stay, but not those of a folder that is no longer watched.
+        let roots: Vec<String> = self.config.watched_folders.iter()
+            .map(|wf| canonical_folder_key(&normalize_folder_key(&wf.path))).collect();
+        let watched = |folder: &str| roots.iter().any(|root| canonical_key_is_within(folder, root));
+        if self.selected_folder_key.as_deref().is_some_and(|f| !watched(&canonical_folder_key(f))) {
+            self.update_selected_folder(None);
+        }
+        let listed_more = self.photos.len() != self.scan_metadata_loaded_count;
+        self.scan_metadata_loaded_count = self.photos.len();
+        self.hidden_photos.retain(|p| watched(&canonical_folder_key(&p.folder_key)));
+        self.selected_disk_subfolders.retain(|p| watched(&canonical_folder_key(&normalize_folder_key(p))));
+        let gone: HashSet<String> = self.photos.iter()
+            .filter(|p| !watched(&canonical_folder_key(&p.folder_key)))
+            .map(|p| p.key.clone()).collect();
+        self.remove_photos_from_library(&gone);
+        if listed_more {
+            self.drop_stale_filtered_indices();
+            self.refresh_photo_canon_cache();
+            self.photos_generation = self.photos_generation.wrapping_add(1);
+            self.needs_hydration = !self.photos.is_empty();
+            self.hydration_force_reload = self.startup_bg_prep_started;
+        }
+        self.rebuild_tree_structures();
+        self.pending_restore_selected_folder = None;
+        self.restoring_initial_expanded = false;
+        self.ensure_filtered_cache();
+
+        self.status_message = if let [folder] = added.as_slice() {
+            format!("Stopped. {folder} was removed from the Watch List. Files on disk were not touched.")
+        } else if !added.is_empty() {
+            format!("Stopped. {} folders were removed from the Watch List. Files on disk were not touched.", added.len())
+        } else if let Some((folder, _)) = raw_request {
+            format!("Stopped. No more RAW files were added from {folder}.")
+        } else if let Some(folder) = scope {
+            format!("Stopped checking {folder}.")
+        } else {
+            self.folder_manager.open = true;
+            "Scan stopped, so some photos may be missing. Remove a folder you don't want, or click Rescan All Now.".into()
+        };
+    }
+
     /// Applies a finished scan of one folder. Only that folder's differences are touched, so the
     /// cost depends on the folder and not on the size of the library.
     fn finish_folder_scan(&mut self, mut found: Vec<PhotoItem>, raw_files: usize, empty_folders: Vec<PathBuf>) {
@@ -5793,6 +5874,8 @@ impl PicCraftApp {
     fn add_watched_folders(&mut self, paths: Vec<PathBuf>, mode: WatchMode, hidden: bool) {
         let priority_paths = paths.clone();
         let readded = crate::model::find_readded_folders(&self.config.watched_folders, &paths);
+        let listed: HashSet<String> = self.config.watched_folders.iter()
+            .map(|wf| canonical_folder_key(&normalize_folder_key(&wf.path))).collect();
         let processed =
             merge_watched_folders(&mut self.config.watched_folders, paths, mode, hidden);
         if processed.is_empty() {
@@ -5825,6 +5908,8 @@ impl PicCraftApp {
         } else {
             self.start_background_scan_prioritizing(&priority_paths);
         }
+        self.scan_added = processed.into_iter()
+            .filter(|key| !listed.contains(&canonical_folder_key(key))).collect();
     }
 
     fn quick_pick_and_add_folders(&mut self) {
@@ -13593,10 +13678,17 @@ impl PicCraftApp {
             && (preparation.is_some() || date_scan.is_some());
         let active = self.export_run.is_some() || self.watch_update.is_some() || self.scan_blocks_ui
             || self.preparation_visible;
-        if active && self.screenshot.is_none() {
+        if active && (self.screenshot.is_none() || (cfg!(test) && self.scan_blocks_ui)) {
             let started = *self.activity_started.get_or_insert(frame_start);
             let mut pause = false;
             let mut browse = false;
+            let mut stop = false;
+            let can_stop = self.scan_blocks_ui && self.export_run.is_none();
+            let (stop_label, stop_hint) = match self.scan_added.len() {
+                0 => ("Stop Scanning", "Your photos and files are not changed."),
+                1 => ("Stop and Remove Folder", "Takes the folder you just added off the Watch List. Files on disk are not touched."),
+                _ => ("Stop and Remove Folders", "Takes the folders you just added off the Watch List. Files on disk are not touched."),
+            };
             let screen_rect = ctx.input(|input| input.screen_rect());
             let mut title = "Updating photo library".to_string();
             let mut detail = String::new();
@@ -13685,6 +13777,9 @@ impl PicCraftApp {
                                 ui.horizontal_wrapped(|ui| {
                                     if fraction.is_none() { ui.spinner(); }
                                     ui.label(detail);
+                                    if can_stop {
+                                        stop = ui.button(stop_label).on_hover_text(stop_hint).clicked();
+                                    }
                                     if can_pause {
                                         pause = ui.button("Pause caching").clicked();
                                         browse = ui.button("Continue browsing").clicked();
@@ -13695,6 +13790,10 @@ impl PicCraftApp {
                 });
             if pause { self.apply_manual_pause_toggle(true); }
             if browse { self.prep_mode_cancelled = true; }
+            if stop {
+                self.stop_scan();
+                ctx.request_repaint();
+            }
         } else {
             self.activity_started = None;
         }

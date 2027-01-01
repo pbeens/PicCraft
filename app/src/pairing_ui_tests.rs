@@ -3624,6 +3624,85 @@ fn the_startup_check_shows_its_progress() {
     assert!(w.shows("Checking your folders for changes") && bar(&w));
 }
 
+/// A folder added by mistake, such as a whole cloud drive, could not be stopped, and the next
+/// start began on it again.
+#[test]
+fn stopping_a_scan_lets_go_of_a_folder_added_by_mistake() {
+    let (mut w, dir, folder) = window_on_disk("stop_scan", &["a.jpg"]);
+    let mistake = std::env::temp_dir().join(format!("piccraft_mistake_{}", std::process::id()));
+    std::fs::create_dir_all(&mistake).unwrap();
+    std::fs::write(mistake.join("b.jpg"), b"not a real picture").unwrap();
+    let watched = |w: &Window| w.app.config.watched_folders.iter().map(|f| f.path.clone()).collect::<Vec<_>>();
+    // The scan never answers, as if it took hours.
+    let hang = |w: &mut Window| {
+        let (tx, rx) = mpsc::channel();
+        w.app.scan_rx = Some(rx);
+        for _ in 0..2 { w.frame(vec![]); }
+        (tx, w.app.scan_cancel.clone().unwrap())
+    };
+
+    // One new folder leaves the Watch List again, and the library stays as it was.
+    let photos = w.app.photos.len();
+    w.app.photos.retain(|p| p.folder_key == folder);
+    w.app.refresh_photo_canon_cache();
+    assert!(photos > 1 && w.app.photos.len() == 1);
+    w.app.add_watched_folders(vec![mistake.clone()], WatchMode::ScanAlways, false);
+    let (_tx, cancel) = hang(&mut w);
+    w.click_and_wait("Stop and Remove Folder");
+    assert!(cancel.load(Ordering::Acquire), "the worker is told to stop");
+    assert!(!w.app.is_scanning && !w.app.scan_blocks_ui && !w.shows("Stop and Remove Folder"));
+    assert_eq!(watched(&w), [dir.clone()]);
+    assert_eq!(w.app.photos.len(), 1);
+    assert!(!w.app.folder_manager.open);
+
+    // Adding a folder that was already listed doesn't remove it.
+    w.app.add_watched_folders(vec![dir.clone()], WatchMode::ScanAlways, false);
+    let _tx = hang(&mut w);
+    w.click_and_wait("Stop Scanning");
+    assert_eq!(watched(&w), [dir.clone()]);
+
+    // After a restart the whole library is scanned. What was found stays, and the folder can go.
+    w.app.config.watched_folders.push(crate::model::WatchedFolder {
+        path: mistake.clone(), mode: WatchMode::ScanAlways, excluded: vec![], hidden: false,
+    });
+    w.app.photos.clear();
+    w.app.drop_stale_filtered_indices();
+    w.app.refresh_photo_canon_cache();
+    w.app.start_startup_reconciliation(&[]);
+    let (tx, _) = hang(&mut w);
+    tx.send(ScanMessage::Batch(crate::scanner::scan_library(&w.app.config.watched_folders))).unwrap();
+    for _ in 0..2 { w.frame(vec![]); }
+    w.click_and_wait("Stop Scanning");
+    assert!(w.app.folder_manager.open && !w.app.is_scanning);
+    assert_eq!((w.app.photos.len(), watched(&w).len()), (2, 2));
+    w.app.remove_watched_folder_by_key(&normalize_folder_key(&mistake));
+
+    // The scan of what is left can be stopped too, and the removed folder's photos are gone.
+    let _tx = hang(&mut w);
+    w.click_and_wait("Stop Scanning");
+    assert_eq!(watched(&w), [dir.clone()]);
+    assert_eq!(w.app.photos.iter().map(|p| p.filename.as_str()).collect::<Vec<_>>(), ["a.jpg"]);
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+    std::fs::remove_dir_all(mistake).unwrap();
+}
+
+/// Stopping Scan for RAW also forgets the folder, or the next scan would begin on it again.
+#[test]
+fn stopping_a_raw_scan_forgets_its_folder() {
+    let (mut w, dir, folder) = window_on_disk("stop_raw", &["a.jpg", "a.NEF"]);
+    w.app.scan_for_raw(&folder);
+    assert_eq!(w.app.config.raw_scan_folders.len(), 1);
+    let (_tx, rx) = mpsc::channel();
+    w.app.scan_rx = Some(rx);
+    for _ in 0..2 { w.frame(vec![]); }
+    w.click_and_wait("Stop Scanning");
+    assert!(w.app.config.raw_scan_folders.is_empty() && !w.app.is_scanning);
+    assert_eq!(w.app.config.watched_folders.len(), 1);
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Run with `cargo test --release startup_speed -- --ignored --nocapture`.
 #[test]
 #[ignore = "timing only"]
