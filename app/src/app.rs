@@ -4941,6 +4941,28 @@ impl PicCraftApp {
         });
     }
 
+    /// Takes the spacebar for moving around in the Photo Viewer, so that holding it doesn't click a
+    /// button over and over. In a text box, a window, a menu or a slide show it does what it always does.
+    fn take_space(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        let space = |e: &egui::Event| match e {
+            egui::Event::Key { key: egui::Key::Space, pressed, repeat, .. } => Some((*pressed, *repeat)),
+            _ => None,
+        };
+        // Released counts anywhere. PicCraft doesn't hear about it while another program is in front.
+        if !input.focused || input.events.iter().filter_map(space).any(|(pressed, _)| !pressed) { self.viewer.space_held = false; }
+        let typing = ctx.memory(|m| m.focused()).is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some());
+        let in_front = ctx.memory(|m| m.areas().visible_layer_ids().iter()
+            .any(|l| matches!(l.order, egui::Order::Middle | egui::Order::Foreground)));
+        if self.view_mode != ViewMode::Viewer || self.slideshow.is_some() || typing || in_front {
+            self.viewer.space_held = false;
+            return;
+        }
+        if let Some((pressed, _)) = input.events.iter().filter_map(space).filter(|(_, repeat)| !repeat).last() {
+            self.viewer.space_held = pressed && input.focused;
+        }
+        input.events.retain(|e| space(e).is_none() && !matches!(e, egui::Event::Text(t) if t == " "));
+    }
+
     /// In the status bar: how far the check of the folders is, or for a few seconds, how it ended.
     /// It is laid out from the right.
     fn show_background_check(&mut self, ui: &mut egui::Ui, checking: bool) {
@@ -13939,6 +13961,7 @@ impl eframe::App for PicCraftApp {
         #[cfg(windows)]
         self.describe_window_to_screen_readers_only(ctx);
         self.take_tab(ctx, input);
+        self.take_space(ctx, input);
         self.screenshot_demo_input(input);
     }
 

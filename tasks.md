@@ -26,8 +26,6 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 
 Chosen by the owner on 2027-01-01.
 
-- [ ] **Hold the spacebar to move around a photo (owner, 2026-12-31).** (#33) Common practice in picture programs. It matters most while an Edit tool is in use, because dragging then belongs to the tool.
-  - The spacebar must still type in text boxes, and still work in the slideshow. It also presses a button that has the focus, so holding it must not click one.
 - [ ] **Copy edits from one photo to others (owner, 2026-12-31).** (#32) **Copy Edits**, then **Paste Edits** on one or more photos. A small window has one checkbox for each panel that was used (Basic Fixes, Light, Color, Detail, Effects, Frame), and one for crop and straighten, with a few words on what was done. It copies the final settings, not the steps.
   - **Decided (2026-12-31):** crop and straighten have their own checkbox, which starts unticked, because they often suit only one photo.
   - **To decide:** what Paste Edits does with several photos that have edits of their own.
@@ -64,6 +62,7 @@ Moved from Beta 14 by the owner on 2027-01-01.
 
 ### Beta 14 (owner)
 
+- [ ] **Hold the spacebar to move around a photo:** (#33) zoom in, choose **Retouch** or **Straighten with Lines**, then hold the spacebar and drag. The pointer is a hand, and letting go gives the tool back. Try it on the Mac too. The automated tests cover four tools, typing a space and the slide show's keys, but not the pointer's look.
 - [ ] **Import from a real memory card:** (#36) only tried with a pretend card and the automated tests. Choose **File → Import Photos...** and put a card in: it should appear by itself. Import a few RAW+JPEG photos, then open the window again: they should say **In library**. Edit or rename one and look again. Also stop an import halfway, and take the card out during one (use a card whose photos you have elsewhere). Try it on the Mac and on Linux too, where finding the card works differently.
 - [x] **Stopping a scan (works, 2027-01-01):** (#35) add a very large folder, such as a cloud drive, and click **Stop and Remove Folder** while it counts. Add it again, close PicCraft during the count and start it: **Stop Scanning** opens the Folder Manager, where the folder can be removed. The photos from before are still listed, not zero.
 
@@ -250,6 +249,7 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 14 (in progress)
 
+- [x] **Hold the spacebar to move around a photo (owner, 2026-12-31; built 2027-01-01, awaiting the owner's test).** (#33) `take_space` in `app/src/app.rs`, and `follow_space` in `app/src/ui/photo_viewer.rs`. While the viewer is open, the spacebar no longer presses a button that has the focus; Enter still does.
 - [x] **Import photos from a camera or memory card (owner, 2027-01-01; built the same day, awaiting the owner's test).** (#36) `app/src/import.rs` and `app/src/ui/import_dialog.rs`. It was number 19 in the feature roadmap. Left out, by the owner's choice: phones and cameras that don't show up as a drive. Videos are also left out.
 - [x] **A folder scan can be stopped (owner, 2026-12-31; built the same day, signed off 2027-01-01).** (#35) `stop_scan` in `app/src/app.rs`. A folder just added leaves the Watch List; otherwise the Folder Manager opens. Scans of RAW files stop too.
 

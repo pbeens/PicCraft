@@ -26,6 +26,7 @@ Select a photo and press `E`, or click **Edit** in the Photo Viewer. The Edit pa
 - Click a heading to open or close a section. The double-up arrow beside **Done** closes them all (new in Beta 13). An orange dot marks the sections you've used.
 - Double-click a slider to put it back where it started.
 - **Undo**, **Redo** and **Reset All** are at the bottom.
+- To move around a zoomed photo while a tool is in use, hold the spacebar and drag (new in Beta 14).
 
 **To see what you've changed,** click one of the two small icons above the photo and drag the line. For a quick look at the original, hold **Show Original** or press `\`.
 

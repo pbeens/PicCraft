@@ -3903,3 +3903,119 @@ fn importing_into_a_new_folder_puts_it_on_the_watch_list() {
     std::fs::remove_dir_all(dir).unwrap();
     std::fs::remove_dir_all(other).unwrap();
 }
+
+/// Holding the spacebar moves the photo whatever Edit tool is in use, and never clicks or draws.
+#[test]
+fn holding_the_spacebar_moves_the_photo_under_any_edit_tool() {
+    let dir = std::env::temp_dir().join(format!("piccraft_space_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.png");
+    image::RgbImage::from_fn(1500, 1000, |x, y| image::Rgb([40 + (x / 10) as u8, 60 + (y / 10) as u8, 90])).save(&file).unwrap();
+    let mut w = viewing(&file);
+    for _ in 0..3 { w.frame(vec![]); }
+    let space = |pressed, repeat| Event::Key { key: egui::Key::Space, physical_key: None, pressed, repeat, modifiers: Default::default() };
+    let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+    let edits = |w: &Window| w.app.editor.as_ref().unwrap().edits().clone();
+    w.click_and_wait("1:1");
+    w.click_and_wait("Edit");
+    w.edit_ready();
+    let (from, by) = (Pos2::new(1000.0, 400.0), Vec2::new(-120.0, 50.0));
+    let near = |a: Vec2, b: Vec2| (a - b).length() < 1.0;
+
+    for tool in ["Straighten with Lines", "Retouch", "Red-eye", "Crop"] {
+        w.panel(Section::Basic);
+        w.click_and_wait(tool);
+        w.edit_ready();
+        w.click_and_wait("1:1");
+        let (before, crop, at) = (edits(&w), w.app.editor.as_ref().unwrap().crop_now(), w.app.viewer.pan_offset);
+        w.frame(vec![space(true, false)]);
+        for _ in 0..3 { w.frame(vec![space(true, true), Event::Text(" ".into())]); }
+        w.drag(from, from + by);
+        assert!(near(w.app.viewer.pan_offset - at, by), "{tool}: {:?}", w.app.viewer.pan_offset - at);
+        // A click does nothing either.
+        w.click_at(from, 1);
+        w.frame(vec![space(false, false)]);
+        assert_eq!(edits(&w), before, "{tool}");
+        assert_eq!(w.app.editor.as_ref().unwrap().crop_now(), crop, "{tool}");
+        assert!(w.app.editor.as_ref().unwrap().tool() != crate::ui::photo_editor::Tool::None, "{tool} is still in use");
+        w.click_and_wait(tool);
+    }
+
+    // The tool carries on afterward. Space pressed or let go halfway doesn't change what a drag does.
+    w.panel(Section::Basic);
+    w.click_and_wait("Straighten with Lines");
+    w.edit_ready();
+    let at = w.app.viewer.pan_offset;
+    w.frame(vec![Event::PointerMoved(from), space(true, false)]);
+    w.frame(vec![button(from, true)]);
+    w.frame(vec![Event::PointerMoved(from + by / 2.0)]);
+    w.frame(vec![space(false, false)]);
+    w.frame(vec![Event::PointerMoved(from + by)]);
+    w.frame(vec![button(from + by, false)]);
+    w.frame(vec![]);
+    assert!(near(w.app.viewer.pan_offset - at, by) && edits(&w).lines.is_empty());
+    let (at, to) = (w.app.viewer.pan_offset, from + Vec2::new(15.0, 250.0));
+    w.frame(vec![Event::PointerMoved(from)]);
+    w.frame(vec![button(from, true)]);
+    w.frame(vec![Event::PointerMoved(from + Vec2::new(5.0, 80.0))]);
+    w.frame(vec![space(true, false)]);
+    w.frame(vec![Event::PointerMoved(to)]);
+    w.frame(vec![button(to, false)]);
+    w.frame(vec![space(false, false)]);
+    w.edit_ready();
+    assert_eq!(edits(&w).lines.len(), 1);
+    assert!(near(w.app.viewer.pan_offset, at));
+
+    // In a text box it types, and then the photo belongs to the tool as before.
+    w.panel(Section::Frame);
+    w.click_and_wait("Instant");
+    w.edit_ready();
+    w.click_and_wait("First line");
+    w.frame(vec![Event::Text("a".into())]);
+    w.frame(vec![space(true, false), Event::Text(" ".into())]);
+    assert!(!w.app.viewer.space_held);
+    w.frame(vec![space(false, false), Event::Text("b".into())]);
+    assert_eq!(edits(&w).frame.unwrap().caption.lines[0], "a b");
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A button that has the focus isn't clicked by holding the spacebar, and the slide show keeps its own.
+#[test]
+fn the_spacebar_clicks_nothing_in_the_viewer_and_still_works_elsewhere() {
+    let mut w = Window::new(&NAMES, 0);
+    let space = |pressed| vec![Event::Key { key: egui::Key::Space, physical_key: None, pressed, repeat: false, modifiers: Default::default() }];
+    let seen = |w: &mut Window, events: Vec<Event>| {
+        let mut input = RawInput { events, ..Default::default() };
+        eframe::App::raw_input_hook(&mut w.app, &w.ctx, &mut input);
+        input.events.len()
+    };
+    assert_eq!(seen(&mut w, space(true)), 1, "the thumbnails don't use it");
+    assert!(!w.app.viewer.space_held);
+    w.app.set_single_photo_selection(Some(w.app.photos[0].key.clone()));
+    w.app.view_mode = ViewMode::Viewer;
+    for _ in 0..3 { w.frame(vec![]); }
+    w.ctx.memory_mut(|m| m.request_focus(egui::Id::new("some button")));
+    assert_eq!(seen(&mut w, space(true)), 0);
+    assert!(w.app.viewer.space_held);
+    // Another program came to the front, so letting go was never heard.
+    let mut away = RawInput { focused: false, ..Default::default() };
+    eframe::App::raw_input_hook(&mut w.app, &w.ctx, &mut away);
+    assert!(!w.app.viewer.space_held);
+    // A window in front gets its own keys.
+    w.app.show_shortcuts = true;
+    for _ in 0..3 { w.frame(vec![]); }
+    assert_eq!(seen(&mut w, space(true)), 1);
+    assert!(!w.app.viewer.space_held);
+    w.app.show_shortcuts = false;
+    for _ in 0..3 { w.frame(vec![]); }
+    // In a slide show started from the viewer, it pauses.
+    w.ctx.memory_mut(|m| m.stop_text_input());
+    let ctx = w.ctx.clone();
+    w.app.start_slideshow(&ctx);
+    w.frame(vec![]);
+    assert!(w.app.slideshow.as_ref().unwrap().playing);
+    w.frame(space(true));
+    assert!(!w.app.slideshow.as_ref().unwrap().playing);
+}

@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2027-01-01T03:35:00-05:00 - Hold the spacebar to move around a photo
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Go on with the next item for Beta 14, which is #33: hold the spacebar to move around a photo while an Edit tool is in use.
+
 ## 2027-01-01T02:30:00-05:00 - Build importing from a memory card
 
 Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6

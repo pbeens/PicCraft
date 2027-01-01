@@ -71,6 +71,10 @@ pub struct ViewerState {
     /// Tracks the last photo index auto-scrolled into view in the horizontal filmstrip so
     /// keyboard/Prev/Next navigation centers the active photo without fighting manual scrolling.
     pub last_auto_scrolled_idx: Option<usize>,
+    /// The spacebar is held down, and not for typing. Set before each frame.
+    pub space_held: bool,
+    /// Drags move the photo, even while an Edit tool is in use.
+    pub hand: bool,
 }
 
 impl Default for ViewerState {
@@ -90,7 +94,25 @@ impl Default for ViewerState {
             drawn_scale: None,
             exact_one_to_one: false,
             last_auto_scrolled_idx: None,
+            space_held: false,
+            hand: false,
         }
+    }
+}
+
+/// The same place on screen, with nothing pointing at it, clicking it or dragging it.
+fn without_pointer(response: &egui::Response) -> egui::Response {
+    egui::Response {
+        contains_pointer: false,
+        hovered: false,
+        clicked: false,
+        fake_primary_click: false,
+        drag_started: false,
+        dragged: false,
+        drag_stopped: false,
+        is_pointer_button_down_on: false,
+        interact_pointer_pos: None,
+        ..response.clone()
     }
 }
 
@@ -108,6 +130,14 @@ impl ViewerState {
         self.raw_shown_for = None;
         self.exact_one_to_one = false;
         self.last_auto_scrolled_idx = None;
+    }
+
+    /// Follows the spacebar, but never changes what a drag does halfway: one that began as a move
+    /// stays a move until the button is let go, and one that began with a tool stays with the tool.
+    fn follow_space(&mut self, pointer: &egui::PointerState) {
+        if pointer.any_pressed() || !(pointer.any_down() || pointer.any_released()) {
+            self.hand = self.space_held;
+        }
     }
 
     /// Whether the RAW of the pair with this JPEG is shown instead of the JPEG.
@@ -851,6 +881,8 @@ pub fn show_photo_viewer(
 
     // Main Photo Canvas
     let canvas_resp = ui.allocate_rect(canvas_rect, Sense::click_and_drag());
+    ui.input(|i| viewer.follow_space(&i.pointer));
+    let hand = viewer.hand;
     {
         let is_disk = matches!(photo.source, PhotoSource::Disk(_));
         let cur_key = photo.key.clone();
@@ -991,10 +1023,10 @@ pub fn show_photo_viewer(
         }
 
         // Click-drag pan (suppressed while pointer is over the Prev/Next overlay arrow buttons)
-        if canvas_resp.dragged() && !pointer_on_arrows && !tool_in_use {
+        if canvas_resp.dragged() && (hand || !pointer_on_arrows && !tool_in_use) {
             viewer.pan_offset += canvas_resp.drag_delta();
         }
-        if canvas_resp.double_clicked() && !pointer_on_arrows && !tool_in_use {
+        if canvas_resp.double_clicked() && !pointer_on_arrows && !tool_in_use && !hand {
             if viewer.is_fit() {
                 viewer.set_1to1();
                 zoom_around = from_middle(canvas_resp.interact_pointer_pos());
@@ -1076,7 +1108,15 @@ pub fn show_photo_viewer(
                 Color32::WHITE,
             );
             if let Some(editor) = editor.as_deref_mut() {
-                editor.on_canvas(ui, &painter, draw_rect, &canvas_resp);
+                // The tool stays in sight, but the pointer isn't its own while the photo is moved.
+                if hand {
+                    editor.on_canvas(ui, &painter, draw_rect, &without_pointer(&canvas_resp));
+                } else {
+                    editor.on_canvas(ui, &painter, draw_rect, &canvas_resp);
+                }
+            }
+            if hand && (canvas_resp.hovered() || canvas_resp.dragged()) {
+                ui.ctx().set_cursor_icon(if canvas_resp.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
             }
         } else if let Some(reason) = &failure {
             painter.text(

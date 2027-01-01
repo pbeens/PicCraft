@@ -9,6 +9,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 ### Added (Beta 14)
 
 - **Import photos from a memory card or camera.** **File → Import Photos...** finds a card, or a camera that shows up as a drive, and shows its photos by day. Photos already in the library are marked and left unticked, even if you renamed them or edited them in PicCraft. New ones are copied into folders named by date, such as `2027/2027-01/2027-01-01 Birthday`, with four other ways to choose from. RAW files stay with their JPEGs. Every copy is checked against the original, no file is replaced, and nothing on the card is changed. Phones and cameras that don't show up as a drive need a card reader. (#36)
+- **Hold the spacebar to move around a photo while you edit.** Dragging moves the photo, whatever Edit tool is in use, and the pointer turns into a hand. Let go, and the tool carries on. In a text box, the spacebar still types a space. (#33)
 
 ### Fixed (Beta 14)
 

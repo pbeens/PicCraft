@@ -95,6 +95,7 @@ const SECTIONS: &[Section] = &[
             ("E", "Open or close the Edit panel"),
             ("Tab", "Maximize the photo: hide the sidebars and filmstrip, or bring them back"),
             ("Drag", "Move around a zoomed photo"),
+            ("Hold Space and drag", "Move around while an Edit tool is in use"),
             ("Esc", "Back to the thumbnails"),
         ],
     ),

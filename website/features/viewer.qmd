@@ -77,7 +77,7 @@ Double-click a photo, or select it and press Enter. Press Esc to go back.
 | Fit the photo to the window | `F` |
 | See it at full size | `Z` |
 | Switch between the two | Double-click the photo |
-| Move around a zoomed photo | Drag it |
+| Move around a zoomed photo | Drag it. While an Edit tool is in use, hold the spacebar and drag (new in Beta 14) |
 | Switch between a pair's JPEG and RAW | `J`, or the **J / RAW** switch beside the name |
 | Turn it | **Rot L** or **Rot R** |
 | Hide the sidebars and filmstrip, or bring them back | `Tab`, or **Maximize** |
