@@ -3855,6 +3855,19 @@ pub(crate) struct ExportSource {
     pub full_size: (u32, u32),
 }
 
+/// A small picture of a file that isn't in the library, such as one on a memory card. A RAW gives the
+/// picture its camera made, which is much quicker than developing it.
+pub(crate) fn small_picture(path: &Path, edge: u32) -> Option<DynamicImage> {
+    let cfg = CacheConfig {
+        thumb_max_edge: edge,
+        preview_max_edge: edge,
+        original: true,
+        camera_previews: crate::raw_settings::CameraPreviews::default().starting_from(Some(true)),
+        ..CacheConfig::default_os_cache(DEFAULT_PREVIEW_MAX_EDGE)
+    };
+    decode_source(path, &cfg, 0).ok().map(|(img, ..)| img.thumbnail(edge, edge))
+}
+
 /// Decodes a photo at full resolution for export, within the same safety limits as the viewer.
 /// EXIF/XMP orientation is applied; Picasa and PicCraft rotation are left to the caller.
 /// `edge` is the longest side the caller needs (0 for all of it). Only RAW files use it.

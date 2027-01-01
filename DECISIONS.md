@@ -64,14 +64,17 @@ The lasting decisions behind PicCraft, and why they were made. Read this before 
 
 ## Library, search and speed
 
+- **Imported photos go into `YYYY/YYYY-MM/YYYY-MM-DD words` folders unless another style is chosen (2027-01-01).** The last choices are kept in the settings file. *Why:* it is how the owner arranges photos, but others do it differently.
+- **Importing works with memory cards and cameras that show up as a drive, and never deletes from them (2027-01-01).** *Why:* other cameras and phones need separate code for Windows, Mac and Linux, and a card reader does the job.
+- **An import adds its new folders to those scanned for RAW files, but never the chosen folder itself (2027-01-01).** *Why:* that would bring in every older RAW below it.
 - **The window opens at once, and scanning and thumbnails run in the background (2026-12-11).** *Why:* large libraries froze PicCraft for more than 5 seconds at startup.
 - **One change must not rescan the whole library (2026-12-21).** Later starts use a saved list of the library (2026-12-23).
 - **Thumbnails are never deleted to save space (2026-12-12).** Only the larger previews are trimmed, with a 1 GB limit by default. Thumbnails of photos no longer in the library can still be removed.
 - **Smart albums can't have photos added by hand (2026-12-23).** *Why:* their rule decides what is in them.
 - **Choosing more than one tag shows only photos that have them all (2026-12-23).**
 - **Ignored folder names apply to the whole application, and allow wildcards (2026-12-19).**
-- **Photos on a drive that isn't connected can still be tagged, rated, flagged and captioned (2026-12-30; planned for Beta 14).** The changes wait on this computer and are added to the drive's `.piccraft.json` files when it is back, without replacing them. Tags are combined; PicCraft asks if the stars, flag or caption were also changed elsewhere. *Why:* PicCraft already keeps the thumbnails, so an unplugged drive needn't stop people from organizing.
-- **A library is a named list of watched folders (2026-12-30; planned for Beta 14).** Several can be open at once, and a folder can be in more than one. Tags and albums are shared by all of them, and renaming a tag renames it everywhere. An album shows all its photos, with the ones from closed libraries marked. *Why:* people can open just the photos they need, such as one year, without the separate keywords of Lightroom catalogs.
+- **Photos on a drive that isn't connected can still be tagged, rated, flagged and captioned (2026-12-30; planned for Beta 15).** The changes wait on this computer and are added to the drive's `.piccraft.json` files when it is back, without replacing them. Tags are combined; PicCraft asks if the stars, flag or caption were also changed elsewhere. *Why:* PicCraft already keeps the thumbnails, so an unplugged drive needn't stop people from organizing.
+- **A library is a named list of watched folders (2026-12-30; planned for Beta 15).** Several can be open at once, and a folder can be in more than one. Tags and albums are shared by all of them, and renaming a tag renames it everywhere. An album shows all its photos, with the ones from closed libraries marked. *Why:* people can open just the photos they need, such as one year, without the separate keywords of Lightroom catalogs.
 - **`originals` folders are ignored unless you choose otherwise (2026-12-20).** *Why:* in the owner's library they held almost only old Picasa copies. *Replaces:* showing them (2026-12-19).
 - **Very large pictures have a size limit (2026-12),** based on the computer's memory. *Why:* unpacking them could use it all up.
 - **On a Mac, pieces of memory of 40 MB and more come straight from the system (2026-12-30),** in `app/src/large_memory.rs`. *Why:* macOS's own memory manager kept 2 to 4 GB that PicCraft had already freed. The limit is just above what dragging a slider uses, which is faster to reuse.

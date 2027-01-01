@@ -22,6 +22,7 @@ mod freeze_log;
 mod heic;
 mod icon;
 mod image_loader;
+mod import;
 #[cfg(target_os = "macos")]
 mod large_memory;
 mod library_inventory;

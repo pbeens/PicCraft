@@ -115,6 +115,7 @@ The following is the current feature inventory. Items described as planned or in
 ### Library and folder management
 
 - Add one or many watched folders through a native folder picker or path entry.
+- Import photos from a memory card, or a camera that shows up as a drive, into folders named by date. Photos already in the library are marked, copies are checked, and the card is never changed.
 - Choose continuous filesystem watching or one-time scanning for watched folders.
 - **Hide** a watched folder: PicCraft keeps scanning it and preparing its thumbnails in the background, but it stays out of the folder list, grid, and search until you show it again, which is then instant. Folders can be added hidden from the start.
 - Select several watched folders in Folder Manager (click, Ctrl/Cmd-click, Shift-click, or the row checkboxes) to switch their scan mode, hide, show, or remove them all at once. Folder Manager fits the screen and scrolls, however many folders you watch.

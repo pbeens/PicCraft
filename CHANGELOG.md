@@ -6,6 +6,10 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ## [0.14.0] - Unreleased
 
+### Added (Beta 14)
+
+- **Import photos from a memory card or camera.** **File → Import Photos...** finds a card, or a camera that shows up as a drive, and shows its photos by day. Photos already in the library are marked and left unticked, even if you renamed them or edited them in PicCraft. New ones are copied into folders named by date, such as `2027/2027-01/2027-01-01 Birthday`, with four other ways to choose from. RAW files stay with their JPEGs. Every copy is checked against the original, no file is replaced, and nothing on the card is changed. Phones and cameras that don't show up as a drive need a card reader. (#36)
+
 ### Fixed (Beta 14)
 
 - **You can stop a folder scan.** The progress screen has a button for it. For a folder you just added, **Stop and Remove Folder** also takes it off the Watch List, which helps if you added a whole cloud drive by mistake. After any other scan, such as the one when PicCraft starts, **Stop Scanning** opens the Folder Manager, where you can remove a folder. The photos PicCraft already knew stay listed. Files on disk are not touched. (#35)

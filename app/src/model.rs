@@ -900,6 +900,9 @@ pub struct AppConfig {
     /// Applications shown in photo context menus under Open with.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_with_apps: Vec<OpenWithApp>,
+    /// What was chosen for the last import from a camera or memory card. Omitted until then.
+    #[serde(default, skip_serializing_if = "crate::import::Choices::is_default")]
+    pub import: crate::import::Choices,
 }
 
 fn default_true() -> bool {
@@ -1017,6 +1020,7 @@ impl Default for AppConfig {
             finish_prep_before_browsing: false,
             startup_grace_period_secs: default_startup_grace_secs(),
             open_with_apps: Vec::new(),
+            import: Default::default(),
         }
     }
 }

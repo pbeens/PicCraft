@@ -2,6 +2,18 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2027-01-01T02:30:00-05:00 - Build importing from a memory card
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build #36 for memory cards and drives only. Folders are `YYYY/YYYY-MM/YYYY-MM-DD words` by default, with other styles to choose from, and the last choices are kept in the settings file.
+
+## 2027-01-01T02:21:00-05:00 - Camera import, and what goes in Beta 14
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Write an issue for importing photos from a camera, to be built next. Beta 14 also gets #33, #32, #25 and #15; #26 and #27 move to Beta 15. Stopping a scan (#35) works.
+
 ## 2026-12-31T17:31:00-05:00 - Library empty after stopping a scan
 
 Environment: XPS-8950 | Agent: Claude Code
@@ -12,7 +24,7 @@ Goal: After stopping a scan, PicCraft showed zero pictures. The photos it alread
 
 Environment: XPS-8950 | Agent: Claude Code
 
-Goal: Add a way to stop the scan of a watched folder and take the folder off the list. A cloud drive added by mistake was still being counted after an hour, and restarting PicCraft only began again. The work belongs in Beta 14, not Beta 13.
+Goal: Add a way to stop the scan of a watched folder and take the folder off the list. A cloud drive added by mistake was still being counted after an hour, and restarting PicCraft only began again. 
 
 ## 2026-12-31T10:42:00-05:00 - Statement of independence in the README
 

@@ -1,0 +1,65 @@
+{
+  "source": "import-photos-raw.webp",
+  "output": "import-photos.webp",
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        652,
+        228,
+        1142,
+        262
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Photos you already have are marked",
+      "at": [
+        1480,
+        140
+      ]
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1660,
+        196
+      ],
+      "to": [
+        1630,
+        232
+      ],
+      "bend": 0.1
+    },
+    {
+      "type": "box",
+      "rect": [
+        104,
+        538,
+        512,
+        148
+      ]
+    },
+    {
+      "type": "label",
+      "text": "New folders are named by date,\nwith your own words",
+      "at": [
+        112,
+        880
+      ],
+      "size": 0.85
+    },
+    {
+      "type": "arrow",
+      "from": [
+        560,
+        872
+      ],
+      "to": [
+        560,
+        696
+      ],
+      "bend": 0.1
+    }
+  ]
+}

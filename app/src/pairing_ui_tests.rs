@@ -3779,3 +3779,127 @@ fn the_about_window_fits_a_small_screen() {
     w.click("Done");
     assert!(!w.app.show_about);
 }
+
+/// From the File menu to the new photos in the library, with a pretend card.
+#[test]
+fn importing_from_a_card_copies_the_new_photos_and_shows_them() {
+    let (mut w, dir, folder) = window_on_disk("import_window", &["old.jpg"]);
+    let card = std::env::temp_dir().join(format!("piccraft_import_card_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&card);
+    let photos = card.join("DCIM").join("100TEST");
+    std::fs::create_dir_all(&photos).unwrap();
+    // One is in the library already, under another name.
+    for (name, content) in [("IMG_1.JPG", &b"one"[..]), ("IMG_2.JPG", b"two"), ("IMG_3.JPG", b"not a real picture")] {
+        std::fs::write(photos.join(name), content).unwrap();
+    }
+    std::fs::write(photos.join("IMG_2.DNG"), crate::export::tests::dng_with_camera_picture(1200, 800, (1200, 800))).unwrap();
+    w.click("File");
+    w.frame(vec![]);
+    w.click("Import Photos...");
+    w.frame(vec![]);
+    assert!(w.shows("No memory card found. Put one in, and it appears here."));
+    let dialog = w.app.import.as_mut().unwrap();
+    assert_eq!(dialog.choices.destination.as_deref(), Some(dir.as_path()));
+    dialog.show_cards(vec![crate::import::Card { name: "TEST (X:)".into(), photos: card.join("DCIM"), removable: true }]);
+    w.app.import.as_mut().unwrap().words = "Birthday".into();
+    w.settle();
+    assert!(w.shows("2 of 3 photos ticked, 1 already in the library"), "{:?}", w.texts);
+    assert!(w.shows("In library") && w.shows("IMG_2.JPG + DNG") && w.shows("Include RAW files (1)"));
+
+    // A click unticks a photo, and a second one ticks it again.
+    w.click("IMG_1.JPG");
+    w.settle();
+    assert!(w.shows("Import 1 Photo"));
+    w.click("IMG_1.JPG");
+    w.settle();
+    w.click("Import 2 Photos");
+    w.settle();
+    assert!(w.shows("Copied 2 photos."), "{:?}", w.texts);
+    let today = jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
+    let day = dir.join(&today[..4]).join(&today[..7]).join(format!("{today} Birthday"));
+    assert!(day.join("IMG_1.JPG").is_file());
+    // The DNG says when it was taken, and its JPEG goes to the same day.
+    let pair = walkdir::WalkDir::new(&dir).into_iter().flatten().find(|e| e.file_name() == "IMG_2.DNG").unwrap().into_path();
+    assert!(pair.with_extension("JPG").is_file());
+    let pair_day = pair.parent().unwrap().to_path_buf();
+    assert!(pair_day.ends_with(format!("{} Birthday", &pair_day.file_name().unwrap().to_string_lossy()[..10])));
+    assert_eq!(w.app.config.import.destination.as_deref(), Some(dir.as_path()));
+    assert_eq!(w.app.config.raw_scan_folders, [pair_day]);
+    w.click("Done");
+    w.settle();
+    assert!(w.app.import.is_none());
+    assert!(folder_key_is_within(&normalize_folder_key(&day), w.app.selected_folder_key.as_deref().unwrap()));
+    assert_eq!(w.app.selected_photo_keys.len(), 3);
+    assert!(w.shows("IMG_1.JPG") && w.shows("IMG_2.JPG") && w.shows("IMG_2.DNG"));
+    let listed = w.app.photos.iter().filter(|p| folder_key_is_within(&p.folder_key, &folder)).count();
+    w.settle();
+    w.wait_for_scan();
+    assert_eq!((listed, w.app.photos.iter().filter(|p| folder_key_is_within(&p.folder_key, &folder)).count()), (4, 4));
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+    std::fs::remove_dir_all(card).unwrap();
+}
+
+/// Closing PicCraft during an import asks first, and leaves no half file.
+#[test]
+fn closing_during_an_import_asks_first() {
+    let (mut w, dir, _) = window_on_disk("import_close", &["old.jpg"]);
+    let card = std::env::temp_dir().join(format!("piccraft_import_close_card_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&card);
+    std::fs::create_dir_all(card.join("DCIM")).unwrap();
+    for i in 0..30u8 { std::fs::write(card.join("DCIM").join(format!("IMG_{i}.JPG")), vec![i; 8 << 20]).unwrap(); }
+    w.app.open_import();
+    w.app.import.as_mut().unwrap().show_cards(vec![crate::import::Card { name: "TEST".into(), photos: card.join("DCIM"), removable: true }]);
+    for _ in 0..300 {
+        w.frame(vec![]);
+        if w.shows("Import 30 Photos") { break; }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    w.click("Import 30 Photos");
+    w.frame(vec![]);
+    assert!(w.app.is_importing());
+    assert_eq!(w.close(), ["CancelClose"]);
+    w.frame(vec![]);
+    assert!(w.shows("Photos are still being copied.") && w.shows("Keep Copying"));
+    w.click("Stop and Exit");
+    w.frame(vec![]);
+    assert!(w.app.import.is_none());
+    let files: Vec<_> = walkdir::WalkDir::new(&dir).into_iter().flatten().filter(|e| e.file_type().is_file()).collect();
+    assert!(files.len() < 31);
+    for f in files { assert!(f.file_name() == "old.jpg" || f.metadata().unwrap().len() == 8 << 20, "{f:?}"); }
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+    std::fs::remove_dir_all(card).unwrap();
+}
+
+/// The folder for the photos needn't be watched yet.
+#[test]
+fn importing_into_a_new_folder_puts_it_on_the_watch_list() {
+    let (mut w, dir, _) = window_on_disk("import_new", &["old.jpg"]);
+    let other = std::env::temp_dir().join(format!("piccraft_import_new_to_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&other);
+    let (card, to) = (other.join("card"), other.join("to"));
+    std::fs::create_dir_all(card.join("DCIM")).unwrap();
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::write(card.join("DCIM").join("IMG_1.JPG"), b"new").unwrap();
+    std::fs::write(to.join("before.jpg"), b"was here").unwrap();
+    w.app.open_import();
+    let dialog = w.app.import.as_mut().unwrap();
+    dialog.choices.destination = Some(to.clone());
+    dialog.show_cards(vec![crate::import::Card { name: "TEST".into(), photos: card.join("DCIM"), removable: true }]);
+    w.settle();
+    w.click("Import 1 Photo");
+    w.settle();
+    w.wait_for_scan();
+    assert!(w.shows("Copied 1 photo."), "{:?}", w.texts);
+    w.click("Done");
+    w.settle();
+    assert!(w.app.config.watched_folders.iter().any(|f| f.path == to));
+    let inside: Vec<&str> = w.app.photos.iter().filter(|p| crate::import::is_within(Path::new(&p.key), &to)).map(|p| p.filename.as_str()).collect();
+    assert_eq!(inside.len(), 2, "{inside:?}");
+    assert_eq!(w.app.selected_photo_keys.len(), 1);
+    assert!(w.shows("IMG_1.JPG"));
+    drop(w);
+    std::fs::remove_dir_all(dir).unwrap();
+    std::fs::remove_dir_all(other).unwrap();
+}

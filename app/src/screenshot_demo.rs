@@ -129,6 +129,16 @@ impl PicCraftApp {
                     maker.design = crate::collage::Design { layout: crate::collage::Layout::Scattered, page: 1.5, spacing: 0.25, background: [0x24, 0x3B, 0x55], seed: 4 };
                 }
             }
+            // `CARD/DCIM` in the demo home stands for a memory card.
+            "import" => {
+                let Some(home) = gallery.parent() else { return };
+                self.open_import();
+                if let Some(dialog) = self.import.as_mut() {
+                    dialog.choices.destination = Some(home.join("Pictures"));
+                    dialog.words = "Birthday".into();
+                    dialog.show_cards(vec![crate::import::Card { name: "NIKON Z F (E:)".into(), photos: home.join("CARD").join("DCIM"), removable: true }]);
+                }
+            }
             "edit-choice" => {
                 self.demo_add_raws(&gallery);
                 self.config.pair_raw_jpeg = true;

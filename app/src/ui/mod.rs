@@ -5,6 +5,7 @@ pub mod date_range;
 pub mod delete_folder;
 pub mod folder_manager;
 pub mod ignored_folders;
+pub mod import_dialog;
 pub mod library_view;
 pub mod json_cleanup;
 pub mod licences;

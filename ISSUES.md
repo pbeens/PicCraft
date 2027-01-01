@@ -13,7 +13,7 @@ From Beta 13 on, every bug fix and improvement has its own [GitHub issue](https:
 
 ## Drafts
 
-Issues 5 to 22 were posted on 2026-12-29, 23 to 27 on 2026-12-30, and 28 to 35 on 2026-12-31.
+Issues 5 to 22 were posted on 2026-12-29, 23 to 27 on 2026-12-30, 28 to 35 on 2026-12-31, and 36 on 2027-01-01.
 
 ### The About window is too tall for most screens
 

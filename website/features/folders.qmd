@@ -8,7 +8,7 @@ description: "Choose which folders PicCraft shows, when it looks for new photos,
 
 # Watched and hidden folders
 
-[PicCraft works with the folders you already have. Nothing is copied or moved.]{.lead-line}
+[PicCraft works with the folders you already have, and can bring in new photos from a memory card.]{.lead-line}
 
 [Click a picture to enlarge it.]{.revision-date}
 :::
@@ -29,6 +29,30 @@ The first scan can take a while if you have a lot of photos, but you can start b
 **HEIC photos from iPhones** appear with your other photos (new in Beta 13). PicCraft never changes them. Exported copies are JPEGs, which every program can open.
 
 You can also [open a single photo from your files](viewer.qmd#open). If its folder is new to PicCraft, it offers to add it.
+
+## Import photos from a memory card {#import}
+
+New in Beta 14.
+
+1. Put the card in your computer or a card reader, and choose **File → Import Photos...**. PicCraft finds the card by itself. To import from any other folder, click **Choose Folder...**.
+2. Untick the photos you don't want. Photos you already have say **In library**, and are left unticked.
+3. Under **To**, check the folder for the new photos.
+4. Under **Folders**, choose how to name them. **Add words** puts something after the date, such as `Birthday`.
+5. Click **Import**.
+
+| Folders | Example |
+| --- | --- |
+| **Year / Month / Day** | `2027/2027-01/2027-01-01 Birthday` |
+| **Year / Day** | `2027/2027-01-01 Birthday` |
+| **Year / Month** | `2027/2027-01 Birthday` |
+| **Day** | `2027-01-01 Birthday` |
+| **All in one folder** | `Birthday` |
+
+- **Nothing on the card is changed or deleted.** PicCraft checks every copy against the original. If a name is already taken, the new photo gets a number.
+- **RAW files stay with their JPEGs.** Untick **Include RAW files** to leave them out.
+- **Click a day's date** to tick or untick all its photos. To tick several in a row, click the first, then hold `Shift` and click the last.
+
+Phones, and many cameras connected with a cable, don't show up as a drive, so PicCraft can't see them. Use a card reader for a camera. Videos aren't imported.
 
 ## Choose when PicCraft looks for new photos {#when}
 

@@ -4,7 +4,7 @@ This is PicCraft's main task list: releases, decisions, planned features, docume
 
 Both lists have two parts, **Outstanding** and **Finished**. Move a task to **Finished** when it is built. If the owner still has to try it, also list it under **To test**.
 
-Last reviewed: 2026-12-29.
+Last reviewed: 2027-01-01.
 
 ---
 
@@ -20,17 +20,31 @@ Each task has a GitHub issue, whose number is after its title. How that works is
 
 ### Libraries
 
-- [ ] **Use the ArtCraft shared libraries as much as possible, and say so (owner, 2026-12-29).** (#15) The owner believes in libraries that are well supported and fixed in one place, because one fix then helps many programs. Being included in ArtCraft's installer would be welcome, but isn't the main reason.
-  - Done 2026-12-29: the review in `app/CRAFT_LIBS_AUDIT.md`, and the website's page `website/libraries.qmd`, linked from the footer.
-  - Done 2026-12-30: `craft-metadata` reads the camera, date, rotation and people. PicCraft keeps its own code for tags, because it finds more (`DECISIONS.md`). No more comparisons are needed.
-  - **Reported to ArtCraft:** `craft-metadata` doesn't read Windows' tags (`XPKeywords`): [craft-libs #13186](https://github.com/storytold/craft-libs/issues/13186), and it skips dates such as `2024-09-30T00:00:00Z`: [craft-libs #13187](https://github.com/storytold/craft-libs/issues/13187). Both posted 2026-12-30. When they are fixed, see if PicCraft's own code for them can go.
 - **Nothing to do yet: `ttf-parser` (RUSTSEC-2026-0192) and `paste` (RUSTSEC-2024-0436).** Both are no longer maintained and come in through egui, so they wait for an egui upgrade.
 
 ## Beta 14 (planned)
 
-- [ ] **One Settings window (owner, 2026-12-30).** (#25) Do this first in Beta 14, because it touches many menus. The pages and what stays in the menus are in the issue.
+Chosen by the owner on 2027-01-01.
+
+- [ ] **Hold the spacebar to move around a photo (owner, 2026-12-31).** (#33) Common practice in picture programs. It matters most while an Edit tool is in use, because dragging then belongs to the tool.
+  - The spacebar must still type in text boxes, and still work in the slideshow. It also presses a button that has the focus, so holding it must not click one.
+- [ ] **Copy edits from one photo to others (owner, 2026-12-31).** (#32) **Copy Edits**, then **Paste Edits** on one or more photos. A small window has one checkbox for each panel that was used (Basic Fixes, Light, Color, Detail, Effects, Frame), and one for crop and straighten, with a few words on what was done. It copies the final settings, not the steps.
+  - **Decided (2026-12-31):** crop and straighten have their own checkbox, which starts unticked, because they often suit only one photo.
+  - **To decide:** what Paste Edits does with several photos that have edits of their own.
+  - Red-eye and retouch are never copied. Raw-only settings (Denoise RAW, the starting look) apply only to RAW files.
+  - This also covers the earlier idea of applying a frame or saved effects to several photos at once.
+- [ ] **One Settings window (owner, 2026-12-30).** (#25) It touches many menus. The pages and what stays in the menus are in the issue.
   - Keep the settings file as it is. Only where the settings are shown changes.
   - Then update everything that says "Tools → ...": 16 pages in `website/`, the tutorials and the screenshots.
+- [ ] **Use the ArtCraft shared libraries as much as possible, and say so (owner, 2026-12-29).** (#15) The owner believes in libraries that are well supported and fixed in one place, because one fix then helps many programs. Being included in ArtCraft's installer would be welcome, but isn't the main reason.
+  - Done 2026-12-29: the review in `app/CRAFT_LIBS_AUDIT.md`, and the website's page `website/libraries.qmd`, linked from the footer.
+  - Done 2026-12-30: `craft-metadata` reads the camera, date, rotation and people. PicCraft keeps its own code for tags, because it finds more (`DECISIONS.md`). No more comparisons are needed.
+  - **Reported to ArtCraft:** `craft-metadata` doesn't read Windows' tags (`XPKeywords`): [craft-libs #13186](https://github.com/storytold/craft-libs/issues/13186), and it skips dates such as `2024-09-30T00:00:00Z`: [craft-libs #13187](https://github.com/storytold/craft-libs/issues/13187). Both posted 2026-12-30. When they are fixed, see if PicCraft's own code for them can go.
+
+## Beta 15 (planned)
+
+Moved from Beta 14 by the owner on 2027-01-01.
+
 - [ ] **Several libraries with one shared set of tags (owner, 2026-12-30; first raised 2026-12-24).** (#26) A library is a named list of watched folders, and people choose which ones to open.
   - **Decided** (see `DECISIONS.md`): several can be open at once, such as 2025 and 2026; a folder can be in more than one; tags and albums are shared by all; renaming a tag renames it in every library.
   - Albums show all their photos, with the ones from closed libraries marked. Smart albums look only in the open libraries.
@@ -45,19 +59,13 @@ Each task has a GitHub issue, whose number is after its title. How that works is
   - Editing, exporting, moving, renaming and deleting need the photo, so they stay off, with the reason shown.
   - Tell a missing drive from a deleted folder, so that photos really deleted don't stay listed.
   - Keeping waiting changes needs a new file, so it needs the owner's approval.
-- [ ] **Copy edits from one photo to others (owner, 2026-12-31).** (#32) **Copy Edits**, then **Paste Edits** on one or more photos. A small window has one checkbox for each panel that was used (Basic Fixes, Light, Color, Detail, Effects, Frame), and one for crop and straighten, with a few words on what was done. It copies the final settings, not the steps.
-  - **Decided (2026-12-31):** crop and straighten have their own checkbox, which starts unticked, because they often suit only one photo.
-  - **To decide:** what Paste Edits does with several photos that have edits of their own.
-  - Red-eye and retouch are never copied. Raw-only settings (Denoise RAW, the starting look) apply only to RAW files.
-  - This also covers the earlier idea of applying a frame or saved effects to several photos at once.
-- [ ] **Hold the spacebar to move around a photo (owner, 2026-12-31).** (#33) Common practice in picture programs. It matters most while an Edit tool is in use, because dragging then belongs to the tool.
-  - The spacebar must still type in text boxes, and still work in the slideshow. It also presses a button that has the focus, so holding it must not click one.
 
 ## 2. To test
 
 ### Beta 14 (owner)
 
-- [ ] **Stopping a scan:** (#35) add a very large folder, such as a cloud drive, and click **Stop and Remove Folder** while it counts. Add it again, close PicCraft during the count and start it: **Stop Scanning** opens the Folder Manager, where the folder can be removed. The photos from before are still listed, not zero.
+- [ ] **Import from a real memory card:** (#36) only tried with a pretend card and the automated tests. Choose **File → Import Photos...** and put a card in: it should appear by itself. Import a few RAW+JPEG photos, then open the window again: they should say **In library**. Edit or rename one and look again. Also stop an import halfway, and take the card out during one (use a card whose photos you have elsewhere). Try it on the Mac and on Linux too, where finding the card works differently.
+- [x] **Stopping a scan (works, 2027-01-01):** (#35) add a very large folder, such as a cloud drive, and click **Stop and Remove Folder** while it counts. Add it again, close PicCraft during the count and start it: **Stop Scanning** opens the Folder Manager, where the folder can be removed. The photos from before are still listed, not zero.
 
 ### Beta 13 (owner)
 
@@ -242,7 +250,8 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 14 (in progress)
 
-- [x] **A folder scan can be stopped (owner, 2026-12-31; built the same day, awaiting the owner's test).** (#35) `stop_scan` in `app/src/app.rs`. A folder just added leaves the Watch List; otherwise the Folder Manager opens. Scans of RAW files stop too.
+- [x] **Import photos from a camera or memory card (owner, 2027-01-01; built the same day, awaiting the owner's test).** (#36) `app/src/import.rs` and `app/src/ui/import_dialog.rs`. It was number 19 in the feature roadmap. Left out, by the owner's choice: phones and cameras that don't show up as a drive. Videos are also left out.
+- [x] **A folder scan can be stopped (owner, 2026-12-31; built the same day, signed off 2027-01-01).** (#35) `stop_scan` in `app/src/app.rs`. A folder just added leaves the Watch List; otherwise the Folder Manager opens. Scans of RAW files stop too.
 
 ## Beta 13 (published 2026-12-31)
 

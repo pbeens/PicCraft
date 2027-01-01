@@ -74,7 +74,6 @@ The numbers are the original ones; missing numbers are finished. P0, the essenti
   - **Suggested first step:** show videos with a thumbnail and a play mark, tag and search them, and open them in the computer's own player. That is useful before PicCraft can play them itself.
   - **Playback inside PicCraft needs a new library,** so it needs the owner's approval. Compare what each choice adds to the download, its licence, and which video types it plays on Windows, Mac and Linux.
   - **To decide:** whether videos are always shown or added on request like RAW files; a **Movies only** filter, as in Picasa; what export, Compare, slide shows and the Edit panel do with a video; and reading the date and location that phones store in videos.
-- [ ] **19. Import wizard:** from SD cards, cameras or external drives, with duplicate detection and date-based folder names.
 
 ### P3: later
 

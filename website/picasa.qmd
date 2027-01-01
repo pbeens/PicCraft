@@ -25,7 +25,7 @@ Picasa's old online albums, Google+ buttons and similar cloud tools are left out
 
 ### Feature breadth
 
-92 shipped and 14 partial of 144 Picasa desktop features. A partial feature counts as half.
+92 shipped and 15 partial of 144 Picasa desktop features. A partial feature counts as half.
 
 <div class="bar" aria-hidden="true"><span style="width: 69%"></span></div>
 :::
@@ -69,7 +69,7 @@ If you mainly browsed, tagged, searched and touched up photos in Picasa, you can
 
 | If you used Picasa for… | Ready | Main gaps |
 |---|---|---|
-| Folders, tags, albums, search and export | ≈ 70% | Camera import, writing tags into files |
+| Folders, tags, albums, search and export | ≈ 70% | Writing tags into files |
 | That, plus people and light edits | ≈ 59% | Naming new faces, better red-eye and retouch |
 | The full Picasa 3.9 desktop app | ≈ 59% (69% breadth) | People detection, video, movies, print, a map of all photos |
 
@@ -103,7 +103,7 @@ These labels say when PicCraft intends to build a missing or partial row. They a
 |---|---|
 | **P0** | Next essential work on browsing and viewing |
 | **P1** | Core organization: export options, writing tags into files |
-| **P2** | Power features: video, camera import, duplicates, timeline |
+| **P2** | Power features: video, duplicates, timeline |
 | **P3** | Later extras, after P0–P2 are solid: print, one map of all photos, on-device face tagging |
 | **later** | Wanted, but not yet assigned to a band |
 | **not planned** | Intentionally left out (for example Gift CD) |
@@ -133,7 +133,7 @@ Jump to an area, or read the tables in order.
 
 | Area | Breadth | Ready | Shipped | Partial | Missing |
 |---|---|---|---|---|---|
-| [Library and folders](#folders) | 72% | ≈ 78% | 16 | 1 | 6 |
+| [Library and folders](#folders) | 74% | ≈ 78% | 16 | 2 | 5 |
 | [Viewing](#viewing) | 97% | ≈ 78% | 15 | 1 | 0 |
 | [Search and filters](#search) | 63% | ≈ 70% | 9 | 1 | 5 |
 | [Tags, albums, captions, stars](#tags) | 67% | ≈ 70% | 8 | 0 | 4 |
@@ -145,13 +145,13 @@ Jump to an area, or read the tables in order.
 | [Geotagging](#map) | 38% | ≈ 30% | 1 | 1 | 2 |
 | [Photo information](#info) | 100% | — | 6 | 0 | 0 |
 | [Platform and reliability](#platform) | 94% | — | 7 | 1 | 0 |
-| **All in-scope features** | **69%** | **≈ 59%** | **92** | **14** | **38** |
+| **All in-scope features** | **69%** | **≈ 59%** | **92** | **15** | **37** |
 
 :::
 
 ## Library and folders {#folders}
 
-**72% breadth, about 78% ready.** Watch, tree, move, hide, counts and the Photo Tray are in place. Camera import and scanning the whole disk are the gaps you hit on a first switch.
+**74% breadth, about 78% ready.** Watch, tree, move, hide, counts and the Photo Tray are in place. Scanning the whole disk is the main gap you hit on a first switch.
 
 ::: {.compare}
 
@@ -174,7 +174,7 @@ Jump to an area, or read the tables in order.
 | Auto-scan the whole disk on first run | Missing | you add folders yourself | later |
 | Folder captions | Missing | — | later |
 | Photo Tray / holding basket | Shipped | hold, export, add to an album, make a collage | — |
-| Import from camera or SD card | Missing | — | P2 |
+| Import from camera or SD card | Partial | memory cards, and cameras that show up as a drive | later |
 | Hide or exclude individual photos | Shipped | Exclude from PicCraft | — |
 | Sidebar collections: Folders, Albums, People, Projects, Other Stuff | Partial | Folders, Albums, Tags, Watch List | with People |
 | Recently used folders / albums | Missing | last folder is restored | later |
@@ -493,7 +493,6 @@ Approximate effect on **typical-user readiness** if that area reached a solid sh
 | Write tags and ratings into files | P1 | +2 |
 | On-device People | P3 | +8 to +10 |
 | Video | P2 | about +1 |
-| Import wizard | P2 | +1 |
 | Print | P3 | about +1 |
 | One map of all your photos | P3 | about +1 |
 

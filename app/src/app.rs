@@ -680,6 +680,7 @@ pub struct PicCraftApp {
     /// Pictures being pasted: the folder, and the new files.
     pasting: Vec<(String, Receiver<Result<Vec<PathBuf>, String>>)>,
     web_page: Option<crate::ui::web_page_dialog::WebPageDialog>,
+    import: Option<crate::ui::import_dialog::ImportDialog>,
     /// Asking which file of a pair to edit.
     edit_choice: Option<crate::ui::edit_choice::EditChoice>,
     /// Edits being saved on their own thread.
@@ -1263,6 +1264,7 @@ impl PicCraftApp {
             toolbar_needs: (0.0, 0.0),
             pasting: Vec::new(),
             web_page: None,
+            import: None,
             edit_choice: None,
             save_run: None,
             unsaved: None,
@@ -3295,6 +3297,99 @@ impl PicCraftApp {
                 self.set_single_photo_selection(Some(key));
             }
         }
+    }
+
+    fn is_importing(&self) -> bool {
+        self.import.as_ref().is_some_and(|d| d.is_copying())
+    }
+
+    fn open_import(&mut self) {
+        let mut choices = self.config.import.clone();
+        if !choices.destination.as_ref().is_some_and(|d| d.is_dir()) {
+            let own = |path: &Path| !crate::sample_gallery::is_gallery_folder(&normalize_folder_key(path)) && path.is_dir();
+            choices.destination = self.config.watched_folders.iter().filter(|w| !w.hidden).map(|w| w.path.clone()).find(|p| own(p))
+                .or_else(|| directories::UserDirs::new()?.picture_dir().map(Path::to_path_buf));
+        }
+        self.import = Some(crate::ui::import_dialog::ImportDialog::new(choices));
+    }
+
+    fn run_import(&mut self, ctx: &egui::Context) {
+        use crate::ui::import_dialog::{ImportAction, Source};
+        let Some(mut dialog) = self.import.take() else { return };
+        let mut read = None;
+        match dialog.show(ctx, &self.config.watched_folders) {
+            Some(ImportAction::Close) => return,
+            Some(ImportAction::Read(source)) => read = Some(source),
+            Some(ImportAction::ChooseSource) => {
+                let chosen = crate::freeze_log::while_waiting(|| crate::file_dialog::new().set_title("Import photos from this folder").pick_folder());
+                read = chosen.map(|path| Source { name: path.display().to_string(), path });
+            }
+            Some(ImportAction::ChooseDestination) => {
+                let mut window = crate::file_dialog::new().set_title("Put the new photos in this folder");
+                if let Some(now) = &dialog.choices.destination { window = window.set_directory(now); }
+                if let Some(path) = crate::freeze_log::while_waiting(|| window.pick_folder()) { dialog.choices.destination = Some(path); }
+            }
+            Some(ImportAction::Started) => {
+                self.config.import = dialog.choices.clone();
+                self.save_config_if_normal();
+            }
+            Some(ImportAction::Finished) => {
+                let copied = dialog.report.as_mut().map(|r| std::mem::take(&mut r.copied)).unwrap_or_default();
+                self.list_imported(copied, dialog.choices.destination.as_deref());
+                dialog.asked_to_quit = false;
+            }
+            Some(ImportAction::StopAndQuit) => {
+                dialog.stop_and_wait();
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+                return;
+            }
+            None => {}
+        }
+        if let Some(source) = read {
+            // If the card itself is on the Watch List, its own photos don't count as imported.
+            let on_card = dialog.is_on_card(&source.path);
+            let library = self.photos.iter().chain(&self.hidden_photos)
+                .filter(|p| !p.is_version())
+                .filter(|p| !on_card || !dialog.is_on_card(Path::new(&p.key)))
+                .map(|p| (p.file_size, PathBuf::from(&p.key)))
+                .collect();
+            dialog.read(source, library, ctx);
+        }
+        self.import = Some(dialog);
+    }
+
+    /// Lists the imported photos, and shows them selected.
+    fn list_imported(&mut self, copied: Vec<PhotoItem>, destination: Option<&Path>) {
+        let Some(destination) = destination.filter(|_| !copied.is_empty()) else { return };
+        let mut folders: Vec<String> = copied.iter().map(|p| p.folder_key.clone()).collect();
+        folders.sort();
+        folders.dedup();
+        // The new folders keep listing their RAW files. The chosen folder itself isn't added, because
+        // that would bring in every RAW below it.
+        let top = normalize_folder_key(destination);
+        let mut raw_listed = |folder: &str| {
+            if self.config.raw_scan_folders.iter().any(|r| folder_key_is_within(folder, &normalize_folder_key(r))) { return true; }
+            if folder_keys_equal(folder, &top) { return false; }
+            self.config.raw_scan_folders.push(PathBuf::from(folder));
+            true
+        };
+        let is_raw = |p: &PhotoItem| crate::scanner::is_raw_extension(Path::new(&p.filename));
+        let copied: Vec<PhotoItem> = copied.into_iter().filter(|p| !is_raw(p) || raw_listed(&p.folder_key)).collect();
+        self.save_config_if_normal();
+        let watched = self.config.watched_folders.iter().any(|w| crate::import::is_within(destination, &w.path) && !w.is_excluded(destination));
+        if !watched { self.add_watched_folders(vec![destination.to_path_buf()], WatchMode::ScanAlways, false); }
+
+        let keys: Vec<String> = copied.iter().map(|p| p.key.clone()).collect();
+        let files = copied.into_iter().map(|p| (p.key.clone(), Some(p))).collect();
+        self.apply_watch_changes(crate::scanner::WatchChanges { files, ..Default::default() });
+        if let Some(first) = keys.iter().find(|k| self.photo_index_by_key.contains_key(*k)) { self.show_photo_in_its_folder(first); }
+        // One folder above them shows them all, unless subfolders are left out.
+        if folders.len() > 1 && self.config.include_subfolders() {
+            if let Some(above) = common_ancestor_key(&folders) { self.update_selected_folder(Some(above)); }
+        }
+        self.view_mode = ViewMode::Library;
+        self.selected_photo_keys = keys.into_iter().filter(|k| self.photo_index_by_key.contains_key(k)).collect();
+        self.ensure_filtered_cache();
     }
 
     fn run_collage(&mut self, ctx: &egui::Context) {
@@ -7614,7 +7709,7 @@ impl PicCraftApp {
             return false;
         }
         // These read their own keys, and nothing behind them reacts.
-        if self.collage.is_some() || self.web_page.is_some() || self.edit_choice.is_some() || self.unsaved.is_some() {
+        if self.collage.is_some() || self.web_page.is_some() || self.import.is_some() || self.edit_choice.is_some() || self.unsaved.is_some() {
             crate::ui::tree_panel::stop_tag_list_typing(ctx);
             return false;
         }
@@ -8044,7 +8139,10 @@ impl PicCraftApp {
             self.poll_save();
             let unfinished = self.save_run.is_some() || self.editor.as_ref().is_some_and(|e| e.has_changes());
             let closing = ctx.input(|i| i.viewport().close_requested());
-            if closing && unfinished && !self.quit_now && (self.screenshot.is_none() || cfg!(test)) {
+            if closing && self.is_importing() {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                if let Some(dialog) = &mut self.import { dialog.asked_to_quit = true; }
+            } else if closing && unfinished && !self.quit_now && (self.screenshot.is_none() || cfg!(test)) {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.unsaved = Some(Unsaved { after: After::Quit, problem: None, changed: false });
             } else if closing {
@@ -8468,7 +8566,7 @@ impl PicCraftApp {
             }
         }
         if let Some(deadline) = self.pending_watch_changes {
-            if Instant::now() >= deadline && !self.is_scanning && self.export_run.is_none() && self.watch_update.is_none() {
+            if Instant::now() >= deadline && !self.is_scanning && self.export_run.is_none() && !self.is_importing() && self.watch_update.is_none() {
                 self.pending_watch_changes = None;
                 let mut paths = std::mem::take(&mut self.watch_paths);
                 paths.sort();
@@ -8491,7 +8589,7 @@ impl PicCraftApp {
         }
         if let Some(deadline) = self.pending_watch_rescan {
             // Only an explicit pathless refresh signal requires all roots.
-            if Instant::now() >= deadline && !self.is_scanning && self.export_run.is_none() && self.watch_update.is_none() {
+            if Instant::now() >= deadline && !self.is_scanning && self.export_run.is_none() && !self.is_importing() && self.watch_update.is_none() {
                 self.pending_watch_rescan = None;
                 crate::scanner::trace(|| "watcher-triggered rescan starting".to_string());
                 self.start_background_scan();
@@ -8527,6 +8625,15 @@ impl PicCraftApp {
                         if ui.button("Folder Manager...").clicked() {
                             ui.close_menu();
                             self.folder_manager.open = true;
+                        }
+                        if ui
+                            .add_enabled(!self.config.sample_gallery_only && !self.scan_blocks_ui, egui::Button::new("Import Photos..."))
+                            .on_hover_text("Copies photos from a memory card, or from a camera that shows up as a drive.")
+                            .on_disabled_hover_text("PicCraft is showing only the Sample Gallery, or is scanning.")
+                            .clicked()
+                        {
+                            ui.close_menu();
+                            self.open_import();
                         }
                         ui.separator();
                         let export_keys = self.current_photo_keys();
@@ -11071,6 +11178,7 @@ impl PicCraftApp {
                                 && !self.map.large
                                 && self.collage.is_none()
                                 && self.web_page.is_none()
+                                && self.import.is_none()
                                 && self.edit_choice.is_none() && self.unsaved.is_none()
                                 && !self.show_shortcuts
                                 && !self.show_search_shortcuts
@@ -13009,6 +13117,7 @@ impl PicCraftApp {
         self.run_collage(ctx);
         self.poll_pasting();
         self.run_web_page_dialog(ctx);
+        self.run_import(ctx);
         self.run_edit_choice(ctx);
         self.run_unsaved(ctx);
 

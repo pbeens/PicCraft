@@ -21,7 +21,7 @@ description: "What PicCraft can do: organize, tag, rate, find, edit, view and sh
 
 ### [Watched and hidden folders](folders.qmd)
 
-Add the folders you already use, and PicCraft can watch them for new photos. Hide any you don't want to see.
+Add the folders you already use, and PicCraft can watch them for new photos. Hide any you don't want to see, and [import photos from a memory card](folders.qmd#import).
 :::
 
 ::: {.card}
