@@ -11687,10 +11687,9 @@ impl PicCraftApp {
                     filter_chips.extend(rule.pieces().into_iter().map(|label| FilterChip { kind: FilterChipKind::AlbumRule, label }));
                 }
                 if !self.search_query.trim().is_empty() {
-                    filter_chips.push(FilterChip {
-                        kind: FilterChipKind::Search,
-                        label: format!("\u{201C}{}\u{201D}", self.search_query.trim()),
-                    });
+                    let mut pieces = crate::search_query::typed_pieces(&self.search_query);
+                    if pieces.is_empty() { pieces.push((format!("\u{201C}{}\u{201D}", self.search_query.trim()), String::new())); }
+                    filter_chips.extend(pieces.into_iter().map(|(label, left)| FilterChip { kind: FilterChipKind::Search(left), label }));
                 }
                 if self.marks_filter.is_active() {
                     filter_chips.push(FilterChip {
@@ -11866,7 +11865,8 @@ impl PicCraftApp {
                     self.selected_tag_key = None;
                 }
                 LibraryAction::ClearFilter(kind) => match kind {
-                    FilterChipKind::Search => self.clear_search_preserving_selected_folder(),
+                    FilterChipKind::Search(left) if left.is_empty() => self.clear_search_preserving_selected_folder(),
+                    FilterChipKind::Search(left) => self.search_query = left,
                     FilterChipKind::Marks => self.marks_filter = MarksFilter::default(),
                     FilterChipKind::Tag(tag) => self.replace_active_tag_filter(&tag, None),
                     FilterChipKind::Dates => self.date_range.clear(),

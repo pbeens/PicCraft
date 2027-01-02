@@ -121,6 +121,61 @@ impl AlbumRule {
     }
 }
 
+/// What is typed in the search box in short pieces, in that order, each with the search that is left
+/// without it. Words searched as one phrase are one piece. Something still being typed, such as a
+/// `tag:` with nothing after it, stays in what is left and is no piece.
+pub fn typed_pieces(raw: &str) -> Vec<(String, String)> {
+    let words = split_raw(raw);
+    // Each part is one word, or two for `is: virtual`. `None` is plain text.
+    let mut parts: Vec<(Vec<&str>, Option<String>)> = Vec::new();
+    let (mut stars, mut flag, mut fields) = (false, false, false);
+    let mut i = 0;
+    while i < words.len() {
+        let pair = words.get(i + 1).filter(|_| words[i].ends_with(':')).map(|next| vec![words[i], *next]);
+        let marks = |part: &[&str]| {
+            let rule = AlbumRule::typed(&part.join(" "));
+            (rule.narrows() && rule.search.is_empty()).then_some(rule)
+        };
+        let found = pair.and_then(|p| marks(&p).map(|rule| (p, rule))).or_else(|| marks(&words[i..=i]).map(|rule| (vec![words[i]], rule)));
+        if let Some((part, rule)) = found {
+            i += part.len();
+            let (has_stars, has_flag) = (MarksFilter { flag: FlagFilter::Any, ..rule.marks }.is_active(), rule.marks.flag != FlagFilter::Any);
+            // Only the first counts. Another is searched for as text.
+            let again = (has_stars && stars) || (has_flag && flag);
+            (stars, flag) = (stars || has_stars, flag || has_flag);
+            parts.push((part, (!again).then(|| rule.pieces().concat())));
+            continue;
+        }
+        let word = split_words(words[i]).concat();
+        let prefix = word.split_once(':').map(|(prefix, _)| prefix.to_ascii_lowercase());
+        let label = match prefix {
+            Some(p) if SearchField::from_prefix(&p).is_some() => { fields = true; Some(describe(words[i]).concat()) }
+            Some(p) if word.len() == p.len() + 1 && matches!(p.as_str(), "rating" | "flag" | "is") => Some(String::new()),
+            _ => None,
+        };
+        parts.push((vec![words[i]], label));
+        i += 1;
+    }
+    let left = |without: &dyn Fn(usize) -> bool| {
+        parts.iter().enumerate().filter(|(i, _)| !without(*i)).flat_map(|(_, (words, _))| words.iter().copied()).collect::<Vec<_>>().join(" ")
+    };
+    let mut pieces = Vec::new();
+    let mut phrase = false;
+    for (i, (words, label)) in parts.iter().enumerate() {
+        match label {
+            Some(label) if label.is_empty() => {}
+            Some(label) => pieces.push((label.clone(), left(&|other| other == i))),
+            None if fields => pieces.push((format!("\u{201C}{}\u{201D}", split_words(&words.join(" ")).join(" ")), left(&|other| other == i))),
+            None if phrase => {}
+            None => {
+                phrase = true;
+                pieces.push((format!("\u{201C}{}\u{201D}", AlbumRule::typed(raw).search), left(&|other| parts[other].1.is_none())));
+            }
+        }
+    }
+    pieces
+}
+
 /// The fewest stars, and whether it has to be exactly that many.
 fn read_stars(value: &str) -> Option<(u8, bool)> {
     if value == "none" { return Some((0, true)); }
@@ -214,6 +269,21 @@ fn split_words(raw: &str) -> Vec<String> {
     if !cur.is_empty() {
         words.push(cur);
     }
+    words
+}
+
+/// The same words as `split_words`, as they were typed.
+fn split_raw(raw: &str) -> Vec<&str> {
+    let (mut words, mut start, mut in_quotes) = (Vec::new(), None, false);
+    for (at, ch) in raw.char_indices() {
+        if ch == '"' { in_quotes = !in_quotes; }
+        if ch.is_whitespace() && !in_quotes {
+            if let Some(from) = start.take() { words.push(&raw[from..at]); }
+        } else if start.is_none() {
+            start = Some(at);
+        }
+    }
+    words.extend(start.map(|from| raw[from..].trim_end()));
     words
 }
 
@@ -326,6 +396,31 @@ mod tests {
         assert!(AlbumRule::parse("is:blue").problem.is_some() && AlbumRule::parse("is:").problem.is_some());
         // Ordinary words are never taken.
         assert_eq!(AlbumRule::typed("this is virtual").search, "this is virtual");
+    }
+
+    #[test]
+    fn each_part_of_a_typed_search_can_be_taken_out() {
+        let check = |raw: &str, wanted: &[(&str, &str)]| {
+            let found = typed_pieces(raw);
+            assert_eq!(found.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect::<Vec<_>>(), wanted, "{raw}");
+        };
+        check("type:raw is:virtual", &[("Type: raw", "is:virtual"), ("Virtual versions", "type:raw")]);
+        check("is: virtual  Type:RAW", &[("Virtual versions", "Type:RAW"), ("Type: RAW", "is: virtual")]);
+        check("tag:\"Golden Gate\" rating:4 fog flag:picked", &[
+            ("Tag: Golden Gate", "rating:4 fog flag:picked"), ("4+ stars", "tag:\"Golden Gate\" fog flag:picked"),
+            ("\u{201C}fog\u{201D}", "tag:\"Golden Gate\" rating:4 flag:picked"), ("Picked", "tag:\"Golden Gate\" rating:4 fog"),
+        ]);
+        // Plain words are one phrase, unless there is a `field:` among them.
+        check(" golden gate ", &[("\u{201C}golden gate\u{201D}", "")]);
+        check("golden gate rating:4", &[("\u{201C}golden gate\u{201D}", "rating:4"), ("4+ stars", "golden gate")]);
+        check("golden gate type:jpg", &[("\u{201C}golden\u{201D}", "gate type:jpg"), ("\u{201C}gate\u{201D}", "golden type:jpg"), ("Type: jpg", "golden gate")]);
+        // Still being typed, repeated or not understood.
+        check("fog rating:", &[("\u{201C}fog\u{201D}", "rating:")]);
+        check("type:raw tag:", &[("Type: raw", "tag:")]);
+        check("rating:3 rating:4", &[("3+ stars", "rating:4"), ("\u{201C}rating:4\u{201D}", "rating:3")]);
+        check("flag:blue", &[("\u{201C}flag:blue\u{201D}", "")]);
+        check("caf\u{e9} \"type:jpg", &[("\u{201C}caf\u{e9}\u{201D}", "\"type:jpg"), ("Type: jpg", "caf\u{e9}")]);
+        check("  ", &[]);
     }
 
     #[test]

@@ -112,7 +112,8 @@ pub const VERSION_COLOR: Color32 = Color32::from_rgb(0x6B, 0x3F, 0x8F);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FilterChipKind {
-    Search,
+    /// One part of the typed search, with what is left of the search without it.
+    Search(String),
     Marks,
     Tag(String),
     Dates,

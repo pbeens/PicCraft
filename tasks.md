@@ -45,7 +45,7 @@ Moved from Beta 14 by the owner on 2027-01-01.
   - **To decide:** whether search can also look in closed libraries (the 2026-12-24 request mentioned searching everywhere).
   - A photo in two open libraries must be listed once.
   - The settings, saved photo list and tag renaming now assume one library: a rename reaches only folders that are loaded. Changing how settings are saved needs the owner's approval.
-- [ ] **Find photos by camera, lens and exposure settings (owner, 2027-01-02).** Issue not posted yet. The owner likes the lists of cameras, lenses and ISO ranges in other open-source photo programs. What it should do is in the issue.
+- [ ] **Find photos by camera, lens and exposure settings (owner, 2027-01-02).** (#53) The owner likes the lists of cameras, lenses and ISO ranges in other open-source photo programs. What it should do is in the issue.
   - **No change to stored files.** `details` in `library-index.json` has all of it.
   - **Lists can be long:** the owner's library has over 200 camera models and nearly 150 lenses.
   - **To agree on with the owner:** the typed prefixes (`camera:`, `lens:`, `iso:`, and names for aperture, shutter speed and focal length), and whether `has:gps` comes along.
@@ -68,6 +68,7 @@ Moved from Beta 14 by the owner on 2027-01-01.
 
 ### Beta 14 (owner)
 
+- [ ] **A button for each part of a search:** (#52) search for `type:raw is:virtual`. Two buttons appear above the thumbnails. Click one: only that part leaves the search box.
 - [ ] **Search for RAW files:** (#50) type `type:raw` in the search box. It should list your NEFs and DNGs, and no JPEGs. Try `type:raw rating:4`, and a smart album with that rule.
 - [ ] **Sharpen under Detail:** (#48) raise **Sharpen** under **Detail**, with **Show Actual Size** open, and try the radius and threshold. Open a photo you sharpened before: it should look the same, and show its settings there.
 - [ ] **Help for reducing noise:** (#49) read **Help → Reducing Noise...**. In the Edit panel, point at **Noise Reduction** with Denoise RAW on and off.
@@ -282,6 +283,7 @@ Newest first. Full details of each release are in [CHANGELOG.md](CHANGELOG.md) a
 
 ## Beta 14 (in progress)
 
+- [x] **Each part of a search has its own button (owner, 2027-01-02; built the same day, awaiting the owner's test).** (#52) `typed_pieces` in `app/src/search_query.rs`. Plain words stay one button, unless there is a `field:` among them, because then each word is searched by itself.
 - [x] **`type:raw` finds every RAW file (owner, 2027-01-02; built the same day, awaiting the owner's test).** (#50) A search for "NEF" goes on finding only NEFs: the owner chose this over making a DNG findable by the name of the NEF it was made from.
 - [x] **Sharpen moved from Effects to Detail (owner, 2027-01-02; built the same day, awaiting the owner's test).** (#48) It is still stored and drawn as an effect, so nothing changed in the files: `Group::Detail` in `app/src/photo_edit.rs` keeps it out of the Effects tabs. `NoiseView` draws it at the whole photo's size.
 - [x] **Help explains Denoise RAW and the noise sliders (owner, 2027-01-02; built the same day, awaiting the owner's review).** (#49) `app/src/ui/noise_help.rs`, and the website's `features/edit.qmd`. Keep the two the same.

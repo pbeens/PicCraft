@@ -36,7 +36,7 @@ While the Ratings & Flags filter is on, each folder and album shows how many of 
 
 An amber **FILTERED** label above the thumbnails tells you that something is narrowing the view. Click it to see everything again.
 
-Each filter also has its own button there: search, ratings and flags, tags, and dates. Click one to remove just that filter. A tag filter stays on when you switch folders.
+Each filter also has its own button there: search, ratings and flags, tags, and dates. Click one to remove just that filter. From Beta 14 on, each part of a search has its own button too: `type:raw is:virtual` shows **Type: raw** and **Virtual versions**. A tag filter stays on when you switch folders.
 
 The label is the first thing to check if photos seem to be missing.
 

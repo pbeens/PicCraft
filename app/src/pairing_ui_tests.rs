@@ -1241,6 +1241,34 @@ fn type_raw_finds_every_raw_file() {
     }
 }
 
+/// Each part of a search has its own button above the thumbnails, which takes out only that part.
+#[test]
+fn each_part_of_a_search_has_its_own_button() {
+    for filler in [0, 2_100] {
+        let mut w = Window::new(&["a.nef", "b.dng", "c.jpg"], filler);
+        w.app.mark_photos(&[photo("b.dng").key, photo("c.jpg").key], Some(4), None);
+        let settle = |w: &mut Window, wanted: &[&str]| {
+            for _ in 0..400 {
+                w.frame(vec![]);
+                let mut names = w.listed();
+                names.sort();
+                if names == wanted && w.app.pending_search_epoch.is_none() { return; }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            panic!("{:?}", w.listed());
+        };
+        w.app.search_query = "type:raw rating:4".into();
+        settle(&mut w, &["b.dng"]);
+        assert!(w.shows("\u{d7} Type: raw") && w.shows("\u{d7} 4+ stars"), "{:?}", w.texts);
+        w.click("\u{d7} 4+ stars");
+        settle(&mut w, &["a.nef", "b.dng"]);
+        assert_eq!(w.app.search_query, "type:raw");
+        w.click("\u{d7} Type: raw");
+        for _ in 0..3 { w.frame(vec![]); }
+        assert!(w.app.search_query.is_empty() && !w.shows("\u{d7} Type: raw"));
+    }
+}
+
 /// A smart album shows its rule beside its title, and a rule about stars lights Ratings & Flags.
 #[test]
 fn a_smart_album_shows_its_rule() {

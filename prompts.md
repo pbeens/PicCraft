@@ -2,6 +2,12 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2027-01-02T14:10:00-05:00 - A button for each part of a search
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: A search such as `type:raw is:virtual` should show two buttons above the thumbnails, one for each part, instead of one for the whole search.
+
 ## 2027-01-02T13:50:00-05:00 - Plan the camera and lens filter for Beta 15
 
 Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6

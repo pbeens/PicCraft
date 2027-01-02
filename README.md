@@ -188,7 +188,7 @@ The following is the current feature inventory. Items described as planned or in
 - Use case-insensitive token-aware matching for people, tags, and keywords, so `Andy` does not match `Randy`.
 - Use normal filename and folder-name substring matching or opt into exact matching.
 - Filter results by selecting folders, tags, or people. Two tags together show the photos that have both.
-- Remove filters one at a time: search, ratings and flags, tags, and dates each have their own button above the thumbnails.
+- Remove filters one at a time: search, ratings and flags, tags, and dates each have their own button above the thumbnails, and so does each part of a search such as `type:raw is:virtual`.
 - Filter by minimum star rating and by flag (Picked, Rejected, Unflagged, or hide rejected) from the **Ratings & Flags** menu in the toolbar, and sort by rating. The sidebar's folder, album and tag counts follow the filter.
 - Show only folders containing search matches, show the complete folder tree, or show the selected folder and its descendants.
 - Keep empty folders, selected folders, newly created folders, and valid drag-and-drop targets available while searching.

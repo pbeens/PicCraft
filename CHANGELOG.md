@@ -19,6 +19,7 @@ This changelog follows the principles of [Keep a Changelog](https://keepachangel
 
 ### Changed (Beta 14)
 
+- **Each part of a search has its own button above the thumbnails.** `type:raw is:virtual` shows **Type: raw** and **Virtual versions**, and clicking one removes only that part. Before, one button removed the whole search. (#52)
 - **Sharpen is under Detail,** beside noise reduction, Texture and Clarity, instead of among the effects. It has the same three controls: **Sharpen**, **Sharpen Radius** and **Sharpen Threshold**. Photos you already sharpened look the same. The small actual-size view now shows the sharpening, **Paste Edits** copies it with Detail, and a saved effect takes it along with the sliders. Saved effects that already have it still work. (#48)
 - **Edits to RAW files are kept as you make them, with no extra pictures.** There is nothing to save, and nothing to be asked when you go on to the next photo. The photo keeps its one thumbnail, which shows the edits. This also goes for HEIC, TIFF, GIF, BMP, WebP, TGA and Snagit files and for virtual versions. JPEG and PNG photos are still saved with **Save**. (#38)
   - When you leave a RAW you just edited, a small message says that your edits are kept in PicCraft and that the file isn't changed. It has an **Export...** button, and goes away by itself. **Don't show this again** turns it off. (#47)
