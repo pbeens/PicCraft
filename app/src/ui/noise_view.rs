@@ -5,7 +5,7 @@ use crate::disk_cache::{DiskCache, PhotoDescriptor};
 use crate::model::PhotoItem;
 use crate::noise_reduction as noise;
 use crate::raw_denoise::CleanRaw;
-use crate::photo_edit::{render, Edits, Pixels, Tuning};
+use crate::photo_edit::{render, Edits, Pixels, Tuning, Values};
 use crate::color_profile::ToSrgb;
 use egui::ColorImage;
 use image::RgbImage;
@@ -22,6 +22,7 @@ pub struct Wanted {
     /// As in `Edits::camera_start`.
     pub camera: Option<bool>,
     pub tune: Tuning,
+    pub sharpen: Option<Values>,
     /// The RAW without its noise, and how much of it to use.
     pub clean: Option<(Arc<CleanRaw>, f32)>,
     /// The middle, from 0 to 1 across and down the photo.
@@ -32,7 +33,7 @@ pub struct Wanted {
 
 impl PartialEq for Wanted {
     fn eq(&self, o: &Self) -> bool {
-        self.photo.key == o.photo.key && self.rotation == o.rotation && self.camera == o.camera && self.tune == o.tune && self.at == o.at && self.size == o.size
+        self.photo.key == o.photo.key && self.rotation == o.rotation && self.camera == o.camera && self.tune == o.tune && self.sharpen == o.sharpen && self.at == o.at && self.size == o.size
             && match (&self.clean, &o.clean) { (None, None) => true, (Some((a, x)), Some((b, y))) => Arc::ptr_eq(a, b) && x == y, _ => false }
     }
 }
@@ -168,6 +169,7 @@ fn draw(open: &mut Open, wanted: &Wanted) -> ColorImage {
     let mut part = render(&part, &Edits { tune, ..Default::default() }).pixels;
     // Measured by the whole photo, so it looks as it will there.
     crate::photo_edit::texture(&mut part, wanted.tune.texture, whole[0].min(whole[1]) as f32);
+    if let Some(values) = &wanted.sharpen { crate::photo_edit::sharpen(&mut part, values, whole[0].min(whole[1]) as f32); }
     let rgb = part.to_rgb8();
     let (left, top) = (start[0] - from[0], start[1] - from[1]);
     let pixels = (top..top + size[1]).flat_map(|y| &rgb[y * part.w + left..y * part.w + left + size[0]])
@@ -249,7 +251,7 @@ mod tests {
         // The whole test gives up rather than hang.
         std::thread::spawn(|| { std::thread::sleep(Duration::from_secs(100)); eprintln!("gave up"); std::process::exit(1) });
         let mut view = NoiseView::new(disk.clone(), egui::Context::default());
-        let mut wanted = Wanted { photo: photo.clone(), rotation: 0, camera: Some(false), tune: Tuning::default(), clean: None, at: [0.5, 0.5], size: [600, 320] };
+        let mut wanted = Wanted { photo: photo.clone(), rotation: 0, camera: Some(false), tune: Tuning::default(), sharpen: None, clean: None, at: [0.5, 0.5], size: [600, 320] };
         let mut seen = Vec::new();
         let mut show = |name: &str, wanted: &Wanted| step(name, || {
             view.want(wanted.clone());

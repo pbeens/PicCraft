@@ -62,15 +62,49 @@ These are under **Basic Fixes**.
 
 ## Noise and detail {#detail}
 
-Under **Detail** you'll find Noise Reduction, Color Noise Reduction, Texture, Clarity and Dehaze.
+Under **Detail** you'll find Noise Reduction, Color Noise Reduction, Sharpen, Texture, Clarity and Dehaze.
 
-Noise is hard to see when the whole photo is on screen, so a small view shows part of it at full size. Drag in that view, or use **Choose a Spot**, to look at another part.
+Noise and sharpening are hard to see when the whole photo is on screen, so a small view shows part of it at full size. Drag in that view, or use **Choose a Spot**, to look at another part.
 
-For RAW files, there's also [**Denoise RAW**](#raw).
+### Which noise setting to use {#noise}
+
+There are three, and they add up. Each works on what the one before it has left:
+
+| Setting | Works on | What it does |
+|---|---|---|
+| **Denoise RAW** | RAW files only | Measures the photo's own noise and takes it out of the sensor data, before colors are made. This keeps the most detail |
+| **Noise Reduction** | Any photo | Smooths the grain in the finished picture. High amounts also soften fine detail |
+| **Color Noise Reduction** | Any photo | Takes out specks and blotches of color, and leaves the detail. About 25 is enough for most photos |
+
+**Denoise RAW is off until you click it, and then starts at 60.** The number is how much of the cleaned picture is mixed in. At 60, some of the noise stays, for a natural look. At 100, all of the cleaned picture is used.
+
+**For a RAW:**
+
+1. Click **Denoise RAW**, and look at the result in the small view.
+2. If too much noise is left, raise **Denoise RAW** towards 100.
+3. Use the other two only for what is left, in small amounts. **Noise Reduction** after Denoise RAW is a second round, which is often not needed.
+
+**For a JPEG,** start with **Color Noise Reduction**, then raise **Noise Reduction** until the grain no longer bothers you.
+
+From Beta 14 on, this is also in PicCraft, under **Help → Reducing Noise...**.
+
+### Sharpening {#sharpen}
+
+| Slider | What it does |
+|---|---|
+| **Sharpen** | How much edges stand out. About 50 is enough for most photos. At 0 it's off |
+| **Sharpen Radius** | How wide an edge is. Low for fine detail, high for soft photos |
+| **Sharpen Threshold** | Leaves faint detail alone, such as noise and skin |
+
+![Sharpen, before and after.](../assets/images/revisions/beta-14/edit-sharpen.webp){fig-alt="The Detail section with Sharpen at 70, Sharpen Radius at 25 and Sharpen Threshold at 10. The photo is split into before and after, and an enlarged part shows clearer edges on the hills."}
+
+Reduce noise first, or the noise is sharpened too. **Texture** and **Clarity** don't replace Sharpen: they work on larger detail and shapes.
+
+Up to Beta 13, Sharpen was one of the effects. Photos you sharpened then look the same, and their settings are now under **Detail**.
 
 ## Effects {#effects}
 
-There are 20 effects on three tabs: **Light**, **Color** and **Art**. They include Sharpen, Soft Focus, Vignette, B&W, Sepia, Pencil Sketch and Toy Camera. Click one to use it and see its controls.
+There are 19 effects on three tabs: **Light**, **Color** and **Art**. They include Soft Focus, Vignette, B&W, Sepia, Pencil Sketch and Toy Camera. Click one to use it and see its controls.
 
 ![Some of the Art effects.](../assets/images/features/edit-effects.webp){fig-alt="The Effects section open at the Art tab, with small previews of Posterize, Pixelate, Toy Camera and Pencil Sketch. The photo has a sepia tone, dark corners and a white mat."}
 
@@ -110,26 +144,47 @@ Click **Save**, or press `Ctrl+S` (`Cmd+S` on a Mac).
 
 If you leave a photo without saving, PicCraft asks whether to save your edits.
 
+**RAW, HEIC, TIFF and other files that PicCraft doesn't write to** have no **Save** button, and neither do versions. PicCraft keeps their edits as you make them (new in Beta 14).
+
 To keep the photo as it is and try something else too, click **Save as New Version**. [More about versions](versions.qmd).
 
 ::: {.panel}
 **Keep the `.PicCraft` folder and `.piccraft.json` with your photos.** They hold your originals and your edits. When you move, rename or delete a photo in PicCraft, they're looked after for you. If you move photos in another program, move these too.
 :::
 
+## Copy edits to other photos {#copy}
+
+New in Beta 14. This helps when you took several photos in the same place and light.
+
+1. Right-click the edited photo and choose **Copy Edits**.
+2. Select one or more other photos. Right-click one of them and choose **Paste Edits**.
+3. Tick what to paste, then click **Paste**.
+
+Both commands are also in the **File** menu. The window lists only the panels you used, with a few words on what was done in each. **Crop and straighten** starts unticked, because it often suits only one photo.
+
+- **If a photo already has edits,** the panels you tick replace the same panels there. Everything else stays. PicCraft tells you first how many of the photos have edits.
+- **Red-eye and retouch fixes are never copied,** because they belong to one spot in one photo.
+- **Settings that only RAW files have,** such as Denoise RAW, are pasted only from one RAW onto another.
+- **JPEG and PNG photos are saved right away,** and their originals are kept. The files of all others, such as RAWs, aren't changed. If you paste onto a JPEG or PNG that is open in the Edit panel, it isn't saved until you click **Save**.
+
+To take the pasted edits off all those photos again, choose **Undo Paste Edits** from the **File** menu before you close PicCraft. Later, you can still go back one step in each photo's **History**.
+
 ## Edit RAW files {#raw}
 
-**PicCraft never edits a RAW file.** It shows the RAW with your edits, in its thumbnails and at full size, but that is a separate picture PicCraft keeps. Other programs still show the RAW as it was.
+**PicCraft never edits a RAW file.** It keeps your edits as you make them, and shows the RAW with them in its thumbnails and at full size. There is nothing to save, and no extra picture or thumbnail is added. Other programs still show the RAW as it was.
 
-For an edited copy to share, print or open elsewhere, do one of these:
+For an edited copy to share, print or open elsewhere, click **Export Edited Photo** at any time.
 
-- Tick **Also save an edited JPEG** before you save. The copy goes beside the RAW, with a name such as `IMG_1234_edited.jpg`.
-- Click **Export Edited Photo** at any time.
+**The panel tells you what you are editing** (new in Beta 14):
 
-![Editing a RAW.](../assets/images/revisions/beta-12/edit-raw.webp){fig-alt="The Edit panel with a DNG open. Callouts read: Start from the camera's picture or the sensor data; and: Tick this for a copy that other programs can open."}
+- **Editing the RAW sensor data:** you have everything the sensor recorded.
+- **Editing the camera's JPEG, not the RAW data:** you are working on the picture your camera stored in the RAW, which has less to work with in dark and bright areas. Click **Use the RAW Data** to switch. Your edits stay. If that button isn't there, PicCraft can't read this RAW's sensor data. For Nikon's High Efficiency files, **How to Edit the RAW Data...** explains [what you need](raw.qmd#nikon-high-efficiency).
+
+![What a RAW is being edited from.](../assets/images/revisions/beta-14/edit-raw-source.webp){fig-alt="The Edit panel with a RAW open. A yellow label reads: Editing the camera's JPEG, not the RAW data, with the button Use the RAW Data. Below are the two choices of Start from, and the words: PicCraft keeps your edits as you make them."}
 
 **Start from** sets what you begin with. **Camera Look** is the picture your camera made and stored in the file. **Plain RAW** is made from the sensor data, and often looks flatter. An edited copy that starts from Camera Look can't be larger than the camera's picture.
 
-**Denoise RAW**, under **Detail**, cleans up the sensor data before the colors are made. It needs Plain RAW, takes a little while, and shows its progress. It doesn't work with Fujifilm X-Trans files or with RAWs already converted to color.
+**Denoise RAW**, under **Detail**, cleans up the sensor data before the colors are made. See [which noise setting to use](#noise). It needs Plain RAW, takes a little while, and shows its progress. It doesn't work with Fujifilm X-Trans files or with RAWs already converted to color.
 
 **If a photo is a RAW/JPEG pair,** PicCraft asks which one to edit.
 
@@ -143,7 +198,7 @@ For an edited copy to share, print or open elsewhere, do one of these:
 - A PNG with see-through areas is saved without them. The original keeps them.
 - PicCraft can't save edits into HEIC, GIF, WebP and a few other types. It treats them like RAW files: it shows your edits, but the file stays the same.
 - If another program has changed the photo since you opened it, PicCraft asks before replacing it, and keeps that version too.
-- You can edit only one photo at a time.
+- You can edit only one photo at a time, but you can [copy its edits to others](#copy).
 - This is beta software. Keep your normal backups.
 
 See also: [Versions of a photo](versions.qmd), [RAW files](raw.qmd) and [Your photos and files](your-photos.qmd).

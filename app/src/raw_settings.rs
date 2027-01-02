@@ -1,5 +1,5 @@
 //! RAW display preferences are keyed by extension, independent of pairing and scan scope.
-use crate::model::{AppConfig, PhotoItem, PhotoSource};
+use crate::model::{AppConfig, ConvertedNef, PhotoItem, PhotoSource};
 use crate::scanner::{raw_format, RAW_EXTENSIONS};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -45,6 +45,8 @@ struct Row {
 
 pub struct Dialog {
     rows: BTreeMap<&'static str, Row>,
+    /// What to do with converted NEFs; `None` asks each time. Then what it was.
+    after: [Option<ConvertedNef>; 2],
 }
 
 impl Dialog {
@@ -64,7 +66,8 @@ impl Dialog {
                     .count += 1;
             }
         }
-        Self { rows }
+        let after = config.converted_nef_always.then_some(config.converted_nef);
+        Self { rows, after: [after; 2] }
     }
 
     fn changes(&self) -> impl Iterator<Item = (&'static str, bool, usize)> + '_ {
@@ -79,6 +82,10 @@ impl Dialog {
         config: &mut AppConfig,
         photos: impl Iterator<Item = &'a PhotoItem>,
     ) -> Vec<&'a PhotoItem> {
+        if self.after[0] != self.after[1] {
+            config.converted_nef_always = self.after[0].is_some();
+            config.converted_nef = self.after[0].unwrap_or(config.converted_nef);
+        }
         let mut changed = HashSet::new();
         for (format, camera, _) in self.changes() {
             config.raw_camera_previews.insert(format.into(), camera);
@@ -103,7 +110,7 @@ impl Dialog {
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
                 if crate::theme::window_title_bar(ui, "RAW Settings") {
-                    decision = Some(self.changes().next().is_some());
+                    decision = Some(self.changes().next().is_some() || self.after[0] != self.after[1]);
                 }
                 if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     decision = Some(false);
@@ -142,11 +149,19 @@ impl Dialog {
                     });
                     if self.rows.contains_key("NEF") {
                         ui.small("Nikon High Efficiency NEFs use the camera preview when sensor decoding is unavailable.");
+                        ui.add_space(4.0);
+                        ui.strong("After converting a NEF to DNG");
+                        let label = |after: Option<ConvertedNef>| after.map_or("Ask what to do with the NEF", ConvertedNef::label);
+                        egui::ComboBox::from_id_salt("converted_nef").width(300.0).selected_text(label(self.after[0])).show_ui(ui, |ui| {
+                            for after in std::iter::once(None).chain(ConvertedNef::ALL.map(Some)) {
+                                ui.selectable_value(&mut self.after[0], after, label(after));
+                            }
+                        });
                     }
                     ui.separator();
                     let affected: usize = self.changes().map(|(_,_,n)| n).sum();
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(affected > 0, egui::Button::new("Apply")).clicked() {
+                        if ui.add_enabled(affected > 0 || self.after[0] != self.after[1], egui::Button::new("Apply")).clicked() {
                             decision = Some(true);
                         }
                         if ui.button("Cancel").clicked() { decision = Some(false); }
@@ -176,6 +191,26 @@ mod tests {
             format_label: String::new(),
             dimensions: None,
         }
+    }
+
+    #[test]
+    fn what_happens_to_converted_nefs_is_saved_and_old_settings_still_ask() {
+        let mut config = AppConfig::default();
+        let plain = serde_json::to_string(&config).unwrap();
+        assert!(!plain.contains("converted_nef"), "nothing is added until something is chosen");
+        let photos = [item("a.NEF")];
+        let mut dialog = Dialog::open(&config, photos.iter());
+        dialog.after[0] = Some(ConvertedNef::Trash);
+        assert!(dialog.apply(&mut config, photos.iter()).is_empty(), "no picture changes");
+        let read: AppConfig = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+        assert_eq!((read.converted_nef, read.converted_nef_always), (ConvertedNef::Trash, true));
+        // Asking again keeps the last choice as the one to start from.
+        let mut dialog = Dialog::open(&config, photos.iter());
+        dialog.after[0] = None;
+        dialog.apply(&mut config, photos.iter());
+        assert_eq!((config.converted_nef, config.converted_nef_always), (ConvertedNef::Trash, false));
+        let old: AppConfig = serde_json::from_str(&plain).unwrap();
+        assert_eq!((old.converted_nef, old.converted_nef_always), (ConvertedNef::Keep, false));
     }
 
     #[test]

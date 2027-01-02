@@ -227,6 +227,33 @@ impl MapService {
     }
 }
 
+/// What happens to a NEF after PicCraft made a DNG of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ConvertedNef {
+    #[default]
+    Keep,
+    /// The hidden `.PicCraft` folder, which holds untouched originals.
+    PicCraftFolder,
+    Trash,
+}
+
+impl ConvertedNef {
+    pub const ALL: [ConvertedNef; 3] = [ConvertedNef::Keep, ConvertedNef::PicCraftFolder, ConvertedNef::Trash];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ConvertedNef::Keep => "Keep it in the same folder",
+            ConvertedNef::PicCraftFolder => "Move it to PicCraft's folder for originals",
+            ConvertedNef::Trash if cfg!(target_os = "windows") => "Move it to the Recycle Bin",
+            ConvertedNef::Trash => "Move it to the Trash",
+        }
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// How folders are ordered in the sidebar (Tree, Simplified and Flat views).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum FolderSort {
@@ -749,6 +776,15 @@ pub struct AppConfig {
     /// Per-extension choices override the earlier global and NEF-only preferences.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub raw_camera_previews: BTreeMap<String, bool>,
+    /// What was last chosen for a NEF that was converted to DNG.
+    #[serde(default, skip_serializing_if = "ConvertedNef::is_default")]
+    pub converted_nef: ConvertedNef,
+    /// Do that every time, without asking.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub converted_nef_always: bool,
+    /// Don't say that the edits of a RAW are kept in PicCraft only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_kept_note: bool,
     pub show_sample_gallery: bool,
     /// Show nothing but the Sample Gallery, for demonstrations. Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -836,9 +872,6 @@ pub struct AppConfig {
     /// extra names the user has added. Omitted until changed from `exports`.
     #[serde(default, skip_serializing_if = "crate::export::ExportFolders::is_default")]
     pub export_folders: crate::export::ExportFolders,
-    /// Saving a RAW's edits also makes an edited JPEG beside it. Omitted when off.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub save_edited_jpeg: bool,
     /// Show only the photos directly in the selected folder, not those in its subfolders
     /// ("Include subfolders" is unticked). Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -964,6 +997,9 @@ impl Default for AppConfig {
             hide_versions: false,
             embedded_nef: false,
             raw_camera_previews: BTreeMap::new(),
+            converted_nef: ConvertedNef::Keep,
+            converted_nef_always: false,
+            hide_kept_note: false,
             show_sample_gallery: true,
             sample_gallery_only: false,
             preview_max_edge: default_preview_max_edge(),
@@ -1000,7 +1036,6 @@ impl Default for AppConfig {
             viewer_auto_advance: false,
             auto_confirm_moves: false,
             export_folders: Default::default(),
-            save_edited_jpeg: false,
             confirm_delete: true,
             this_folder_only: false,
             group_by_folder: false,

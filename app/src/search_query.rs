@@ -6,7 +6,7 @@
 //!
 //! - `file:` file name, `folder:` folder name, `path:` full folder path
 //! - `tag:` tags and keywords (and people), `people:` people names
-//! - `caption:` caption text, `alt:` accessibility text, `type:` file type or extension,
+//! - `caption:` caption text, `alt:` accessibility text, `type:` file type or extension (`raw` is every RAW),
 //!   `date:` taken or modified date
 //! - `has:alt` and `missing:alt` filter by whether accessibility text is present
 //! - `rating:`, `flag:` and `is:virtual` go by stars, flag and virtual versions. `AlbumRule` takes

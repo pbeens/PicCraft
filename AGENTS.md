@@ -14,6 +14,7 @@ PicCraft is a cross-platform Rust photo organizer and viewer inspired by Picasa.
 - Website source (Quarto): `website/`; rendered site for GitHub Pages: `docs/`
 - Website design standard: `DESIGN.md`
 - Lasting decisions and their reasons: `DECISIONS.md`
+- Security policy, with every connection PicCraft makes: `SECURITY.md`. Update it in the same change as anything that adds or changes one.
 - Prompt traceability: `prompts.md`
 - User-visible and architectural history: `CHANGELOG.md`
 - Picasa feature comparison and percent-capability scoreboard: `PICASA_PARITY.md`

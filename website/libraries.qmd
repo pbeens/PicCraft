@@ -57,4 +57,6 @@ The complete list, with the exact versions, is in PicCraft's [source code](https
 
 These libraries work on your own computer. None of them sends your photos anywhere.
 
+PicCraft has no telemetry. By itself, it connects to the internet only to check for updates, and to show a map if you turn that on. The [security policy](https://github.com/pbeens/PicCraft/blob/main/SECURITY.md) says exactly what is sent, and how to turn both off.
+
 Thank you to everyone who writes these libraries and gives them away.

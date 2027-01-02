@@ -1626,6 +1626,8 @@ impl DiskCache {
         source_path: &Path,
         meta: &crate::embedded_keywords::EmbeddedPhotoMetadata,
     ) -> Option<(u32, u32)> {
+        // Its edits can crop or frame it. Its thumbnail reports the size it then has.
+        if crate::saved_edits::own_look(source_path, 0).is_some() { return None; }
         if let Some(finished) = crate::saved_edits::stand_in(source_path) {
             let (w, h) = image::image_dimensions(finished).ok()?;
             return Some(if self.picasa_rotation_steps_for(source_path) % 2 == 1 { (h, w) } else { (w, h) });
@@ -2413,19 +2415,23 @@ impl DiskCache {
         false
     }
 
-    /// Draws a virtual version from its photo's original and the edits in `.piccraft.json`, turned as
-    /// if PicCraft had not turned it.
-    fn draw_version(&self, path: &Path, name: &str, edge: u32, tier: ImageTier, cfg: &CacheConfig, picasa_steps: u8) -> Result<(DynamicImage, (u32, u32)), DecodeError> {
+    /// Draws a virtual version, or a photo that isn't written to, from the original and the edits in
+    /// `.piccraft.json`, turned as if PicCraft had not turned it. `None` for a photo without such edits.
+    fn draw_edited(&self, photo: &PhotoDescriptor, path: &Path, edge: u32, tier: ImageTier, cfg: &CacheConfig, picasa_steps: u8) -> Option<Result<(DynamicImage, (u32, u32)), DecodeError>> {
+        let look = match photo.version() {
+            Some(name) => crate::tags::saved_version_edits(path, name)
+                .and_then(|edits| crate::saved_edits::version_look(path, edits.as_ref(), picasa_steps)),
+            None => Ok(crate::saved_edits::own_look(path, picasa_steps)?),
+        };
         let draw = || {
-            let edits = crate::tags::saved_version_edits(path, name)?;
-            let mut look = crate::saved_edits::version_look(path, edits.as_ref(), picasa_steps)?;
+            let mut look = look?;
             // It takes long, and can't be seen at this size.
             if tier == ImageTier::Thumbnail { look.edits.raw_denoise = 0.0; }
             let draw = |edge| crate::export::version_picture(&look, edge, &cfg.camera_previews);
             // Some photos are too large to edit at full size, which this is still sharp enough for.
             if tier == ImageTier::Original { draw(edge).or_else(|_| draw(8000)) } else { draw(edge) }
         };
-        draw().map_err(DecodeError::UnsupportedOrCorrupt)
+        Some(draw().map_err(DecodeError::UnsupportedOrCorrupt))
     }
 
     fn load_or_generate_any(
@@ -2461,8 +2467,8 @@ impl DiskCache {
             let picasa_steps = self.picasa_rotation_steps_for(source_path);
             let mut raw_cfg = cfg.clone();
             raw_cfg.preview_max_edge = 0; // Original requires full resolution.
-            let (mut img, orig_dims) = match photo.version() {
-                Some(name) => self.draw_version(source_path, name, crate::export::FULL_SIZE, tier, &cfg, picasa_steps)?,
+            let (mut img, orig_dims) = match self.draw_edited(photo, source_path, crate::export::FULL_SIZE, tier, &cfg, picasa_steps) {
+                Some(drawn) => drawn?,
                 None => decode_source_safely(source_path, &raw_cfg, picasa_steps)?,
             };
             if need_pixels {
@@ -2655,9 +2661,9 @@ impl DiskCache {
         let t_src = Instant::now();
         let mut decode_cfg = cfg.clone();
         decode_cfg.preview_max_edge = max_edge;
-        let (decoded, orig_dims, embedded_keywords, xmp_people, xmp_people_sources, taken) = match photo.version() {
-            Some(name) => {
-                let (image, dims) = self.draw_version(source_path, name, max_edge, tier, &cfg, picasa_steps)?;
+        let (decoded, orig_dims, embedded_keywords, xmp_people, xmp_people_sources, taken) = match self.draw_edited(photo, source_path, max_edge, tier, &cfg, picasa_steps) {
+            Some(drawn) => {
+                let (image, dims) = drawn?;
                 let meta = if crate::snagit::is_snagx(source_path) { Default::default() } else { crate::embedded_keywords::extract_embedded_metadata(source_path) };
                 (image, dims, meta.keywords, meta.people, meta.people_sources, meta.date_taken)
             }
@@ -3703,6 +3709,28 @@ fn decode_source(
 /// The shortest a camera's picture can be, along its longest side, to be edited in place of the RAW.
 const LEAST_CAMERA_PICTURE: u32 = 1000;
 
+/// Whether PicCraft can read the sensor data of a RAW.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SensorData {
+    Readable,
+    /// Nikon's High Efficiency compression. Converted to DNG, it can be read.
+    HighEfficiency,
+    Unreadable,
+}
+
+/// How craft-raw names Nikon's High Efficiency compression.
+const HIGH_EFFICIENCY: &str = "Nikon High Efficiency NEF";
+
+/// Reads the whole file, so not for the window's own thread.
+pub(crate) fn sensor_data(path: &Path) -> SensorData {
+    let Ok(bytes) = fs::read(path) else { return SensorData::Unreadable };
+    match craft_raw::probe_info(&bytes) {
+        Ok(_) => SensorData::Readable,
+        Err(craft_raw::RawError::Unsupported(why)) if why.starts_with(HIGH_EFFICIENCY) => SensorData::HighEfficiency,
+        Err(_) => SensorData::Unreadable,
+    }
+}
+
 fn nef_preview_only(path: &Path, error: Option<&craft_raw::RawError>) -> bool {
     path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("nef"))
         && matches!(error, Some(craft_raw::RawError::Unsupported(_)))
@@ -4085,7 +4113,7 @@ fn load_or_reset_disk_index(cache_dir: &Path) -> DiskCacheIndex {
 /// Retries just those entries via the preview.
 fn retry_high_efficiency_nefs(idx: &mut DiskCacheIndex) {
     idx.unreadable_files.retain(|_, r| {
-        !(r.reason.contains("Nikon High Efficiency NEF")
+        !(r.reason.contains(HIGH_EFFICIENCY)
             && Path::new(&r.path).extension().is_some_and(|e| e.eq_ignore_ascii_case("nef")))
     });
 }

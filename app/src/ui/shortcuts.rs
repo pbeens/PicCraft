@@ -21,7 +21,7 @@ const SEARCH_PREFIXES: &[(&str, &str, &str)] = &[
     ("alt:", "Alt text (descriptions)", "alt:\"red bridge\""),
     ("has:alt", "Photos with alt text", "has:alt"),
     ("missing:alt", "Photos without alt text", "missing:alt"),
-    ("type:", "File type or extension", "type:jpg"),
+    ("type:", "File type, extension, or raw for every RAW file", "type:raw"),
     ("date:", "Year, month, or day", "date:2024-07"),
     ("rating:", "That many stars or more, =3 for exactly 3, or none", "rating:4"),
     ("flag:", "picked, rejected, none, or not-rejected", "flag:picked"),
@@ -31,6 +31,7 @@ const SEARCH_PREFIXES: &[(&str, &str, &str)] = &[
 /// Multi-term and quoting examples for Help → Search Shortcuts...
 const SEARCH_EXAMPLES: &[(&str, &str)] = &[
     ("tag:waterfall type:jpg", "JPEG photos tagged waterfall"),
+    ("type:raw rating:4", "RAW files with 4 or more stars, from any camera"),
     ("caption:\"golden gate\"", "Captions containing the phrase \"golden gate\""),
     ("alt:\"red motorcycle\"", "Alt text containing \"red motorcycle\""),
     ("has:alt tag:trip", "Photos tagged trip that have alt text"),

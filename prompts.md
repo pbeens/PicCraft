@@ -2,6 +2,150 @@
 
 Program-related user prompts are recorded here in reverse chronological order. Entries are concise paraphrases, not transcripts.
 
+## 2027-01-02T13:50:00-05:00 - Plan the camera and lens filter for Beta 15
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Write the issue for finding photos by camera, lens and exposure settings, and plan it for Beta 15. Issue #50 (`type:raw`) is posted.
+
+## 2027-01-02T13:45:00-05:00 - Search for RAW files, and an idea for camera filters
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build and document `type:raw`, which finds every RAW file, instead of making a DNG findable by the name of its NEF. Also asked whether search could offer lists of cameras, lenses and ISO ranges, as other open-source photo editors do.
+
+## 2027-01-02T13:30:00-05:00 - Searching for NEF misses converted photos
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Asked for comments on a workflow problem: a search for NEF finds the RAW files from a Nikon camera, but no longer finds a photo once it is converted to DNG.
+
+## 2027-01-02T13:10:00-05:00 - Move Sharpen to Detail
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Move Sharpen from the effects to the Detail sliders in the Edit panel, for Beta 14. Issues #48 and #49 are posted.
+
+## 2027-01-02T09:58:00-05:00 - Explain the noise settings
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Explain in the slider's hover text, in Help and on the website how Denoise RAW and Noise Reduction work together. Also asked why there is no Sharpen slider.
+
+## 2027-01-02T09:45:00-05:00 - Build the message about a RAW's edits
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: When an edited RAW is left, a small message says that the edits are kept in PicCraft and the file isn't changed, and offers to export it. It can be turned off, which is remembered in the settings file.
+
+## 2027-01-01T14:18:00-05:00 - Flicker while editing a RAW, and no word about saving
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Stop the screen from flickering and the thumbnail strip from going blank during Denoise RAW and after picking a neutral color. Also asked whether PicCraft should say, when leaving an edited DNG, that the edits are kept but the file isn't changed, and suggest exporting it.
+
+## 2027-01-01T14:09:00-05:00 - No batch conversion to DNG
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Converting several NEFs or a whole folder at once isn't needed at this time. Issues #40 to #45 are posted, for Beta 14's remaining changes and Beta 15's RAW work.
+
+## 2027-01-01T13:46:00-05:00 - A NEF and its DNG are separate photos
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: The JPEG stays paired with its NEF, and the converted DNG is a photo of its own, so that either can be deleted alone. After each conversion, PicCraft asks what to do with the NEF and remembers the choice, unless the settings say to do it without asking.
+
+## 2027-01-01T13:24:00-05:00 - The editor jumped to another photo after converting
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: After converting a NEF found by searching for "NEF", the editor showed the first search result instead of the new DNG. Fix this, and consider letting the search include the DNG.
+
+## 2027-01-01T13:08:00-05:00 - Build the conversion to DNG
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: With Adobe's DNG Converter installed, editing a High Efficiency NEF should convert it to DNG instead of still asking for the converter.
+
+## 2027-01-01T13:05:00-05:00 - PicCraft converts High Efficiency NEFs itself
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: The window shouldn't make converting by hand look like the normal way. It only asks people to install Adobe's DNG Converter, and PicCraft then converts the files to DNG itself.
+
+## 2027-01-01T12:52:00-05:00 - Security policy
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Add a security policy in the form that is usual for repositories. It says that there is no telemetry, and when and how PicCraft checks for updates.
+
+## 2027-01-01T12:47:00-05:00 - What happens to the NEFs after converting to DNG
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Keeping both a NEF and its DNG wastes space, so offer to move the NEFs to the `.PicCraft` folder. If a NEF stays in place, it and its DNG show as one photo and the DNG is edited. Stars, tags, captions and the like go along to the DNG. The advice window gets something like **Remind Me Later** instead of a way to turn it off.
+
+## 2027-01-01T12:30:00-05:00 - Recommend Adobe's DNG Converter for High Efficiency NEFs
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: When PicCraft finds Nikon NEFs it can't read, show a window that recommends downloading Adobe's DNG Converter. After that, work out together how to convert them right away through the converter's command line.
+
+## 2027-01-01T11:06:00-05:00 - Try a decoder for High Efficiency NEFs
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Try the `ticoraw` library on High Efficiency NEFs, outside PicCraft. If it is used, its licence and patent notice must be covered everywhere PicCraft lists its licences.
+
+## 2027-01-01T10:45:00-05:00 - Ways to read or convert High Efficiency NEFs
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Before building anything, compare the ways to handle RAW files PicCraft can't read: converting them to DNG, Adobe's DNG Converter and its command line, other libraries, and what LightCraft and PhotoCraft do.
+
+## 2027-01-01T10:33:00-05:00 - When a RAW's sensor data can't be read
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: People expect to edit the full RAW. Work out what they should do when PicCraft can only use the camera's JPEG, as with a High Efficiency NEF, and how the Edit panel can make that clear.
+
+## 2027-01-01T09:48:00-05:00 - Build the RAW editing changes for Beta 14
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build #37, which says whether the Edit panel uses the RAW data or the camera's JPEG, and #38, which keeps edits to RAW files without putting pictures in the originals folder.
+
+## 2027-01-01T09:45:00-05:00 - Answers on RAW editing and Save As
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build high-precision RAW editing before Save As, offer TIFF and DNG and remember the last choice, keep existing `.edited.jpg` files until the new drawing has been checked against them, and use **Keep My Edits** and **Show the Original** after Save As. The editor must also show clearly whether it is using a RAW's sensor data or an embedded JPEG.
+
+## 2027-01-01T09:33:00-05:00 - RAW quality, and the plan for Betas 14 and 15
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Find out whether PicCraft edits real RAW data and where precision is lost, compare compressed TIFF with rendered DNG, and explain when `.edited.jpg` files are made. Update the plan for review: RAW editing without picture files and Paste Edits in Beta 14, and Save As, also for virtual versions, in Beta 15. Nothing is built yet, and no existing file is deleted or migrated.
+
+## 2027-01-01T09:08:00-05:00 - The design for editing RAW files
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Check the revised design against the code and the earlier decisions, write the issue wording, and ask about what is still open, before building anything. An edited RAW stays one photo, drawn from edit steps that are kept as they are made, with no pictures in `.PicCraft`. Versions are made only when asked for, and Save As makes a high-quality file beside the RAW, as TIFF or rendered DNG.
+
+## 2027-01-01T04:30:00-05:00 - Where edits to RAW files go
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: The `.PicCraft` folder must hold only originals, never edits. Make a note to discuss it in the morning, and think through alternatives. The owner's idea: editing a RAW makes a version at once, and saving it later asks for a format, perhaps DNG or TIFF.
+
+## 2027-01-01T03:55:00-05:00 - Copy edits from one photo to others
+
+Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6
+
+Goal: Build #32, Copy Edits and Paste Edits. On photos that already have edits, replace only the ticked panels, keep the rest, and say first how many photos have edits.
+
 ## 2027-01-01T03:35:00-05:00 - Hold the spacebar to move around a photo
 
 Environment: XPS-8950 | Agent: Claude Code | Model: claude-opus-5-6

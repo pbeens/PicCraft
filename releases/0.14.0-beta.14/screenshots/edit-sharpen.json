@@ -1,0 +1,56 @@
+{
+  "source": "edit-sharpen-raw.webp",
+  "output": "edit-sharpen.webp",
+  "crop": [
+    0,
+    480,
+    1500,
+    660
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        10,
+        720,
+        404,
+        206
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Sharpen is now under Detail",
+      "at": [
+        790,
+        540
+      ],
+      "size": 0.85
+    },
+    {
+      "type": "arrow",
+      "from": [
+        780,
+        565
+      ],
+      "to": [
+        420,
+        790
+      ],
+      "bend": 0.15
+    },
+    {
+      "type": "zoom",
+      "rect": [
+        1345,
+        600,
+        150,
+        75
+      ],
+      "at": [
+        1010,
+        880
+      ],
+      "scale": 2.9
+    }
+  ]
+}

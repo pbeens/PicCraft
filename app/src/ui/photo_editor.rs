@@ -6,9 +6,9 @@
 //! all its steps.
 
 use crate::color_profile::ToSrgb;
-use crate::disk_cache::{DiskCache, ImageTier, PhotoDescriptor};
+use crate::disk_cache::{sensor_data, DiskCache, ImageTier, PhotoDescriptor, SensorData};
 use crate::model::PhotoItem;
-use crate::photo_edit::{neutral, render, Clipping, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS, WARM};
+use crate::photo_edit::{neutral, render, Clipping, Edits, Effect, Fix, FixKind, Caption, Frame, FrameStyle, Group, Histogram, Line, Tuning, Pixels, HISTOGRAM_BARS, MOST_STOPS, Values, WARM};
 use crate::raw_denoise::{self, CleanRaw, Progress};
 use crate::saved_edits::{self, does_nothing, same_picture, step_name, History, Opening, Record, SaveJob, Saved};
 use crate::saved_effects::{use_frame, SavedEffect, SavedEffects};
@@ -20,6 +20,16 @@ use std::sync::{mpsc, Arc, Condvar, Mutex};
 
 pub const PANEL_WIDTH: f32 = 268.0;
 pub const UNSAVED: &str = "Your edits are not saved yet";
+/// For a photo whose own file is never written to.
+pub const KEPT: &str = "PicCraft keeps your edits as you make them";
+/// What a RAW is being edited from.
+pub const FROM_SENSOR: &str = "Editing the RAW sensor data";
+pub const CONVERTING: &str = "Converting to DNG...";
+/// For files that can only be edited from their sensor data as a DNG.
+pub const EDIT_RAW_DATA: &str = "How to Edit the RAW Data...";
+pub const FROM_CAMERA: &str = "Editing the camera's JPEG, not the RAW data";
+/// How long nothing has to change before the edits are written down, in seconds.
+const KEEP_AFTER: f64 = 0.6;
 pub const SAVED: &str = "Your edits are saved";
 const SMALL_EDGE: usize = 200;
 /// How close to a crop corner or edge counts as on it.
@@ -225,6 +235,16 @@ pub struct Picture {
     pub size: Vec2,
 }
 
+/// Converting a High Efficiency NEF to DNG, so that its sensor data can be edited.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Dng {
+    /// Adobe's DNG Converter isn't installed.
+    #[default]
+    NoConverter,
+    Converting,
+    Failed(String),
+}
+
 pub struct PhotoEditor {
     photo: Option<(String, u8)>,
     item: Option<PhotoItem>,
@@ -241,7 +261,14 @@ pub struct PhotoEditor {
     record: Record,
     /// The edits in the saved photo.
     kept: Edits,
-    /// The edits are right but the picture showing them is missing.
+    /// The photo's file is never written to, or it is a version. Its edits are kept as they are made.
+    keeps_itself: bool,
+    /// The edits last seen, and since when they haven't changed.
+    quiet: Option<(Edits, f64)>,
+    /// The edits that could not be written down. They are tried again when something changes, or when
+    /// the photo is left.
+    not_kept: Option<Edits>,
+    /// Edits that were put back to before another program's change, and still have to be saved.
     needs_saving: bool,
     /// What was there before another program changed the photo.
     earlier: Option<Opening>,
@@ -261,9 +288,11 @@ pub struct PhotoEditor {
     away: bool,
     /// Set by the window while a save is running, and what went wrong in the last one.
     pub saving: bool,
+    /// What PicCraft is doing about a Nikon High Efficiency NEF.
+    pub dng: Dng,
+    /// **Try Again** was clicked.
+    pub convert_asked: bool,
     pub message: Option<String>,
-    /// Also save an edited JPEG beside a photo that isn't written to.
-    pub jpeg: bool,
     /// Save was clicked.
     save_clicked: bool,
     branch_clicked: bool,
@@ -303,6 +332,8 @@ pub struct PhotoEditor {
     asked_start: Option<bool>,
     seen_start: Option<bool>,
     from_camera: Option<(bool, [u32; 2])>,
+    /// Whether PicCraft can read this RAW's sensor data, asked when the camera's picture came.
+    sensor: SensorData,
     demo_clipping: bool,
     /// Where the photo was last drawn.
     #[cfg(test)]
@@ -334,6 +365,8 @@ pub struct PhotoEditor {
     open_effect: Option<usize>,
     /// Which effects are listed.
     group: Group,
+    /// What Sharpen's sliders show while it is off. Its amount is 0.
+    sharpen_off: Values,
     /// Size of the preview-size copy that is edited.
     base: Option<(usize, usize)>,
     /// A small copy of the photo before its edits, to read colors from.
@@ -371,6 +404,9 @@ impl PhotoEditor {
             scale: 1.0,
             record: Record::default(),
             kept: Edits::default(),
+            keeps_itself: false,
+            quiet: None,
+            not_kept: None,
             needs_saving: false,
             earlier: None,
             picasa: None,
@@ -381,7 +417,6 @@ impl PhotoEditor {
             away: false,
             saving: false,
             message: None,
-            jpeg: false,
             save_clicked: false,
             branch_clicked: false,
             replay: None,
@@ -406,6 +441,9 @@ impl PhotoEditor {
             asked_start: None,
             seen_start: None,
             from_camera: None,
+            sensor: SensorData::Readable,
+            dng: Dng::default(),
+            convert_asked: false,
             demo_clipping: false,
             #[cfg(test)]
             drawn_at: Rect::NOTHING,
@@ -427,6 +465,7 @@ impl PhotoEditor {
             histogram: None,
             open_effect: None,
             group: Group::Light,
+            sharpen_off: sharpen_off(),
             base: None,
             small: None,
             shown: None,
@@ -533,6 +572,7 @@ impl PhotoEditor {
                 self.open_saved(photo, rotation, tags, ctx);
                 self.tool = Tool::None;
                 self.open_effect = None;
+                self.sharpen_off = sharpen_off();
                 self.original_on = false;
                 self.noise_at = [0.5, 0.5];
                 (self.denoising, self.clean, self.denoise_failure) = (None, None, None);
@@ -554,7 +594,9 @@ impl PhotoEditor {
             for state in &mut found.open.history.states { state.camera_start = state.camera_start.or(usual); }
         }
         self.seen = crate::file_meta::Stamp::of(path);
-        (self.earlier, self.unreadable, self.needs_saving) = (found.earlier, found.unreadable, found.needs_saving);
+        (self.earlier, self.unreadable, self.needs_saving) = (found.earlier, found.unreadable, false);
+        self.keeps_itself = version || saved_edits::keeps_only_steps(path);
+        (self.quiet, self.not_kept) = (None, None);
         self.picasa = if version || self.unreadable || self.earlier.is_some() { None } else { saved_edits::picasa_original(path, &found.open.original) };
         (self.message, self.replay, self.save_clicked) = (None, None, false);
         self.restored = self.picasa.as_ref().and_then(|theirs| saved_edits::restored(path, theirs));
@@ -576,7 +618,8 @@ impl PhotoEditor {
     fn draw_on(&mut self, original: std::path::PathBuf, turn: u8, record: Record) {
         let (Some(item), Some((_, rotation))) = (&self.item, &self.photo) else { return };
         let crate::model::PhotoSource::Disk(path) = &item.source;
-        self.separate = record.file.is_some() || original != *path;
+        // What the library shows of a photo that keeps itself changes along with its edits.
+        self.separate = self.keeps_itself || record.file.is_some() || original != *path;
         self.extra = (turn + 8 - self.disk.picasa_rotation_steps_for(&original) % 4 - rotation % 4) % 4;
         // The file itself is wanted here, so a version must not go by its own name.
         let key = if item.is_version() { original.to_string_lossy().into_owned() } else { item.key.clone() };
@@ -650,6 +693,36 @@ impl PhotoEditor {
         self.photo.is_some() && !same_picture(&self.edits, &self.kept)
     }
 
+    /// Whether the edits are kept as they are made, so that there is nothing to save.
+    pub fn keeps_itself(&self) -> bool {
+        self.keeps_itself
+    }
+
+    /// Whether the edits of a photo that keeps itself should be written down now: they changed, and
+    /// then nothing happened for a moment.
+    pub fn should_keep(&mut self, ctx: &egui::Context) -> bool {
+        if !self.keeps_itself || self.replay.is_some() || self.edits != self.settled || !self.has_changes() || !self.can_save()
+            || self.not_kept.as_ref() == Some(&self.edits) { self.quiet = None; return false; }
+        let now = ctx.input(|i| i.time);
+        let since = match &self.quiet { Some((edits, since)) if *edits == self.edits => *since, _ => now };
+        if now - since >= KEEP_AFTER { self.quiet = None; return true; }
+        self.quiet = Some((self.edits.clone(), since));
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(KEEP_AFTER - (now - since) + 0.01));
+        false
+    }
+
+    /// The edits were written down.
+    pub fn kept_now(&mut self, saved: &Saved, edits: &Edits) {
+        self.kept = edits.clone();
+        self.record = saved.open.record.clone();
+        (self.not_kept, self.message) = (None, None);
+    }
+
+    /// The edits could not be written down.
+    pub fn keep_failed(&mut self, reason: String) {
+        (self.not_kept, self.message) = (Some(self.edits.clone()), Some(reason));
+    }
+
     pub fn can_save(&self) -> bool {
         !self.unreadable && self.base.is_some() && (self.has_changes() || self.needs_saving)
     }
@@ -661,6 +734,18 @@ impl PhotoEditor {
     /// Whether what is in the panel can become a new version.
     fn can_branch(&self) -> bool {
         !self.unreadable && self.earlier.is_none() && self.base.is_some() && !self.saving && self.replay.is_none()
+    }
+
+    /// Takes pasted edits as one more step. They still have to be saved. `false` if it can't now.
+    pub fn take_edits(&mut self, edits: Edits) -> bool {
+        if self.base.is_none() || self.saving || self.unreadable || self.looking_at_picasas() { return false; }
+        self.stop_replay();
+        self.settle();
+        self.edits = edits;
+        self.settle();
+        self.tool = Tool::None;
+        (self.bad_line, self.original_on) = (None, false);
+        true
     }
 
     pub fn is_unreadable(&self) -> bool {
@@ -680,6 +765,7 @@ impl PhotoEditor {
         self.undo.clear();
         self.redo.clear();
         (self.away, self.needs_saving, self.earlier, self.replay, self.message) = (false, false, None, None, None);
+        (self.keeps_itself, self.quiet, self.not_kept) = (false, None, None);
         self.tool = Tool::None;
     }
 
@@ -725,7 +811,7 @@ impl PhotoEditor {
         Some(SaveJob {
             photo: photo.clone(), seen: if replace { None } else { self.seen.clone() }, original, turn,
             history: History { states, at: self.undo.len() }, edits: self.edits_for_copy(), record: self.record.clone(),
-            picasa: self.disk.picasa_rotation_steps_for(photo), rotation: self.photo.as_ref()?.1, camera_previews, jpeg: self.jpeg,
+            picasa: self.disk.picasa_rotation_steps_for(photo), rotation: self.photo.as_ref()?.1, camera_previews,
             version: self.is_version(),
         })
     }
@@ -786,10 +872,10 @@ impl PhotoEditor {
             }
             match done.result {
                 Err(reason) => self.failure = Some(reason),
-                Ok(Work::Opened { size, small, samples, histogram, start, from_camera, scale, whole }) => {
+                Ok(Work::Opened { size, small, samples, histogram, start, from_camera, sensor, scale, whole }) => {
                     self.scale = scale;
                     if let Some(whole) = whole { self.whole = Some(ctx.load_texture("photo-original", whole, egui::TextureOptions::LINEAR)); }
-                    (self.seen_start, self.from_camera) = (start, from_camera);
+                    (self.seen_start, self.from_camera, self.sensor) = (start, from_camera, sensor);
                     self.small = Some(small);
                     self.base = Some(size);
                     self.histogram = Some(histogram);
@@ -832,10 +918,9 @@ impl PhotoEditor {
     fn from_sensor(&self) -> bool {
         let Some(crate::model::PhotoSource::Disk(path)) = self.item.as_ref().map(|p| &p.source) else { return false };
         crate::scanner::is_raw_extension(path) && match (self.edits.camera_start, self.from_camera) {
-            (Some(true), None) => false,
-            (Some(_), Some((camera, _))) => !camera,
-            (Some(false), None) => true,
-            (None, _) => !self.disk.shows_camera_picture(path),
+            (_, Some((camera, _))) => !camera,
+            (Some(camera), None) => !camera,
+            (None, None) => !self.disk.shows_camera_picture(path),
         }
     }
 
@@ -868,31 +953,79 @@ impl PhotoEditor {
         ctx.data(|d| d.get_temp::<bool>(start_id())).filter(|camera| *camera != self.disk.shows_camera_picture(path))
     }
 
-    /// For a RAW, the choice between the camera's own picture and the plain sensor data.
+    /// Whether the open photo is a High Efficiency NEF. Whatever RAW Settings says, there is only the
+    /// camera's picture to edit in one.
+    pub fn is_high_efficiency(&self) -> bool {
+        let known = !self.away && self.item.is_some() && self.base.is_some() && self.seen_start == self.edits.camera_start;
+        known && self.sensor == SensorData::HighEfficiency && self.from_camera.is_some_and(|(camera, _)| camera)
+    }
+
+    /// For a RAW, whether it is really the sensor data that is being edited, and the choice between that
+    /// and the camera's own picture.
     fn start_choice(&mut self, ui: &mut Ui) {
         let Some(crate::model::PhotoSource::Disk(path)) = self.item.as_ref().map(|p| &p.source) else { return };
-        if !crate::scanner::is_raw_extension(path) { return; }
+        let Some(format) = crate::scanner::raw_format(path) else { return };
         let usual = self.disk.shows_camera_picture(path);
         let now = self.edits.camera_start.unwrap_or(usual);
+        let waiting = self.seen_start != self.edits.camera_start || self.from_camera.is_none();
+        let choose = |editor: &mut Self, ui: &Ui, camera: bool| {
+            editor.edits.camera_start = Some(camera);
+            ui.data_mut(|d| d.insert_temp(start_id(), camera));
+        };
+        let camera_came = self.from_camera.is_some_and(|(camera, _)| camera);
+        let (fill, line) = if waiting || !camera_came { (Color32::from_rgb(0xE6, 0xF3, 0xE6), Color32::from_rgb(0x9C, 0xC4, 0x9C)) }
+            else { (Color32::from_rgb(0xFF, 0xF1, 0xC9), Color32::from_rgb(0xE3, 0xC4, 0x6A)) };
+        let mut switch = false;
+        egui::Frame::none().fill(fill).rounding(Rounding::same(4.0)).stroke(Stroke::new(1.0_f32, line))
+            .inner_margin(egui::Margin::symmetric(8.0, 5.0)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let small = |ui: &mut Ui, text: &str| { ui.add(egui::Label::new(RichText::new(text).size(11.5)).wrap()); };
+            if waiting {
+                ui.horizontal(|ui| { ui.spinner(); ui.label("Reading the RAW..."); });
+            } else if !camera_came {
+                ui.label(RichText::new(FROM_SENSOR).strong().size(12.5));
+                if now { small(ui, "This RAW holds no camera picture large enough to edit."); }
+            } else {
+                ui.label(RichText::new(FROM_CAMERA).strong().size(12.5));
+                if self.sensor == SensorData::HighEfficiency {
+                    match &self.dng {
+                        Dng::NoConverter => {
+                            small(ui, "This is a Nikon High Efficiency file, and PicCraft can't read its sensor data. The camera's picture has less to work with in dark and bright areas.");
+                            if ui.button(EDIT_RAW_DATA).on_hover_text("PicCraft can convert these files to DNG with Adobe's free DNG Converter").clicked() { crate::ui::nef_help::ask(ui.ctx()); }
+                        }
+                        Dng::Converting => {
+                            ui.horizontal(|ui| { ui.spinner(); ui.label(CONVERTING); });
+                            small(ui, "In a few seconds you go on with the RAW data. Your edits stay.");
+                        }
+                        Dng::Failed(reason) => {
+                            small(ui, &format!("It could not be converted to DNG. {reason}."));
+                            self.convert_asked |= ui.button("Try Again").clicked();
+                        }
+                    }
+                } else if self.sensor == SensorData::Unreadable {
+                    small(ui, "PicCraft can't read this RAW's sensor data. The camera's picture has less to work with in dark and bright areas.");
+                } else {
+                    small(ui, &if self.edits.camera_start == Some(true) { "Camera Look is chosen for this photo.".to_string() }
+                        else { format!("RAW Settings has Camera chosen for {format} files.") });
+                    switch = ui.button("Use the RAW Data").on_hover_text("Start this photo from the sensor data. Your edits stay.").clicked();
+                }
+            }
+        });
+        if switch { choose(self, ui, false); }
+        // Both would give the same picture.
+        if !waiting && self.sensor != SensorData::Readable { return; }
         ui.horizontal(|ui| {
             ui.label("Start from").on_hover_text("For this photo only. RAW Settings and the rest of the library stay as they are. Other RAWs you edit start the same way until PicCraft closes.");
             for (camera, label, hint) in [
                 (true, "Camera Look", "The picture the camera made and stored in the RAW, with its contrast, colors and sharpening"),
                 (false, "Plain RAW", "Made from the sensor data, with the camera's white balance and colors but no contrast or style added"),
             ] {
-                if ui.selectable_label(now == camera, label).on_hover_text(hint).clicked() && now != camera {
-                    self.edits.camera_start = (camera != usual).then_some(camera);
-                    ui.data_mut(|d| d.insert_temp(start_id(), camera));
-                }
+                if ui.selectable_label(now == camera, label).on_hover_text(hint).clicked() && now != camera { choose(self, ui, camera); }
             }
-            if self.seen_start != self.edits.camera_start { ui.spinner(); }
         });
-        if self.seen_start != self.edits.camera_start { return; }
-        match (self.edits.camera_start, self.from_camera) {
-            (Some(true), Some((true, [w, h]))) => note(ui, &format!("The camera's picture is {w} x {h}. An edited copy can't be larger.")),
-            (Some(true), Some((false, _))) => note(ui, "This RAW holds no camera picture large enough to edit, so it starts plain."),
-            (Some(false), Some((true, _))) => note(ui, "PicCraft can't read this RAW's sensor data, so it starts from the camera's picture."),
-            _ => {}
+        if let Some((true, [w, h])) = self.from_camera.filter(|_| !waiting) {
+            note(ui, &format!("The camera's picture is {w} x {h}. An edited copy can't be larger."));
         }
     }
 
@@ -945,6 +1078,14 @@ impl PhotoEditor {
         let shown = self.shown.as_ref()?;
         let grow = full.map_or(1.0, |f| f.max_elem() / w.max(h) as f32);
         Some(Picture { texture: shown.texture.id(), size: shown.texture.size_vec2() * grow })
+    }
+
+    /// The last finished picture, to show as the photo's thumbnail. `None` while it isn't the photo as
+    /// it will look.
+    pub fn thumbnail(&self) -> Option<TextureHandle> {
+        if self.away || self.base.is_none() || self.tool == Tool::Crop || self.clipping.is_some() { return None; }
+        if self.wanted().is_none() { return self.whole.clone(); }
+        self.shown.as_ref().filter(|s| s.edits.clipping.is_none()).map(|s| s.texture.clone())
     }
 
     fn step(&mut self, back: bool) {
@@ -1015,16 +1156,18 @@ impl PhotoEditor {
             let name = if self.is_version() { "version" } else { "photo" };
             let can = self.record.file.is_some() && !does_nothing(&self.kept) && !self.saving && !self.unreadable;
             if ui.add_enabled(can, egui::Button::new("Revert to Original"))
-                .on_hover_text("Puts the photo back as it was before any edits, and saves it. The steps stay here, so Undo and Save bring them back.")
+                .on_hover_text(if self.keeps_itself { "Shows the photo as it was before any edits. The steps stay here, so Undo brings them back." }
+                    else { "Puts the photo back as it was before any edits, and saves it. The steps stay here, so Undo and Save bring them back." })
                 .on_disabled_hover_text(format!("This {name} has no saved edits.")).clicked()
             {
                 self.replay = None;
                 if !does_nothing(&self.edits) { self.edits = Edits { camera_start: self.edits.camera_start, ..Default::default() }; }
                 self.tool = Tool::None;
-                self.save_clicked = true;
+                self.save_clicked = !self.keeps_itself;
             }
         });
-        note(ui, &format!("The newest {} steps are kept with the photo when you save.", saved_edits::MOST_STEPS));
+        let when = if self.keeps_itself { "" } else { " when you save" };
+        note(ui, &format!("The newest {} steps are kept with the photo{when}.", saved_edits::MOST_STEPS));
     }
 
     /// Returns whether a key was used. Esc leaves the tool in use first.
@@ -1611,8 +1754,8 @@ impl PhotoEditor {
             }
             Section::Light => [t.exposure, t.contrast, t.highlights, t.shadows, t.whites, t.blacks].iter().any(|v| *v != 0.0),
             Section::Color => [t.temperature, t.tint, t.vibrance, t.saturation].iter().any(|v| *v != 0.0),
-            Section::Detail => [t.texture, t.clarity, t.dehaze, t.noise, t.color_noise, e.raw_denoise].iter().any(|v| *v != 0.0),
-            Section::Effects => e.effects.iter().any(|e| e.is_some()),
+            Section::Detail => [t.texture, t.clarity, t.dehaze, t.noise, t.color_noise, e.raw_denoise].iter().any(|v| *v != 0.0) || e.effects[Effect::Sharpen.index()].is_some(),
+            Section::Effects => Effect::ALL.iter().any(|effect| effect.is_listed() && e.effects[effect.index()].is_some()),
             Section::Frame => e.frame.is_some(),
             Section::Saved | Section::History => false,
         }
@@ -1707,7 +1850,9 @@ impl PhotoEditor {
                     }
                 });
         };
-        if let Some(problem) = &self.message { notice("The photo was not saved", problem, None); }
+        if let Some(problem) = &self.message {
+            notice(if self.keeps_itself { "Your edits could not be kept" } else { "The photo was not saved" }, problem, None);
+        }
         if self.unreadable {
             notice("Edited in a newer PicCraft", "This version can't read those edits, so it won't save over them. You can still export a copy.", None);
         } else if self.earlier.is_some() {
@@ -1733,41 +1878,27 @@ impl PhotoEditor {
     }
 
     fn save_button(&mut self, ui: &mut Ui) {
-        let version = self.is_version();
-        let beside = match self.item.as_ref().map(|i| &i.source).filter(|_| !version) {
-            // Asked once for each photo, as it reads the start of the file.
-            Some(crate::model::PhotoSource::Disk(path)) => {
-                let id = egui::Id::new("edit_saves_in_place");
-                let known = ui.data(|d| d.get_temp::<(std::path::PathBuf, bool)>(id)).filter(|(p, _)| p == path);
-                let (_, in_place) = known.unwrap_or_else(|| {
-                    let found = (path.clone(), saved_edits::saves_in_place(path));
-                    ui.data_mut(|d| d.insert_temp(id, found.clone()));
-                    found
-                });
-                !in_place
-            }
-            None => false,
-        };
-        let label = if self.saving { "Saving..." } else { "Save" };
-        let hint = if version {
-            "Saves this version's edits. A version is virtual: it has no picture file, and the photo it was made from is not changed."
-        } else if beside {
-            "Keeps your edits with this photo, and shows it with them in PicCraft. The file itself is never changed, so other programs still show it without them. For a copy they can open, tick Also save an edited JPEG, or use Export Edited Photo."
-        } else {
-            "Saves your edits in the photo's file. The original is kept in a hidden folder beside it, so you can change them again or go back."
-        };
-        let button = egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(palette::ALIST_SELECTED).min_size(Vec2::new(ui.available_width(), 28.0));
-        let can = self.can_save() && !self.saving && self.replay.is_none();
-        if ui.add_enabled(can, button).on_hover_text(format!("{hint}\n{}", crate::platform::keys("Ctrl+S")))
-            .on_disabled_hover_text("There is nothing new to save.").clicked() { self.save_clicked = true; }
-        if beside {
-            ui.add_enabled(can, egui::Checkbox::new(&mut self.jpeg, "Also save an edited JPEG"))
-                .on_hover_text("Each save also makes or updates a JPEG beside the photo, for other programs. Its name ends in _edited.")
-                .on_disabled_hover_text("There is nothing new to save. Export Edited Photo makes a copy at any time.");
+        if !self.keeps_itself {
+            let label = if self.saving { "Saving..." } else { "Save" };
+            let button = egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(palette::ALIST_SELECTED).min_size(Vec2::new(ui.available_width(), 28.0));
+            let can = self.can_save() && !self.saving && self.replay.is_none();
+            let hint = "Saves your edits in the photo's file. The original is kept in a hidden folder beside it, so you can change them again or go back.";
+            if ui.add_enabled(can, button).on_hover_text(format!("{hint}\n{}", crate::platform::keys("Ctrl+S")))
+                .on_disabled_hover_text("There is nothing new to save.").clicked() { self.save_clicked = true; }
         }
         if ui.add_enabled(self.can_branch(), egui::Button::new("Save as New Version").min_size(Vec2::new(ui.available_width(), 24.0)))
-            .on_hover_text("Keeps these edits as a virtual version beside the photo, with its own stars, flag and tags. It needs no picture file. What was saved here before stays as it is.")
+            .on_hover_text(if self.keeps_itself { "Makes another look of this photo that starts with these edits, with its own stars, flag and tags. It needs no picture file. This one stays as it is." }
+                else { "Keeps these edits as a virtual version beside the photo, with its own stars, flag and tags. It needs no picture file. What was saved here before stays as it is." })
             .on_disabled_hover_text("Versions can't be made of this photo as it is now.").clicked() { self.branch_clicked = true; }
+        if self.keeps_itself {
+            let hint = if self.is_version() { "A version is virtual: it has no picture file, and the photo it was made from is not changed." }
+                else { "They are kept with this photo, and PicCraft shows it with them. The file itself is never changed, so other programs still show it without them. For a copy they can open, use Export Edited Photo." };
+            let (words, color) = if self.unreadable { ("These edits can't be kept", palette::TEXT_MUTED) }
+                else if self.not_kept.is_some() { ("Your edits could not be kept", Color32::from_rgb(0xB0, 0x20, 0x20)) }
+                else { (KEPT, palette::TEXT_MUTED) };
+            ui.label(RichText::new(words).size(11.5).color(color)).on_hover_text(hint);
+            return;
+        }
         let state = if self.has_changes() { UNSAVED } else if self.record.file.is_some() && !does_nothing(&self.kept) { SAVED } else { "" };
         ui.label(RichText::new(state).size(11.5).color(palette::TEXT_MUTED));
     }
@@ -1999,7 +2130,7 @@ impl PhotoEditor {
                 self.denoise_failure = None;
             }
         } else {
-            amount(ui, "Denoise RAW", "How much of the noise to take out", &mut self.edits.raw_denoise, 0.01..=1.0, DENOISE);
+            amount(ui, "Denoise RAW", "How much of the cleaned picture is mixed in. At 100 all of it is used. Lower, some of the noise stays, for a natural look", &mut self.edits.raw_denoise, 0.01..=1.0, DENOISE);
             if ui.button("Remove Denoise").clicked() { self.edits.raw_denoise = 0.0; }
         }
         if let Some(reason) = &self.denoise_failure { note(ui, reason); }
@@ -2012,22 +2143,46 @@ impl PhotoEditor {
 
     fn detail_section(&mut self, ui: &mut Ui) {
         self.raw_denoise(ui);
+        let hint = crate::ui::noise_help::slider_hint(self.from_sensor(), self.edits.raw_denoise > 0.0);
         let t = &mut self.edits.tune;
-        amount(ui, "Noise Reduction", "Smooths the grain of dim or high-ISO photos. High amounts also soften fine detail", &mut t.noise, 0.0..=1.0, 0.0);
+        amount(ui, "Noise Reduction", &hint, &mut t.noise, 0.0..=1.0, 0.0);
         amount(ui, "Color Noise Reduction", "Takes out random specks and blotches of color, and leaves the detail. About 25 is enough for most photos. Go higher for the blotches in JPEGs from phones and small cameras.\nIt shows most in dark parts. Very high amounts can take the color out of tiny things", &mut t.color_noise, 0.0..=1.0, 0.0);
         self.actual_size(ui);
-        let denoise = &mut self.edits.raw_denoise;
+        self.sharpen(ui);
         let t = &mut self.edits.tune;
         both(ui, "Texture", "Smooths fine detail such as skin to the left, brings it out to the right", &mut t.texture);
         both(ui, "Clarity", "Softens the shapes of things to the left, makes them stand out to the right", &mut t.clarity);
         both(ui, "Dehaze", "Adds haze to the left, clears it to the right", &mut t.dehaze);
-        reset(ui, "Reset Detail", &mut [&mut t.texture, &mut t.clarity, &mut t.dehaze, &mut t.noise, &mut t.color_noise, denoise]);
+        if ui.add_enabled(self.in_use(Section::Detail), egui::Button::new("Reset Detail")).clicked() {
+            let t = &mut self.edits.tune;
+            (t.texture, t.clarity, t.dehaze, t.noise, t.color_noise) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            self.edits.raw_denoise = 0.0;
+            self.edits.effects[Effect::Sharpen.index()] = None;
+            self.sharpen_off = sharpen_off();
+        }
+    }
+
+    /// Sharpen is off at 0, and its other two sliders then have nothing to do.
+    fn sharpen(&mut self, ui: &mut Ui) {
+        let place = Effect::Sharpen.index();
+        let was = self.edits.effects[place].unwrap_or(self.sharpen_off);
+        let mut now = was;
+        let [_, radius, threshold] = Effect::Sharpen.controls() else { return };
+        amount(ui, "Sharpen", "Makes edges stand out. About 50 is enough for most photos. Reduce noise first, or the noise is sharpened too", &mut now[0], 0.0..=1.0, 0.0);
+        ui.add_enabled_ui(now[0] > 0.0, |ui| {
+            amount(ui, "Sharpen Radius", radius.hint, &mut now[1], 0.0..=1.0, radius.start);
+            amount(ui, "Sharpen Threshold", threshold.hint, &mut now[2], 0.0..=1.0, threshold.start);
+        });
+        if now == was { return; }
+        // Kept while it is off, so dragging through 0 doesn't lose the other two.
+        if now[0] == 0.0 { self.sharpen_off = now; }
+        self.edits.effects[place] = (now[0] > 0.0).then_some(now);
     }
 
     /// Part of the photo at its actual size, where noise can be seen.
     fn actual_size(&mut self, ui: &mut Ui) {
         if !self.noise_on && !self.less_noise() {
-            self.noise_on = ui.button("Show Actual Size").on_hover_text("Noise hardly shows when the whole photo is on screen. This opens a small view of part of it, pixel for pixel.").clicked();
+            self.noise_on = ui.button("Show Actual Size").on_hover_text("Noise and sharpening hardly show when the whole photo is on screen. This opens a small view of part of it, pixel for pixel.").clicked();
             return;
         }
         self.noise_on = true;
@@ -2065,10 +2220,10 @@ impl PhotoEditor {
                 }
             }
         }
-        let resp = resp.on_hover_text("Actual size, one pixel for each of the photo's. Drag to see another part.\nHold Show Original, below, to see it without the noise reduction.");
+        let resp = resp.on_hover_text("Actual size, one pixel for each of the photo's. Drag to see another part.\nHold Show Original, below, to see it without these changes.");
         if resp.dragged() { ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing); } else if resp.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Grab); }
-        let tune = if self.show_original { Tuning::default() } else { self.edits.tune };
-        view.want(Wanted { photo: item, rotation, camera: self.edits.camera_start, tune, clean, at: self.noise_at, size });
+        let (tune, sharpen) = if self.show_original { Default::default() } else { (self.edits.tune, self.edits.effects[Effect::Sharpen.index()]) };
+        view.want(Wanted { photo: item, rotation, camera: self.edits.camera_start, tune, sharpen, clean, at: self.noise_at, size });
         ui.horizontal(|ui| {
             let on = self.tool == Tool::NoiseSpot;
             if ui.selectable_label(on, "Choose a Spot").on_hover_text("Then click the place on the photo to see at its actual size").clicked() {
@@ -2087,12 +2242,12 @@ impl PhotoEditor {
         note(ui, "Saved effects stay on this computer, ready for any photo. The crop, fixes and frame text are not included.");
         let form = &mut self.save_form;
         ui.add(egui::TextEdit::singleline(&mut form.name).hint_text("Name").char_limit(40).desired_width(ui.available_width() - 16.0));
-        let tuned = self.edits.tune != Tuning::default();
+        let tuned = self.edits.tune != Tuning::default() || self.edits.effects[Effect::Sharpen.index()].is_some();
         let framed = self.edits.frame.is_some();
         ui.add_enabled(tuned, egui::Checkbox::new(&mut form.tuning, "Include the sliders")).on_hover_text("Everything under Light, Color and Detail");
         ui.add_enabled(framed, egui::Checkbox::new(&mut form.frame, "Include the frame"));
         let (tuning, frame) = (form.tuning && tuned, form.frame && framed);
-        let something = tuning || frame || self.edits.effects.iter().any(|e| e.is_some());
+        let something = tuning || frame || Effect::ALL.iter().any(|e| e.is_listed() && self.edits.effects[e.index()].is_some());
         let name = form.name.trim().to_string();
         let label = if self.saved.has(&name) { "Replace Saved" } else { "Save Effects" };
         let hint = if something { "Type a name first" } else { "Turn on an effect first, or include the sliders or a frame" };
@@ -2350,6 +2505,11 @@ impl PhotoEditor {
                 self.edits.tune = Tuning { exposure: 0.35, contrast: 0.3, highlights: -0.3, shadows: 0.25, vibrance: 0.45, clarity: 0.4, ..Default::default() };
             }
             "edit-raw" => self.show_only(Section::Light),
+            "edit-raw-source" => {
+                self.show_only(Section::Light);
+                self.edits.camera_start = Some(true);
+                (self.edits.tune.exposure, self.edits.tune.shadows) = (0.25, 0.3);
+            }
             "edit-history" | "edit-unsaved" => {
                 self.show_only(Section::History);
                 self.opened = Some(Section::History);
@@ -2375,6 +2535,11 @@ impl PhotoEditor {
                 self.show_only(Section::Detail);
                 self.edits.tune = Tuning { noise: 0.5, color_noise: 0.5, ..Default::default() };
                 self.noise_at = [0.3, 0.52];
+            }
+            "edit-sharpen" => {
+                self.show_only(Section::Detail);
+                self.split = Split::Vertical;
+                self.edits.effects[Effect::Sharpen.index()] = Some([0.7, 0.25, 0.1, 0.0, 0.0]);
             }
             "edit-frame" => {
                 self.show_only(Section::Frame);
@@ -2426,6 +2591,12 @@ impl PhotoEditor {
             }
         }
     }
+}
+
+fn sharpen_off() -> Values {
+    let mut values = Effect::Sharpen.start();
+    values[0] = 0.0;
+    values
 }
 
 /// Saved names to click, each with a delete button that asks again.
@@ -2661,7 +2832,7 @@ struct Job {
 }
 
 enum Work {
-    Opened { size: (usize, usize), small: Pixels, samples: Vec<ColorImage>, histogram: Histogram, start: Option<bool>, from_camera: Option<(bool, [u32; 2])>, scale: f32, whole: Option<ColorImage> },
+    Opened { size: (usize, usize), small: Pixels, samples: Vec<ColorImage>, histogram: Histogram, start: Option<bool>, from_camera: Option<(bool, [u32; 2])>, sensor: SensorData, scale: f32, whole: Option<ColorImage> },
     Edited { image: ColorImage, edits: Edits, inner: [f32; 4], histogram: Histogram, before: Option<ColorImage>, clean: bool },
 }
 
@@ -2731,7 +2902,7 @@ impl Worker {
                         Ok(opened) => open = Some((key, opened)),
                     }
                 }
-                let Some((_, Opened { pixels, to_srgb, scale, from_camera })) = &open else { continue };
+                let Some((_, Opened { pixels, to_srgb, scale, from_camera, sensor })) = &open else { continue };
                 let to_image = |pixels: &Pixels| crate::color_profile::on_screen([pixels.w, pixels.h], pixels.to_rgb8(), to_srgb.as_deref());
                 // Also when coming straight back to a photo that is still open here.
                 if job.open || fresh {
@@ -2742,7 +2913,7 @@ impl Worker {
                         if *effect == Effect::Warm { e.tune.temperature = WARM; } else { e.effects[i] = Some(effect.start()); }
                         to_image(&render(&small, &e).pixels)
                     }).collect();
-                    let opened = Work::Opened { size: (pixels.w, pixels.h), small, samples, histogram: Histogram::of(pixels), start, from_camera: *from_camera, scale: *scale, whole: job.separate.then(|| to_image(pixels)) };
+                    let opened = Work::Opened { size: (pixels.w, pixels.h), small, samples, histogram: Histogram::of(pixels), start, from_camera: *from_camera, sensor: *sensor, scale: *scale, whole: job.separate.then(|| to_image(pixels)) };
                     if !send(Ok(opened)) { return; }
                 }
                 if job.edits.is_none() { continue; }
@@ -2802,6 +2973,7 @@ struct Opened {
     scale: f32,
     /// For a RAW started one way or the other: whether it is the camera's picture, and its full size.
     from_camera: Option<(bool, [u32; 2])>,
+    sensor: SensorData,
 }
 
 fn to_pixels(image: ColorImage) -> Pixels {
@@ -2818,7 +2990,13 @@ fn open_photo(disk: &DiskCache, job: &Job) -> Result<Opened, String> {
         if image.size.contains(&0) { return Err("The picture is empty".into()); }
         let scale = (image.size[0].max(image.size[1]) as f32 / w.max(h).max(1) as f32).min(1.0);
         let size = if job.rotation % 2 == 1 { [h, w] } else { [w, h] };
-        return Ok(Opened { pixels: to_pixels(image), to_srgb, scale, from_camera: camera.map(|_| (from_camera, size)) });
+        let raw = crate::scanner::is_raw_extension(path);
+        // Where the camera's picture came although the sensor data was asked for, there is none to read.
+        let sensor = match if raw && from_camera { sensor_data(path) } else { SensorData::Readable } {
+            SensorData::Readable if raw && from_camera && camera == Some(false) => SensorData::Unreadable,
+            sensor => sensor,
+        };
+        return Ok(Opened { pixels: to_pixels(image), to_srgb, scale, from_camera: raw.then_some((from_camera, size)), sensor });
     }
     let artifact = disk
         .load_or_generate(&PhotoDescriptor::from_item(&job.photo), ImageTier::Preview, job.rotation, true)
@@ -2827,7 +3005,7 @@ fn open_photo(disk: &DiskCache, job: &Job) -> Result<Opened, String> {
     let [w, h] = image.size;
     if w == 0 || h == 0 { return Err("The picture is empty".into()); }
     let scale = artifact.original_dims.map_or(1.0, |(ow, oh)| w.max(h) as f32 / ow.max(oh).max(1) as f32).min(1.0);
-    Ok(Opened { pixels: to_pixels(image), to_srgb, scale, from_camera: None })
+    Ok(Opened { pixels: to_pixels(image), to_srgb, scale, from_camera: None, sensor: SensorData::Readable })
 }
 
 #[cfg(test)]

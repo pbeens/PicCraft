@@ -1,0 +1,21 @@
+{
+  "source": "kept-note-raw.webp",
+  "output": "kept-note.webp",
+  "crop": [
+    470,
+    780,
+    1290,
+    570
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        712,
+        1200,
+        110,
+        44
+      ]
+    }
+  ]
+}

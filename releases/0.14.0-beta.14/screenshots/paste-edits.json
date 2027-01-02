@@ -1,0 +1,66 @@
+{
+  "source": "paste-edits-raw.webp",
+  "output": "paste-edits.webp",
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        716,
+        452,
+        512,
+        82
+      ]
+    },
+    {
+      "type": "label",
+      "text": "A crop is pasted only\nif you tick it",
+      "at": [
+        120,
+        720
+      ],
+      "size": 0.85
+    },
+    {
+      "type": "arrow",
+      "from": [
+        560,
+        716
+      ],
+      "to": [
+        708,
+        506
+      ],
+      "bend": 0.15
+    },
+    {
+      "type": "box",
+      "rect": [
+        716,
+        538,
+        512,
+        244
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Only the panels you used,\nand what was done in each",
+      "at": [
+        1570,
+        720
+      ],
+      "size": 0.85
+    },
+    {
+      "type": "arrow",
+      "from": [
+        1562,
+        760
+      ],
+      "to": [
+        1238,
+        680
+      ],
+      "bend": 0.1
+    }
+  ]
+}

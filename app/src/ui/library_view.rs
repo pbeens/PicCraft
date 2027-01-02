@@ -79,6 +79,9 @@ pub enum LibraryAction {
     RenamePhotos(Vec<String>),
     /// Make a virtual version of this photo.
     NewVersion(String),
+    /// Remember this photo's edits, for pasting onto others.
+    CopyEdits(String),
+    PasteEdits(Vec<String>),
     /// Save copies of these photos with the longest side at most `edge` pixels.
     ExportPhotos { keys: Vec<String>, edge: u32 },
     /// Ask for a size, then save copies of these photos at it.
@@ -94,6 +97,17 @@ pub enum LibraryAction {
 }
 
 pub const VERSION_HINT: &str = "Adds another look of this photo to edit, without another picture file. A version has its own stars, flag and tags.";
+pub const COPY_EDITS_HINT: &str = "Remembers what was done to this photo in the Edit panel, to paste onto others.";
+
+/// Draws Paste Edits. `from` is the photo the edits were copied from.
+pub fn paste_edits_button(ui: &mut Ui, from: Option<&str>, photos: usize) -> bool {
+    let label = if photos > 1 { format!("Paste Edits onto {photos} Photos...") } else { "Paste Edits...".to_string() };
+    ui.add_enabled(from.is_some() && photos > 0, egui::Button::new(label))
+        .on_hover_text(format!("Gives this the edits of {}. You choose which ones first.", from.unwrap_or_default()))
+        .on_disabled_hover_text("Choose Copy Edits on an edited photo first.")
+        .clicked()
+}
+
 pub const VERSION_COLOR: Color32 = Color32::from_rgb(0x6B, 0x3F, 0x8F);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -182,6 +196,8 @@ pub struct LibraryViewParams<'a> {
     pub folder_subtitle: &'a str,
     pub photos: &'a [&'a PhotoItem],
     pub open_with_apps: &'a [OpenWithApp],
+    /// Whose edits Paste Edits would paste.
+    pub copied_edits: Option<&'a str>,
     pub empty_reason: EmptyViewReason,
     pub selected_photo_key: &'a Option<String>,
     pub selected_photo_keys: &'a HashSet<String>,
@@ -1626,6 +1642,17 @@ fn photo_interaction(
         if is_disk && !multi_selected && ui.button("New Version").on_hover_text(VERSION_HINT).clicked() {
             *action = Some(LibraryAction::NewVersion(photo_key.clone()));
             ui.close_menu();
+        }
+
+        if is_disk {
+            if !multi_selected && ui.button("Copy Edits").on_hover_text(COPY_EDITS_HINT).clicked() {
+                *action = Some(LibraryAction::CopyEdits(photo_key.clone()));
+                ui.close_menu();
+            }
+            if paste_edits_button(ui, params.copied_edits, marks_keys.len()) {
+                *action = Some(LibraryAction::PasteEdits(marks_keys.clone()));
+                ui.close_menu();
+            }
         }
 
         let label = if marks_keys.len() > 1 {

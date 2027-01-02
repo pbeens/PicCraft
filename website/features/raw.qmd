@@ -13,7 +13,7 @@ description: "Add your camera's RAW files one folder at a time, show each RAW an
 [New in [Beta 11](../revisions/beta-11.qmd). Click a picture to enlarge it.]{.revision-date}
 
 ::: {.jump}
-[Time](#time) [Add](#add) [Pair](#pair) [Clear out](#review) [Settings](#settings) [Edit](#edit) [Export](#export) [Which files work](#compatibility)
+[Time](#time) [Add](#add) [Find](#find) [Pair](#pair) [Clear out](#review) [Settings](#settings) [Edit](#edit) [Export](#export) [Which files work](#compatibility)
 :::
 :::
 
@@ -56,6 +56,10 @@ PicCraft remembers the folder. New RAW files appear the next time PicCraft start
 Right-click the folder and choose **Stop Including RAW**. The RAW files leave PicCraft but stay on your drive, and their tags and ratings are kept. **Scan for RAW** brings them back.
 
 If the command is greyed out, the RAW files came from a folder further up. Point at the command to see which one.
+
+## Find your RAW files {#find}
+
+Type `type:raw` in the search box to find every RAW file, whatever the camera. A search for `NEF` misses photos that were converted to DNG; this one doesn't. [More about searching for RAW files](search.qmd#raw).
 
 ## Show a RAW and its JPEG as one photo {#pair}
 
@@ -111,9 +115,13 @@ Changing this makes new previews for that type, which also takes time.
 
 ## Edit RAW files {#edit}
 
-You can [edit a RAW](edit.qmd#raw) like any other photo, but **PicCraft never changes the RAW file**. It keeps your edits, and a separate picture that shows them. Other programs still show the RAW as it was.
+You can [edit a RAW](edit.qmd#raw) like any other photo, but **PicCraft never changes the RAW file**. It keeps your edits as you make them, and shows the RAW with them. Other programs still show the RAW as it was.
 
-For an edited copy to share, tick **Also save an edited JPEG** before you save, or click **Export Edited Photo**.
+For an edited copy to share, click **Export Edited Photo**. A message reminds you when you leave a RAW you just edited. It goes away by itself, and **Export...** lets you choose a size:
+
+![After editing a RAW.](../assets/images/revisions/beta-14/kept-note.webp){fig-alt="A small message over the library: Your edits to DSC_0123.dng are kept in PicCraft. The file itself isn't changed. To use the edited photo elsewhere, export it. The Export button is outlined."}
+
+The Edit panel says whether you are editing the RAW's sensor data or [the camera's JPEG](edit.qmd#raw).
 
 ## Export RAW files {#export}
 
@@ -132,7 +140,7 @@ If you export a pair, the copy is made from the JPEG. To export the RAW instead,
 | Hasselblad | 3FR, FFF | |
 | Mamiya | MEF | |
 | Minolta | MRW | |
-| Nikon | NEF, NRW | High Efficiency files show the camera's picture, see below |
+| Nikon | NEF, NRW | High Efficiency files show the camera's picture, [see below](#nikon-high-efficiency) |
 | Olympus and OM System | ORF | Not some compressed files |
 | Panasonic | RW2 | A few variants can't be developed |
 | Pentax | PEF | |
@@ -141,8 +149,26 @@ If you export a pair, the copy is made from the JPEG. To export the RAW instead,
 
 **So far we've tested only NEF, NRW, DNG and Samsung SRW with real photos.** The others are read by the same library and should work, but not every camera is certain to. If yours doesn't, [tell us on GitHub](https://github.com/pbeens/PicCraft/issues) and name the camera.
 
-**Nikon High Efficiency.** PicCraft can't develop NEFs saved as **High Efficiency** or **High Efficiency★**. It shows the full-size picture the camera stored in the file instead, so you can still browse, rate, compare and export them.
-
 **These don't work:** Kodak KDC and DCR, Sigma X3F, Phase One IIQ and GoPro GPR.
+
+## Nikon High Efficiency files {#nikon-high-efficiency}
+
+PicCraft can't read the RAW data in NEFs saved as **High Efficiency** or **High Efficiency★** by itself. **Install Adobe's free [DNG Converter](https://helpx.adobe.com/camera-raw/using/adobe-dng-converter.html), and PicCraft will convert these files to DNG for you.** It asks for the converter when it finds such a file:
+
+![PicCraft asks for the converter.](../assets/images/revisions/beta-14/nef-help.webp){fig-alt="A window titled Nikon High Efficiency RAW Files, which asks for Adobe's free DNG Converter. The button Get Adobe DNG Converter is outlined."}
+
+When you open one of these files in the Edit panel, PicCraft converts it in the background. After a few seconds you go on with the DNG, which has all the RAW data. It goes beside the NEF. Stars, tags, captions, albums and edits go along.
+
+Then PicCraft asks what to do with the NEF:
+
+![Choose what happens to the NEF.](../assets/images/revisions/beta-14/nef-after.webp){fig-alt="A window titled Keep the NEF? with three choices: keep it in the same folder, move it to PicCraft's folder for originals, or move it to the Recycle Bin. The checkbox Do this every time, without asking is outlined."}
+
+- **Keep it in the same folder:** the NEF and the DNG are separate photos. If there is a JPEG, it stays paired with the NEF.
+- **Move it to PicCraft's folder for originals:** PicCraft no longer lists the NEF, but it stays on your drive, in the hidden `.PicCraft` folder beside the photo. This saves no space.
+- **Move it to the Recycle Bin** (or Trash): the only choice that saves space, once you empty it.
+
+Your last choice is selected already. Tick **Do this every time, without asking** to skip the question from then on. To change that, open **Tools → RAW Settings...**.
+
+Until the converter is installed, PicCraft shows the full-size picture the camera stored in the file, so you can still browse, rate, compare and export it. Edits start from that picture too, which has less to work with in dark and bright areas.
 
 See also: [Large libraries](large-libraries.qmd), [Thumbnails and Photo Viewer](viewer.qmd) and [Export smaller copies](export.qmd).

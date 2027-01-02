@@ -63,6 +63,7 @@ A **smart album** has a rule instead of a list. Photos that match the rule are i
 | `rating:=3` | Photos with exactly 3 stars |
 | `flag:picked` | Your picks. `flag:rejected`, `flag:none` and `flag:not-rejected` work too |
 | `tag:family` | Photos with that tag |
+| `type:raw` | [Every RAW file](search.qmd#raw), from any camera |
 | `tag:family rating:4 flag:picked` | Your picks with that tag and 4 stars or more |
 
 A rule is written like a [search](search.qmd#prefixes), and a photo has to match all of it. The window says in words what the rule will find.

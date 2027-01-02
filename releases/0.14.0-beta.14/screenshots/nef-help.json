@@ -1,0 +1,21 @@
+{
+  "source": "nef-help-raw.webp",
+  "output": "nef-help.webp",
+  "crop": [
+    480,
+    390,
+    1280,
+    570
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        712,
+        750,
+        294,
+        66
+      ]
+    }
+  ]
+}

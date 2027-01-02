@@ -23,9 +23,9 @@ pub struct SavedEffect {
 
 impl SavedEffect {
     /// Leaves out what belongs to one photo: its crop and fixes, the sharp spot, and the words on
-    /// its frame.
+    /// its frame. Sharpen is one of the sliders.
     pub fn of(name: &str, edits: &Edits, tuning: bool, frame: bool) -> Self {
-        let effects = Effect::ALL.iter().zip(&edits.effects).filter_map(|(effect, values)| {
+        let effects = Effect::ALL.iter().zip(&edits.effects).filter(|(e, _)| tuning || e.is_listed()).filter_map(|(effect, values)| {
             let sliders = effect.controls().iter().zip(values.as_ref()?).map(|(c, v)| (c.label.to_string(), *v)).collect();
             Some((effect.label().to_string(), sliders))
         }).collect();
@@ -37,6 +37,8 @@ impl SavedEffect {
     /// Takes the place of the effects in use. The sliders and the frame stay unless they were saved too.
     pub fn apply(&self, edits: &mut Edits) {
         for (effect, values) in Effect::ALL.iter().zip(&mut edits.effects) {
+            // Sharpen stays like the other sliders, unless it was saved. Older ones have it without them.
+            if !effect.is_listed() && self.tuning.is_none() && !self.effects.contains_key(effect.label()) { continue; }
             *values = self.effects.get(effect.label()).map(|saved| {
                 let mut values = effect.start();
                 for (v, control) in values.iter_mut().zip(effect.controls()) {
@@ -58,7 +60,7 @@ impl SavedEffect {
 
     /// What it holds, in words.
     pub fn contents(&self) -> String {
-        let mut parts: Vec<&str> = Effect::ALL.iter().map(|e| e.label()).filter(|l| self.effects.contains_key(*l)).collect();
+        let mut parts: Vec<&str> = Effect::ALL.iter().filter(|e| e.is_listed() || self.tuning.is_none()).map(|e| e.label()).filter(|l| self.effects.contains_key(*l)).collect();
         if self.tuning.is_some() { parts.push("Sliders"); }
         if self.frame.is_some() { parts.push("Frame"); }
         parts.join(", ")
@@ -261,6 +263,20 @@ mod tests {
         store.delete_frame("Polaroid").unwrap();
         assert!(store.frames().is_empty() && store.list().len() == 1);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn sharpen_is_saved_with_the_sliders_and_older_ones_still_have_it() {
+        let sharpen = Effect::Sharpen.index();
+        let mut sharp = edits();
+        sharp.effects[sharpen] = Some([0.7, 0.3, 0.2, 0.0, 0.0]);
+        let used = |saved: &SavedEffect, on: &Edits| { let mut e = on.clone(); saved.apply(&mut e); e.effects[sharpen] };
+        let (with, without) = (SavedEffect::of("With", &sharp, true, false), SavedEffect::of("Without", &sharp, false, false));
+        assert_eq!((used(&with, &edits()), with.contents()), (sharp.effects[sharpen], "Soft Focus, Sliders".into()));
+        assert_eq!((used(&without, &edits()), used(&without, &sharp)), (None, sharp.effects[sharpen]));
+        // Before Sharpen moved to Detail, it was saved without the sliders too.
+        let old: SavedEffect = serde_json::from_str(r#"{"name":"Old","effects":{"Sharpen":{"Amount":0.7,"Radius":0.3,"Threshold":0.2}}}"#).unwrap();
+        assert_eq!((used(&old, &Edits::default()), old.contents()), (sharp.effects[sharpen], "Sharpen".into()));
     }
 
     #[test]

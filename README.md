@@ -6,9 +6,9 @@ PicCraft is a cross-platform Rust photo organizer, editor and viewer for Windows
 
 ## Your originals are kept
 
-**PicCraft changes a photo only when you save an edit to it, and it always keeps the original.** Before it saves, PicCraft puts the original in a hidden `.PicCraft` folder beside the photo and checks that copy, as Picasa did, so you can always go back. Keep that folder with your photos.
+**PicCraft changes a photo only when you save an edit to it or paste edits onto it, and it always keeps the original.** Before it saves, PicCraft puts the original in a hidden `.PicCraft` folder beside the photo and checks that copy, as Picasa did, so you can always go back. Keep that folder with your photos.
 
-**Editing a RAW does not change the RAW file.** PicCraft shows a RAW with your edits in its thumbnails and at full size. That is a separate picture PicCraft keeps, and other programs still show the RAW as it was. If you want a copy with the edits, tick **Also save an edited JPEG** before you save, or use **Export Edited Photo**.
+**Editing a RAW does not change the RAW file.** PicCraft keeps your edits as you make them, and shows the RAW with them in its thumbnails and at full size. Other programs still show the RAW as it was. If you want a copy with the edits, use **Export Edited Photo**.
 
 Organizing photos never changes them. What you do is saved beside them in a small, readable text file instead:
 
@@ -73,10 +73,10 @@ How this build compares with Picasa 3.9 is scored in [`PICASA_PARITY.md`](PICASA
 ### Current limitations
 
 - The application is still beta software.
-- **Adding RAW files is slow**, like a Lightroom import, and the window can't be used until the scan ends. Only NEF, NRW and DNG have been tested with real photos so far. Nikon High Efficiency NEFs show the camera's own picture, because PicCraft can't develop them.
+- **Adding RAW files is slow**, like a Lightroom import, and the window can't be used until the scan ends. Only NEF, NRW and DNG have been tested with real photos so far. Nikon High Efficiency NEFs show the camera's own picture, because PicCraft can't develop them. From Beta 14 on, it converts them to DNG when you edit them, if Adobe's free DNG Converter is installed.
 - Smart album export folders are updated only when you save the album or choose **Sync Export Folder Now**, and copies aren't removed when a photo stops matching.
 - Proprietary Picasa database/cache formats are not imported. Picasa `.picasa.ini`, `contacts.xml`, and supported embedded metadata are handled instead.
-- Red-eye and retouch are basic, and only one photo can be edited at a time.
+- Red-eye and retouch are basic, and only one photo can be edited at a time. Its edits can then be pasted onto others.
 - A timeline, a map of all photos, video support, and face detection are planned.
 - There is no Linux installer yet. Linux users need to build PicCraft from the source code; see [Install PicCraft on Linux](https://piccraft.dev/install-linux.html).
 
@@ -115,6 +115,7 @@ The following is the current feature inventory. Items described as planned or in
 ### Library and folder management
 
 - Add one or many watched folders through a native folder picker or path entry.
+- Copy the edits of one photo and paste them onto others, choosing which panels to paste. Originals are kept, and the paste can be undone for all of them at once.
 - Import photos from a memory card, or a camera that shows up as a drive, into folders named by date. Photos already in the library are marked, copies are checked, and the card is never changed.
 - Choose continuous filesystem watching or one-time scanning for watched folders.
 - **Hide** a watched folder: PicCraft keeps scanning it and preparing its thumbnails in the background, but it stays out of the folder list, grid, and search until you show it again, which is then instant. Folders can be added hidden from the start.
@@ -158,8 +159,8 @@ The following is the current feature inventory. Items described as planned or in
 ### Editing
 
 - Crop, straighten (with a slider, or by drawing lines on the photo), red-eye, retouch, Auto Enhance, Auto Contrast and Auto Color.
-- Light, Color and Detail sliders, with a histogram, a clipping view, noise reduction, and **Denoise RAW** for sensor data.
-- 20 effects, four kinds of frame with print sizes, and saved effects to use on other photos.
+- Light, Color and Detail sliders, with a histogram, a clipping view, sharpening, noise reduction, and **Denoise RAW** for sensor data.
+- 19 effects, four kinds of frame with print sizes, and saved effects to use on other photos.
 - Compare before and after with a line you drag across the photo.
 - **Save** keeps the original in a hidden `.PicCraft` folder. Every setting can be changed later, **History** goes back to any step, and **Revert to Original** undoes everything.
 - **RAW files are never edited.** PicCraft keeps the edits and a separate picture that shows them.
@@ -182,6 +183,7 @@ The following is the current feature inventory. Items described as planned or in
 *The Search Options pop-up: choose which fields plain words search, or type a prefix such as `tag:` or `caption:` to search one field.*
 
 - Power users can limit a term to one field with `file:`, `folder:`, `path:`, `tag:`, `people:`, `caption:`, `alt:`, `has:alt`, `missing:alt`, `rating:`, `flag:`, `is:virtual`, `type:` or `date:` (for example `tag:waterfall type:jpg caption:"golden gate"`). Terms combine with AND.
+- Type `type:raw` to find every RAW file, whatever the camera, including NEFs that were converted to DNG.
 - Search by file name, folder name, full folder path, tags and keywords, people/person tags, captions, alt text, file type or extension, and date metadata.
 - Use case-insensitive token-aware matching for people, tags, and keywords, so `Andy` does not match `Randy`.
 - Use normal filename and folder-name substring matching or opt into exact matching.
@@ -357,6 +359,7 @@ AGENTS.md       Agent instructions and project conventions
 DESIGN.md       Website design standard
 CHANGELOG.md    User-visible and architectural history
 DECISIONS.md    Lasting decisions and the reasons for them
+SECURITY.md     Security policy and what PicCraft sends over the internet
 PICASA_PARITY.md  Picasa 3.9 comparison and percent-capability scoreboard
 prompts.md      Reverse-chronological program prompt log
 releases/       Release notes, tester copy, Windows installer definition, macOS DMG
@@ -373,6 +376,10 @@ app/            Rust desktop application
 ## Website
 
 The one-page public website is built with Quarto from [`website/`](website/README.md) into `docs/`, ready for GitHub Pages, and follows the root [`DESIGN.md`](DESIGN.md) standard.
+
+## Security and privacy
+
+PicCraft has no telemetry and never sends your photos anywhere. By itself, it connects only to check for updates, and to show a map if you turn that on. [SECURITY.md](SECURITY.md) has the details, how to turn both off, and how to report a security problem.
 
 ## License
 

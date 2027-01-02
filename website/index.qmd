@@ -37,7 +37,7 @@ PicCraft is a free, open-source photo organizer, editor and viewer inspired by P
 ![A photo that was edited in Picasa.](assets/images/revisions/beta-13/picasa-original.webp){fig-alt="The Edit panel with a sepia photo open and a notice that says Edited in Picasa. Callouts read: Get the untouched photo back, as a photo of its own; and: Or just have a look at it."}
 
 ::: {.panel}
-**Editing a RAW doesn't change the RAW file.** PicCraft shows your edits, but other programs still show the RAW as it was. For a copy with your edits, [save an edited JPEG](features/edit.qmd#raw).
+**Editing a RAW doesn't change the RAW file.** PicCraft shows your edits, but other programs still show the RAW as it was. For a copy with your edits, [export it](features/edit.qmd#raw).
 :::
 
 [See everything in {{< var beta >}}](revisions/beta-13.qmd), or look back at [earlier revisions](revisions/index.qmd).

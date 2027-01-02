@@ -13,16 +13,25 @@ From Beta 13 on, every bug fix and improvement has its own [GitHub issue](https:
 
 ## Drafts
 
-Issues 5 to 22 were posted on 2026-12-29, 23 to 27 on 2026-12-30, 28 to 35 on 2026-12-31, and 36 on 2027-01-01.
+Issues 5 to 22 were posted on 2026-12-29, 23 to 27 on 2026-12-30, 28 to 35 on 2026-12-31, 36 to 45 on 2027-01-01, and 46 to 50 on 2027-01-02.
 
-### The About window is too tall for most screens
+### Find photos by camera, lens and exposure settings
 
-Label: bug
+Label: enhancement
 
 ```markdown
-**Help → About PicCraft** has a long list of features and doesn't scroll. In a window less than about 1,150 points high, which is most laptops, its title and **Done** are above the top edge, and **Licences** is below the bottom edge.
+PicCraft already saves the camera, lens, ISO and other settings of the photos it reads, and shows them in the Inspector. But there is no way to find photos by them.
 
-**Expected:** the whole window fits, with **Done** and **Licences** always in sight. The list of features scrolls when there isn't room for all of it.
+**Expected:**
+
+- A **Camera & Lens** button beside **Dates** opens a filter. It lists the cameras and lenses in the library, each with its number of photos.
+- The most used are at the top, and a box narrows down a long list. More than one camera or lens can be chosen.
+- ISO, aperture, shutter speed and focal length each have a range, such as ISO 3200 to 12800.
+- The same can be typed in the search box, such as `camera:"Z f"`, `lens:40mm`, `iso:6400` or `iso:3200-12800`.
+- Both combine with other searches and filters, such as `type:raw rating:4`. The typed form also works in smart albums.
+- The filter says how many photos it can't judge, because they have no camera details or haven't been read yet.
+- The filter can be removed by itself, like the others, with its own button above the thumbnails.
+- It is explained in the search options, in **Help → Search Shortcuts...** and on the website.
 ```
 
 ## Layout of a draft

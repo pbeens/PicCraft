@@ -66,7 +66,7 @@ To keep libraries portable when folders are moved, synced, or accessed across op
 
 ### 5.1 Application Configuration — `watchedfolders.json` (Implemented, Milestone 1)
 
-Owned by **Milestone 1** (extended in future milestones only with backward-compatible `#[serde(default)]` fields, including `filmstrip_height` for the resizable Photo Viewer filmstrip). A folder sidecar that cannot be read is renamed to `.piccraft.json.damaged-<unix seconds>` before PicCraft writes a new one. The Search Options field toggles (`search_options`) are not saved; a value written by an earlier version is ignored. Each watched folder may carry an optional `excluded` list of subfolders that are not scanned or shown; it is omitted when empty, so older files load unchanged and files without exclusions are written byte-compatibly:
+Owned by **Milestone 1** (extended in future milestones only with backward-compatible `#[serde(default)]` fields, including `filmstrip_height` for the resizable Photo Viewer filmstrip). A folder sidecar that cannot be read is renamed to `.piccraft.json.damaged-<unix seconds>` before PicCraft writes a new one. `converted_nef` (`Keep`, `PicCraftFolder` or `Trash`) is the last choice for a NEF that was converted to DNG, and `converted_nef_always` says to do it without asking; both are left out while they have their defaults (`Keep` and `false`). `hide_kept_note` is `true` if the message about a RAW's edits was turned off, and is left out otherwise. The Search Options field toggles (`search_options`) are not saved; a value written by an earlier version is ignored. Each watched folder may carry an optional `excluded` list of subfolders that are not scanned or shown; it is omitted when empty, so older files load unchanged and files without exclusions are written byte-compatibly:
 
 ```json
 {
@@ -183,13 +183,16 @@ Owned incrementally by:
 | Field | Meaning |
 |---|---|
 | `version` | 1 |
-| `in_place` | `true` if the photo's own file has the edits and `.PicCraft` has the original (JPEG and PNG); `false` if the file is never written to (RAW and other types) |
+| `in_place` | `true` if the photo's own file has the edits and `.PicCraft` has the original (JPEG and PNG); `false` if the file is never written to (RAW and other types). Since Beta 14 those edits are written down as they are made |
 | `start` | The edits before the first step kept, omitted when there are none |
 | `steps` | Up to 100 steps, each holding only the settings that changed from the one before |
-| `at` | How many of the steps are in the saved picture; later ones were undone |
+| `at` | How many of the steps count; later ones were undone |
 | `turned`, `shown` | Quarter turns when the photo was saved, so turning it afterwards still works |
 | `file` | Size, modified time and hash of the photo as saved, to notice changes by other programs |
-| `copy` | The same for the optional `_edited.jpg`, so a JPEG PicCraft didn't make is never replaced |
+| `copy` | The same for the optional `_edited.jpg` of Betas 12 and 13. It is kept, but no longer written |
+| `words` | The two lines on its frame when one of them is the photo's camera settings, for a picture that is drawn again later |
+
+**Photos whose file is never written to** (RAW, HEIC, TIFF, GIF, BMP, WebP, TGA and Snagit) have only these steps since Beta 14. `disk_cache.rs` and `export.rs` draw them from the photo itself through `saved_edits::own_look`. For a RAW, every step says whether it starts from the camera's picture (`camera_start`), so RAW Settings can change without changing the photo.
 
 **Virtual versions (implemented in Beta 12, `versions.rs`).** A version is one more entry in `photos`, with the same fields as a photo's. The sidecar's `version` stays 1.
 
@@ -202,7 +205,8 @@ Owned incrementally by:
 **The hidden `.PicCraft` folder**, beside the photos, is never scanned or watched:
 
 - `<name>` is the untouched original of a photo saved in place. Later saves never replace it.
-- `<name>.edited.jpg` is the finished, full-size picture of a photo that isn't written to. It is used only while its modified time matches the file's, so a stale one is ignored.
+- `<name>.edited.jpg` is the finished, full-size picture that Betas 12 and 13 made of a photo that isn't written to. None is made since Beta 14, and none is deleted unless its photo is. It is used only if the photo's steps are missing or can't be read, and its modified time matches the file's.
+- `<name>.NEF` may also be a NEF that was converted to DNG, if the person chose to move it here. Only the DNG is then listed. If that name is taken, a number is added.
 - `<stem> (earlier N).<ext>` is a version set aside because it differed from what was expected. PicCraft never deletes these.
 
 A save makes and checks the original's copy first, writes the new picture to a temporary file, and only then replaces the photo. Moves, renames and deletions made in PicCraft take these files along.

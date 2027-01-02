@@ -422,7 +422,7 @@ enum Problem {
 
 fn cannot(what: &str, e: &std::io::Error) -> Problem {
     if e.kind() == std::io::ErrorKind::StorageFull {
-        Problem::End("There is no more room on the drive. Free some space, then import again.".into())
+        Problem::End("There is no more room on the drive. Free some space, then try again.".into())
     } else {
         Problem::File(format!("{what}: {e}"))
     }
@@ -515,13 +515,27 @@ fn listed(path: &Path, raw: bool) -> Option<PhotoItem> {
     Some(crate::scanner::scanned_photo(path.to_owned(), fs::metadata(path).ok()))
 }
 
+/// Copies a file that PicCraft made to where it belongs, checked as an import is. It never
+/// replaces a file.
+pub(crate) fn copy_new(from: &Path, to: &Path) -> Result<(), String> {
+    copy_as("dng", from, to, &AtomicBool::new(false), &mut |_| {}).map_err(|problem| match problem {
+        Problem::Stopped => "It was stopped".to_string(),
+        Problem::End(reason) | Problem::File(reason) => reason,
+    })
+}
+
 fn copy_file(from: &Path, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64)) -> Result<(), Problem> {
+    copy_as("import", from, to, cancel, progress)
+}
+
+/// `job` keeps two jobs that run at the same time apart.
+fn copy_as(job: &str, from: &Path, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64)) -> Result<(), Problem> {
     let folder = to.parent().unwrap_or(Path::new(""));
-    let temporary = folder.join(format!(".piccraft_import_{}.tmp", std::process::id()));
+    let temporary = folder.join(format!(".piccraft_{job}_{}.tmp", std::process::id()));
     let result = copy_and_check(from, &temporary, cancel, progress).and_then(|()| {
         // Renaming would replace a file that appeared in the meantime.
         if fs::symlink_metadata(to).is_ok() {
-            return Err(Problem::File("A file with this name appeared during the import.".into()));
+            return Err(Problem::File("A file with this name has just appeared.".into()));
         }
         fs::rename(&temporary, to).map_err(|e| cannot("Could not save the copy", &e))
     });

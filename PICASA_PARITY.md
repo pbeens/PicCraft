@@ -14,7 +14,7 @@ PicCraft is an independent project. It is not affiliated with Google or Picasa.
 
 | | Value | Kind |
 |---|---|---|
-| **Feature breadth** vs Picasa desktop | **≈ 69%** | measured: 92 shipped + 15 partial of 144 (partial counts as half) |
+| **Feature breadth** vs Picasa desktop | **≈ 69%** | measured: 93 shipped + 14 partial of 144 (partial counts as half) |
 | **Must-have organizing features** | **≈ 94%** | measured: 32 shipped + 2 partial of 35 |
 | **Ready to replace Picasa**, typical user | **≈ 59%** | estimated (weighted by how a family Picasa library was used) |
 | **Ready to replace Picasa**, organizer-only | **≈ 70%** | estimated (browse, tag, album, search, export; no editing or new faces) |
@@ -67,7 +67,7 @@ A Picasa signature feature can still be **P3**. Face detection is an example: it
 
 **Must-have organizing** is the same arithmetic on 35 everyday rows (watch folders, grid, viewer, search, tags, albums, captions, stars, move/rename, export, read Picasa people names, Windows and Mac). Face *detection* and editing tools sit on this list because they were daily Picasa habits; now that crop, straighten and auto enhance have shipped, face detection is the main reason this number isn't 100%.
 
-**Ready to replace Picasa** is a judgement, weighted by how people used Picasa, not a second count of the same rows. Breadth asks “does a button exist?”. Ready asks “can a Picasa user switch for real work in this area?”. Editing at 83% breadth is closer to 70% ready, because red-eye, retouch and editing many photos lag behind; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.
+**Ready to replace Picasa** is a judgement, weighted by how people used Picasa, not a second count of the same rows. Breadth asks “does a button exist?”. Ready asks “can a Picasa user switch for real work in this area?”. Editing at 85% breadth is closer to 70% ready, because red-eye, retouch and editing many photos lag behind; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.
 
 Weights for the typical-user number:
 
@@ -212,7 +212,7 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 
 ## F. Editing
 
-**Breadth: 13 shipped + 7 partial of 20 → 83%.** Ready ≈ 70%. The Edit panel covers Basic Fixes, tuning, effects and frames, and saved originals can always be restored. Red-eye and retouch are basic, and edits are made one photo at a time.
+**Breadth: 14 shipped + 6 partial of 20 → 85%.** Ready ≈ 70%. The Edit panel covers Basic Fixes, tuning, effects and frames, and saved originals can always be restored. Red-eye and retouch are basic. Edits are made on one photo, and can then be pasted onto many.
 
 | Feature | Picasa | PicCraft | Status | Roadmap |
 |---|---|---|---|---|
@@ -233,7 +233,7 @@ Proprietary Picasa `.pmp` databases are not imported. Names that exist only ther
 | Extra 3.9 effects (Lomo, HDR-ish, Vignette, …) | yes | many: Vignette, Infrared, Cross Process, Toy Camera, Pencil Sketch and others | Partial | later |
 | Non-destructive edits with a hidden originals folder | `.picasaoriginals` | `.PicCraft` folder; edits stay adjustable | Shipped | — |
 | Undo saved edits | yes | History and Revert to Original | Shipped | — |
-| Apply the same edit to many photos | yes | saved effects, one photo at a time | Partial | later |
+| Apply the same edit to many photos | yes | Copy Edits and Paste Edits, by panel | Shipped | — |
 | Compare two edits of one photo (AA) | yes in 3.9 | before and after; two versions are separate thumbnails | Partial | later |
 | Rotation written into the file | yes | when an edit is saved | Partial | with file-writing |
 
@@ -462,19 +462,19 @@ PicCraft stays local. Sharing later means export, print, and files you copy your
 | C Search and filters | 15 | 9 | 1 | 5 | 63% |
 | D Tags, albums, captions, stars | 12 | 8 | 0 | 4 | 67% |
 | E People and faces | 10 | 3 | 0 | 7 | 30% |
-| F Editing | 20 | 13 | 7 | 0 | 83% |
+| F Editing | 20 | 14 | 6 | 0 | 85% |
 | G Export, print, share | 14 | 4 | 2 | 8 | 36% |
 | H Creative projects | 6 | 2 | 0 | 4 | 33% |
 | I File formats | 10 | 8 | 0 | 2 | 80% |
 | J Geotagging | 4 | 1 | 1 | 2 | 38% |
 | K Photo information | 6 | 6 | 0 | 0 | 100% |
 | L Platform and reliability | 8 | 7 | 1 | 0 | 94% |
-| **In-scope total** | **144** | **92** | **15** | **37** | **69%** |
+| **In-scope total** | **144** | **93** | **14** | **37** | **69%** |
 | Must-have organizing | 35 | 32 | 2 | 1 | 94% |
 | Beyond Picasa | 29 | — | — | — | not in the % |
 | Cloud n/a | 8 | — | — | — | not in the % |
 
-Arithmetic: `(92 + 14 × 0.5) / 144 = 99 / 144 = 68.75%`, reported as **69%**.
+Arithmetic: `(93 + 14 × 0.5) / 144 = 100 / 144 = 69.4%`, reported as **69%**.
 
 ---
 
@@ -497,6 +497,7 @@ Do not raise a row to Shipped unless a Picasa user can finish that job in the ru
 
 | Date | Change |
 |---|---|
+| 2027-01-01 | Beta 14 in development: applying the same edits to many photos shipped. Editing 85%; breadth stays 69% (69.4%). Readiness estimates unchanged. |
 | 2027-01-01 | Beta 14 in development: importing from a memory card is partial, because cameras and phones that don't show up as a drive aren't covered. Library and folders 74%; breadth stays 69%. Readiness estimates unchanged. |
 | 2026-12-29 | Beta 13 in development: HEIC photos are a PicCraft extra. No status or percentage changes. |
 | 2026-12-28 | Beta 12: editing, the Photo Tray, collage and the histogram shipped; a map for one photo is partial. Added a row for Picasa's HTML page export, which PicCraft now has, so there are 144 rows. Red-eye and retouch count as partial because they are still basic. Breadth 69%, must-have 94%, typical user about 59%. |

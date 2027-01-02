@@ -59,6 +59,9 @@ pub enum Effect {
 /// How the panel sorts the effects into tabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
+    /// Not an effect to people: its sliders are under Detail. It is still drawn and stored as one,
+    /// so photos sharpened before it moved there stay the same.
+    Detail,
     Light,
     Color,
     Art,
@@ -80,11 +83,17 @@ impl Effect {
 
     pub fn group(self) -> Group {
         match self {
-            Effect::Sharpen | Effect::SoftFocus | Effect::ZoomBlur | Effect::Glow | Effect::Dramatic | Effect::Vignette => Group::Light,
+            Effect::Sharpen => Group::Detail,
+            Effect::SoftFocus | Effect::ZoomBlur | Effect::Glow | Effect::Dramatic | Effect::Vignette => Group::Light,
             Effect::Warm | Effect::BlackWhite | Effect::Infrared | Effect::Sepia | Effect::CrossProcess
             | Effect::Faded | Effect::TwoTone | Effect::Negative => Group::Color,
             Effect::ToyCamera | Effect::Posterize | Effect::Pixelate | Effect::Sketch | Effect::Halftone | Effect::Grain => Group::Art,
         }
+    }
+
+    /// Whether it is listed under Effects.
+    pub fn is_listed(self) -> bool {
+        self.group() != Group::Detail
     }
 
     /// Whether it keeps a picked spot sharp. Two in use together share the spot.
@@ -1176,29 +1185,34 @@ fn grain(x: usize, y: usize, size: f32, kind: u32) -> f32 {
     across(y) * (1.0 - fy) + across(y + 1) * fy
 }
 
+/// Sharpen, for a picture or a part cut from one. `short_side` is that of the whole picture.
+pub fn sharpen(img: &mut Pixels, values: &Values, short_side: f32) {
+    let [amount, radius, threshold, ..] = *values;
+    if amount <= 0.0 { return; }
+    let w = img.w;
+    // Below about half a pixel there is nothing to sharpen, so small photos count as larger.
+    let soft = blur(img, short_side.max(1000.0) * (0.0004 + 0.004 * radius));
+    each_row(&mut img.px, w, |y, row| {
+        for (p, s) in row.iter_mut().zip(&soft.px[y * w..]) {
+            // The same change for all three colours, so edges don't gain a tint.
+            let mut d = luma(*p) - luma(*s);
+            if threshold > 0.0 {
+                let limit = threshold * 0.1;
+                d *= smoothstep(limit * 0.5, limit, d.abs());
+            }
+            let d = d * 2.4 * amount;
+            *p = p.map(|v| (v + d).clamp(0.0, 1.0));
+        }
+    });
+}
+
 /// `values` are those of the effect's `controls`. Sizes follow the picture, so they look the same
 /// on a small copy. `focus` is the spot that stays sharp.
 fn apply_effect(img: &mut Pixels, effect: Effect, values: &Values, focus: [f32; 2]) {
     let w = img.w;
     let short = img.short_side();
     match effect {
-        Effect::Sharpen => {
-            let [amount, radius, threshold, ..] = *values;
-            // Below about half a pixel there is nothing to sharpen, so small photos count as larger.
-            let soft = blur(img, short.max(1000.0) * (0.0004 + 0.004 * radius));
-            each_row(&mut img.px, w, |y, row| {
-                for (p, s) in row.iter_mut().zip(&soft.px[y * w..]) {
-                    // The same change for all three colours, so edges don't gain a tint.
-                    let mut d = luma(*p) - luma(*s);
-                    if threshold > 0.0 {
-                        let limit = threshold * 0.1;
-                        d *= smoothstep(limit * 0.5, limit, d.abs());
-                    }
-                    let d = d * 2.4 * amount;
-                    *p = p.map(|v| (v + d).clamp(0.0, 1.0));
-                }
-            });
-        }
+        Effect::Sharpen => sharpen(img, values, short),
         Effect::SoftFocus => {
             let [strength, radius, sharp, ..] = *values;
             let soft = blur(img, short * (0.002 + 0.02 * radius));

@@ -22,7 +22,8 @@ pub struct SearchPhotoRecord {
     pub folder_name_lower: String,
     pub folder_key_lower: String,
     pub canon_folder: String,
-    /// Pre-lowercased format label + file extension (e.g. `"jpg jpg"`, `"png png"`).
+    /// Pre-lowercased format label + file extension (e.g. `"jpeg jpg"`, `"png"`), and `raw` for
+    /// every kind of RAW file (`"nef raw"`).
     pub file_type_lower: String,
     /// Pre-lowercased EXIF/XMP Date Taken (if cached) + modified date (`YYYY-MM-DD HH:MM`).
     pub date_lower: String,
@@ -75,11 +76,12 @@ impl SearchIndexSnapshot {
                 .map(|(_, ext)| ext.to_ascii_lowercase())
                 .unwrap_or_default();
             let fmt_lower = p.format_label.to_ascii_lowercase();
-            let file_type_lower = if ext_lower.is_empty() || ext_lower == fmt_lower {
+            let mut file_type_lower = if ext_lower.is_empty() || ext_lower == fmt_lower {
                 fmt_lower
             } else {
                 format!("{} {}", fmt_lower, ext_lower)
             };
+            if crate::scanner::is_raw_extension(std::path::Path::new(p.file_name())) { file_type_lower.push_str(" raw"); }
 
             let mod_date = p.display_date().to_ascii_lowercase();
             let date_lower = match date_taken_map.and_then(|m| m.get(&p.key)) {

@@ -1,0 +1,72 @@
+{
+  "source": "edit-raw-source-raw.webp",
+  "output": "edit-raw-source.webp",
+  "crop": [
+    0,
+    120,
+    1500,
+    1180
+  ],
+  "marks": [
+    {
+      "type": "box",
+      "rect": [
+        10,
+        324,
+        462,
+        148
+      ]
+    },
+    {
+      "type": "label",
+      "text": "What you are really editing,\nand a button to switch",
+      "at": [
+        800,
+        300
+      ],
+      "size": 0.85
+    },
+    {
+      "type": "arrow",
+      "from": [
+        790,
+        345
+      ],
+      "to": [
+        480,
+        390
+      ],
+      "bend": 0.12
+    },
+    {
+      "type": "box",
+      "rect": [
+        10,
+        1238,
+        420,
+        44
+      ]
+    },
+    {
+      "type": "label",
+      "text": "Nothing to save",
+      "at": [
+        800,
+        920
+      ],
+      "size": 0.85
+    },
+    {
+      "type": "arrow",
+      "from": [
+        790,
+        955
+      ],
+      "to": [
+        436,
+        1254
+      ],
+      "bend": -0.15
+    }
+  ]
+}

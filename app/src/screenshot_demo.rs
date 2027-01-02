@@ -148,13 +148,23 @@ impl PicCraftApp {
                 self.view_mode = ViewMode::Viewer;
                 self.viewer.reset_view();
             }
-            "edit-raw" | "edit-denoise" => {
+            "edit-raw" | "edit-raw-source" | "edit-denoise" => {
                 self.demo_add_raws(&gallery);
                 self.selected_photo_key = self.photos.iter()
-                    .find(|p| p.filename.eq_ignore_ascii_case(if shot == "edit-raw" { "Alpine_Sunrise.dng" } else { "Evening_Fjord.dng" })).map(|p| p.key.clone());
+                    .find(|p| p.filename.eq_ignore_ascii_case(if shot == "edit-denoise" { "Evening_Fjord.dng" } else { "Alpine_Sunrise.dng" })).map(|p| p.key.clone());
                 self.view_mode = ViewMode::Viewer;
                 self.viewer.reset_view();
                 self.toggle_editor();
+            }
+            "nef-help" => self.nef_help = Some(crate::ui::nef_help::NefHelp { name: "DSC_0123.NEF".into(), by_itself: true }),
+            "noise-help" => self.show_noise_help = true,
+            "kept-note" => if let Some(photo) = self.photos.first() {
+                self.kept_note = Some(crate::ui::kept_note::KeptNote::new(photo.key.clone(), "DSC_0123.dng".into()));
+            },
+            "nef-after" => {
+                let Some(mut nef) = self.photos.first().cloned() else { return };
+                (nef.filename, nef.file_size) = ("DSC_0123.NEF".into(), 19_800_000);
+                self.nef_after = vec![crate::ui::nef_after::NefAfter { nef, dng: "DSC_0123.dng".into(), choice: Default::default(), always: false, versions: 0 }];
             }
             "smart-album" => {
                 self.selected_album_id = self.album_store.create_smart("Four Stars and Up", "rating:4+", None).ok();
@@ -223,11 +233,32 @@ impl PicCraftApp {
                     self.toggle_editor();
                 }
             }
+            "paste-edits" => {
+                self.update_selected_folder(Some(normalize_folder_key(&gallery.join("Landscapes"))));
+                self.ensure_filtered_cache();
+                let shown: Vec<PhotoItem> = self.cached_filtered_indices.iter().filter_map(|&i| self.photos.get(i)).cloned().collect();
+                let Some(from) = shown.iter().find(|p| p.filename.starts_with("Alpine_Sunrise.")).cloned() else { return };
+                let mut edits = crate::photo_edit::Edits { crop: Some([0.0, 0.1, 0.9, 1.0]), straighten: 1.5, ..Default::default() };
+                (edits.tune.exposure, edits.tune.shadows, edits.tune.temperature, edits.tune.vibrance) = (0.25, 0.3, 0.15, 0.2);
+                edits.effects[crate::photo_edit::Effect::Vignette.index()] = Some(crate::photo_edit::Effect::Vignette.start());
+                let others: Vec<PhotoItem> = shown.into_iter().filter(|p| p.key != from.key).take(5).collect();
+                // One of them was edited before.
+                if let Some(photo) = others.first() {
+                    let crate::model::PhotoSource::Disk(path) = &photo.source;
+                    let earlier = crate::photo_edit::Edits { auto_contrast: true, ..Default::default() };
+                    let history = crate::saved_edits::History { states: vec![Default::default(), earlier], at: 1 };
+                    if let Ok(value) = crate::saved_edits::version_value(path, 0, 0, history, None) { let _ = self.tag_store.set_edits(photo, value, 0); }
+                }
+                self.copied_edits = Some(crate::copy_edits::Copied { key: from.key.clone(), name: from.filename.clone(), edits, raw: false });
+                let chosen: Vec<String> = others.iter().map(|p| p.key.clone()).collect();
+                self.selected_photo_keys = chosen.iter().cloned().collect();
+                self.open_paste_edits(&chosen);
+            }
             "photo-tray" => {
                 let held = keys(&["Alpine", "Autumn", "Fireworks_02", "Orange", "Skyline", "Lighthouse_03"], &self.photos);
                 self.hold_photos(&held);
             }
-            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-showcase" | "edit-showcase-two" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-toy" | "edit-lines" | "edit-clipping" | "edit-noise" | "edit-history" | "edit-unsaved" => {
+            "edit-effects" | "edit-crop" | "edit-split" | "edit-tuning" | "edit-frame" | "edit-showcase" | "edit-showcase-two" | "edit-border" | "edit-focus" | "edit-saved" | "edit-art" | "edit-toy" | "edit-lines" | "edit-clipping" | "edit-noise" | "edit-sharpen" | "edit-history" | "edit-unsaved" => {
                 let folder = gallery.join("Landscapes");
                 self.update_selected_folder(Some(normalize_folder_key(&folder)));
                 self.selected_photo_key = keys(&[if shot == "edit-noise" { "Autumn_Hills" } else { "Alpine_Sunrise" }], &self.photos).first().cloned();

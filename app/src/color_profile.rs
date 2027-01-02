@@ -355,7 +355,7 @@ mod tests {
             assert_eq!(own.is_some(), profile.is_some());
             let editing = middle(&on_screen([64, 48], drawn.to_rgb8(), own.as_deref()));
 
-            let made = crate::export::edited_files(path, 0, &edits, &Default::default(), true, &[0]).unwrap().remove(0);
+            let made = crate::export::edited_file(path, 0, &edits, &Default::default(), 0).unwrap();
             let saved = path.with_file_name(format!("saved-{}", path.file_name().unwrap().to_string_lossy()));
             std::fs::write(&saved, made).unwrap();
             assert_eq!(of_file(&saved).as_ref(), profile);

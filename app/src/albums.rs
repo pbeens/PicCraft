@@ -161,7 +161,6 @@ impl AlbumStore {
             .map(|a| a.photos.iter().map(|s| s.as_str()).collect())
     }
 
-    #[cfg(test)]
     pub fn contains(&self, id: &str, photo_key: &str) -> bool {
         self.albums
             .iter()

@@ -59,6 +59,18 @@ fn pixel_base(stem: &str) -> Option<&str> {
         .then_some(base)
 }
 
+/// The RAW of a photo. Of a NEF and the DNG made from it, that is the NEF, as it came from the
+/// camera with the JPEG.
+fn one_raw(raws: &[String]) -> Option<&String> {
+    let is = |key: &str, kind: &str| Path::new(key).extension().is_some_and(|e| e.eq_ignore_ascii_case(kind));
+    match raws {
+        [raw] => Some(raw),
+        [a, b] if is(a, "nef") && is(b, "dng") => Some(a),
+        [a, b] if is(a, "dng") && is(b, "nef") => Some(b),
+        _ => None,
+    }
+}
+
 /// Each RAW with the one JPEG it belongs to, by key.
 fn matched(folders: &HashMap<String, HashMap<String, Group>>) -> Vec<(&String, &String)> {
     let groups = || folders.values().flat_map(|f| f.values());
@@ -71,8 +83,8 @@ fn matched(folders: &HashMap<String, HashMap<String, Group>>) -> Vec<(&String, &
         })
         .collect();
     let taken: HashSet<&String> = marked.iter().map(|(raw, _)| *raw).collect();
-    let same_name = groups().filter_map(|g| match (&g.raws[..], &g.jpegs[..]) {
-        ([raw], [jpg]) if !taken.contains(raw) => Some((raw, jpg)),
+    let same_name = groups().filter_map(|g| match (one_raw(&g.raws), &g.jpegs[..]) {
+        (Some(raw), [jpg]) if !taken.contains(raw) => Some((raw, jpg)),
         _ => None,
     });
     marked.iter().copied().chain(same_name).collect()
@@ -289,12 +301,14 @@ mod tests {
         let mut pairs = Pairs::default();
         let mut all = (0..photos.len()).collect();
         pairs.project(&photos, 1, &mut all);
-        assert_eq!(all, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]);
-        assert_eq!(pairs.visible.len(), 2);
+        // c.jpg goes with the camera's c.nef, and the DNG is a photo of its own.
+        assert_eq!(all, [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 13]);
+        assert_eq!(pairs.visible.len(), 3);
+        assert_eq!(pairs.visible["A/c.jpg"], "A/c.nef");
         let mut filtered = vec![1, 4, 6, 7, 8];
         pairs.project(&photos, 1, &mut filtered);
-        assert_eq!(filtered, [1, 4, 6, 7, 8]);
-        assert!(pairs.visible.is_empty());
+        assert_eq!(filtered, [1, 6, 7, 8]);
+        assert_eq!(pairs.visible.len(), 1);
     }
 
     #[test]

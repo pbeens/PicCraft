@@ -184,9 +184,20 @@ impl ExportJob {
         self
     }
 
+    /// How a photo that isn't written to looks with its saved edits, if nothing else was asked for.
+    fn own_look(&self, turned: u8) -> Option<crate::saved_edits::Look> {
+        if self.edits.is_some() || self.version.is_some() { return None; }
+        crate::saved_edits::own_look(&self.path, turned)
+    }
+
     /// The photo upright, with its longest side about `edge`, or as large as it is.
     fn picture(&self, edge: u32, turned: u8) -> Result<ExportSource, String> {
         if let Some(problem) = self.version.as_ref().and_then(|v| v.problem.clone()) { return Err(problem); }
+        if let Some(look) = self.own_look(turned) {
+            let mut source = edited(&look.original, look.turn, &look.edits, edge, &self.camera_previews)?;
+            source.image = apply_rotation(source.image, look.after);
+            return Ok(source);
+        }
         let mut source = match (&self.edits, &self.original) {
             (Some(edits), Some((original, turn))) => edited(original, *turn, edits, edge, &self.camera_previews)?,
             (Some(edits), None) => edited(&self.path, turned, edits, edge, &self.camera_previews)?,
@@ -201,7 +212,7 @@ impl ExportJob {
     }
 }
 
-/// Draws a version for the screen, with its longest side about `edge`. Also returns the size it has
+/// Draws a version, or a photo with edits that its file doesn't have, for the screen, with its longest side about `edge`. Also returns the size it has
 /// when it isn't made smaller.
 pub(crate) fn version_picture(
     look: &crate::saved_edits::Look,
@@ -357,7 +368,8 @@ fn export_one(
     };
     let label = size_label(edge);
 
-    // A photo with saved edits that its own file doesn't have is copied from the finished picture.
+    // Saved edits that the file doesn't have are drawn. If they are missing, an earlier PicCraft may
+    // have left a finished picture.
     let finished = if job.edits.is_none() { crate::saved_edits::stand_in(&job.path) } else { None };
     let read = finished.as_deref().unwrap_or(&job.path);
 
@@ -367,6 +379,7 @@ fn export_one(
     // PicCraft doesn't edit, such as a phone's motion-photo video.
     let untouched = edge == FULL_SIZE
         && job.edits.is_none()
+        && job.own_look(0).is_none()
         && !job.remove_location
         && job.rotation % 4 == 0
         && picasa_steps % 4 == 0
@@ -469,29 +482,22 @@ fn edited(
     Ok(source)
 }
 
-/// Files with the edits in them, at full size and with what the original says about the photo. One
-/// is made for each of `backs`, turned back by that many quarters. A PNG stays one if `png_too`.
-pub(crate) fn edited_files(
+/// A file with the edits in it, at full size and with what the original says about the photo, turned
+/// back by `back` quarters. A PNG stays one.
+pub(crate) fn edited_file(
     original: &Path,
     turn: u8,
     edits: &crate::photo_edit::Edits,
     previews: &crate::raw_settings::CameraPreviews,
-    png_too: bool,
-    backs: &[u8],
-) -> Result<Vec<Vec<u8>>, String> {
+    back: u8,
+) -> Result<Vec<u8>, String> {
     let source = edited(original, turn, edits, FULL_SIZE, previews)?;
-    let as_png = png_too && source.format == Some(ImageFormat::Png);
+    let as_png = source.format == Some(ImageFormat::Png);
     let exif = source.exif.and_then(upright_exif);
     let xmp = source.xmp.map(upright_xmp);
-    let mut made: Vec<(u8, Vec<u8>)> = Vec::new();
-    for back in backs {
-        let back = back % 4;
-        if made.iter().any(|(b, _)| *b == back) { continue; }
-        let img = apply_rotation(source.image.clone(), (4 - back) % 4);
-        let bytes = encode(&img, as_png, FULL_SIZE_JPEG_QUALITY, source.icc_profile.clone(), exif.clone())?;
-        made.push((back, embed_text_metadata(bytes, as_png, xmp.clone(), source.iptc.as_deref())));
-    }
-    Ok(backs.iter().filter_map(|b| made.iter().find(|(m, _)| *m == b % 4)).map(|(_, bytes)| bytes.clone()).collect())
+    let img = apply_rotation(source.image, (4 - back % 4) % 4);
+    let bytes = encode(&img, as_png, FULL_SIZE_JPEG_QUALITY, source.icc_profile, exif)?;
+    Ok(embed_text_metadata(bytes, as_png, xmp, source.iptc.as_deref()))
 }
 
 /// The whole edited picture, drawn again at the size it is saved at. It can come out a little larger
@@ -968,6 +974,42 @@ pub(crate) mod tests {
             out.extend(value.to_le_bytes());
         }
         out.extend([0; 4]);
+        out.extend(jpg);
+        out
+    }
+
+    /// A NEF like the ones Nikon's High Efficiency setting makes: a red camera picture of this size,
+    /// and sensor data that starts as JPEG XS does.
+    pub(crate) fn high_efficiency_nef(picture: (u32, u32)) -> Vec<u8> {
+        let mut jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpg).encode_image(&RgbImage::from_pixel(picture.0, picture.1, Rgb([200, 40, 40]))).unwrap();
+        let mut strip = vec![0xff, 0x10, 0xff, 0x50, 0x00, 0x22];
+        strip.resize(64, 0);
+        // The header, then the two directories, then what they point to.
+        let (first, second) = (8u32, 8 + 2 + 5 * 12 + 4);
+        let make_at = second + 2 + 12 * 12 + 4;
+        let (strip_at, jpg_at) = (make_at + 18, make_at + 18 + strip.len() as u32);
+        let mut out = b"II\x2a\0".to_vec();
+        out.extend(first.to_le_bytes());
+        let mut directory = |entries: &[(u16, u16, u32, u32)]| {
+            out.extend((entries.len() as u16).to_le_bytes());
+            for (tag, kind, count, value) in entries {
+                out.extend(tag.to_le_bytes());
+                out.extend(kind.to_le_bytes());
+                out.extend(count.to_le_bytes());
+                out.extend(value.to_le_bytes());
+            }
+            out.extend([0; 4]);
+        };
+        let (width, height) = picture;
+        directory(&[(271, 2, 18, make_at), (274, 3, 1, 1), (330, 4, 1, second), (513, 4, 1, jpg_at), (514, 4, 1, jpg.len() as u32)]);
+        directory(&[
+            (254, 4, 1, 0), (256, 4, 1, width), (257, 4, 1, height), (258, 3, 1, 14), (259, 3, 1, 34713), (262, 3, 1, 32803),
+            (273, 4, 1, strip_at), (277, 3, 1, 1), (278, 4, 1, height), (279, 4, 1, strip.len() as u32),
+            (33421, 3, 2, 0x0002_0002), (33422, 1, 4, u32::from_le_bytes([0, 1, 1, 2])),
+        ]);
+        out.extend(b"NIKON CORPORATION\0");
+        out.extend(strip);
         out.extend(jpg);
         out
     }

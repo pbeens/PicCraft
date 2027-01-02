@@ -39,12 +39,21 @@ Put one of these in front of a word, with no space (also listed in PicCraft unde
 | `rating:` | Stars. `rating:4` is 4 or more, `rating:=3` exactly 3, and `rating:none` no stars |
 | `flag:` | `flag:picked`, `flag:rejected`, `flag:none` or `flag:not-rejected` |
 | `is:virtual` | [Versions](versions.qmd) of photos |
-| `type:` | The kind of file, such as `jpg` or `png` |
+| `type:` | The kind of file, such as `jpg` or `png`. `type:raw` finds [every RAW file](#raw) |
 | `date:` | Dates, written as year, month and day |
 
 You can combine them, and a photo has to match them all. For example, `tag:waterfall type:jpg` finds only JPEG photos tagged *waterfall*, and `tag:trip rating:4` finds your best photos of a trip. Use quotation marks when there's a space: `caption:"golden gate"` or `alt:"red bridge"`.
 
 `date:2024` finds a year, `date:2024-07` a month and `date:2024-07-01` a day.
+
+### Find your RAW files {#raw}
+
+Type `type:raw` to find every RAW file, whatever the camera: NEF, DNG, CR3, ARW, RAF and [all other types PicCraft reads](raw.qmd#compatibility). This needs Beta 14 or later.
+
+- **Use it instead of `NEF` if you convert to DNG.** A search for `NEF` only finds files with those letters in their name. Once a photo is converted, its new file ends in `.dng`, and that search misses it.
+- **For one type,** use its own name, such as `type:nef` or `type:dng`.
+- **Combine it:** `type:raw rating:4` finds your best RAW files, and `type:raw date:2024-07` those from July 2024. It also works as the rule of a [smart album](albums.qmd).
+- **If RAWs and JPEGs are [shown as one photo](raw.qmd#pair),** this search lists only the RAW. What you do to it there leaves the JPEG alone.
 
 ## Choose what plain words search {#options}
 

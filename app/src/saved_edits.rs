@@ -2,8 +2,8 @@
 //!
 //! A JPEG or PNG is saved in its own file. The untouched original goes into the hidden folder
 //! `.PicCraft` beside it first, and every later save starts from that original again. Any other
-//! photo (a RAW, a DNG, a Snagit capture) is never written to: a finished picture is kept in
-//! `.PicCraft` and shown in its place.
+//! photo (a RAW, a HEIC, a TIFF, a Snagit capture) is never written to, and no picture is saved for
+//! it: PicCraft draws it from its edits. `.PicCraft` holds untouched originals only.
 //!
 //! The edits themselves, step by step, go in the photo's entry in `.piccraft.json`. The format is
 //! described in `STORAGE_DESIGN.md`.
@@ -35,25 +35,37 @@ pub fn photo_of_kept(kept: &Path) -> Option<PathBuf> {
     Some(folder.with_file_name(kept.file_name()?))
 }
 
-/// Where the finished picture of a photo that isn't written to is kept.
+/// Where Betas 12 and 13 kept a finished picture of a photo that isn't written to. None is made any
+/// more, and those that are there are left alone.
 pub fn finished_path(photo: &Path) -> PathBuf {
     let name = photo.file_name().unwrap_or_default().to_string_lossy();
     photo.with_file_name(FOLDER).join(format!("{name}.edited.jpg"))
 }
 
-/// The finished picture to show in place of this file, if there is one. It has the file's own
-/// modified time, so one made from an earlier version of the file isn't used.
+/// The finished picture from Beta 12 or 13, to show only if the edits themselves are missing or
+/// can't be read. It has the file's own modified time, so one made from an earlier version of the
+/// file isn't used.
 pub fn stand_in(photo: &Path) -> Option<PathBuf> {
     let path = finished_path(photo);
     let made = seconds(&path)?;
     // Some disks count in steps of two seconds.
-    seconds(photo).is_some_and(|own| own.abs_diff(made) <= 2).then_some(path)
+    if seconds(photo).is_none_or(|own| own.abs_diff(made) > 2) { return None; }
+    let steps = crate::tags::edits_on_disk(photo);
+    (!steps.is_some_and(|value| Stored::read(&value).is_some())).then_some(path)
 }
 
 /// What belongs to a photo in `.PicCraft` and in Picasa's folders, for deleting it together with
 /// the photo.
 pub fn files_of(photo: &Path) -> Vec<PathBuf> {
     [kept_path(photo), finished_path(photo)].into_iter().filter(|p| p.is_file()).chain(picasa::files_of(photo)).collect()
+}
+
+/// Moves a whole photo to its `.PicCraft` folder, out of the library. Returns where it is now.
+pub fn put_away(photo: &Path) -> Result<PathBuf, String> {
+    hidden_folder(photo)?;
+    let to = Some(kept_path(photo)).filter(|to| !to.exists()).unwrap_or_else(|| unused(&kept_path(photo)));
+    crate::file_ops::move_file_preserving_timestamps(photo, &to)?;
+    Ok(to)
 }
 
 /// Takes a moved photo's files in `.PicCraft` and in Picasa's folders along. Returns what could not
@@ -80,11 +92,21 @@ pub fn move_along(old: &Path, new: &Path) -> Vec<(PathBuf, String)> {
 
 /// Whether edits go into the photo's own file.
 pub fn saves_in_place(photo: &Path) -> bool {
+    writes_to(photo) == Some(true)
+}
+
+/// Whether only the edits of this photo are kept, because PicCraft never writes to such a file.
+/// Not for a file that can't be read, as it isn't known what that is.
+pub fn keeps_only_steps(photo: &Path) -> bool {
+    writes_to(photo) == Some(false)
+}
+
+fn writes_to(photo: &Path) -> Option<bool> {
     use std::io::Read;
-    if crate::scanner::is_raw_extension(photo) || crate::snagit::is_snagx(photo) { return false; }
+    if crate::scanner::is_raw_extension(photo) || crate::snagit::is_snagx(photo) { return Some(false); }
     let mut start = [0; 8];
-    fs::File::open(photo).and_then(|mut f| f.read_exact(&mut start)).is_ok()
-        && (start.starts_with(&[0xFF, 0xD8, 0xFF]) || start == *b"\x89PNG\r\n\x1a\n")
+    fs::File::open(photo).and_then(|mut f| f.read_exact(&mut start)).ok()?;
+    Some(start.starts_with(&[0xFF, 0xD8, 0xFF]) || start == *b"\x89PNG\r\n\x1a\n")
 }
 
 fn seconds(path: &Path) -> Option<u64> {
@@ -227,8 +249,18 @@ pub mod by_name {
 
 /// What changed from one step to the next, in a few words.
 pub fn step_name(a: &Edits, b: &Edits) -> String {
-    let mut parts: Vec<String> = Vec::new();
     if does_nothing(b) && !does_nothing(a) { return "Reset All".into(); }
+    let parts = changes(a, b);
+    match parts.len() {
+        0 => "Change".into(),
+        1 | 2 => parts.join(", "),
+        n => format!("{}, {} and {} more", parts[0], parts[1], n - 2),
+    }
+}
+
+/// Everything that differs between two states, each in a few words.
+pub fn changes(a: &Edits, b: &Edits) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
     if b.camera_start != a.camera_start {
         parts.push(match b.camera_start { Some(true) => "Start from Camera Look", Some(false) => "Start from Plain RAW", None => "Usual RAW start" }.into());
     }
@@ -253,7 +285,12 @@ pub fn step_name(a: &Edits, b: &Edits) -> String {
     ];
     if s.exposure != t.exposure { parts.push(format!("Exposure {:+.2}", t.exposure)); }
     parts.extend(sliders.iter().filter(|(was, now, _)| was != now).map(|(_, now, name)| format!("{name} {:+.0}", now * 100.0)));
-    for (effect, (was, now)) in Effect::ALL.iter().zip(a.effects.iter().zip(&b.effects)) {
+    let sharpen = [a, b].map(|e| e.effects[Effect::Sharpen.index()].unwrap_or_else(|| { let mut off = Effect::Sharpen.start(); off[0] = 0.0; off }));
+    for (i, name) in ["Sharpen", "Sharpen Radius", "Sharpen Threshold"].into_iter().enumerate() {
+        // The other two don't matter while it is off.
+        if sharpen[0][i] != sharpen[1][i] && (i == 0 || sharpen[1][0] > 0.0) { parts.push(format!("{name} {:+.0}", sharpen[1][i] * 100.0)); }
+    }
+    for (effect, (was, now)) in Effect::ALL.iter().zip(a.effects.iter().zip(&b.effects)).filter(|(e, _)| e.is_listed()) {
         match (was, now) {
             (Some(_), None) => parts.push(format!("{} removed", effect.label())),
             (None, Some(_)) => parts.push(effect.label().into()),
@@ -271,11 +308,27 @@ pub fn step_name(a: &Edits, b: &Edits) -> String {
         }
         _ => {}
     }
-    match parts.len() {
-        0 => "Change".into(),
-        1 | 2 => parts.join(", "),
-        n => format!("{}, {} and {} more", parts[0], parts[1], n - 2),
+    parts
+}
+
+/// The edits in a photo's entry in `.piccraft.json`, for the way it is shown now. `None` if there
+/// are none, or a newer PicCraft wrote them.
+pub fn saved_now(value: Option<&Value>, shown: u8) -> Option<Edits> {
+    let (stored, history) = Stored::read(value?)?;
+    Some(history.now().turned((shown % 4 + 4 - stored.shown % 4) % 4))
+}
+
+/// The edits with this photo's camera settings written out on its frame, if they belong there.
+pub fn with_camera_line(mut edits: Edits, photo: &Path) -> Edits {
+    if let Some(frame) = edits.frame.as_mut().filter(|f| f.camera_line) {
+        frame.camera_line = false;
+        if frame.style == FrameStyle::Showcase {
+            let own = std::mem::take(&mut frame.caption.lines[0]);
+            let camera = crate::photo_details::read_camera_line(photo);
+            frame.caption.lines = match camera { Some(camera) => [camera, own], None => [own, String::new()] };
+        }
     }
+    edits
 }
 
 // ---------------------------------------------------------------- what is stored
@@ -304,7 +357,7 @@ fn hash(bytes: &[u8]) -> String {
     format!("{:016x}", crate::disk_cache::fnv1a_64(bytes, 0xcbf29ce484222325))
 }
 
-/// The edited JPEG saved beside a RAW.
+/// The edited JPEG that Betas 12 and 13 could save beside a RAW. It is only noted, never written.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EditedCopy {
     name: String,
@@ -330,7 +383,7 @@ struct Stored {
     file: Written,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     copy: Option<EditedCopy>,
-    /// A version's words on its frame, camera settings included, as it is drawn again later.
+    /// The words on its frame, camera settings included, for a picture that is drawn again later.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     words: Option<[String; 2]>,
 }
@@ -384,8 +437,6 @@ pub struct Found {
     pub earlier: Option<Opening>,
     /// A newer PicCraft wrote the edits, or they are damaged. They must not be written over.
     pub unreadable: bool,
-    /// The saved edits are right, but the picture showing them is missing or out of date.
-    pub needs_saving: bool,
 }
 
 /// Finds a photo's original and its saved edits. `shown` is how far PicCraft and Picasa turn its
@@ -393,7 +444,7 @@ pub struct Found {
 pub fn find(photo: &Path, value: Option<&Value>, shown: u8) -> Found {
     let fresh = || Opening { original: photo.to_path_buf(), turn: shown % 4, history: History::default(), record: Record::default() };
     let kept = kept_path(photo);
-    let mut found = Found { open: fresh(), earlier: None, unreadable: false, needs_saving: false };
+    let mut found = Found { open: fresh(), earlier: None, unreadable: false };
     let Some(value) = value else {
         if kept.is_file() && saves_in_place(photo) && !same_bytes(&kept, photo) {
             found.earlier = Some(Opening { original: kept, ..fresh() });
@@ -412,7 +463,6 @@ pub fn find(photo: &Path, value: Option<&Value>, shown: u8) -> Found {
         record: Record { file: Some(stored.file.clone()), copy: stored.copy },
     };
     if !stored.in_place {
-        found.needs_saving = !does_nothing(open.history.now()) && stand_in(photo).is_none();
         found.open = open;
     } else if !open.original.is_file() {
         // Nothing to go back to: what is there now is all there is.
@@ -443,10 +493,10 @@ pub fn find_version(photo: &Path, value: Option<&Value>, shown: u8) -> Found {
         (open.turn, open.history) = ((stored.turned + since) % 4, history.clone().turned(since));
         open.record.file = Some(stored.file.clone());
     }
-    Found { open, earlier: None, unreadable: matches!(read, Some(None)), needs_saving: false }
+    Found { open, earlier: None, unreadable: matches!(read, Some(None)) }
 }
 
-/// How to draw a version.
+/// How to draw a version, or a photo that isn't written to.
 #[derive(Debug, Clone)]
 pub struct Look {
     pub original: PathBuf,
@@ -460,18 +510,29 @@ pub struct Look {
 /// Reads how a version looks from its saved edits. `shown` is how far PicCraft and Picasa turn it.
 pub fn version_look(photo: &Path, value: Option<&Value>, shown: u8) -> Result<Look, String> {
     let value = value.ok_or("The edits of this version are missing")?;
-    let (stored, history) = Stored::read(value).ok_or(NEWER)?;
+    look(photo, version_original(photo), value, shown).ok_or_else(|| NEWER.into())
+}
+
+/// How a photo that isn't written to looks with the edits saved for it. `None` if it has none, or
+/// they can't be read.
+pub fn own_look(photo: &Path, shown: u8) -> Option<Look> {
+    let value = crate::tags::edits_on_disk(photo)?;
+    look(photo, photo.to_path_buf(), &value, shown).filter(|look| !does_nothing(&look.edits))
+}
+
+fn look(photo: &Path, original: PathBuf, value: &Value, shown: u8) -> Option<Look> {
+    let (stored, history) = Stored::read(value)?;
     let mut edits = history.now().clone();
     if let Some(frame) = edits.frame.as_mut().filter(|f| f.camera_line) {
         frame.camera_line = false;
         frame.caption.lines = stored.words.unwrap_or_else(|| {
-            // It was made from the photo's own edits, which don't write the settings down.
+            // It was written by an earlier PicCraft, which didn't write the settings down.
             let own = std::mem::take(&mut frame.caption.lines[0]);
             let camera = crate::photo_details::read_camera_line(photo);
             match camera { Some(camera) => [camera, own], None => [own, String::new()] }
         });
     }
-    Ok(Look { original: version_original(photo), turn: stored.turned, edits, after: (shown % 4 + 4 - stored.shown % 4) % 4 })
+    Some(Look { original, turn: stored.turned, edits, after: (shown % 4 + 4 - stored.shown % 4) % 4 })
 }
 
 /// The edits a new version of a photo starts with: the photo's own, as they were saved.
@@ -500,13 +561,33 @@ fn written_down(history: &History) -> (Map<String, Value>, Vec<Map<String, Value
     (maps.into_iter().next().unwrap_or_default(), steps)
 }
 
-/// Saves a version. Only its entry in `.piccraft.json` changes, never a picture.
-pub fn write_version(job: &SaveJob) -> Result<Saved, Problem> {
+/// Writes down the edits of a version, or of a photo that isn't written to. Only the entry in
+/// `.piccraft.json` changes, never a picture.
+pub fn write_steps(job: &SaveJob) -> Result<Saved, Problem> {
     let shown = (job.picasa + job.rotation) % 4;
     let words = job.edits.frame.as_ref().map(|f| f.caption.lines.clone()).filter(|_| job.history.now().frame.as_ref().is_some_and(|f| f.camera_line));
-    let value = version_value(&job.photo, job.turn, shown, job.history.clone(), words)?;
-    let open = find_version(&job.photo, Some(&value), shown).open;
-    Ok(Saved { value, rotation: job.rotation % 4, open, in_place: false, copy: None, problem: None })
+    let mut history = job.history.clone();
+    for state in &mut history.states { pin_start(state, &job.photo, &job.camera_previews); }
+    let mut value = version_value(&job.photo, job.turn, shown, history, words)?;
+    if let (Some(copy), false) = (&job.record.copy, job.version) {
+        value["copy"] = serde_json::to_value(copy).map_err(|e| format!("The edits could not be written down: {e}"))?;
+    }
+    let find = if job.version { find_version } else { find };
+    let open = find(&job.photo, Some(&value), shown).open;
+    Ok(Saved { value, rotation: job.rotation % 4, open, in_place: false })
+}
+
+/// The edits of a RAW for the DNG made from it. They go on from the sensor data, which only the DNG
+/// lets PicCraft read.
+pub fn for_dng(mut value: Value) -> Value {
+    if value["start"].is_object() { value["start"]["camera_start"] = Value::Bool(false); }
+    for step in value["steps"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) { step.remove("camera_start"); }
+    value
+}
+
+/// Writes down what a RAW started from, so that it doesn't change when RAW Settings does.
+pub fn pin_start(edits: &mut Edits, photo: &Path, previews: &crate::raw_settings::CameraPreviews) {
+    if crate::scanner::is_raw_extension(photo) { edits.camera_start.get_or_insert(previews.enabled(photo)); }
 }
 
 fn same_bytes(a: &Path, b: &Path) -> bool {
@@ -530,8 +611,6 @@ pub struct SaveJob {
     pub picasa: u8,
     pub rotation: u8,
     pub camera_previews: crate::raw_settings::CameraPreviews,
-    /// For a photo that isn't written to: save an edited JPEG beside it.
-    pub jpeg: bool,
     /// This is a virtual version, so no picture is written at all.
     pub version: bool,
 }
@@ -543,10 +622,6 @@ pub struct Saved {
     pub rotation: u8,
     pub open: Opening,
     pub in_place: bool,
-    /// The edited JPEG, and whether it is a new file.
-    pub copy: Option<(PathBuf, bool)>,
-    /// The edits were saved, but the edited JPEG was not.
-    pub problem: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -564,7 +639,13 @@ impl From<String> for Problem {
 
 /// Saves a photo's edits. Whatever goes wrong, the photo is either as it was or saved whole.
 pub fn save(job: SaveJob) -> Result<Saved, Problem> {
-    if job.version { return write_version(&job); }
+    if job.version { return write_steps(&job); }
+    match writes_to(&job.original) {
+        Some(true) => {}
+        Some(false) => return write_steps(&job),
+        // A JPEG that can't be read for a moment must not be taken for a file that is never written to.
+        None => return Err("The photo could not be read".to_string().into()),
+    }
     let result = write(&job);
     if result.is_err() {
         // Only goes when nothing is in it.
@@ -581,58 +662,31 @@ fn write(job: &SaveJob) -> Result<Saved, Problem> {
     };
     unchanged()?;
     let folder = hidden_folder(photo)?;
-    let in_place = saves_in_place(&job.original);
     let nothing = does_nothing(&job.edits);
-    let shown = (job.picasa + job.rotation) % 4;
     let mut history = job.history.clone();
     history.trim();
 
-    let draw = |backs: &[u8]| crate::export::edited_files(&job.original, job.turn, &job.edits, &job.camera_previews, in_place, backs);
-    let (mut original, mut rotation, mut problem, mut copy) = (job.original.clone(), job.rotation % 4, None, None);
-    let mut record = Record { file: None, copy: job.record.copy.clone() };
-    if in_place {
-        // Made first, so that nothing has been touched if it can't be.
-        let picture = if nothing { fs::read(&job.original).map_err(|e| format!("Could not read the original: {e}"))? }
-            else { draw(&[job.picasa])?.swap_remove(0) };
-        unchanged()?;
-        let kept = kept_path(photo);
-        if job.original != kept {
-            keep(photo, &kept)?;
-        } else if job.record.file.as_ref().is_none_or(|f| !f.is(photo)) && !same_bytes(photo, &kept) {
-            // What another program made of it is kept as well.
-            keep(photo, &unused(&kept))?;
-        }
-        original = kept;
-        unchanged()?;
-        replace(photo, &folder, &picture)?;
-        // The turn is in the picture now, or for the original it is what brought it upright.
-        rotation = if nothing { (job.turn + 4 - job.picasa % 4) % 4 } else { 0 };
-    } else {
-        let finished = finished_path(photo);
-        if nothing {
-            if finished.is_file() { fs::remove_file(&finished).map_err(|e| format!("Could not remove the edited picture: {e}"))?; }
-        } else {
-            let mut files = draw(&[shown, 0])?;
-            let upright = files.pop().unwrap_or_default();
-            unchanged()?;
-            replace(&finished, &folder, &files.pop().unwrap_or_default())?;
-            let own = fs::metadata(photo).and_then(|m| m.modified());
-            own.and_then(|time| fs::File::options().write(true).open(&finished)?.set_modified(time))
-                .map_err(|e| format!("Could not set the time of the edited picture: {e}"))?;
-            if job.jpeg {
-                match save_copy(photo, &folder, record.copy.as_ref(), &upright) {
-                    Ok((made, path, new)) => { record.copy = Some(made); copy = Some((path, new)); }
-                    Err(reason) => problem = Some(reason),
-                }
-            }
-        }
+    // Made first, so that nothing has been touched if it can't be.
+    let picture = if nothing { fs::read(&job.original).map_err(|e| format!("Could not read the original: {e}"))? }
+        else { crate::export::edited_file(&job.original, job.turn, &job.edits, &job.camera_previews, job.picasa)? };
+    unchanged()?;
+    let kept = kept_path(photo);
+    if job.original != kept {
+        keep(photo, &kept)?;
+    } else if job.record.file.as_ref().is_none_or(|f| !f.is(photo)) && !same_bytes(photo, &kept) {
+        // What another program made of it is kept as well.
+        keep(photo, &unused(&kept))?;
     }
+    unchanged()?;
+    replace(photo, &folder, &picture)?;
+    // The turn is in the picture now, or for the original it is what brought it upright.
+    let rotation = if nothing { (job.turn + 4 - job.picasa % 4) % 4 } else { 0 };
     let file = Written::of(photo).ok_or_else(|| "The saved photo could not be read again".to_string())?;
-    record.file = Some(file.clone());
+    let record = Record { file: Some(file.clone()), copy: job.record.copy.clone() };
     let (start, steps) = written_down(&history);
     let stored = Stored {
         version: VERSION,
-        in_place,
+        in_place: true,
         steps,
         start,
         at: history.at,
@@ -643,7 +697,7 @@ fn write(job: &SaveJob) -> Result<Saved, Problem> {
         words: None,
     };
     let value = serde_json::to_value(&stored).map_err(|e| format!("The edits could not be written down: {e}"))?;
-    Ok(Saved { value, rotation, open: Opening { original, turn: job.turn % 4, history, record }, in_place, copy, problem })
+    Ok(Saved { value, rotation, open: Opening { original: kept, turn: job.turn % 4, history, record }, in_place: true })
 }
 
 /// Puts a checked copy of a file at `to`. Something else that is there is set aside.
@@ -691,26 +745,6 @@ fn set_aside(path: &Path) -> Result<PathBuf, String> {
     let to = unused(path);
     fs::rename(path, &to).map_err(|e| format!("Could not set aside {}: {e}", path.display()))?;
     Ok(to)
-}
-
-/// Saves the edited JPEG beside the photo. It takes the place of the last one if that is still as
-/// PicCraft left it, and otherwise gets a name of its own.
-fn save_copy(photo: &Path, folder: &Path, last: Option<&EditedCopy>, bytes: &[u8]) -> Result<(EditedCopy, PathBuf, bool), String> {
-    let beside = photo.parent().ok_or("The photo has no folder")?;
-    let written = |path: &Path| Written::of(path).ok_or_else(|| "The edited JPEG could not be read again".to_string());
-    // Only a name, never a way to another folder.
-    if let Some(last) = last.filter(|l| Path::new(&l.name).file_name() == Some(l.name.as_ref())) {
-        let path = beside.join(&last.name);
-        if last.file.is(&path) {
-            replace(&path, folder, bytes)?;
-            return Ok((EditedCopy { name: last.name.clone(), file: written(&path)? }, path, false));
-        }
-    }
-    let stem = photo.file_stem().unwrap_or_default().to_string_lossy();
-    let path = crate::export::write_new_file(beside, &format!("{stem}_edited"), "jpg", bytes)
-        .map_err(|e| format!("The edited JPEG could not be saved: {e}"))?;
-    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    Ok((EditedCopy { name, file: written(&path)? }, path, true))
 }
 
 #[cfg(test)]

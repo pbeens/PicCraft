@@ -30,7 +30,7 @@ fn job(photo: &Path, open: &Opening, edits: Edits, rotation: u8) -> SaveJob {
     history.at += 1;
     SaveJob {
         photo: photo.into(), seen: crate::file_meta::Stamp::of(photo), original: open.original.clone(), turn: open.turn,
-        history, edits, record: open.record.clone(), picasa: 0, rotation, camera_previews: Default::default(), jpeg: false, version: false,
+        history, edits, record: open.record.clone(), picasa: 0, rotation, camera_previews: Default::default(), version: false,
     }
 }
 
@@ -91,14 +91,14 @@ fn a_jpeg_is_saved_from_its_original_every_time_and_can_go_back_to_it() {
     let original = fs::read(&photo).unwrap();
     let found = find(&photo, None, 0);
     let one = save(job(&photo, &found.open, brighter(1.0), 0)).unwrap();
-    assert!(one.in_place && one.rotation == 0 && one.copy.is_none());
+    assert!(one.in_place && one.rotation == 0);
     assert_eq!(fs::read(kept_path(&photo)).unwrap(), original);
     assert!(pixel(&photo, 20, 40)[0] > 220);
     assert!(stand_in(&photo).is_none());
 
     // Opened again, from the original and with the edits.
     let found = find(&photo, Some(&one.value), 0);
-    assert!(found.earlier.is_none() && !found.unreadable && !found.needs_saving);
+    assert!(found.earlier.is_none() && !found.unreadable);
     assert_eq!((found.open.original.clone(), found.open.history.now()), (kept_path(&photo), &brighter(1.0)));
     let two = save(job(&photo, &found.open, brighter(-1.0), 0)).unwrap();
     assert!(pixel(&photo, 20, 40)[0] < 180);
@@ -245,58 +245,109 @@ fn edits_from_a_newer_piccraft_are_left_alone() {
     }
 }
 
+/// Puts a photo's saved edits where PicCraft does.
+fn note(photo: &Path, value: &Value) {
+    let mut photos = Map::new();
+    photos.insert(photo.file_name().unwrap().to_string_lossy().into_owned(), serde_json::json!({ "edits": value }));
+    let sidecar = serde_json::json!({ "version": crate::tags::CURRENT_SIDECAR_VERSION, "photos": photos });
+    crate::tags::atomic_write_text(&photo.with_file_name(crate::tags::SIDECAR_FILENAME), &sidecar.to_string()).unwrap();
+}
+
+fn drawn(photo: &Path, shown: u8) -> RgbImage {
+    let look = own_look(photo, shown).expect("edits");
+    let (image, size) = crate::export::version_picture(&look, 0, &Default::default()).unwrap();
+    assert_eq!(size, (image.width(), image.height()));
+    image.to_rgb8()
+}
+
 #[test]
-fn a_raw_is_never_written_to_and_shows_its_finished_picture() {
+fn a_raw_keeps_only_its_steps_and_is_drawn_from_them() {
     let d = dir("raw");
     let raw = d.0.join("a.DNG");
-    let bytes = crate::export::tests::dng_with_camera_picture(300, 200, (300, 200));
-    fs::write(&raw, bytes).unwrap();
+    fs::write(&raw, crate::export::tests::dng_with_camera_picture(300, 200, (300, 200))).unwrap();
     let (original, time) = (fs::read(&raw).unwrap(), fs::metadata(&raw).unwrap().modified().unwrap());
-    let open = find(&raw, None, 0).open;
-    let mut first = job(&raw, &open, brighter(1.0), 0);
-    first.jpeg = true;
-    let one = save(first).unwrap();
-    assert!(!one.in_place && one.problem.is_none());
-    let (copy, new) = one.copy.clone().unwrap();
-    assert_eq!((copy.file_name().unwrap().to_str().unwrap(), new), ("a_edited.jpg", true));
-    assert_eq!((fs::read(&raw).unwrap(), fs::metadata(&raw).unwrap().modified().unwrap()), (original.clone(), time));
-    let finished = stand_in(&raw).unwrap();
-
-    // What the library and an export now read.
-    let shown = crate::disk_cache::decode_source_for_export(&raw, 0, &Default::default()).unwrap().image.to_rgb8();
+    let files = || fs::read_dir(&d.0).unwrap().count();
+    assert!(keeps_only_steps(&raw) && own_look(&raw, 0).is_none());
+    let one = save(job(&raw, &find(&raw, None, 0).open, brighter(1.0), 0)).unwrap();
+    assert!(!one.in_place);
+    assert_eq!(files(), 1, "no picture and no .PicCraft folder");
+    note(&raw, &one.value);
     let plain = crate::disk_cache::decode_original_for_export(&raw, 0, &Default::default()).unwrap().image.to_rgb8();
+    let shown = drawn(&raw, 0);
     assert_eq!(shown.dimensions(), plain.dimensions());
     assert!(shown.get_pixel(20, 20).0[1] > plain.get_pixel(20, 20).0[1] + 20, "{:?} {:?}", shown.get_pixel(20, 20), plain.get_pixel(20, 20));
+    // It is written down what it started from, so RAW Settings can change without changing the photo.
+    assert!(find(&raw, Some(&one.value), 0).open.history.states.iter().all(|s| s.camera_start == Some(false)));
 
-    // The next save updates the edited JPEG, unless someone else has changed it.
-    let open = find(&raw, Some(&one.value), 0).open;
-    let mut second = job(&raw, &open, brighter(-1.0), 0);
-    second.jpeg = true;
-    let two = save(second).unwrap();
-    assert_eq!(two.copy.clone().unwrap(), (copy.clone(), false));
-    fs::write(&copy, b"mine now").unwrap();
-    let mut third = job(&raw, &two.open, brighter(0.5), 0);
-    third.jpeg = true;
-    let three = save(third).unwrap();
-    assert_eq!(three.copy.unwrap().0.file_name().unwrap(), "a_edited (1).jpg");
-    assert_eq!(fs::read(&copy).unwrap(), b"mine now");
-
-    // Turned later, the edits turn too, and the file's own turn stays PicCraft's.
-    let open = find(&raw, Some(&three.value), 1).open;
+    // Turned later, the edits turn with it, and the picture is turned back for the usual rotation.
+    let open = find(&raw, Some(&one.value), 1).open;
     let turned = save(job(&raw, &open, Edits { crop: Some([0.0, 0.0, 1.0, 0.5]), ..Default::default() }, 1)).unwrap();
     assert_eq!(turned.rotation, 1);
-    let (w, h) = image::image_dimensions(&finished).unwrap();
-    assert!(w < h, "{w} x {h}: turned back, so that the usual rotation brings it upright");
+    note(&raw, &turned.value);
+    let upright = { let look = own_look(&raw, 0).unwrap(); assert_eq!(look.after, 3); drawn(&raw, 0) };
+    let (w, h) = plain.dimensions();
+    assert_eq!(upright.dimensions(), (w / 2, h), "half of what is the long side once it is turned");
 
-    // Changed by another program: its new contents are shown, and the edits are still there.
+    // Another program changing the file doesn't take the edits away.
     fs::File::options().write(true).open(&raw).unwrap().set_modified(time + std::time::Duration::from_secs(60)).unwrap();
-    assert!(stand_in(&raw).is_none());
     let found = find(&raw, Some(&turned.value), 1);
-    assert!(found.needs_saving && found.open.history.now().crop.is_some());
+    assert!(found.earlier.is_none() && found.open.history.now().crop.is_some() && own_look(&raw, 1).is_some());
 
+    // Reset: the RAW as it is, with its steps still there.
     let back = save(job(&raw, &found.open, Edits::default(), 1)).unwrap();
-    assert!(!finished.exists() && fs::read(&raw).unwrap() == original);
-    assert!(!find(&raw, Some(&back.value), 1).needs_saving);
+    note(&raw, &back.value);
+    assert!(own_look(&raw, 1).is_none());
+    assert_eq!(find(&raw, Some(&back.value), 1).open.history.states.len(), 4);
+    assert_eq!((fs::read(&raw).unwrap(), files()), (original, 2));
+}
+
+#[test]
+fn a_finished_picture_from_an_earlier_beta_is_only_shown_without_steps_and_never_touched() {
+    let d = dir("finished");
+    let raw = d.0.join("a.DNG");
+    fs::write(&raw, crate::export::tests::dng_with_camera_picture(300, 200, (300, 200))).unwrap();
+    fs::create_dir(d.0.join(FOLDER)).unwrap();
+    let finished = finished_path(&raw);
+    RgbImage::from_pixel(50, 40, Rgb([9, 200, 9])).save(&finished).unwrap();
+    fs::File::options().write(true).open(&finished).unwrap().set_modified(fs::metadata(&raw).unwrap().modified().unwrap()).unwrap();
+    let old = fs::read(&finished).unwrap();
+    let size = || crate::disk_cache::decode_source_for_export(&raw, 0, &Default::default()).unwrap().image.to_rgb8().dimensions();
+    assert_eq!((stand_in(&raw), size()), (Some(finished.clone()), (50, 40)), "its steps are gone");
+    note(&raw, &serde_json::json!({ "version": 99 }));
+    assert_eq!((stand_in(&raw), own_look(&raw, 0).is_none()), (Some(finished.clone()), true), "they can't be read");
+
+    let mut value = save(job(&raw, &find(&raw, None, 0).open, brighter(1.0), 0)).unwrap().value;
+    for edits in [brighter(0.5), Edits::default()] {
+        note(&raw, &value);
+        assert!(stand_in(&raw).is_none(), "the steps are what counts");
+        value = save(job(&raw, &find(&raw, Some(&value), 0).open, edits, 0)).unwrap().value;
+    }
+    assert_eq!(fs::read(&finished).unwrap(), old);
+    // It still goes along with its photo.
+    let new = d.0.join("b.DNG");
+    fs::rename(&raw, &new).unwrap();
+    assert!(move_along(&raw, &new).is_empty());
+    assert_eq!((fs::read(finished_path(&new)).unwrap(), files_of(&new)), (old, vec![finished_path(&new)]));
+}
+
+#[test]
+fn a_tiff_keeps_its_steps_and_a_photo_that_cant_be_read_keeps_nothing() {
+    let d = dir("tiff");
+    let photo = d.0.join("a.tif");
+    picture(&photo);
+    let original = fs::read(&photo).unwrap();
+    let one = save(job(&photo, &find(&photo, None, 0).open, Edits { crop: Some([0.0, 0.0, 0.5, 1.0]), ..Default::default() }, 0)).unwrap();
+    note(&photo, &one.value);
+    let shown = drawn(&photo, 0);
+    assert_eq!((shown.dimensions(), shown.get_pixel(30, 40).0), ((60, 80), [200, 40, 40]));
+    assert_eq!(fs::read(&photo).unwrap(), original);
+    // A JPEG that is gone for a moment isn't taken for a file that is never written to.
+    let missing = d.0.join("b.jpg");
+    picture(&missing);
+    let job = job(&missing, &find(&missing, None, 0).open, brighter(1.0), 0);
+    fs::remove_file(&missing).unwrap();
+    assert!(matches!(save(job), Err(Problem::Failed(_))));
+    assert!(!keeps_only_steps(&missing) && !d.0.join(FOLDER).exists());
 }
 
 #[test]
@@ -572,4 +623,46 @@ fn an_older_folder_with_files_left_stays_picasas() {
     assert_eq!(text(other.join("Originals/.picasa.ini")), "[a.jpg]\r\nwidth=5\r\n[a.jpg]\r\nwidth=5\r\n");
     go(&other.join("a.jpg"), &photo);
     assert_eq!(names(&folder), [".picasa.ini", "a.1.jpg", "a.jpg", "unlisted.jpg"]);
+}
+
+/// Compares the finished pictures that Betas 12 and 13 left with what is now drawn from the steps.
+/// It only reads, and writes small copies of both to PICCRAFT_OUT if that is set.
+#[test]
+#[ignore = "set PICCRAFT_COMPARE to edited photos, separated by |"]
+fn old_finished_pictures_look_like_what_is_drawn_now() {
+    crate::heic::register();
+    let photos = std::env::var("PICCRAFT_COMPARE").unwrap();
+    let previews = crate::raw_settings::CameraPreviews::from_config(&crate::model::AppConfig::load());
+    std::thread::scope(|scope| for photo in photos.split('|').map(PathBuf::from) {
+        let previews = &previews;
+        scope.spawn(move || {
+            let name = photo.file_name().unwrap().to_string_lossy().into_owned();
+            let mut old = image::open(finished_path(&photo)).unwrap();
+            // It has the photo's own colors, and what is drawn has the screen's.
+            let icc = crate::color_profile::of_file(&finished_path(&photo));
+            if let Some(colors) = icc.and_then(|icc| crate::color_profile::ToSrgb::of(&icc)) { colors.convert(&mut old); }
+            let old = old.to_rgb8();
+            let look = own_look(&photo, 0).expect("its steps");
+            let new = crate::export::version_picture(&look, 0, previews).unwrap().0;
+            // The old one went through a JPEG, so this one does too.
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 95).encode_image(&new.to_rgb8()).unwrap();
+            let new = image::load_from_memory(bytes.get_ref()).unwrap().to_rgb8();
+            assert_eq!(old.dimensions(), new.dimensions(), "{name}");
+            let (mut sum, mut most, mut off) = (0u64, 0u8, 0u64);
+            for (a, b) in old.as_raw().iter().zip(new.as_raw()) {
+                let d = a.abs_diff(*b);
+                sum += u64::from(d);
+                most = most.max(d);
+                off += u64::from(d > 8);
+            }
+            let n = old.as_raw().len() as f64;
+            println!("{name}: {:?}, mean difference {:.3}, largest {most}, {:.4}% over 8", old.dimensions(), sum as f64 / n, off as f64 * 100.0 / n);
+            if let Ok(out) = std::env::var("PICCRAFT_OUT") {
+                for (which, picture) in [("old", old), ("new", new)] {
+                    image::DynamicImage::ImageRgb8(picture).thumbnail(900, 900).save(Path::new(&out).join(format!("{name}-{which}.png"))).unwrap();
+                }
+            }
+        });
+    });
 }

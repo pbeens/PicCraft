@@ -775,6 +775,15 @@ pub enum TextureLookup<'a> {
     Failed(&'a str),
 }
 
+/// What is shown in place of thumbnails that are out of date, so that they don't go blank.
+#[derive(Default)]
+struct StandIns {
+    /// By photo key, until the new thumbnail is ready.
+    pictures: HashMap<String, TextureHandle>,
+    /// The photo whose edits are being made. Nothing is drawn for it until that is over.
+    held: Option<String>,
+}
+
 struct CachedTexture {
     handle: TextureHandle,
     last_used: u64,
@@ -831,6 +840,7 @@ pub struct ImageCache {
     res_rx: Receiver<WorkResult>,
 
     textures: HashMap<TextureKey, CachedTexture>,
+    stand_ins: StandIns,
     /// Saved per-photo rotation (90-degree clockwise steps) keyed by `PhotoItem::key`. Folded into
     /// every texture key so the grid, viewer, and filmstrip all show the photo the way the user left it.
     user_rotation: HashMap<String, u8>,
@@ -1204,6 +1214,7 @@ impl ImageCache {
             workers,
             res_rx,
             textures: HashMap::new(),
+            stand_ins: StandIns::default(),
             user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
@@ -1815,6 +1826,26 @@ impl ImageCache {
 
     /// Drops what is held in memory about a photo whose file has changed, so that it is read
     /// again. `new` has the file's new size and date.
+    /// A photo's picture is out of date, and will change more: what is on screen stays, and nothing
+    /// new is drawn until `release`. Its files in the cache go now, in case PicCraft stops.
+    pub fn hold(&mut self, photo: &PhotoItem) {
+        let thumbnail = self.textures.iter().find(|(k, _)| k.photo_key == photo.key && k.tier == ImageTier::Thumbnail).map(|(_, t)| t.handle.clone());
+        if let Some(thumbnail) = thumbnail { self.stand_ins.pictures.entry(photo.key.clone()).or_insert(thumbnail); }
+        self.stand_ins.held = Some(photo.key.clone());
+        self.invalidate_photos(&[photo]);
+    }
+
+    /// Shows this picture as the held photo's thumbnail.
+    pub fn stand_in(&mut self, picture: TextureHandle) {
+        if let Some(key) = &self.stand_ins.held { self.stand_ins.pictures.insert(key.clone(), picture); }
+    }
+
+    /// New pictures of the held photo may be drawn. Until then the last one stays, if the photo is
+    /// still `listed`.
+    pub fn release(&mut self, listed: bool) {
+        if let Some(key) = self.stand_ins.held.take().filter(|_| !listed) { self.stand_ins.pictures.remove(&key); }
+    }
+
     pub fn file_changed(&mut self, new: &PhotoItem) {
         let key = new.key.as_str();
         self.forget_file(key);
@@ -2149,6 +2180,9 @@ impl ImageCache {
             updated = true;
 
             self.pending.remove(&res.key);
+            if res.key.tier == ImageTier::Thumbnail && self.stand_ins.held.as_ref() != Some(&res.key.photo_key) {
+                self.stand_ins.pictures.remove(&res.key.photo_key);
+            }
             if let Some(dims) = res.original_dims {
                 self.discovered_dims.insert(res.key.photo_key.clone(), dims);
             }
@@ -2657,7 +2691,8 @@ impl ImageCache {
         rotation_steps: u8,
     ) -> Option<&TextureHandle> {
         let key = self.make_key(photo, tier, rotation_steps);
-        self.textures.get(&key).map(|entry| &entry.handle)
+        let stand_in = self.stand_ins.pictures.get(&photo.key).filter(|_| tier == ImageTier::Thumbnail);
+        self.textures.get(&key).map(|entry| &entry.handle).or(stand_in)
     }
 
     /// Requests a photo texture for rendering (Visible or Nearby).
@@ -2670,6 +2705,10 @@ impl ImageCache {
         priority: LoadPriority,
     ) -> TextureLookup<'_> {
         let key = self.make_key(photo, tier, rotation_steps);
+        let has_stand_in = tier == ImageTier::Thumbnail && self.stand_ins.pictures.contains_key(&photo.key);
+        if has_stand_in && self.stand_ins.held.as_ref() == Some(&photo.key) {
+            return TextureLookup::Ready(&self.stand_ins.pictures[&photo.key]);
+        }
         if self.textures.contains_key(&key) {
             self.lru_clock += 1;
             if let Some(entry) = self.textures.get_mut(&key) {
@@ -2737,6 +2776,7 @@ impl ImageCache {
             }
         }
 
+        if has_stand_in { return TextureLookup::Ready(&self.stand_ins.pictures[&photo.key]); }
         TextureLookup::Loading
     }
 
@@ -2744,7 +2784,7 @@ impl ImageCache {
     /// (disk-cache warming without allocating GPU textures until visible).
     pub fn prefetch_photo(&mut self, photo: &PhotoItem, tier: ImageTier, priority: LoadPriority) {
         let key = self.make_key(photo, tier, 0);
-        if self.textures.contains_key(&key) || self.failed.contains_key(&key) {
+        if self.stand_ins.held.as_ref() == Some(&photo.key) || self.textures.contains_key(&key) || self.failed.contains_key(&key) {
             return;
         }
         let need_pixels = matches!(priority, LoadPriority::Visible | LoadPriority::Nearby);
@@ -3120,6 +3160,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            stand_ins: StandIns::default(),
             user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
@@ -4060,6 +4101,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            stand_ins: StandIns::default(),
             user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
@@ -4227,6 +4269,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            stand_ins: StandIns::default(),
             user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
@@ -4362,6 +4405,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            stand_ins: StandIns::default(),
             user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
@@ -4495,6 +4539,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            stand_ins: StandIns::default(),
             user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),
@@ -4723,6 +4768,7 @@ mod tests {
             workers: Vec::new(),
             res_rx,
             textures: HashMap::new(),
+            stand_ins: StandIns::default(),
             user_rotation: HashMap::new(),
             failed: HashMap::new(),
             failed_thumb_photos: HashSet::new(),

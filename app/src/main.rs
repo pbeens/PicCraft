@@ -9,6 +9,8 @@ mod raw_probe;
 mod raw_settings;
 mod cache_location;
 mod collage;
+mod copy_edits;
+mod dng_convert;
 mod color_profile;
 mod cache_maintenance;
 mod diagnostics;

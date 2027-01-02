@@ -627,7 +627,64 @@ pub fn atomic_write_text(target: &Path, content: &str) -> std::io::Result<()> {
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
-    craft_atomic::atomic_write(target, content.as_bytes())
+    let result = craft_atomic::atomic_write(target, content.as_bytes());
+    EDITS_READ.lock().unwrap_or_else(|e| e.into_inner()).forget(target);
+    result
+}
+
+/// The edits read from `.piccraft.json` files for drawing photos that aren't written to. Many photos
+/// of one folder are drawn one after another, and a large folder's file takes a while to read.
+#[derive(Default)]
+struct EditsRead {
+    /// Goes up with every file PicCraft writes, as some disks don't tell two quick writes apart.
+    writes: u64,
+    /// The file, as it was when it was read, and the edits by photo.
+    files: Vec<(PathBuf, crate::file_meta::Stamp, std::sync::Arc<HashMap<String, serde_json::Value>>)>,
+}
+
+impl EditsRead {
+    const MOST: usize = 16;
+
+    fn forget(&mut self, file: &Path) {
+        self.writes += 1;
+        self.files.retain(|(path, ..)| path != file);
+    }
+}
+
+static EDITS_READ: std::sync::LazyLock<std::sync::Mutex<EditsRead>> = std::sync::LazyLock::new(Default::default);
+
+/// The edits kept for a photo whose own file doesn't have them, from its folder's `.piccraft.json`.
+pub fn edits_on_disk(photo: &Path) -> Option<serde_json::Value> {
+    let (folder, name) = (photo.parent()?, photo.file_name()?.to_string_lossy());
+    let file = folder.join(SIDECAR_FILENAME);
+    let stamp = crate::file_meta::Stamp::of(&file)?;
+    let read = || EDITS_READ.lock().unwrap_or_else(|e| e.into_inner());
+    let (writes, known) = {
+        let read = read();
+        (read.writes, read.files.iter().find(|(path, seen, _)| *path == file && *seen == stamp).map(|(.., edits)| edits.clone()))
+    };
+    let edits = match known {
+        Some(edits) => edits,
+        None => {
+            let (sidecar, _) = parse_and_migrate_sidecar(&fs::read_to_string(&file).ok()?).ok()?;
+            let in_file = |edits: &serde_json::Value| edits.get("in_place").and_then(|v| v.as_bool()) == Some(true);
+            let edits: std::sync::Arc<HashMap<String, serde_json::Value>> = std::sync::Arc::new(sidecar.photos.into_iter()
+                .filter(|(_, entry)| !entry.is_version())
+                .filter_map(|(name, entry)| Some((name, entry.edits.filter(|e| !in_file(e))?)))
+                .collect());
+            let mut read = read();
+            if read.writes == writes {
+                read.files.retain(|(path, ..)| *path != file);
+                if read.files.len() >= EditsRead::MOST { read.files.remove(0); }
+                read.files.push((file, stamp, edits.clone()));
+            }
+            edits
+        }
+    };
+    edits.get(name.as_ref()).or_else(|| {
+        let lower = name.to_lowercase();
+        edits.iter().find(|(key, _)| key.to_lowercase() == lower).map(|(_, value)| value)
+    }).cloned()
 }
 
 /// Summary entry for the sidebar tag browser and tag management actions.

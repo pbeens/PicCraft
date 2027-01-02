@@ -290,6 +290,8 @@ pub enum ViewerAction {
     RenamePhoto(String),
     /// Make a virtual version of this photo.
     NewVersion(String),
+    CopyEdits(String),
+    PasteEdits(String),
     /// Ask to move this photo to the Trash / Recycle Bin.
     TrashPhoto(String),
     /// Save a copy of this photo with the longest side at most `edge` pixels.
@@ -510,6 +512,7 @@ pub fn show_photo_viewer(
     caption: &str,
     albums: &[crate::albums::AlbumSummary],
     export_folders: &crate::export::ExportFolders,
+    copied_edits: Option<&str>,
     pairs: &crate::pairing::Pairs,
     raw: Option<&PhotoItem>,
     mut editor: Option<&mut crate::ui::photo_editor::PhotoEditor>,
@@ -932,6 +935,14 @@ pub fn show_photo_viewer(
                     action = Some(ViewerAction::NewVersion(cur_key.clone()));
                     ui.close_menu();
                 }
+                if ui.button("Copy Edits").on_hover_text(crate::ui::library_view::COPY_EDITS_HINT).clicked() {
+                    action = Some(ViewerAction::CopyEdits(cur_key.clone()));
+                    ui.close_menu();
+                }
+                if crate::ui::library_view::paste_edits_button(ui, copied_edits, 1) {
+                    action = Some(ViewerAction::PasteEdits(cur_key.clone()));
+                    ui.close_menu();
+                }
                 let version = pair_photo.is_version();
                 if ui.button(if version { "Name Version..." } else { "Rename..." }).clicked() {
                     action = Some(ViewerAction::RenamePhoto(pair_key.clone()));
@@ -1064,12 +1075,17 @@ pub fn show_photo_viewer(
         });
         let original_ready = cache.peek_cached_texture(photo, ImageTier::Original, steps).is_some();
         let tier = viewer.tier_to_draw(long_side_drawn, cache.preview_max_edge(), original_ready);
-        let (mut texture, mut loading, failure) =
+        let edited = editor.as_ref().and_then(|e| e.picture(source_size));
+        // Edits that are kept as they are made change the photo's own picture each time. It can't be
+        // seen behind the panel's, and drawing a RAW can take seconds, so that waits until it is.
+        let hidden = edited.is_some() && editor.as_ref().is_some_and(|e| e.keeps_itself());
+        let (mut texture, mut loading, failure) = if hidden { (None, false, None) } else {
             match cache.request_photo(photo, tier, steps, LoadPriority::Visible) {
                 TextureLookup::Ready(tex) => (Some((tex.id(), tex.size_vec2())), false, None),
                 TextureLookup::Loading => (None, true, None),
                 TextureLookup::Failed(reason) => (None, false, Some(reason.to_string())),
-            };
+            }
+        };
         viewer.full_size_shown = tier == ImageTier::Original && texture.is_some();
         // Until it is ready, or if it can't be read, show the sharpest copy there is.
         if texture.is_none() {
@@ -1079,7 +1095,6 @@ pub fn show_photo_viewer(
                 .find_map(|t| cache.peek_cached_texture(photo, t, steps))
                 .map(|tex| (tex.id(), tex.size_vec2()));
         }
-        let edited = editor.as_ref().and_then(|e| e.picture(source_size));
         if let Some(picture) = &edited {
             texture = Some((picture.texture, picture.size));
             loading = false;

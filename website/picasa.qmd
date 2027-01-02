@@ -25,7 +25,7 @@ Picasa's old online albums, Google+ buttons and similar cloud tools are left out
 
 ### Feature breadth
 
-92 shipped and 15 partial of 144 Picasa desktop features. A partial feature counts as half.
+93 shipped and 14 partial of 144 Picasa desktop features. A partial feature counts as half.
 
 <div class="bar" aria-hidden="true"><span style="width: 69%"></span></div>
 :::
@@ -119,7 +119,7 @@ On the [home page](index.qmd#plans), P0 is **Next**, P1 is **After that**, and P
 
 **Everyday organizing** uses the same arithmetic on [35 weekly jobs](#must-haves). Face detection sits on that list because it was a daily Picasa habit.
 
-**Ready to replace Picasa** is a judgement, weighted by how people used Picasa. Breadth asks whether a feature exists. Ready asks whether a Picasa user can switch for real work in that area. Editing at 83% breadth is closer to 70% ready, because red-eye and retouch are basic and you edit one photo at a time; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.
+**Ready to replace Picasa** is a judgement, weighted by how people used Picasa. Breadth asks whether a feature exists. Ready asks whether a Picasa user can switch for real work in that area. Editing at 85% breadth is closer to 70% ready, because red-eye and retouch are basic and you edit one photo at a time; People at 30% breadth is closer to 25% ready, because reading old names is not the same as naming new faces.
 
 ## By area {#areas}
 
@@ -138,14 +138,14 @@ Jump to an area, or read the tables in order.
 | [Search and filters](#search) | 63% | ≈ 70% | 9 | 1 | 5 |
 | [Tags, albums, captions, stars](#tags) | 67% | ≈ 70% | 8 | 0 | 4 |
 | [People and faces](#people) | 30% | ≈ 25% | 3 | 0 | 7 |
-| [Editing](#editing) | 83% | ≈ 70% | 13 | 7 | 0 |
+| [Editing](#editing) | 85% | ≈ 70% | 14 | 6 | 0 |
 | [Export, print, share](#export) | 36% | ≈ 42% | 4 | 2 | 8 |
 | [Creative projects](#creative) | 33% | ≈ 30% | 2 | 0 | 4 |
 | [File formats](#formats) | 80% | ≈ 65% | 8 | 0 | 2 |
 | [Geotagging](#map) | 38% | ≈ 30% | 1 | 1 | 2 |
 | [Photo information](#info) | 100% | — | 6 | 0 | 0 |
 | [Platform and reliability](#platform) | 94% | — | 7 | 1 | 0 |
-| **All in-scope features** | **69%** | **≈ 59%** | **92** | **15** | **37** |
+| **All in-scope features** | **69%** | **≈ 59%** | **93** | **14** | **37** |
 
 :::
 
@@ -289,7 +289,7 @@ Picasa's proprietary `.pmp` databases are not imported. See [People from Picasa]
 
 ## Editing {#editing}
 
-**83% breadth, about 70% ready.** The [Edit panel](features/edit.qmd) covers basic fixes, light, color, effects and frames, and keeps your originals, as Picasa did. Red-eye and retouch are basic, and you edit one photo at a time.
+**85% breadth, about 70% ready.** The [Edit panel](features/edit.qmd) covers basic fixes, light, color, effects and frames, and keeps your originals, as Picasa did. Red-eye and retouch are basic. You edit one photo, and can then paste its edits onto many.
 
 ::: {.compare}
 
@@ -311,7 +311,7 @@ Picasa's proprietary `.pmp` databases are not imported. See [People from Picasa]
 | Extra 3.9 effects (Lomo, HDR-ish, Vignette, …) | Partial | many: Vignette, Infrared, Cross Process, Toy Camera, Pencil Sketch and others | later |
 | Non-destructive edits with hidden originals | Shipped | yes, and edits can be changed later | — |
 | Undo saved edits | Shipped | History and Revert to Original | — |
-| Apply the same edit to many photos | Partial | saved effects, one photo at a time | later |
+| Apply the same edit to many photos | Shipped | copy edits and paste them, by panel | — |
 | Compare two edits of one photo | Partial | before and after | later |
 | Rotation written into the file | Partial | when you save an edit | with file-writing |
 
